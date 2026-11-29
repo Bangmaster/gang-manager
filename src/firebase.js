@@ -1,6 +1,6 @@
 import { initializeApp } from "firebase/app";
 import { getMessaging, getToken, onMessage } from "firebase/messaging";
-import { getFirestore, doc, setDoc, onSnapshot, getDoc, updateDoc, deleteField, arrayUnion, collection, addDoc, getDocs, query, orderBy, limit as firestoreLimit, deleteDoc, FieldPath } from "firebase/firestore";
+import { getFirestore, doc, setDoc, onSnapshot, getDoc, updateDoc, deleteField, arrayUnion, collection, addDoc, getDocs, query, orderBy, limit as firestoreLimit, deleteDoc, FieldPath, writeBatch, runTransaction, getDocFromServer } from "firebase/firestore";
 
 const firebaseConfig = {
   apiKey: "AIzaSyBFkrpSF7BX4VNbbNRPYg5I30T0OZmODbs",
@@ -376,7 +376,7 @@ export async function zapiszAutoBackup(powod = "auto") {
     // Usuń stare backupy powyżej limitu
     const q = query(collection(db, BACKUP_COL), orderBy("timestamp", "desc"), firestoreLimit(100));
     const wszystkie = await getDocs(q);
-    const docs = wszystkie.docs;
+    const docs = wszystkie.docs.filter(d => d.data().kind !== "event" && d.data().powod !== "przed_importem_skanu");
     if (docs.length > MAX_BACKUPOW) {
       const doUsuniecia = docs.slice(MAX_BACKUPOW);
       await Promise.all(doUsuniecia.map(d => deleteDoc(d.ref)));
@@ -391,7 +391,7 @@ export async function pobierzListeBackupow() {
   try {
     const q = query(collection(db, BACKUP_COL), orderBy("timestamp", "desc"));
     const snap = await getDocs(q);
-    return snap.docs.map(d => ({ id: d.id, ...d.data() }));
+    return snap.docs.filter(d => d.data().kind !== "event").map(d => ({ id: d.id, ...d.data() }));
   } catch (e) {
     console.error("Błąd pobierania backupów:", e);
     return [];
@@ -404,10 +404,16 @@ export async function przywrocAutoBackup(backupId) {
     const backupDoc = doc(db, BACKUP_COL, backupId);
     const snap = await getDoc(backupDoc);
     if (!snap.exists()) throw new Error("Backup nie istnieje");
-    const { main } = snap.data();
-    if (main) {
-      await setDoc(GANG_DOC, main, { merge: false });
+    const { main, eventBackupId } = snap.data();
+    if (!main) throw new Error("Brak głównych danych w kopii.");
+    const batch = writeBatch(db);
+    batch.set(GANG_DOC, main);
+    if (eventBackupId) {
+      const eventSnap = await getDocFromServer(doc(db, BACKUP_COL, eventBackupId));
+      if (!eventSnap.exists() || !eventSnap.data().event) throw new Error("Brak powiązanej kopii eventu.");
+      batch.set(EVENT_DOC, eventSnap.data().event);
     }
+    await batch.commit();
     return true;
   } catch (e) {
     console.error("Błąd przywracania:", e);
@@ -698,55 +704,34 @@ export function subscribeChat(callback) {
 // === PEŁNY BACKUP ===
 export async function pobierzPelnyBackup() {
   const wyniki = {};
-  try {
-    // Główne dane gangu
-    const main = await getDoc(GANG_DOC);
-    if (main.exists()) wyniki.main = main.data();
-
-    // Historia wymian
-    const historia = await getDoc(HISTORIA_DOC);
-    if (historia.exists()) wyniki.historia = historia.data();
-
-    // Kalendarz
-    const kalendarz = await getDoc(KALENDARZ_DOC);
-    if (kalendarz.exists()) wyniki.kalendarz = kalendarz.data();
-
-    // Taktyka
-    const taktykaDoc = doc(db, "gang_data", "taktyka");
-    const taktyka = await getDoc(taktykaDoc);
-    if (taktyka.exists()) wyniki.taktyka = taktyka.data();
-
-    // Chat (ostatnie 100 wiadomości)
-    const chatDoc = doc(db, "gang_data", "chat");
-    const chat = await getDoc(chatDoc);
-    if (chat.exists()) wyniki.chat = chat.data();
-
-    return wyniki;
-  } catch(e) {
-    console.error("Błąd pobierania backupu:", e);
-    throw e;
+  for (const [key, ref] of [["main", GANG_DOC], ["event", EVENT_DOC], ["historia", HISTORIA_DOC], ["kalendarz", KALENDARZ_DOC], ["taktyka", TAKTYKA_DOC], ["chat", CHAT_DOC]]) {
+    const snap = await getDocFromServer(ref);
+    if (snap.exists()) wyniki[key] = snap.data();
+    else if (key === "main") throw new Error("Brak głównych danych gangu.");
   }
+  return wyniki;
 }
 
-export async function przywrocPelnyBackup(backup, zapiszStruktureFn) {
-  if (backup.main) {
-    const d = backup.main;
-    if (d.talie) await zapiszStruktureFn("talie", d.talie);
-    if (d.czlonkowie) await zapiszStruktureFn("czlonkowie", d.czlonkowie);
-    if (d.posiadane) await zapiszStruktureFn("posiadane", d.posiadane);
-    if (d.duplikaty) await zapiszStruktureFn("duplikaty", d.duplikaty);
-    if (d.walki) await zapiszStruktureFn("walki", d.walki);
+export async function przywrocPelnyBackup(backup) {
+  const valid = x => x && typeof x === "object" && !Array.isArray(x);
+  const main = backup?.main || backup?.dane;
+  if (!valid(main) || !Array.isArray(main.czlonkowie) || !Array.isArray(main.talie) || !valid(main.posiadane) || !valid(main.duplikaty)) throw new Error("Niepełny backup główny.");
+  const batch = writeBatch(db);
+  if (backup.main) batch.set(GANG_DOC, main);
+  else {
+    const fields = {};
+    for (const k of ["talie", "czlonkowie", "posiadane", "duplikaty", "walki"]) {
+      if (Object.prototype.hasOwnProperty.call(main, k)) fields[k] = main[k];
+    }
+    batch.update(GANG_DOC, fields);
   }
-  if (backup.historia) {
-    await setDoc(HISTORIA_DOC, backup.historia, { merge: false });
+  for (const [key, ref] of [["event", EVENT_DOC], ["historia", HISTORIA_DOC], ["kalendarz", KALENDARZ_DOC], ["taktyka", TAKTYKA_DOC], ["chat", CHAT_DOC]]) {
+    if (Object.prototype.hasOwnProperty.call(backup, key)) {
+      if (!valid(backup[key])) throw new Error("Nieprawidłowa sekcja: " + key);
+      batch.set(ref, backup[key]);
+    }
   }
-  if (backup.kalendarz) {
-    await setDoc(KALENDARZ_DOC, backup.kalendarz, { merge: false });
-  }
-  if (backup.taktyka) {
-    const taktykaDoc = doc(db, "gang_data", "taktyka");
-    await setDoc(taktykaDoc, backup.taktyka, { merge: false });
-  }
+  await batch.commit();
 }
 
 // === TAKTYKA ===
@@ -771,22 +756,42 @@ export async function zapiszTaktyke(dane) {
 // Używa updateDoc + FieldPath, więc usuwa klucze naprawdę (setDoc+merge nie usuwa kluczy z mapy)
 // i działa też dla nazw kart zawierających kropki.
 export async function zapiszKartyHurtem(zmiany) {
-  try {
-    const grupy = [[GANG_DOC, zmiany.filter(z => z.doc !== "event")], [EVENT_DOC, zmiany.filter(z => z.doc === "event")]];
-    for (const [ref, lista] of grupy) {
-      for (let i = 0; i < lista.length; i += 300) {
-        const args = [];
-        lista.slice(i, i + 300).forEach(z => {
-          args.push(new FieldPath(z.pole, z.klucz), z.wart === null ? deleteField() : z.wart);
-        });
-        if (args.length) await updateDoc(ref, ...args);
+  if (!Array.isArray(zmiany) || !zmiany.length) return false;
+  const seen = new Set();
+  for (const z of zmiany) {
+    const allowed = z.doc === "event" ? ["posiadaneEvent", "duplikatyEvent"] : z.doc === "zwykla" ? ["posiadane", "duplikaty"] : [];
+    const key = JSON.stringify([z.doc, z.pole, z.klucz]);
+    if (!allowed.includes(z.pole) || typeof z.klucz !== "string" || !z.klucz || ![true, null].includes(z.wart) || typeof z.przed !== "boolean" || seen.has(key)) throw new Error("Nieprawidłowa lub powtórzona zmiana skanu.");
+    seen.add(key);
+  }
+  const backupRef = doc(collection(db, BACKUP_COL));
+  const eventRef = doc(db, BACKUP_COL, backupRef.id + "_event");
+  const timestamp = Date.now();
+  await runTransaction(db, async tx => {
+    const main = await tx.get(GANG_DOC);
+    const event = await tx.get(EVENT_DOC);
+    if (!main.exists() || czyDomyslneDane(main.data())) throw new Error("Brak wiarygodnych danych głównych.");
+    if (!event.exists() && zmiany.some(z => z.doc === "event")) throw new Error("Brak danych eventu.");
+    for (const [ref, snap, typ] of [[GANG_DOC, main, "zwykla"], [EVENT_DOC, event, "event"]]) {
+      const lista = zmiany.filter(z => z.doc === typ);
+      const data = snap.data() || {};
+      for (const z of lista) {
+        if (!!data[z.pole]?.[z.klucz] !== z.przed) throw new Error("Dane zmieniły się po podglądzie. Wczytaj skan ponownie.");
+      }
+      if (lista.length) {
+        const fields = {};
+        for (const z of lista) {
+          if (!fields[z.pole]) fields[z.pole] = { ...(data[z.pole] || {}) };
+          if (z.wart === null) delete fields[z.pole][z.klucz];
+          else fields[z.pole][z.klucz] = true;
+        }
+        tx.update(ref, fields);
       }
     }
-    return true;
-  } catch (e) {
-    console.error("Błąd hurtowego zapisu kart:", e);
-    return false;
-  }
+    tx.set(backupRef, {timestamp, powod: "przed_importem_skanu", data: new Date(timestamp).toLocaleString("pl-PL"), main: main.data(), eventBackupId: event.exists() ? eventRef.id : null});
+    if (event.exists()) tx.set(eventRef, {timestamp, kind: "event", event: event.data()});
+  });
+  return true;
 }
 
 // === PORÓWNANIE GANGÓW (zdjęcia stanu obcych gangów i naszego) ===

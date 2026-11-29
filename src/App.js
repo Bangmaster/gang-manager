@@ -4690,11 +4690,12 @@ function ImportSkanu({dane, daneEvent}) {
       const zm = [];
       const detal = { nowe: [], usuniete: [], dupNowe: [], dupUsuniete: [] };
       Object.values(o.talie || {}).forEach(r => {
+        if (!["zwykla", "event"].includes(r.typ)) { ostrzezenia.push("Nieznany typ talii — pominięto."); return; }
         const lista = r.typ === "event" ? (daneEvent?.talieEvent || []) : (dane.talie || []);
         const def = lista.find(t => String(t.id) === String(r.talia_id));
         if (!def) { ostrzezenia.push(`Talia „${r.nazwa}” nie istnieje już w aplikacji — pominięto (${cz.nazwa}).`); return; }
         const nazwyDef = (def.karty || []).map(k => k.nazwa);
-        if (r.karty.length !== nazwyDef.length || r.karty.some(k => !nazwyDef.includes(k.nazwa))) {
+        if (!Array.isArray(r.karty) || r.karty.length !== nazwyDef.length || new Set(r.karty.map(k => k.nazwa)).size !== nazwyDef.length || r.karty.some(k => !nazwyDef.includes(k.nazwa) || !["posiada", "brak", "niepewne"].includes(k.status) || (k.status === "posiada" && typeof k.dup !== "boolean"))) {
           ostrzezenia.push(`Talia „${r.nazwa}” ma w aplikacji inną listę kart niż w skanie — pominięto (${cz.nazwa}).`); return;
         }
         const ev = r.typ === "event";
@@ -4717,6 +4718,7 @@ function ImportSkanu({dane, daneEvent}) {
           }
         });
       });
+      zm.forEach(z => { z.przed = z.wart === null; });
       osoby.push({ id: cz.id, nazwa: cz.nazwa, zm, detal, doSprawdzenia: o.do_sprawdzenia || [], brakuje: o.brakuje || [] });
     });
     return { osoby, ostrzezenia, niepotwierdzona: skan.niepotwierdzona_kolejnosc || [], data: skan.data };
@@ -4743,13 +4745,12 @@ function ImportSkanu({dane, daneEvent}) {
   const sumaUsuniec = wybrane.reduce((s, o) => s + o.detal.usuniete.length, 0);
 
   const zastosuj = async () => {
-    if (!plan || sumaZmian === 0) return;
+    if (!plan || sumaZmian === 0 || plan.niepotwierdzona.length || stosuje) return;
     if (!window.confirm(`Zapisać ${sumaZmian} zmian dla ${wybrane.length} osób?${sumaUsuniec ? `\n\nUWAGA: ${sumaUsuniec} kart zostanie USUNIĘTYCH (skan nie widzi ich u gracza).` : ""}\n\nPrzed zapisem zostanie zrobiony automatyczny backup.`)) return;
     setStosuje(true);
     try {
-      await zapiszAutoBackup("przed_importem_skanu");
       const ok = await zapiszKartyHurtem(wybrane.flatMap(o => o.zm));
-      alert(ok ? `✅ Zapisano ${sumaZmian} zmian.` : "❌ Błąd zapisu. Sprawdź połączenie i spróbuj ponownie (dane mogły zapisać się częściowo — porównaj ponownie).");
+      alert(ok ? `✅ Zapisano ${sumaZmian} zmian.` : "❌ Nie zapisano zmian. Wczytaj skan ponownie.");
       if (ok) setPlan(null);
     } catch (e) { alert("❌ Błąd: " + e.message); }
     setStosuje(false);
@@ -4813,7 +4814,7 @@ function ImportSkanu({dane, daneEvent}) {
               </div>
             );
           })}
-          <button onClick={zastosuj} disabled={stosuje || sumaZmian===0} style={{...btn("0,200,100"),width:"100%",marginTop:12,opacity:(stosuje||sumaZmian===0)?0.5:1}}>
+          <button onClick={zastosuj} disabled={stosuje || sumaZmian===0 || plan.niepotwierdzona.length>0} style={{...btn("0,200,100"),width:"100%",marginTop:12,opacity:(stosuje||sumaZmian===0)?0.5:1}}>
             {stosuje ? "⏳ Zapisuję..." : sumaZmian===0 ? "Brak zmian do zapisania" : `✅ Zapisz ${sumaZmian} zmian (${wybrane.length} osób)`}
           </button>
         </div>
@@ -4822,7 +4823,7 @@ function ImportSkanu({dane, daneEvent}) {
   );
 }
 
-function BackupDanych({dane, zapiszStrukture}) {
+function BackupDanych({dane}) {
   const [ostatniBackup, setOstatniBackup] = useState(() => {
     return localStorage.getItem("gang_ostatni_backup") || null;
   });
@@ -4866,11 +4867,12 @@ function BackupDanych({dane, zapiszStrukture}) {
     reader.onload = async (ev) => {
       try {
         const backup = JSON.parse(ev.target.result);
-        if (!backup.dane) { alert("Nieprawidłowy plik backup!"); return; }
+        const main = backup.main || backup.dane;
+        if (!main || !Array.isArray(main.czlonkowie) || !Array.isArray(main.talie)) { alert("Nieprawidłowy plik backup!"); return; }
         const dataBackup = new Date(backup.data).toLocaleString("pl-PL");
-        const czlonkowieCount = backup.dane.czlonkowie?.length || 0;
-        const posiadaneCount = Object.keys(backup.dane.posiadane || {}).length;
-        const dupCount2 = Object.keys(backup.dane.duplikaty || {}).length;
+        const czlonkowieCount = main.czlonkowie.length;
+        const posiadaneCount = Object.keys(main.posiadane || {}).length;
+        const dupCount2 = Object.keys(main.duplikaty || {}).length;
         if (!window.confirm(
           `Przywrócić dane z ${dataBackup}?
 
@@ -4882,16 +4884,7 @@ To NADPISZE wszystkie obecne dane gangu!`
         )) return;
         setPrzywracanie(true);
         try {
-          // Obsłuż oba formaty: stary (backup.dane) i nowy (backup.main)
-          if (backup.wersja === "2.0") {
-            await przywrocPelnyBackup(backup, zapiszStrukture);
-          } else if (backup.dane) {
-            if (backup.dane.talie) await zapiszStrukture("talie", backup.dane.talie);
-            if (backup.dane.czlonkowie) await zapiszStrukture("czlonkowie", backup.dane.czlonkowie);
-            if (backup.dane.posiadane) await zapiszStrukture("posiadane", backup.dane.posiadane);
-            if (backup.dane.duplikaty) await zapiszStrukture("duplikaty", backup.dane.duplikaty);
-            if (backup.dane.walki) await zapiszStrukture("walki", backup.dane.walki);
-          }
+          await przywrocPelnyBackup(backup);
           alert("✅ Dane przywrócone! Odśwież stronę.");
         } catch(err) {
           alert("Błąd przywracania: " + err.message);
