@@ -1,0 +1,21 @@
+name: Firestore integration (emulator only)
+on:
+  push:
+    branches: ['fix/backup-scanner-safety']
+    paths: ['src/firebase.js','tests/**','.github/workflows/firestore-emulator.yml']
+  workflow_dispatch:
+permissions:
+  contents: read
+jobs:
+  integration:
+    runs-on: ubuntu-latest
+    timeout-minutes: 12
+    steps:
+      - uses: actions/checkout@11bd71901bbe5b1630ceea73d27597364c9af683
+        with:
+          persist-credentials: false
+      - uses: actions/setup-node@v4
+        with:
+          node-version: '24'
+      - run: npm install --ignore-scripts --no-package-lock --no-audit --no-fund
+      - run: npx --yes firebase-tools@13.35.1 emulators:exec --project demo-family-scanner --only firestore --config tests/firebase-emulator.json "node --test tests/firestore.integration.mjs"

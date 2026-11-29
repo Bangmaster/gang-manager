@@ -1,0 +1,12 @@
+// TEST ONLY. Never deploy to a live Firebase project.
+rules_version = '2';
+service cloud.firestore {
+  match /databases/{database}/documents {
+    match /gang/{id} { allow read, write: if true; }
+    match /gang_data/{id} { allow read, write: if true; }
+    match /gang_backupy/{id} {
+      allow read, delete: if true;
+      allow create, update: if request.resource.data.get('main', {}).get('testBlockBackup', false) == false;
+    }
+  }
+}
