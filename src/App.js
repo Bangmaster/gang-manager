@@ -4708,6 +4708,8 @@ function ImportSkanu({dane, daneEvent}) {
           const mam = !!stP[klucz];
           const dup = !!stD[klucz];
           const opis = `${r.nazwa}: ${k.nazwa}`;
+          const kontrola = { osobaId: cz.id, osoba: cz.nazwa, taliaId: def.id, karta: k.nazwa, mam, dup }; 
+          const offset = zm.length;
           if (k.status === "posiada") {
             if (!mam) { zm.push({doc: r.typ, pole: polaP, klucz, wart: true}); detal.nowe.push(opis); }
             if (k.dup && !dup) { zm.push({doc: r.typ, pole: polaD, klucz, wart: true}); detal.dupNowe.push(opis); }
@@ -4716,6 +4718,7 @@ function ImportSkanu({dane, daneEvent}) {
             if (mam) { zm.push({doc: r.typ, pole: polaP, klucz, wart: null}); detal.usuniete.push(opis); }
             if (dup) { zm.push({doc: r.typ, pole: polaD, klucz, wart: null}); detal.dupUsuniete.push(opis); }
           }
+          for (let i = offset; i < zm.length; i++) zm[i].kontrola = kontrola;
         });
       });
       zm.forEach(z => { z.przed = z.wart === null; });
@@ -4731,6 +4734,7 @@ function ImportSkanu({dane, daneEvent}) {
     const reader = new FileReader();
     reader.onload = (ev) => {
       try {
+        setPlan(null);
         const skan = JSON.parse(ev.target.result);
         if (skan.program !== "skaner-kart") { alert("To nie jest plik wyniku ze skanera kart (wynik_skanu.json)."); return; }
         setWylaczone({}); setSzczegoly(null);

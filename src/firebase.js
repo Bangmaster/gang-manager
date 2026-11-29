@@ -356,34 +356,42 @@ function czyDomyslneDane(data) {
 
 // Zapisz snapshot do kolekcji backupów
 export async function zapiszAutoBackup(powod = "auto") {
+  const backupRef = doc(collection(db, BACKUP_COL));
+  const eventRef = doc(db, BACKUP_COL, backupRef.id + "_event");
+  const timestamp = Date.now();
   try {
-    const snap = await getDoc(GANG_DOC);
-    if (!snap.exists()) return;
-    const dane = snap.data();
-
-    // Nie backupuj domyślnych danych
-    if (czyDomyslneDane(dane)) return;
-
-    const timestamp = Date.now();
-    const backupDoc = doc(db, BACKUP_COL, String(timestamp));
-    await setDoc(backupDoc, {
-      timestamp,
-      powod,
-      data: new Date(timestamp).toLocaleString("pl-PL"),
-      main: dane,
+    await runTransaction(db, async tx => {
+      const main = await tx.get(GANG_DOC);
+      const event = await tx.get(EVENT_DOC);
+      if (!main.exists() || czyDomyslneDane(main.data())) throw new Error("Brak wiarygodnych danych głównych.");
+      const extra = [];
+      if (powod === "przed_przywracaniem") {
+        for (const [key, ref] of [["historia", HISTORIA_DOC], ["kalendarz", KALENDARZ_DOC], ["taktyka", TAKTYKA_DOC], ["chat", CHAT_DOC]]) {
+          const snap = await tx.get(ref);
+          if (snap.exists()) extra.push({key, value: snap.data(), ref: doc(db, BACKUP_COL, backupRef.id + "_" + key)});
+        }
+      }
+      tx.set(backupRef, { timestamp, powod, data: new Date(timestamp).toLocaleString("pl-PL"), main: main.data(), eventBackupId: event.exists() ? eventRef.id : null, extraBackupIds: Object.fromEntries(extra.map(x => [x.key, x.ref.id])) });
+      if (event.exists()) tx.set(eventRef, { timestamp, kind: "event", event: event.data() });
+      for (const x of extra) tx.set(x.ref, {timestamp, kind: "event", section: x.value});
     });
-
-    // Usuń stare backupy powyżej limitu
-    const q = query(collection(db, BACKUP_COL), orderBy("timestamp", "desc"), firestoreLimit(100));
-    const wszystkie = await getDocs(q);
-    const docs = wszystkie.docs.filter(d => d.data().kind !== "event" && d.data().powod !== "przed_importem_skanu");
-    if (docs.length > MAX_BACKUPOW) {
-      const doUsuniecia = docs.slice(MAX_BACKUPOW);
-      await Promise.all(doUsuniecia.map(d => deleteDoc(d.ref)));
-    }
   } catch (e) {
     console.error("Błąd auto-backupu:", e);
+    return false;
   }
+  // Zachowaj kopie sprzed importu i przywracania; zwykłe kopie usuwaj parami.
+  try {
+    const q = query(collection(db, BACKUP_COL), orderBy("timestamp", "desc"));
+    const wszystkie = await getDocs(q);
+    const docs = wszystkie.docs.filter(d => d.data().kind !== "event" && !["przed_importem_skanu", "przed_przywracaniem"].includes(d.data().powod));
+    for (const old of docs.slice(MAX_BACKUPOW)) {
+      const batch = writeBatch(db);
+      batch.delete(old.ref);
+      if (old.data().eventBackupId) batch.delete(doc(db, BACKUP_COL, old.data().eventBackupId));
+      await batch.commit();
+    }
+  } catch (e) { console.warn("Nie udało się usunąć starych kopii:", e); }
+  return true;
 }
 
 // Pobierz listę backupów
@@ -402,9 +410,9 @@ export async function pobierzListeBackupow() {
 export async function przywrocAutoBackup(backupId) {
   try {
     const backupDoc = doc(db, BACKUP_COL, backupId);
-    const snap = await getDoc(backupDoc);
+    const snap = await getDocFromServer(backupDoc);
     if (!snap.exists()) throw new Error("Backup nie istnieje");
-    const { main, eventBackupId } = snap.data();
+    const { main, eventBackupId, extraBackupIds } = snap.data();
     if (!main) throw new Error("Brak głównych danych w kopii.");
     const batch = writeBatch(db);
     batch.set(GANG_DOC, main);
@@ -413,6 +421,13 @@ export async function przywrocAutoBackup(backupId) {
       if (!eventSnap.exists() || !eventSnap.data().event) throw new Error("Brak powiązanej kopii eventu.");
       batch.set(EVENT_DOC, eventSnap.data().event);
     }
+    for (const [key, ref] of [["historia", HISTORIA_DOC], ["kalendarz", KALENDARZ_DOC], ["taktyka", TAKTYKA_DOC], ["chat", CHAT_DOC]]) {
+      if (!extraBackupIds?.[key]) continue;
+      const section = await getDocFromServer(doc(db, BACKUP_COL, extraBackupIds[key]));
+      if (!section.exists() || !section.data().section) throw new Error("Brak powiązanej kopii: " + key);
+      batch.set(ref, section.data().section);
+    }
+    if (!await zapiszAutoBackup("przed_przywracaniem")) throw new Error("Nie utworzono kopii bezpieczeństwa. Przywracanie anulowano.");
     await batch.commit();
     return true;
   } catch (e) {
@@ -731,6 +746,7 @@ export async function przywrocPelnyBackup(backup) {
       batch.set(ref, backup[key]);
     }
   }
+  if (!await zapiszAutoBackup("przed_przywracaniem")) throw new Error("Nie utworzono kopii bezpieczeństwa. Przywracanie anulowano.");
   await batch.commit();
 }
 
@@ -776,7 +792,16 @@ export async function zapiszKartyHurtem(zmiany) {
       const lista = zmiany.filter(z => z.doc === typ);
       const data = snap.data() || {};
       for (const z of lista) {
-        if (!!data[z.pole]?.[z.klucz] !== z.przed) throw new Error("Dane zmieniły się po podglądzie. Wczytaj skan ponownie.");
+        const k = z.kontrola;
+        const member = (main.data().czlonkowie || []).find(c => String(c.id) === String(k?.osobaId));
+        const deck = (data[typ === "event" ? "talieEvent" : "talie"] || []).find(t => String(t.id) === String(k?.taliaId));
+        const p = typ === "event" ? "posiadaneEvent" : "posiadane";
+        const d = typ === "event" ? "duplikatyEvent" : "duplikaty";
+        if (!k || !member || member.nazwa !== k.osoba || !deck || !deck.karty?.some(c => c.nazwa === k.karta) ||
+            z.klucz !== `${member.id}_${deck.id}_${k.karta}` || !!data[p]?.[z.klucz] !== k.mam ||
+            !!data[d]?.[z.klucz] !== k.dup || !!data[z.pole]?.[z.klucz] !== z.przed) {
+          throw new Error("Dane lub katalog zmieniły się po podglądzie. Wczytaj skan ponownie.");
+        }
       }
       if (lista.length) {
         const fields = {};
