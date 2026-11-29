@@ -4662,6 +4662,7 @@ function ImportSkanu({dane, daneEvent}) {
   const [wylaczone, setWylaczone] = useState({});
   const [szczegoly, setSzczegoly] = useState(null);
   const [stosuje, setStosuje] = useState(false);
+  const [usunPotw, setUsunPotw] = useState({});
 
   const pobierzKatalog = () => {
     const mapuj = (t) => ({ id: t.id, numer: t.numer, nazwa: t.nazwa, karty: (t.karty || []).map(c => ({ nazwa: c.nazwa, typ: c.typ })) });
@@ -4757,6 +4758,7 @@ function ImportSkanu({dane, daneEvent}) {
   };
 
   const wczytaj = (e) => {
+    if (stosuje) return;
     const file = e.target.files?.[0];
     if (!file) return;
     e.target.value = "";
@@ -4766,7 +4768,7 @@ function ImportSkanu({dane, daneEvent}) {
         setPlan(null);
         const skan = JSON.parse(ev.target.result);
         if (skan.program !== "skaner-kart") { alert("To nie jest plik wyniku ze skanera kart (wynik_skanu.json)."); return; }
-        setWylaczone({}); setSzczegoly(null);
+        setWylaczone({}); setSzczegoly(null); setUsunPotw({});
         setPlan(zbudujPlan(skan));
       } catch { alert("Nie udało się odczytać pliku."); }
     };
@@ -4774,15 +4776,21 @@ function ImportSkanu({dane, daneEvent}) {
   };
 
   const wybrane = plan ? plan.osoby.filter(o => !wylaczone[o.id]) : [];
-  const sumaZmian = wybrane.reduce((s, o) => s + o.zm.length + (o.kragZm ? 1 : 0), 0);
-  const sumaUsuniec = wybrane.reduce((s, o) => s + o.detal.usuniete.length, 0);
+  const kluczUsuniecia = z => JSON.stringify([z.doc,z.klucz]);
+  const wymagaPotw = (o,z) => z.wart === null && ["posiadane","posiadaneEvent"].includes(z.pole) && !(o.kragZm && z.doc === "zwykla");
+  const usuniecia = o => o.zm.filter(z => wymagaPotw(o,z));
+  const pomijane = o => new Set(usuniecia(o).filter(z => !usunPotw[kluczUsuniecia(z)]).map(kluczUsuniecia));
+  const aktywneZm = o => { const skip = pomijane(o); return o.zm.filter(z => !skip.has(kluczUsuniecia(z))); };
+  const sumaZmian = wybrane.reduce((s, o) => s + aktywneZm(o).length + (o.kragZm ? 1 : 0), 0);
+  const sumaUsuniec = wybrane.reduce((s, o) => s + aktywneZm(o).filter(z=>z.wart===null && ["posiadane","posiadaneEvent"].includes(z.pole)).length, 0);
+  const sumaPominietych = wybrane.reduce((s,o)=>s+pomijane(o).size,0);
 
   const zastosuj = async () => {
     if (!plan || sumaZmian === 0 || plan.niepotwierdzona.length || stosuje) return;
     if (!window.confirm(`Zapisać ${sumaZmian} zmian dla ${wybrane.length} osób?${sumaUsuniec ? `\n\nUWAGA: ${sumaUsuniec} kart zostanie USUNIĘTYCH (skan nie widzi ich u gracza).` : ""}\n\nPrzed zapisem zostanie zrobiony automatyczny backup.`)) return;
     setStosuje(true);
     try {
-      const ok = await zapiszKartyHurtem(wybrane.flatMap(o => o.zm), wybrane.flatMap(o => o.kragZm ? [o.kragZm] : []));
+      const ok = await zapiszKartyHurtem(wybrane.flatMap(aktywneZm), wybrane.flatMap(o => o.kragZm ? [o.kragZm] : []));
       alert(ok ? `✅ Zapisano ${sumaZmian} zmian.` : "❌ Nie zapisano zmian. Wczytaj skan ponownie.");
       if (ok) setPlan(null);
     } catch (e) { alert("❌ Błąd: " + e.message); }
@@ -4808,6 +4816,7 @@ function ImportSkanu({dane, daneEvent}) {
       {plan && (
         <div>
           <div style={{fontSize:11,color:"var(--muted)",marginBottom:6}}>Skan z: {plan.data ? new Date(plan.data).toLocaleString("pl-PL") : "?"}</div>
+          <div style={{fontSize:11,color:"#fa0",marginBottom:6}}>Przed skanowaniem pobierz świeży katalog. Data raportu nie gwarantuje aktualności wznowionych kolekcji.</div>
           {plan.niepotwierdzona.length > 0 && (
             <div style={{fontSize:11,color:"#fa0",background:"rgba(255,170,0,0.08)",border:"1px solid #fa04",borderRadius:6,padding:8,marginBottom:8}}>
               ⚠️ Kolejność kart w {plan.niepotwierdzona.length} taliach nie została potwierdzona w skanerze (klawisz „v”). Zrób to przed pierwszym importem.
@@ -4816,6 +4825,7 @@ function ImportSkanu({dane, daneEvent}) {
           {plan.ostrzezenia.map((t, i) => (
             <div key={i} style={{fontSize:11,color:"#fa0",marginBottom:4}}>⚠️ {t}</div>
           ))}
+          {sumaPominietych > 0 && <div style={{color:"#fa0",fontSize:12,marginBottom:8}}>⚠️ {sumaPominietych} usunięć kart pominiętych domyślnie. Zaznacz tylko te, które sprawdzono w grze. Reset przy zmianie kręgu pozostaje niepodzielny.</div>}
           {plan.osoby.map(o => {
             const d = o.detal;
             const wyl = !!wylaczone[o.id];
@@ -4831,6 +4841,12 @@ function ImportSkanu({dane, daneEvent}) {
                   <span style={{fontSize:11,color:"#888"}}>−{d.dupUsuniete.length} dup.</span>
                   <button onClick={()=>setSzczegoly(szczegoly===o.id?null:o.id)} style={{fontSize:10,padding:"2px 8px",background:"none",border:"1px solid #444",borderRadius:4,color:"#aaa",cursor:"pointer"}}>{szczegoly===o.id?"ukryj":"szczegóły"}</button>
                 </div>
+                {usuniecia(o).length > 0 && <div style={{margin:"6px 0 6px 24px",fontSize:12,color:"#fa0"}}>
+                  {usuniecia(o).map(z => <label key={kluczUsuniecia(z)} style={{display:"block",marginBottom:4}}>
+                    <input type="checkbox" disabled={wyl || stosuje} checked={!!usunPotw[kluczUsuniecia(z)]} onChange={e=>{const checked=e.target.checked;setUsunPotw(old=>({...old,[kluczUsuniecia(z)]:checked}));}}/>
+                    Potwierdzam brak: {z.kontrola.karta} ({z.doc === "event" ? "event" : "główna"}, {(z.doc === "event" ? daneEvent?.talieEvent : dane.talie)?.find(t=>String(t.id)===String(z.kontrola.taliaId))?.nazwa || z.kontrola.taliaId})
+                  </label>)}
+                </div>}
                 {(o.brakuje.length > 0 || o.doSprawdzenia.length > 0) && (
                   <div style={{fontSize:10,color:"#fa0",marginTop:3,marginLeft:24}}>
                     {o.brakuje.length > 0 && <>Niezeskanowane talie: {o.brakuje.join(", ")}. </>}
