@@ -90,3 +90,34 @@ test("Legacy backup replaces card maps without removing unrelated fields",async(
   assert.deepEqual((await read(mainRef)).walki,[1]);
   assert.deepEqual(await read(eventRef),event);
 });
+
+const runChange={id:1,nazwa:"Test",przed:1,run:2,karty:[{taliaId:"t",karta:"Card",mam:true,dup:true,status:"posiada",nowyDup:false}]};
+test("Run advance and card update are atomic",async()=>{
+  await api.zapiszKartyHurtem([z],[runChange]);
+  const d=await read(mainRef);
+  assert.equal(d.czlonkowie[0].krag,2);
+  assert.deepEqual(d.duplikaty,{});
+  assert.deepEqual((await backups())[0].data().main,main);
+});
+test("Older or changed run cannot overwrite cards",async()=>{
+  const changed={...main,czlonkowie:[{id:1,nazwa:"Test",krag:3}]};
+  await setDoc(mainRef,changed);
+  await assert.rejects(api.zapiszKartyHurtem([z],[runChange]));
+  assert.deepEqual(await read(mainRef),changed);
+});
+test("Run advance requires full matching collection",async()=>{
+  await assert.rejects(api.zapiszKartyHurtem([],[runChange]));
+  await assert.rejects(api.zapiszKartyHurtem([z],[{...runChange,karty:[]}]));
+  assert.deepEqual(await read(mainRef),main);
+});
+test("Run-only update preserves event run",async()=>{
+  await setDoc(mainRef,{...main,czlonkowie:[{id:1,nazwa:"Test",kragEvent:3}]});
+  await api.zapiszKartyHurtem([],[{...runChange,karty:[{...runChange.karty[0],nowyDup:true}]}]);
+  assert.deepEqual((await read(mainRef)).czlonkowie,[{id:1,nazwa:"Test",kragEvent:3,krag:2}]);
+});
+test("Backup failure blocks run and card writes",async()=>{
+  const blocked={...main,testBlockBackup:true};
+  await setDoc(mainRef,blocked);
+  await assert.rejects(api.zapiszKartyHurtem([z],[runChange]));
+  assert.deepEqual(await read(mainRef),blocked);
+});

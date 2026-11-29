@@ -1,8 +1,8 @@
 name: Firestore integration (emulator only)
 on:
   push:
-    branches: ['fix/backup-scanner-safety']
-    paths: ['src/firebase.js','tests/**','.github/workflows/firestore-emulator.yml']
+    branches: ['fix/backup-scanner-safety','fix/scanner-run-import','main']
+    paths: ['src/App.js','src/firebase.js','tests/**','.github/workflows/firestore-emulator.yml']
   workflow_dispatch:
 permissions:
   contents: read

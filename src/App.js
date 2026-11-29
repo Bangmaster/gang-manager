@@ -4667,7 +4667,7 @@ function ImportSkanu({dane, daneEvent}) {
     const mapuj = (t) => ({ id: t.id, numer: t.numer, nazwa: t.nazwa, karty: (t.karty || []).map(c => ({ nazwa: c.nazwa, typ: c.typ })) });
     const k = {
       wersja: 1, data: new Date().toISOString(),
-      czlonkowie: (dane.czlonkowie || []).map(c => ({ id: c.id, nazwa: c.nazwa })),
+      czlonkowie: (dane.czlonkowie || []).map(c => ({ id: c.id, nazwa: c.nazwa, krag: c.krag || 1, kragEvent: c.kragEvent || 1 })),
       talie: (dane.talie || []).map(mapuj),
       talieEvent: (daneEvent?.talieEvent || []).map(mapuj),
       posiadane: dane.posiadane || {}, duplikaty: dane.duplikaty || {},
@@ -4687,6 +4687,29 @@ function ImportSkanu({dane, daneEvent}) {
       const cz = (dane.czlonkowie || []).find(c => String(c.id) === String(oid));
       if (!cz) { ostrzezenia.push(`Osoba „${o.nazwa}” z pliku nie istnieje już w aplikacji — pominięto.`); return; }
       if (cz.nazwa !== o.nazwa) { ostrzezenia.push(`Nazwa osoby w pliku („${o.nazwa}”) różni się od nazwy w aplikacji („${cz.nazwa}”) — pominięto. Pobierz świeże dane dla skanera.`); return; }
+      const przedKrag = Number(cz.krag || 1);
+      const maRun = o.run !== undefined && o.run !== null;
+      const run = o.run;
+      if (maRun && (!Number.isInteger(run) || run < 1 || run > 5 || run < przedKrag)) {
+        ostrzezenia.push(`${cz.nazwa}: nieprawidłowy lub starszy krąg — pominięto całą kolekcję.`);
+        return;
+      }
+      const zwykle = Object.values(o.talie || {}).filter(r => r.typ === "zwykla");
+      const defTalie = dane.talie || [];
+      const pelna = zwykle.length === defTalie.length && defTalie.length > 0 &&
+        new Set(zwykle.map(r => String(r.talia_id))).size === defTalie.length &&
+        defTalie.every(t => {
+          const r = zwykle.find(x => String(x.talia_id) === String(t.id));
+          const nazwy = (t.karty || []).map(k => k.nazwa);
+          return r && Array.isArray(r.karty) && r.karty.length === nazwy.length &&
+            new Set(r.karty.map(k => k.nazwa)).size === nazwy.length &&
+            r.karty.every(k => nazwy.includes(k.nazwa) && ["posiada","brak"].includes(k.status) && typeof k.dup === "boolean" && (k.status !== "brak" || !k.dup));
+        });
+      const licznik = zwykle.reduce((sum,r) => sum + (Array.isArray(r.karty) ? r.karty.filter(k => k.status === "posiada").length : 0), 0);
+      if (maRun && (!pelna || o.kontrola_licznika !== "zgodny" || o.licznik_kart !== licznik || o.do_sprawdzenia?.length || o.brakuje?.length)) {
+        ostrzezenia.push(`${cz.nazwa}: niezweryfikowana kolekcja lub licznik — pominięto całą osobę.`);
+        return;
+      }
       const zm = [];
       const detal = { nowe: [], usuniete: [], dupNowe: [], dupUsuniete: [] };
       Object.values(o.talie || {}).forEach(r => {
@@ -4708,7 +4731,7 @@ function ImportSkanu({dane, daneEvent}) {
           const mam = !!stP[klucz];
           const dup = !!stD[klucz];
           const opis = `${r.nazwa}: ${k.nazwa}`;
-          const kontrola = { osobaId: cz.id, osoba: cz.nazwa, taliaId: def.id, karta: k.nazwa, mam, dup }; 
+          const kontrola = { osobaId: cz.id, osoba: cz.nazwa, taliaId: def.id, karta: k.nazwa, mam, dup, krag: Number(ev ? (cz.kragEvent || 1) : (cz.krag || 1)) }; 
           const offset = zm.length;
           if (k.status === "posiada") {
             if (!mam) { zm.push({doc: r.typ, pole: polaP, klucz, wart: true}); detal.nowe.push(opis); }
@@ -4722,7 +4745,13 @@ function ImportSkanu({dane, daneEvent}) {
         });
       });
       zm.forEach(z => { z.przed = z.wart === null; });
-      osoby.push({ id: cz.id, nazwa: cz.nazwa, zm, detal, doSprawdzenia: o.do_sprawdzenia || [], brakuje: o.brakuje || [] });
+      const kragZm = maRun && run > przedKrag ? {id:cz.id,nazwa:cz.nazwa,przed:przedKrag,run,
+        karty:zwykle.flatMap(r => r.karty.map(k => {
+          const t = defTalie.find(t => String(t.id) === String(r.talia_id));
+          const klucz = `${cz.id}_${t.id}_${k.nazwa}`;
+          return {taliaId:t.id,karta:k.nazwa,mam:!!dane.posiadane?.[klucz],dup:!!dane.duplikaty?.[klucz],status:k.status,nowyDup:k.dup};
+        }))} : null;
+      osoby.push({ id: cz.id, nazwa: cz.nazwa, zm, detal, kragZm, doSprawdzenia: o.do_sprawdzenia || [], brakuje: o.brakuje || [] });
     });
     return { osoby, ostrzezenia, niepotwierdzona: skan.niepotwierdzona_kolejnosc || [], data: skan.data };
   };
@@ -4745,7 +4774,7 @@ function ImportSkanu({dane, daneEvent}) {
   };
 
   const wybrane = plan ? plan.osoby.filter(o => !wylaczone[o.id]) : [];
-  const sumaZmian = wybrane.reduce((s, o) => s + o.zm.length, 0);
+  const sumaZmian = wybrane.reduce((s, o) => s + o.zm.length + (o.kragZm ? 1 : 0), 0);
   const sumaUsuniec = wybrane.reduce((s, o) => s + o.detal.usuniete.length, 0);
 
   const zastosuj = async () => {
@@ -4753,7 +4782,7 @@ function ImportSkanu({dane, daneEvent}) {
     if (!window.confirm(`Zapisać ${sumaZmian} zmian dla ${wybrane.length} osób?${sumaUsuniec ? `\n\nUWAGA: ${sumaUsuniec} kart zostanie USUNIĘTYCH (skan nie widzi ich u gracza).` : ""}\n\nPrzed zapisem zostanie zrobiony automatyczny backup.`)) return;
     setStosuje(true);
     try {
-      const ok = await zapiszKartyHurtem(wybrane.flatMap(o => o.zm));
+      const ok = await zapiszKartyHurtem(wybrane.flatMap(o => o.zm), wybrane.flatMap(o => o.kragZm ? [o.kragZm] : []));
       alert(ok ? `✅ Zapisano ${sumaZmian} zmian.` : "❌ Nie zapisano zmian. Wczytaj skan ponownie.");
       if (ok) setPlan(null);
     } catch (e) { alert("❌ Błąd: " + e.message); }
@@ -4795,6 +4824,7 @@ function ImportSkanu({dane, daneEvent}) {
                 <div style={{display:"flex",alignItems:"center",gap:8,flexWrap:"wrap"}}>
                   <input type="checkbox" checked={!wyl} onChange={()=>setWylaczone(w=>({...w,[o.id]:!w[o.id]}))}/>
                   <span style={{fontSize:13,color:"var(--text)",fontWeight:"bold",flex:1,minWidth:120}}>{o.nazwa}</span>
+                  {o.kragZm && <span style={{fontSize:11,color:"#da70d6",fontWeight:"bold"}}>Krąg K{o.kragZm.przed} → K{o.kragZm.run}</span>}
                   <span style={{fontSize:11,color:"#0c6"}}>+{d.nowe.length} kart</span>
                   <span style={{fontSize:11,color:d.usuniete.length?"#f55":"#555"}}>−{d.usuniete.length} kart</span>
                   <span style={{fontSize:11,color:"#87CEEB"}}>+{d.dupNowe.length} dup.</span>
@@ -4812,7 +4842,7 @@ function ImportSkanu({dane, daneEvent}) {
                     {[["Nowe karty",d.nowe,"#0c6"],["Karty do usunięcia",d.usuniete,"#f55"],["Nowe duplikaty",d.dupNowe,"#87CEEB"],["Znikające duplikaty",d.dupUsuniete,"#888"]].map(([t,l,k])=> l.length>0 && (
                       <div key={t} style={{marginBottom:4}}><b style={{color:k}}>{t} ({l.length}):</b> {l.slice(0,60).join(" · ")}{l.length>60?" …":""}</div>
                     ))}
-                    {o.zm.length===0 && <div>Brak różnic względem aplikacji.</div>}
+                    {o.zm.length===0 && !o.kragZm && <div>Brak różnic względem aplikacji.</div>}
                   </div>
                 )}
               </div>

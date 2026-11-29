@@ -771,8 +771,14 @@ export async function zapiszTaktyke(dane) {
 // zmiany: [{doc:"zwykla"|"event", pole:"posiadane"|"duplikaty"|"posiadaneEvent"|"duplikatyEvent", klucz, wart:true|null}]
 // Używa updateDoc + FieldPath, więc usuwa klucze naprawdę (setDoc+merge nie usuwa kluczy z mapy)
 // i działa też dla nazw kart zawierających kropki.
-export async function zapiszKartyHurtem(zmiany) {
-  if (!Array.isArray(zmiany) || !zmiany.length) return false;
+export async function zapiszKartyHurtem(zmiany, kregi = []) {
+  if (!Array.isArray(zmiany) || !Array.isArray(kregi)) throw new Error("Nieprawidłowy format skanu.");
+  if (!zmiany.length && !kregi.length) return false;
+  const ids = new Set();
+  for (const k of kregi) {
+    if (!k || !Number.isInteger(k.przed) || !Number.isInteger(k.run) || k.przed < 1 || k.run > 5 || k.run <= k.przed || !Array.isArray(k.karty) || ids.has(String(k.id))) throw new Error("Nieprawidłowa zmiana kręgu.");
+    ids.add(String(k.id));
+  }
   const seen = new Set();
   for (const z of zmiany) {
     const allowed = z.doc === "event" ? ["posiadaneEvent", "duplikatyEvent"] : z.doc === "zwykla" ? ["posiadane", "duplikaty"] : [];
@@ -788,6 +794,25 @@ export async function zapiszKartyHurtem(zmiany) {
     const event = await tx.get(EVENT_DOC);
     if (!main.exists() || czyDomyslneDane(main.data())) throw new Error("Brak wiarygodnych danych głównych.");
     if (!event.exists() && zmiany.some(z => z.doc === "event")) throw new Error("Brak danych eventu.");
+    const mainData = main.data();
+    const members = mainData.czlonkowie || [];
+    for (const k of kregi) {
+      const member = members.find(c => String(c.id) === String(k.id));
+      if (!member || member.nazwa !== k.nazwa || Number(member.krag || 1) !== k.przed) throw new Error("Krąg lub gracz zmienił się po podglądzie.");
+      const expected = (mainData.talie || []).flatMap(t => (t.karty || []).map(c => JSON.stringify([String(t.id),c.nazwa])));
+      const seenCards = new Set();
+      for (const c of k.karty) {
+        const cardId = JSON.stringify([String(c.taliaId),c.karta]);
+        const key = `${member.id}_${c.taliaId}_${c.karta}`;
+        if (!expected.includes(cardId) || seenCards.has(cardId) || typeof c.mam !== "boolean" || typeof c.dup !== "boolean" || typeof c.nowyDup !== "boolean" || !["posiada","brak"].includes(c.status) || (c.status === "brak" && c.nowyDup) || !!mainData.posiadane?.[key] !== c.mam || !!mainData.duplikaty?.[key] !== c.dup) throw new Error("Kolekcja zmieniła się po podglądzie lub jest nieprawidłowa.");
+        seenCards.add(cardId);
+        for (const [pole,old,next] of [["posiadane",c.mam,c.status==="posiada"],["duplikaty",c.dup,c.nowyDup]]) {
+          const change = zmiany.find(z => z.doc === "zwykla" && z.pole === pole && z.klucz === key);
+          if ((old !== next && (!change || (change.wart === true) !== next)) || (old === next && change)) throw new Error("Zmiana kręgu wymaga kompletnej zgodnej kolekcji.");
+        }
+      }
+      if (!expected.length || seenCards.size !== expected.length) throw new Error("Niepełna kolekcja przy zmianie kręgu.");
+    }
     for (const [ref, snap, typ] of [[GANG_DOC, main, "zwykla"], [EVENT_DOC, event, "event"]]) {
       const lista = zmiany.filter(z => z.doc === typ);
       const data = snap.data() || {};
@@ -798,13 +823,14 @@ export async function zapiszKartyHurtem(zmiany) {
         const p = typ === "event" ? "posiadaneEvent" : "posiadane";
         const d = typ === "event" ? "duplikatyEvent" : "duplikaty";
         if (!k || !member || member.nazwa !== k.osoba || !deck || !deck.karty?.some(c => c.nazwa === k.karta) ||
-            z.klucz !== `${member.id}_${deck.id}_${k.karta}` || !!data[p]?.[z.klucz] !== k.mam ||
+            z.klucz !== `${member.id}_${deck.id}_${k.karta}` || (k.krag !== undefined && Number(member[typ === "event" ? "kragEvent" : "krag"] || 1) !== k.krag) || !!data[p]?.[z.klucz] !== k.mam ||
             !!data[d]?.[z.klucz] !== k.dup || !!data[z.pole]?.[z.klucz] !== z.przed) {
           throw new Error("Dane lub katalog zmieniły się po podglądzie. Wczytaj skan ponownie.");
         }
       }
-      if (lista.length) {
+      if (lista.length || (typ === "zwykla" && kregi.length)) {
         const fields = {};
+        if (typ === "zwykla" && kregi.length) fields.czlonkowie = members.map(c => { const k = kregi.find(k => String(k.id) === String(c.id)); return k ? {...c,krag:k.run} : c; });
         for (const z of lista) {
           if (!fields[z.pole]) fields[z.pole] = { ...(data[z.pole] || {}) };
           if (z.wart === null) delete fields[z.pole][z.klucz];
