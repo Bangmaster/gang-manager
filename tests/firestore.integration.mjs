@@ -121,3 +121,57 @@ test("Backup failure blocks run and card writes",async()=>{
   await assert.rejects(api.zapiszKartyHurtem([z],[runChange]));
   assert.deepEqual(await read(mainRef),blocked);
 });
+
+const rozpiska={idRozpiski:"r1",wersjaRozpiski:0,data:"2026-01-01T10:00:00Z",typWymiany:"złote",wymiany:[{od:"Test",do:"A",karta:"X",talia:"T"},{od:"Joker",do:"B",karta:"Y",talia:"T"}],potwierdzone:{}};
+const ocz={id:"r1",wersja:0};
+const seed=()=>setDoc(mainRef,{...main,aktywnaWymiana:rozpiska});
+test("Concurrent confirmations and audit entries survive",async()=>{
+  await seed();
+  assert.deepEqual(await Promise.all([api.ustawPotwierdzenie("Test",true,ocz,"Test"),api.ustawPotwierdzenie("Joker",true,ocz,"Joker")]),[true,true]);
+  const w=(await read(mainRef)).aktywnaWymiana;
+  assert.deepEqual(w.potwierdzone,{Test:true,Joker:true});
+  assert.equal(Object.keys(w.logiPotwierdzen).length,2);
+  assert.ok(api.logiRozpiski(w).every(l=>l.czas>0));
+});
+test("Old schedule cannot be confirmed",async()=>{
+  await seed();
+  assert.equal(await api.ustawPotwierdzenie("Test",true,{id:"old",wersja:0},"Test"),"brak");
+  assert.deepEqual((await read(mainRef)).aktywnaWymiana.potwierdzone,{});
+});
+test("Replacement resets confirmation and invalidates old version",async()=>{
+  await seed();
+  assert.equal(await api.ustawPotwierdzenie("Test",true,ocz,"Test"),true);
+  assert.equal(await api.ustawWymianyAktywnej(rozpiska.wymiany,"Test",ocz,"admin"),true);
+  assert.equal(await api.ustawPotwierdzenie("Test",true,ocz,"Test"),"brak");
+  const w=(await read(mainRef)).aktywnaWymiana;
+  assert.equal(w.potwierdzone.Test,false);
+  assert.equal(w.wersjaRozpiski,1);
+  assert.equal(Object.keys(w.logiPotwierdzen).length,2);
+});
+test("Canonical nick and undo preserve audit",async()=>{
+  await seed();
+  assert.equal(await api.ustawPotwierdzenie("test",true,ocz,"test"),true);
+  assert.equal(await api.ustawPotwierdzenie("Test",false,ocz,"admin"),true);
+  const w=(await read(mainRef)).aktywnaWymiana;
+  assert.deepEqual(w.potwierdzone,{Test:false});
+  assert.deepEqual(Object.values(w.logiPotwierdzen).map(l=>l.typ).sort(),["cofniecie","potwierdzenie"]);
+});
+test("Closing archives actual server state and audit",async()=>{
+  await seed();
+  assert.equal(await api.ustawPotwierdzenie("Test",true,ocz,"Test"),true);
+  assert.equal(await api.zapiszRozpiske(null,ocz,"admin"),true);
+  assert.equal((await read(mainRef)).aktywnaWymiana,null);
+  const h=await api.pobierzHistorieWymian();
+  assert.equal(h[0].potwierdzone.Test,true);
+  assert.equal(h[0].logiPotwierdzen.length,1);
+  assert.ok(h[0].logiPotwierdzen[0].czas>0);
+});
+test("Publishing replaces the whole map without stale flags",async()=>{
+  await seed();
+  assert.equal(await api.ustawPotwierdzenie("Test",true,ocz,"Test"),true);
+  assert.equal(await api.zapiszRozpiske(rozpiska,ocz,"admin"),true);
+  const w=(await read(mainRef)).aktywnaWymiana;
+  assert.notEqual(w.idRozpiski,"r1");
+  assert.deepEqual(w.potwierdzone,{});
+  assert.equal(Object.keys(w.logiPotwierdzen).length,1);
+});

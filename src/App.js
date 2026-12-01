@@ -2,7 +2,7 @@ import React, { useState, useEffect, useRef, useMemo, startTransition } from "re
 
 import { createPortal } from "react-dom";
 import "./gangStyles.css";
-import { loadGangData, saveGangData, subscribeGangData, setCardField, setStructure, ustawPotwierdzenie, ustawWymianyAktywnej, setOnline, setOffline, subscribeOnline, zapiszKalendarz, subscribeKalendarz, zapiszLog, subscribeLogi, getFingerprint, pobierzFingerprinty, zapiszFingerprint, zapiszHistorieWymian, pobierzHistorieWymian, subscribeHistoria, obliczLicznikOtrzymanych, zablokujUrządzenie, odblokujUrządzenie, pobierzZablokowane, subscribeZablokowane, zapiszArchiwumWalk, subscribeArchiwumWalk, zapiszWiadomosc, subscribeChat, pobierzPelnyBackup, przywrocPelnyBackup, zapiszAutoBackup, zapiszKartyHurtem, pobierzListeBackupow, przywrocAutoBackup, zapiszPin, sprawdzPin, maPin, resetujPin, pobierzStatusyPinow, registerFCMToken, unregisterFCMToken, onForegroundMessage, loadEventData, setEventCardField, setEventStructure, subscribeEventData } from "./firebase"; // eslint-disable-line no-unused-vars
+import { loadGangData, saveGangData, subscribeGangData, setCardField, setStructure, ustawPotwierdzenie, ustawWymianyAktywnej, zapiszRozpiske, logiRozpiski, setOnline, setOffline, subscribeOnline, zapiszKalendarz, subscribeKalendarz, zapiszLog, subscribeLogi, getFingerprint, pobierzFingerprinty, zapiszFingerprint, zapiszHistorieWymian, pobierzHistorieWymian, subscribeHistoria, obliczLicznikOtrzymanych, zablokujUrządzenie, odblokujUrządzenie, pobierzZablokowane, subscribeZablokowane, zapiszArchiwumWalk, subscribeArchiwumWalk, zapiszWiadomosc, subscribeChat, pobierzPelnyBackup, przywrocPelnyBackup, zapiszAutoBackup, zapiszKartyHurtem, pobierzListeBackupow, przywrocAutoBackup, zapiszPin, sprawdzPin, maPin, resetujPin, pobierzStatusyPinow, registerFCMToken, unregisterFCMToken, onForegroundMessage, loadEventData, setEventCardField, setEventStructure, subscribeEventData } from "./firebase"; // eslint-disable-line no-unused-vars
 import OcrView from "./OcrView";
 import WalkiView from "./WalkiView";
 import GangiView from "./GangiView";
@@ -817,9 +817,9 @@ function App() {
   };
 
   // Zapis strukturalny (talie, członkowie)
-  const zapiszPotwierdzenie = async (nick, wartosc) => {
+  const zapiszPotwierdzenie = async (nick, wartosc, ocz) => {
     setStatusZapisu("⏳ Zapisywanie...");
-    const ok = await ustawPotwierdzenie(nick, wartosc);
+    const ok = await ustawPotwierdzenie(nick, wartosc, ocz, zalogowany?.login);
     if (ok === "brak") {
       setStatusZapisu("");
       alert("Ta wymiana została już zamknięta lub zmieniona przez admina.");
@@ -835,9 +835,9 @@ function App() {
     return true;
   };
 
-  const zapiszWymianyAkt = async (wymiany, resetNick) => {
+  const zapiszWymianyAkt = async (wymiany, resetNick, ocz) => {
     setStatusZapisu("⏳ Zapisywanie...");
-    const ok = await ustawWymianyAktywnej(wymiany, resetNick);
+    const ok = await ustawWymianyAktywnej(wymiany, resetNick, ocz, zalogowany?.login);
     setStatusZapisu(ok === true ? "✓ Zapisano" : "❌ Błąd");
     setTimeout(() => setStatusZapisu(""), 1200);
     return ok === true;
@@ -845,7 +845,13 @@ function App() {
 
   const zapiszStrukture = async (pole, wartosc) => {
     setStatusZapisu("⏳ Zapisywanie...");
-    const ok = await setStructure(pole, wartosc);
+    const aktualna=dane?.aktywnaWymiana;
+    const ocz=aktualna?{id:aktualna.idRozpiski||aktualna.data,wersja:Number(aktualna.wersjaRozpiski||0)}:null;
+    const ok = pole==="aktywnaWymiana" ? await zapiszRozpiske(wartosc,ocz,zalogowany?.login) : await setStructure(pole, wartosc);
+    if(pole==="aktywnaWymiana" && ok!==true) {
+      setStatusZapisu("❌ Błąd");
+      throw new Error(ok==="brak"?"Rozpiska zmieniła się. Odśwież widok i spróbuj ponownie.":"Nie udało się zapisać rozpiski.");
+    }
     if (ok === "konflikt") {
       setStatusZapisu("⚠️ Ktoś właśnie zmienił te dane");
       alert("⚠️ Ktoś inny właśnie zmienił te same dane. Odświeżyłem widok do najnowszej wersji — powtórz swoją zmianę, żeby nie nadpisać cudzej.");
@@ -3622,6 +3628,8 @@ function AktywnaWymiana({aktywnaWymiana,zalogowany,czlonkowie,talie,posiadane,du
   const [zamykanie,setZamykanie]=useState(false);
   const [podmienIdx,setPodmienIdx]=useState(null);
   const [streak, setStreak] = useState(0);
+  const [zapisPotw,setZapisPotw]=useState(false);
+  const blokadaPotw=useRef(false);
 
   const loginLowerHook = normalizuj(zalogowany.login);
   useEffect(() => {
@@ -3660,14 +3668,22 @@ function AktywnaWymiana({aktywnaWymiana,zalogowany,czlonkowie,talie,posiadane,du
   const mojKluczPotw = Object.keys(potwierdzone)
     .find(k => normalizuj(k) === loginLower) || zalogowany.login;
 
-  const czyPotwierdzilem=potwierdzone[mojKluczPotw];
+  const czyPotwierdzilem=potwierdzone[mojNick] ?? potwierdzone[mojKluczPotw];
+  const ocz={id:aktywnaWymiana.idRozpiski||data,wersja:Number(aktywnaWymiana.wersjaRozpiski||0)};
+  const statusNadawcy=n=>!!(potwierdzone[n] ?? Object.entries(potwierdzone).find(([k])=>normalizuj(k)===normalizuj(n))?.[1]);
+  const bezpiecznePotw=async(nick,wartosc)=>{
+    if(blokadaPotw.current) return false;
+    blokadaPotw.current=true;setZapisPotw(true);
+    try{return await zapiszPotwierdzenie(nick,wartosc,ocz);}
+    finally{blokadaPotw.current=false;setZapisPotw(false);}
+  };
   const poNadawcach={};
   wymiany.forEach((w,i)=>{
     if(!poNadawcach[w.od]) poNadawcach[w.od]=[];
     poNadawcach[w.od].push({...w,_idx:i});
   });
   const mojePozycje = poNadawcach[mojNick];
-  const potwierdzonychCount=Object.keys(potwierdzone).filter(k=>potwierdzone[k]).length;
+  const potwierdzonychCount=Object.keys(poNadawcach).filter(statusNadawcy).length;
 
 
   const wszystkichNadawcow=Object.keys(poNadawcach).length;
@@ -3675,7 +3691,7 @@ function AktywnaWymiana({aktywnaWymiana,zalogowany,czlonkowie,talie,posiadane,du
   const potwierdz=async()=>{
     zapiszAutoBackup("potwierdzenie");
     // 1. Oznacz jako potwierdzone (tylko moje pole) — efekty dopiero po udanym zapisie
-    const zapisano = await zapiszPotwierdzenie(mojNick,true);
+    const zapisano = await bezpiecznePotw(mojNick,true);
     if(!zapisano) return;
     playSound("success");
     launchConfetti(2000);
@@ -3696,7 +3712,7 @@ function AktywnaWymiana({aktywnaWymiana,zalogowany,czlonkowie,talie,posiadane,du
     }
   };
   const potwierdzeZaKogos=async(nadawca,wartoscPotw)=>{
-    const zapisano = await zapiszPotwierdzenie(nadawca,wartoscPotw);
+    const zapisano = await bezpiecznePotw(nadawca,wartoscPotw);
     if(!zapisano) return;
     // Jeśli admin potwierdza (nie cofa) — zaznacz kartę w danych gangu
     if(wartoscPotw&&zapiszKarte){
@@ -3715,14 +3731,13 @@ function AktywnaWymiana({aktywnaWymiana,zalogowany,czlonkowie,talie,posiadane,du
     }
   };
   const cofnijPotwierdzenie=async()=>{
-    await zapiszPotwierdzenie(mojNick,false);
+    await bezpiecznePotw(mojNick,false);
   };
 
   const zamknijWymiane=async()=>{
     if(!window.confirm("Zamknąć aktywną wymianę? Zniknie dla wszystkich.")) return;
     setZamykanie(true);
-    await zapiszAktywna(null);
-    setZamykanie(false);
+    try { await zapiszAktywna(null); } catch(e) { alert(e.message); } finally {setZamykanie(false);}
   };
 
   // Znajdź alternatywy dla dawcy (karta wpadła z paczki)
@@ -3798,13 +3813,13 @@ function AktywnaWymiana({aktywnaWymiana,zalogowany,czlonkowie,talie,posiadane,du
     const noweWymiany=[...wymiany];
     noweWymiany[staryIdx]={...nowaWymiana};
     // Resetuj potwierdzenie dawcy bo musi wysłać inną kartę (zapis tylko tych pól)
-    await zapiszWymianyAkt(noweWymiany,nowaWymiana.od);
-    setPodmienIdx(null);
+    if(await zapiszWymianyAkt(noweWymiany,nowaWymiana.od,ocz)) setPodmienIdx(null);
+    else alert("Rozpiska zmieniła się lub zapis nie powiódł się.");
   };
 
   const usunWymiane=async(idx)=>{
     const noweWymiany=wymiany.filter((_,i)=>i!==idx);
-    await zapiszWymianyAkt(noweWymiany);
+    if(!await zapiszWymianyAkt(noweWymiany,null,ocz)) {alert("Rozpiska zmieniła się lub zapis nie powiódł się.");return;}
     if(podmienIdx===idx) setPodmienIdx(null);
   };
 
@@ -3842,6 +3857,8 @@ function AktywnaWymiana({aktywnaWymiana,zalogowany,czlonkowie,talie,posiadane,du
                   typWymiany:aktywnaWymiana.typWymiany,
                   wymiany:aktywnaWymiana.wymiany||[],
                   potwierdzone:aktywnaWymiana.potwierdzone||{},
+                  idRozpiski:aktywnaWymiana.idRozpiski||aktywnaWymiana.data,
+                  logiPotwierdzen:logiRozpiski(aktywnaWymiana),
                   potwierdzonychCount:Object.values(aktywnaWymiana.potwierdzone||{}).filter(Boolean).length,
                   lacznieWymian:(aktywnaWymiana.wymiany||[]).length,
                 };
@@ -3900,7 +3917,7 @@ function AktywnaWymiana({aktywnaWymiana,zalogowany,czlonkowie,talie,posiadane,du
           ))}
           <div style={{marginTop:12}}>
             {!czyPotwierdzilem?(
-              <button onClick={potwierdz} style={{
+              <button onClick={potwierdz} disabled={zapisPotw} style={{
                 width:"100%",padding:12,
                 background:"linear-gradient(135deg,#0c6,#0fa)",
                 border:"none",borderRadius:8,color:"#000",fontSize:14,fontWeight:"bold",
@@ -3908,10 +3925,10 @@ function AktywnaWymiana({aktywnaWymiana,zalogowany,czlonkowie,talie,posiadane,du
                 animation:"pulseGreen 1.5s ease-in-out 5",
                 boxShadow:"0 0 20px rgba(0,200,100,0.4)",
               }}>
-                ✅ Potwierdzam — wysłałem kartę!
+                {zapisPotw?"⏳ Zapisuję na serwerze...":"✅ Potwierdzam — wysłałem kartę!"}
               </button>
             ):(
-              <button onClick={cofnijPotwierdzenie} style={{width:"100%",padding:8,background:"var(--card)",border:"1px solid #333",borderRadius:8,color:"var(--muted)",fontSize:12,cursor:"pointer"}}>
+              <button onClick={cofnijPotwierdzenie} disabled={zapisPotw} style={{width:"100%",padding:8,background:"var(--card)",border:"1px solid #333",borderRadius:8,color:"var(--muted)",fontSize:12,cursor:"pointer"}}>
                 ↩️ Cofnij potwierdzenie
               </button>
             )}
@@ -3931,13 +3948,13 @@ function AktywnaWymiana({aktywnaWymiana,zalogowany,czlonkowie,talie,posiadane,du
         </div>
 
         {Object.entries(poNadawcach).sort(([a],[b])=>(potwierdzone[b]?1:0)-(potwierdzone[a]?1:0)).map(([nadawca,ws])=>{
-          const potw=potwierdzone[nadawca];
+          const potw=statusNadawcy(nadawca);
           return (
             <div key={nadawca} style={{background:potw?"rgba(0,200,100,0.06)":"rgba(255,255,255,0.02)",borderLeft:`3px solid ${potw?"#0c6":"#333"}`,borderRadius:6,marginBottom:6,overflow:"hidden"}}>
               {/* Nagłówek nadawcy */}
               <div style={{display:"flex",alignItems:"center",gap:8,padding:"8px 10px"}}>
                 {isAdmin?(
-                  <button onClick={()=>potwierdzeZaKogos(nadawca,!potw)}
+                  <button disabled={zapisPotw} onClick={()=>potwierdzeZaKogos(nadawca,!potw)}
                     style={{fontSize:16,background:"none",border:"none",cursor:"pointer",padding:0}}
                     title={potw?"Cofnij potwierdzenie":"Potwierdź za tę osobę"}>
                     {potw?"✅":"⏳"}
@@ -4027,11 +4044,31 @@ function AktywnaWymiana({aktywnaWymiana,zalogowany,czlonkowie,talie,posiadane,du
           );
         })}
       </div>
+      {zalogowany.rola==="admin"&&<LogiRozpiskiPanel logi={logiRozpiski(aktywnaWymiana)}/>}
     </div>
   );
 }
 
 // ============================================================
+function LogiRozpiskiPanel({logi=[]}) {
+  const [filtr,setFiltr]=useState("all");
+  const nazwy={publikacja:"Opublikowano rozpiskę",potwierdzenie:"Potwierdzono wysyłkę",cofniecie:"Cofnięto potwierdzenie",podmiana:"Podmieniono kartę — reset potwierdzenia",usuniecie_pozycji:"Usunięto pozycję"};
+  return <div style={{marginTop:16,padding:12,border:"1px solid var(--border)",borderRadius:10}}>
+    <div style={{fontWeight:"bold",color:"var(--accent)",marginBottom:8}}>🕒 Historia operacji rozpiski (admin)</div>
+    <select value={filtr} onChange={e=>setFiltr(e.target.value)} style={{marginBottom:8,background:"var(--card)",color:"var(--text)"}}>
+      <option value="all">Wszystkie</option><option value="potwierdzenie">Potwierdzenia</option><option value="cofniecie">Cofnięcia</option><option value="podmiana">Podmiany</option><option value="usuniecie_pozycji">Usunięcia</option>
+    </select>
+    <div style={{maxHeight:320,overflowY:"auto",fontSize:12}}>
+      {logi.filter(l=>filtr==="all"||l.typ===filtr).map((l,i)=><div key={i} style={{padding:"7px 0",borderBottom:"1px solid var(--border)"}}>
+        <span style={{color:"var(--muted)"}}>{l.czas?new Date(l.czas).toLocaleString("pl-PL"):"Oczekuje na czas serwera"}</span>{" · "}
+        <b>{l.kto}</b>{" — "}{nazwy[l.typ]||l.typ}{l.nick&&" ("+l.nick+")"}
+      </div>)}
+      {!logi.length&&<div>Brak zapisanych operacji od aktualizacji aplikacji.</div>}
+    </div>
+    <div style={{fontSize:10,color:"var(--muted)",marginTop:8}}>Log pokazuje zapis w aplikacji, nie wysłanie karty w grze. Brak internetu może uniemożliwić zapis.</div>
+  </div>;
+}
+
 // TESTY — wszystkie eksperymenty
 // ============================================================
 function TestyView({daneEvent=null,talie,czlonkowie,posiadane,duplikaty,zapiszKarte,zapiszStrukture,aktywnaWymiana,walki,typWymiany,dane,isAdmin=false,zablokowane=[],onZablokuj,onOdblokuj,zalogowany={},historiaWymian=[],statusOnline={},historiaPush=[],archiwumWalk=[]}) {
@@ -4075,7 +4112,7 @@ function TestyView({daneEvent=null,talie,czlonkowie,posiadane,duplikaty,zapiszKa
 
       {tryb==="szybkie"&&<SzybkieWprowadzanie talie={talie} czlonkowie={czlonkowie} posiadane={posiadane} duplikaty={duplikaty} zapiszKarte={zapiszKarte} wybranaOsoba={wybranaOsoba} setWybranaOsoba={setWybranaOsoba} wybranaTalia={wybranaTalia} setWybranaTalia={setWybranaTalia}/>}
       {tryb==="postep"&&<PostepSezonu talie={talie} czlonkowie={czlonkowie} posiadane={posiadane}/>}
-      {tryb==="historia"&&<HistoriaWymian zapiszStrukture={zapiszStrukture} aktywnaWymiana={aktywnaWymiana} czlonkowie={czlonkowie}/>}
+      {tryb==="historia"&&<HistoriaWymian pokazLogi={zalogowany.rola==="admin"} zapiszStrukture={zapiszStrukture} aktywnaWymiana={aktywnaWymiana} czlonkowie={czlonkowie}/>}
       {tryb==="reset"&&<ResetSezonu talie={talie} czlonkowie={czlonkowie} zapiszStrukture={zapiszStrukture} walki={dane.walki||[]}/>}
       {tryb==="backup"&&<><BackupDanych dane={dane} zapiszStrukture={zapiszStrukture}/><ImportSkanu dane={dane} daneEvent={daneEvent}/></>}
       {tryb==="push"&&<PowiadomieniaPush zalogowany={zalogowany} isAdmin={isAdmin} historiaPush={historiaPush}/>}
@@ -4436,7 +4473,7 @@ function PostepSezonu({talie,czlonkowie,posiadane}) {
 // ============================================================
 // HISTORIA WYMIAN
 // ============================================================
-function HistoriaWymian({zapiszStrukture,aktywnaWymiana,czlonkowie=[]}) {
+function HistoriaWymian({zapiszStrukture,aktywnaWymiana,czlonkowie=[],pokazLogi=false}) {
   const [historia,setHistoria]=useState([]);
 
   useEffect(()=>{
@@ -4472,6 +4509,8 @@ function HistoriaWymian({zapiszStrukture,aktywnaWymiana,czlonkowie=[]}) {
       typWymiany:aktywnaWymiana.typWymiany,
       wymiany:aktywnaWymiana.wymiany||[],
       potwierdzone:aktywnaWymiana.potwierdzone||{},
+      idRozpiski:aktywnaWymiana.idRozpiski||aktywnaWymiana.data,
+      logiPotwierdzen:logiRozpiski(aktywnaWymiana),
       potwierdzonychCount:Object.values(aktywnaWymiana.potwierdzone||{}).filter(Boolean).length,
       lacznieWymian:(aktywnaWymiana.wymiany||[]).length,
     };
@@ -4581,6 +4620,7 @@ function HistoriaWymian({zapiszStrukture,aktywnaWymiana,czlonkowie=[]}) {
               }}>{x.od}→{x.do}</span>
             ))}
           </div>
+          {pokazLogi&&Array.isArray(w.logiPotwierdzen)&&<LogiRozpiskiPanel logi={w.logiPotwierdzen}/>}
         </div>
       ))}
     </div>

@@ -1,6 +1,6 @@
 import { initializeApp } from "firebase/app";
 import { getMessaging, getToken, onMessage } from "firebase/messaging";
-import { getFirestore, doc, setDoc, onSnapshot, getDoc, updateDoc, deleteField, arrayUnion, collection, addDoc, getDocs, query, orderBy, limit as firestoreLimit, deleteDoc, FieldPath, writeBatch, runTransaction, getDocFromServer } from "firebase/firestore";
+import { getFirestore, doc, setDoc, onSnapshot, getDoc, updateDoc, deleteField, arrayUnion, collection, addDoc, getDocs, query, orderBy, limit as firestoreLimit, deleteDoc, FieldPath, writeBatch, runTransaction, getDocFromServer, serverTimestamp } from "firebase/firestore";
 
 const firebaseConfig = {
   apiKey: "AIzaSyBFkrpSF7BX4VNbbNRPYg5I30T0OZmODbs",
@@ -479,39 +479,82 @@ export async function setStructure(pole, wartosc) {
   }
 }
 
-// Zapis POJEDYNCZEGO potwierdzenia wymiany (tylko jedno pole mapy, nie cały obiekt aktywnej wymiany).
-// Dzięki temu dwie osoby potwierdzające w tym samym czasie nie nadpisują sobie nawzajem flag.
-// Zapisuje też znacznik czasu potwierdzenia (potwierdzoneTs).
-export async function ustawPotwierdzenie(nick, wartosc) {
-  try {
-    const snap = await getDoc(GANG_DOC);
-    if (!snap.exists() || !snap.data().aktywnaWymiana) return "brak";
-    await updateDoc(
-      GANG_DOC,
-      new FieldPath("aktywnaWymiana", "potwierdzone", nick), !!wartosc,
-      new FieldPath("aktywnaWymiana", "potwierdzoneTs", nick), Date.now()
-    );
-    return true;
-  } catch (e) {
-    console.error("Błąd zapisu potwierdzenia:", e);
-    return false;
+// Rozpiska: identyfikator historycznych rund to ich data publikacji.
+const normNick = s => String(s||"").toLowerCase().replace(/ą/g,"a").replace(/ć/g,"c").replace(/ę/g,"e").replace(/ł/g,"l").replace(/ń/g,"n").replace(/ó/g,"o").replace(/ś/g,"s").replace(/[źż]/g,"z");
+const idRozpiski = w => w?.idRozpiski || w?.data || null;
+const wersjaRozpiski = w => Number(w?.wersjaRozpiski || 0);
+const pasujeRozpiska = (w, ocz) => !!w && !!idRozpiski(w) && !!ocz && idRozpiski(w)===ocz.id && wersjaRozpiski(w)===ocz.wersja;
+const auditId = () => doc(collection(db,"gang_backupy")).id; // tylko lokalny generator ID, bez zapisu
+const auditEntry = (typ, kto, nick, extra={}) => ({typ,kto:String(kto||"nieznany"),nick:String(nick||""),czas:serverTimestamp(),...extra});
+const aktualnyNick = (w,nick) => {
+  const names=[...new Set((w.wymiany||[]).map(x=>x.od))];
+  if(names.includes(nick)) return nick;
+  const matches=names.filter(n=>normNick(n)===normNick(nick));
+  return matches.length===1 ? matches[0] : null;
+};
+function potwPola(w,nick,wartosc) {
+  const args=[new FieldPath("aktywnaWymiana","potwierdzone",nick),!!wartosc,new FieldPath("aktywnaWymiana","potwierdzoneTs",nick),serverTimestamp()];
+  for(const key of Object.keys(w.potwierdzone||{})) {
+    if(key!==nick && normNick(key)===normNick(nick) && !(w.wymiany||[]).some(x=>x.od===key)) {
+      args.push(new FieldPath("aktywnaWymiana","potwierdzone",key),deleteField(),new FieldPath("aktywnaWymiana","potwierdzoneTs",key),deleteField());
+    }
   }
+  return args;
+}
+export async function ustawPotwierdzenie(nick, wartosc, ocz, kto) {
+  const logId=auditId();
+  try {
+    return await runTransaction(db,async tx=>{
+      const snap=await tx.get(GANG_DOC),w=snap.data()?.aktywnaWymiana;
+      if(!pasujeRozpiska(w,ocz)) return "brak";
+      const canonical=aktualnyNick(w,nick);
+      if(!canonical) return "brak";
+      const poprzedni=!!(w.potwierdzone?.[canonical] ?? Object.entries(w.potwierdzone||{}).find(([k])=>normNick(k)===normNick(canonical))?.[1]);
+      tx.update(GANG_DOC,...potwPola(w,canonical,wartosc),
+        new FieldPath("aktywnaWymiana","logiPotwierdzen",logId),auditEntry(wartosc?"potwierdzenie":"cofniecie",kto,canonical,{przed:poprzedni,po:!!wartosc}));
+      return true;
+    });
+  } catch(e) { console.error("Błąd zapisu potwierdzenia:",e); return false; }
 }
 
-// Zmiana samej listy wymian (podmiana/usunięcie pozycji) bez ruszania potwierdzeń.
-// resetNick — opcjonalnie nick dawcy, któremu zerujemy potwierdzenie (np. po podmianie karty).
-export async function ustawWymianyAktywnej(wymiany, resetNick) {
+export async function ustawWymianyAktywnej(wymiany, resetNick, ocz, kto) {
+  const logId=auditId();
   try {
-    const snap = await getDoc(GANG_DOC);
-    if (!snap.exists() || !snap.data().aktywnaWymiana) return "brak";
-    const args = [new FieldPath("aktywnaWymiana", "wymiany"), wymiany];
-    if (resetNick) args.push(new FieldPath("aktywnaWymiana", "potwierdzone", resetNick), false);
-    await updateDoc(GANG_DOC, ...args);
-    return true;
-  } catch (e) {
-    console.error("Błąd zapisu wymian:", e);
-    return false;
-  }
+    return await runTransaction(db,async tx=>{
+      const snap=await tx.get(GANG_DOC),w=snap.data()?.aktywnaWymiana;
+      if(!pasujeRozpiska(w,ocz)) return "brak";
+      const canonical=resetNick ? aktualnyNick(w,resetNick) : null;
+      if(resetNick && !canonical) return "brak";
+      const args=[new FieldPath("aktywnaWymiana","wymiany"),wymiany,new FieldPath("aktywnaWymiana","wersjaRozpiski"),wersjaRozpiski(w)+1,
+        new FieldPath("aktywnaWymiana","logiPotwierdzen",logId),auditEntry(resetNick?"podmiana":"usuniecie_pozycji",kto,canonical||"",{przed:canonical?!!w.potwierdzone?.[canonical]:null,po:canonical?false:null})];
+      if(canonical) args.push(...potwPola(w,canonical,false));
+      tx.update(GANG_DOC,...args);
+      return true;
+    });
+  } catch(e) { console.error("Błąd zapisu wymian:",e); return false; }
+}
+
+// Wpisy archiwalne zachowują czas serwera jako zwykłe liczby (JSON).
+export function logiRozpiski(w) {
+  return Object.values(w?.logiPotwierdzen||{}).map(l=>({...l,czas:typeof l.czas==="number"?l.czas:l.czas?.toMillis?.()??(typeof l.czas?.seconds==="number"?l.czas.seconds*1000:0)})).sort((a,b)=>b.czas-a.czas);
+}
+export async function zapiszRozpiske(wartosc, ocz, kto) {
+  const logId=auditId(),noweId=auditId();
+  try {
+    return await runTransaction(db,async tx=>{
+      const snap=await tx.get(GANG_DOC),w=snap.data()?.aktywnaWymiana;
+      if(w ? !pasujeRozpiska(w,ocz) : !!ocz) return "brak";
+      if(w) {
+        const hs=await tx.get(HISTORIA_DOC);
+        const historia=JSON.parse(hs.data()?.historia||"[]");
+        const wpis={id:Date.now(),idRozpiski:idRozpiski(w),data:w.data||new Date().toISOString(),typWymiany:w.typWymiany||"",wymiany:w.wymiany||[],potwierdzone:w.potwierdzone||{},potwierdzonychCount:Object.values(w.potwierdzone||{}).filter(Boolean).length,lacznieWymian:(w.wymiany||[]).length,logiPotwierdzen:logiRozpiski(w),zamknietaPrzez:String(kto||"nieznany"),powodZamkniecia:wartosc?"nowa_rozpiska":"zamkniecie"};
+        tx.set(HISTORIA_DOC,{historia:JSON.stringify([wpis,...historia.filter(x=>x.idRozpiski!==wpis.idRozpiski)].slice(0,50))});
+      }
+      const next=wartosc?{...wartosc,idRozpiski:noweId,wersjaRozpiski:0,potwierdzone:{},potwierdzoneTs:{},logiPotwierdzen:{[logId]:auditEntry("publikacja",kto,"")}}:null;
+      tx.update(GANG_DOC,"aktywnaWymiana",next);
+      return true;
+    });
+  } catch(e) { console.error("Błąd publikacji/zamknięcia rozpiski:",e); return false; }
 }
 
 export function subscribeGangData(callback) {
