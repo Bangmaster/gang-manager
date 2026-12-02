@@ -5,7 +5,7 @@ import {readFile,mkdir} from "node:fs/promises";
 import {resolve,extname} from "node:path";
 import {chromium} from "playwright";
 test("WALKI mobile cards, ranking and level editor fit 320, 360, 393 and 430px",async()=>{
- const root=resolve("build"),mime={".html":"text/html",".js":"application/javascript",".css":"text/css",".json":"application/json"};
+ const root=resolve("build"),mime={".html":"text/html",".js":"application/javascript",".css":"text/css",".json":"application/json",".webp":"image/webp"};
  const server=createServer(async(req,res)=>{
   try{const p=new URL(req.url,"http://localhost").pathname;const f=resolve(root,"."+(p==="/"?"/index.html":p));if(!f.startsWith(root+"/"))throw Error("path");const bytes=await readFile(f);res.writeHead(200,{"Content-Type":mime[extname(f)]||"application/octet-stream"});res.end(bytes);}
   catch{res.writeHead(404);res.end();}
@@ -28,6 +28,18 @@ test("WALKI mobile cards, ranking and level editor fit 320, 360, 393 and 430px",
    assert.match(await loss.locator(".family-battle-opponent").innerText(),/BardzoDługaNazwaPrzeciwnika/);
    assert.equal(await loss.locator(".family-battle-number").innerText(),"Walka #28");
    assert.equal(await win.getByText(/Próg 218 min/).count(),0);
+   assert.equal(await loss.evaluate(e=>e.classList.contains("family-battle-important")),true);
+   assert.match(await loss.locator(".family-battle-result").innerText(),/PRZEGRANA/);
+   assert.match(await win.locator(".family-battle-header").evaluate(e=>getComputedStyle(e).backgroundImage),/bg-victory\.webp/);
+   assert.match(await loss.locator(".family-battle-header").evaluate(e=>getComputedStyle(e).backgroundImage),/bg-important\.webp/);
+   for(const card of [win,loss]){
+    assert.equal(await card.locator(".family-battle-art-crest img").count(),2);
+    assert.equal(await card.locator(".family-battle-art-medal img").count(),3);
+    for(const img of await card.locator(".family-battle-art img").all()){
+     await img.scrollIntoViewIfNeeded();
+     await img.evaluate(async e=>{await e.decode();if(!e.naturalWidth)throw Error("Artwork failed: "+e.src);});
+    }
+   }
    assert.deepEqual(await win.locator(".family-battle-activity > span").allTextContents(),["13","6","0"]);
    assert.ok(await win.locator(".family-battle-opponent").evaluate(e=>parseFloat(getComputedStyle(e).fontSize))>=19);
    assert.ok(await win.locator(".family-battle-activity .family-battle-dot").first().evaluate(e=>e.getBoundingClientRect().width)>=15);
@@ -36,7 +48,7 @@ test("WALKI mobile cards, ranking and level editor fit 320, 360, 393 and 430px",
     if(document.documentElement.scrollWidth>innerWidth+1)problems.push("document overflow");
     for(const card of document.querySelectorAll(".family-battle")){
      const b=card.getBoundingClientRect();
-     for(const e of card.querySelectorAll(".family-battle-header,.family-battle-result,.family-battle-number,.family-battle-opponent,.family-battle-damage,.family-battle-medal,.family-battle-podium-name,.family-battle-actions button,.family-battle-level-row,.family-battle-level-row input,.family-battle-level-row select,.family-battle-ranking-row,.family-battle-player")){
+     for(const e of card.querySelectorAll(".family-battle-header,.family-battle-duel,.family-battle-art,.family-battle-result,.family-battle-number,.family-battle-opponent,.family-battle-damage,.family-battle-medal,.family-battle-podium-name,.family-battle-actions button,.family-battle-level-row,.family-battle-level-row input,.family-battle-level-row select,.family-battle-ranking-row,.family-battle-player")){
       const r=e.getBoundingClientRect();
       if(r.left<b.left-1||r.right>b.right+1||e.scrollWidth>e.clientWidth+2)problems.push(e.className||e.tagName);
      }

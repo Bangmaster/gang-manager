@@ -2,8 +2,20 @@ import { useState, useEffect, useRef, useLayoutEffect } from "react";
 import { withProtectedOperation, setBattleDraft } from "./versionGuard";
 import { dopasujNick, sugestiaNicku, normNick, poziomLiczba, liczbaNieujemna, kontrolaPoziomu, dopasujDrugiOdczyt, opisPoziomu, obszarPoziomow, scalGraczy, scalAktywnosc, statusAktywnosci, dolaczAktywnosc, kontrolaWalki, udzialProcent, formaPieciu, poprawPoziomHistoryczny, frekwencjaDane, przygotujGraczaDoZapisu, aktywnoscDane } from "./walkiQuality";
 import { zapiszAutoBackup } from "./firebase";
-import { naglowekWalki, etykietaPoziomu, wskaznikWalki } from "./walkiPresentation";
+import { naglowekWalki, etykietaPoziomu, wskaznikWalki, herbPrzeciwnika, GANG_ART_PATH } from "./walkiPresentation";
 import "./walkiPresentation.css";
+
+// Decorative art must never obscure or replace actual battle information.
+function BattleArtwork({ file, fallback, kind = "crest" }) {
+  const [failedFile, setFailedFile] = useState(null);
+  return (
+    <span className={"family-battle-art family-battle-art-"+kind} aria-hidden="true">
+      {file && failedFile !== file
+        ? <img key={file} src={GANG_ART_PATH+file} alt="" loading="lazy" decoding="async" width={kind==="medal"?128:160} height={kind==="medal"?128:160} onError={()=>setFailedFile(file)}/>
+        : <span className="family-battle-art-fallback">{fallback}</span>}
+    </span>
+  );
+}
 
 // Wywołania Gemini idą przez serwer (/api/gemini) — klucze API NIE trafiają do przeglądarki
 let kluczIdx = 0;
@@ -1121,13 +1133,13 @@ Napisz tylko komentarz, bez żadnego wstępu.`;
         const naszeObr = w.gracze.reduce((s, g) => s + (g.obrazenia || 0), 0);
 
         return (
-          <div key={w.id} className={"family-battle "+(isWygrana?"family-battle-win":isPrzegrana?"family-battle-loss":"family-battle-neutral")} style={{
+          <div key={w.id} className={"family-battle "+(isWygrana?"family-battle-win":isPrzegrana?"family-battle-loss":"family-battle-neutral")+(w.wazna?" family-battle-important":"")} style={{
             background: isWygrana
               ? "linear-gradient(180deg,rgba(0,200,100,0.06),rgba(0,0,0,0.25))"
               : isPrzegrana
               ? "linear-gradient(180deg,rgba(255,50,50,0.06),rgba(0,0,0,0.25))"
               : "rgba(0,0,0,0.25)",
-            border: `1px solid ${isWygrana ? "#ad8a22" : isPrzegrana ? "#a33b2c" : "#555"}`,
+            border: `1px solid ${w.wazna ? "#d5ad58" : isWygrana ? "#3d7959" : isPrzegrana ? "#a33b2c" : "#555"}`,
             borderRadius: 10, marginBottom: 10, overflow: "hidden",
           }}>
             <div className="family-battle-header">
@@ -1137,9 +1149,14 @@ Napisz tylko komentarz, bez żadnego wstępu.`;
                 {naglowek.numer!==null&&<span className="family-battle-number">Walka #{naglowek.numer}</span>}
               </div>
               <div className="family-battle-match">
-                <div className="family-battle-opponent">
-                  <strong>{naglowek.przeciwnik?"vs "+naglowek.przeciwnik:"Walka gangów"}</strong>
-                  <div className="family-battle-date">{new Date(w.data).toLocaleDateString("pl-PL",{day:"numeric",month:"short",year:"numeric"})}{w.wazna?" · ważna walka":""}</div>
+                <div className="family-battle-duel">
+                  <BattleArtwork file="family.webp" fallback="♛"/>
+                  <div className="family-battle-opponent">
+                    <div className="family-battle-family-label">FAMILY</div>
+                    <strong>{naglowek.przeciwnik?"vs "+naglowek.przeciwnik:"Walka gangów"}</strong>
+                    <div className="family-battle-date">{new Date(w.data).toLocaleDateString("pl-PL",{day:"numeric",month:"short",year:"numeric"})}{w.wazna?" · ważna walka":""}</div>
+                  </div>
+                  <BattleArtwork file={herbPrzeciwnika(naglowek.przeciwnik)} fallback="🛡"/>
                 </div>
                 <div className="family-battle-damage" style={{color:isWygrana?"#20e66b":isPrzegrana?"#ff6262":"#ddd"}}><strong>{naszeObr.toLocaleString("pl-PL")}</strong><small>łączne obrażenia</small></div>
               </div>
@@ -1175,15 +1192,15 @@ Napisz tylko komentarz, bez żadnego wstępu.`;
               {/* Top 3 gracze */}
               {top3.length > 0 && (
                 <div style={{ marginBottom: 10 }}>
-                  <div style={{ fontSize: 10, color: "#555", marginBottom: 6, textTransform: "uppercase", letterSpacing: "0.5px" }}>Top gracze</div>
+                  <div className="family-battle-podium-title">Top gracze · Elita FAMILY</div>
                   <div className="family-battle-podium">
                     {top3.map((g, i) => (
-                      <div key={g.nazwa} className="family-battle-medal" style={{
+                      <div key={g.nazwa} className="family-battle-medal" data-rank={i+1} style={{
                         flex: 1, padding: "6px 8px", borderRadius: 8, textAlign: "center",
                         background: i === 0 ? "rgba(255,215,0,0.1)" : i === 1 ? "rgba(192,192,192,0.08)" : "rgba(205,127,50,0.08)",
                         border: `1px solid ${i === 0 ? "#ffd70033" : i === 1 ? "#aaa3" : "#cd7f3233"}`,
                       }}>
-                        <div style={{ fontSize: 14 }}>{i === 0 ? "🥇" : i === 1 ? "🥈" : "🥉"}</div>
+                        <BattleArtwork file={"medal-"+(i+1)+".webp"} fallback={i===0?"🥇":i===1?"🥈":"🥉"} kind="medal"/><div className="family-battle-rank">{i+1}. miejsce</div>
                         <div className="family-battle-podium-name" style={{ fontSize: 11, color: "var(--accent)", fontWeight: "bold", marginTop: 2 }}>
                           {g.nazwa.replace(/™FAM™|fAM™|FAM™/gi, "").trim()}
                         </div>

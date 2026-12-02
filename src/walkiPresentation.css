@@ -40,3 +40,44 @@
  .family-battle-ranking-row>span:nth-last-child(2){min-width:55px!important}
  .family-battle-ranking-row>span:last-child{min-width:27px!important}
 }
+
+/* WALKI 2.4 GANG EDITION — local artwork, no business-logic dependencies. */
+.family-battle{--battle-art:url("/static/walki-2-4/bg-neutral.webp");--battle-tone:#23272b;--battle-trim:#87919a}
+.family-battle-win{--battle-art:url("/static/walki-2-4/bg-victory.webp");--battle-tone:#112d22;--battle-trim:#5eb889}
+.family-battle-loss{--battle-art:url("/static/walki-2-4/bg-defeat.webp");--battle-tone:#39171c;--battle-trim:#e36d70}
+.family-battle-important{--battle-art:url("/static/walki-2-4/bg-important.webp");--battle-tone:#332516;box-shadow:0 0 0 1px #d5ad5826,0 3px 14px #0007}
+.family-battle .family-battle-header{
+ background-color:var(--battle-tone);
+ background-image:linear-gradient(180deg,rgba(8,10,12,.76),rgba(8,10,12,.87)),var(--battle-art);
+ background-position:center;background-size:cover;
+ border-bottom:2px solid var(--battle-trim);
+}
+.family-battle-important .family-battle-header{border-top:2px solid #d5ad58}
+.family-battle-result strong{text-shadow:0 1px 3px #000}
+.family-battle-star{min-height:32px;min-width:30px}
+.family-battle-match{display:flex;flex-direction:column;align-items:stretch;gap:8px;margin-top:8px}
+.family-battle-duel{display:grid;grid-template-columns:clamp(42px,14vw,64px) minmax(0,1fr) clamp(42px,14vw,64px);align-items:center;gap:6px;min-width:0}
+.family-battle-opponent{text-align:center;text-shadow:0 1px 3px #000}
+.family-battle-family-label{font-size:11px;font-weight:700;letter-spacing:1.6px;color:#edcf91;margin-bottom:3px}
+.family-battle-date{line-height:1.35;color:#ddd}
+.family-battle-damage{align-self:center;text-align:center;margin:0;white-space:normal;overflow-wrap:anywhere;max-width:100%;font-variant-numeric:tabular-nums}
+.family-battle-damage small{color:#ddd}
+.family-battle-art{display:inline-grid;place-items:center;aspect-ratio:1;width:100%;min-width:0;max-width:64px;vertical-align:middle}
+.family-battle-art img{display:block;width:100%;height:100%;object-fit:contain}
+.family-battle-art-fallback{color:#e2c47d;font-size:30px;line-height:1}
+.family-battle-art-medal{width:42px}
+.family-battle-medal[data-rank="1"] .family-battle-art-medal{width:54px}
+.family-battle-podium-title{color:#e2c47d;font-weight:700;font-size:11px;text-transform:uppercase;letter-spacing:.5px;margin-bottom:8px}
+.family-battle-podium{align-items:end;gap:6px}
+.family-battle-medal{display:flex;flex-direction:column;align-items:center;justify-content:center;min-height:98px}
+.family-battle-medal[data-rank="1"]{min-height:116px;box-shadow:inset 0 0 16px #dbab3020}
+.family-battle-medal[data-rank="2"]{min-height:106px}
+.family-battle-medal:nth-child(1):nth-last-child(3){grid-column:2;grid-row:1}
+.family-battle-medal:nth-child(2):nth-last-child(2){grid-column:1;grid-row:1}
+.family-battle-medal:nth-child(3):nth-last-child(1){grid-column:3;grid-row:1}
+.family-battle-rank{font-size:10px;color:#ddd;margin-top:2px}
+.family-battle-medal .family-battle-podium-name{max-width:100%;color:#e6cf99!important}
+.family-battle-medal>div:last-child{max-width:100%;font-variant-numeric:tabular-nums}
+@media (max-width:360px){.family-battle-medal{padding:6px 4px!important}.family-battle-duel{gap:4px}}
+@media (prefers-reduced-motion:no-preference){.family-battle-star,.family-battle-actions button{transition:background-color .15s ease,border-color .15s ease,color .15s ease}}
+@media (hover:hover) and (prefers-reduced-motion:no-preference){.family-battle-star:hover{background:#d5ad581c;border-radius:6px}}
