@@ -37,3 +37,8 @@ jobs:
       - run: npm install --no-save --package-lock=false --ignore-scripts playwright@1.56.1
       - run: npx playwright install --with-deps chromium
       - run: node --test tests/version-browser.test.mjs
+      - name: Compile isolated WALKI view fixture
+        run: node tests/build-walki-fixture.cjs
+        env:
+          CI: 'false'
+      - run: node --test tests/walki-mobile.test.mjs

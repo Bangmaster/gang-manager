@@ -26,3 +26,17 @@
 .family-battle-level-row select{min-width:0;max-width:95px;font-size:11px}
 .family-battle-level-row input[type=checkbox]{flex-shrink:0}
 @media(max-width:720px){.family-battle-level-grid{grid-template-columns:minmax(0,1fr)}}
+
+.family-battle-player,.family-battle-level-name,.family-battle-podium-name{min-width:0;overflow-wrap:anywhere}
+.family-battle-medal>div:last-child{overflow-wrap:anywhere}
+.family-battle-ranking-row>span:first-of-type{flex-shrink:0}
+.family-battle-ranking-row>span:last-child,.family-battle-ranking-row>span:nth-last-child(2){flex-shrink:0}
+.family-battle-level-row select{box-sizing:border-box;flex:0 1 95px}
+@media(max-width:380px){
+ .family-battle-match{flex-wrap:wrap}
+ .family-battle-damage{margin-left:auto}
+ .family-battle-ranking-row{gap:4px!important;padding:7px 5px!important}
+ .family-battle-ranking-row>span:first-of-type{width:19px!important}
+ .family-battle-ranking-row>span:nth-last-child(2){min-width:55px!important}
+ .family-battle-ranking-row>span:last-child{min-width:27px!important}
+}

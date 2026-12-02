@@ -1,0 +1,67 @@
+import test from "node:test";
+import assert from "node:assert/strict";
+import {createServer} from "node:http";
+import {readFile,mkdir} from "node:fs/promises";
+import {resolve,extname} from "node:path";
+import {chromium} from "playwright";
+test("WALKI mobile cards, ranking and level editor fit 320, 360, 393 and 430px",async()=>{
+ const root=resolve("build"),mime={".html":"text/html",".js":"application/javascript",".css":"text/css",".json":"application/json"};
+ const server=createServer(async(req,res)=>{
+  try{const p=new URL(req.url,"http://localhost").pathname;const f=resolve(root,"."+(p==="/"?"/index.html":p));if(!f.startsWith(root+"/"))throw Error("path");const bytes=await readFile(f);res.writeHead(200,{"Content-Type":mime[extname(f)]||"application/octet-stream"});res.end(bytes);}
+  catch{res.writeHead(404);res.end();}
+ });
+ await new Promise(r=>server.listen(0,"127.0.0.1",r));let browser;
+ try{
+  browser=await chromium.launch();
+  const base="http://127.0.0.1:"+server.address().port;
+  await mkdir("test-results",{recursive:true});
+  for(const width of [320,360,393,430]){
+   const page=await browser.newPage({viewport:{width,height:800},deviceScaleFactor:1,isMobile:true,hasTouch:true,serviceWorkers:"block"});
+   await page.route("**/*",route=>route.request().url().startsWith(base+"/")?route.continue():route.abort());
+   const errors=[];page.on("pageerror",e=>errors.push(e.message));
+   await page.goto(base);
+   await page.getByRole("button",{name:/Historia \(2\)/}).click();
+   const win=page.locator(".family-battle-win"),loss=page.locator(".family-battle-loss");
+   await win.waitFor();await loss.waitFor();
+   assert.match(await win.locator(".family-battle-opponent").innerText(),/vs H_T/);
+   assert.equal(await win.locator(".family-battle-number").innerText(),"Walka #29");
+   assert.match(await loss.locator(".family-battle-opponent").innerText(),/BardzoDługaNazwaPrzeciwnika/);
+   assert.equal(await loss.locator(".family-battle-number").innerText(),"Walka #28");
+   assert.equal(await win.getByText(/Próg 218 min/).count(),0);
+   assert.deepEqual(await win.locator(".family-battle-activity > span").allTextContents(),["13","6","0"]);
+   assert.ok(await win.locator(".family-battle-opponent").evaluate(e=>parseFloat(getComputedStyle(e).fontSize))>=19);
+   assert.ok(await win.locator(".family-battle-activity .family-battle-dot").first().evaluate(e=>e.getBoundingClientRect().width)>=15);
+   const fit=async()=>{const overflow=await page.evaluate(()=>{
+    const problems=[];
+    if(document.documentElement.scrollWidth>innerWidth+1)problems.push("document overflow");
+    for(const card of document.querySelectorAll(".family-battle")){
+     const b=card.getBoundingClientRect();
+     for(const e of card.querySelectorAll(".family-battle-header,.family-battle-result,.family-battle-number,.family-battle-opponent,.family-battle-damage,.family-battle-medal,.family-battle-podium-name,.family-battle-actions button,.family-battle-level-row,.family-battle-level-row input,.family-battle-level-row select,.family-battle-ranking-row,.family-battle-player")){
+      const r=e.getBoundingClientRect();
+      if(r.left<b.left-1||r.right>b.right+1||e.scrollWidth>e.clientWidth+2)problems.push(e.className||e.tagName);
+     }
+    }return problems;
+   });assert.deepEqual(overflow,[],width+"px overflow");};
+   await fit();
+   await win.getByRole("button",{name:/Pokaż szczegóły/}).click();
+   const row=win.locator(".family-battle-ranking-row").first();
+   assert.match(await row.innerText(),/MarTur\s+L3087/);
+   assert.ok(!(await row.innerText()).includes("→"));
+   assert.equal(await row.getByRole("img",{name:"Poza progiem aktywności (420 min)"}).count(),1);
+   assert.equal(await row.getByRole("img",{name:"Był na walce"}).count(),1);
+   assert.ok(await row.locator(".family-battle-dot").first().evaluate(e=>e.getBoundingClientRect().width)>=12);
+   await win.getByText(/Próg 218 min/).waitFor();await fit();
+   await win.getByRole("button",{name:/Lvl/}).click();
+   assert.equal(await win.locator(".family-battle-level-row").count(),19);
+   assert.equal(await win.locator(".family-battle-level-grid").evaluate(e=>getComputedStyle(e).gridTemplateColumns.split(" ").length),1);
+   const checkbox=win.getByRole("checkbox",{name:"Sprawdzono poziom MarTur"});
+   await checkbox.check();assert.equal(await checkbox.isChecked(),true);await fit();
+   await page.screenshot({path:"test-results/walki-"+width+".png",fullPage:true});
+   await win.getByRole("button",{name:"Anuluj"}).click();
+   assert.equal(await win.locator(".family-battle-level-row").count(),0);
+   assert.deepEqual(errors,[]);
+   console.log("WALKI mobile layout PASS: "+width+"px");
+   await page.close();
+  }
+ }finally{if(browser)await browser.close();await new Promise(r=>server.close(r));}
+});

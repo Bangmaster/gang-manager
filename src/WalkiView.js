@@ -759,7 +759,7 @@ function RankingTabela({ gracze, edytowalne, onChange }) {
         const kolor = i === 0 ? "#ffd700" : i === 1 ? "#c0c0c0" : i === 2 ? "#cd7f32" : "#888";
         const obecnosc = g.bylNaWalce;
         return (
-          <div key={i} style={{
+          <div key={i} className="family-battle-ranking-row" style={{
             display: "flex", alignItems: "center", gap: 8, padding: "7px 10px",
             background: i < 3 ? `linear-gradient(90deg,${kolor}11,transparent)` : "rgba(255,255,255,0.02)",
             borderLeft: `3px solid ${kolor}`, borderRadius: 6, marginBottom: 4, position: "relative", overflow: "hidden",
@@ -768,7 +768,7 @@ function RankingTabela({ gracze, edytowalne, onChange }) {
             <span style={{ fontSize: 13, color: kolor, fontWeight: "bold", width: 24, zIndex: 1 }}>{i + 1}.</span>
             <BattleDot {...wskaznikWalki(g)}/>
             {obecnosc!=null&&["mozliwa","brak_oznak","brak_danych"].includes(g.statusAktywnosci)&&<span className="family-battle-manual" title="Ręczna obecność"><BattleDot {...wskaznikWalki({...g,statusAktywnosci:null})}/></span>}
-            <span style={{ flex: 1, fontSize: 12, color: "#ddd", fontWeight: i < 3 ? "bold" : "normal", zIndex: 1 }}>
+            <span className="family-battle-player" style={{ flex: 1, fontSize: 12, color: "#ddd", fontWeight: i < 3 ? "bold" : "normal", zIndex: 1 }}>
               {g.nazwa} <span style={{fontSize:10,color:g.poziomNiepewny||g.poziomAktNiepewny?"#fa0":"#aaa"}}>{etykietaPoziomu(g)}</span>
             </span>
             <span style={{ fontSize: 12, color: "#ffd700", minWidth: 70, textAlign: "right", zIndex: 1 }}>🔫 {fmt(g.obrazenia)}</span>
@@ -1184,7 +1184,7 @@ Napisz tylko komentarz, bez żadnego wstępu.`;
                         border: `1px solid ${i === 0 ? "#ffd70033" : i === 1 ? "#aaa3" : "#cd7f3233"}`,
                       }}>
                         <div style={{ fontSize: 14 }}>{i === 0 ? "🥇" : i === 1 ? "🥈" : "🥉"}</div>
-                        <div style={{ fontSize: 10, color: "var(--accent)", fontWeight: "bold", marginTop: 2, overflow: "hidden", textOverflow: "ellipsis", whiteSpace: "nowrap" }}>
+                        <div className="family-battle-podium-name" style={{ fontSize: 11, color: "var(--accent)", fontWeight: "bold", marginTop: 2 }}>
                           {g.nazwa.replace(/™FAM™|fAM™|FAM™/gi, "").trim()}
                         </div>
                         <div style={{ fontSize: 12, color: "#ccc", marginTop: 1 }}>{(g.obrazenia || 0).toLocaleString("pl-PL")}</div>
@@ -1260,7 +1260,7 @@ Napisz tylko komentarz, bez żadnego wstępu.`;
                 <div className="family-battle-level-grid">
                   {[...w.gracze].sort((a,b)=>a.nazwa.localeCompare(b.nazwa)).map(g => (
                     <div key={g.nazwa} className="family-battle-level-row">
-                      <span style={{ fontSize: 10, color: "#aaa", flex: 1, overflow: "hidden", textOverflow: "ellipsis", whiteSpace: "nowrap" }}>
+                      <span className="family-battle-level-name" style={{ fontSize: 11, color: "#aaa", flex: 1 }}>
                         {g.nazwa.replace(/™FAM™|fAM™|FAM™/g, "")}
                       </span>
                       <input
