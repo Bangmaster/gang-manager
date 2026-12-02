@@ -454,6 +454,48 @@ export async function setCardField(typ, key, value) {
 }
 
 // Zapis strukturalny (talie, członkowie) — całe pole naraz
+// Append a battle atomically, retaining concurrent additions and alias updates.
+export async function dodajWalkeAtomowo(walka, aliases={}) {
+  if(typeof walka?.id!=="string"||!walka.id||!Array.isArray(walka.gracze)||!walka.gracze.length)return false;
+  try {
+    return await runTransaction(db,async tx=>{
+      const snap=await tx.get(GANG_DOC);
+      if(!snap.exists())return false;
+      const d=snap.data(),walki=d.walki||[],members=d.czlonkowie||[];
+      if(walki.some(w=>w.id===walka.id))return "bez_zmian";
+      const names=new Set(members.map(c=>c.nazwa));
+      if(walka.gracze.some(g=>!names.has(g.nazwa)||!Number.isSafeInteger(g.obrazenia)||g.obrazenia<0||!Number.isSafeInteger(g.tarcze)||g.tarcze<0)||new Set(walka.gracze.map(g=>g.nazwa)).size!==walka.gracze.length)return "konflikt";
+      const merged={...(d.walkiAliasy||{})};
+      for(const [key,value] of Object.entries(aliases)){
+        if(!/^[a-z0-9]{1,128}$/.test(key)||["constructor","prototype","__proto__"].includes(key)||!members.some(c=>String(c.id)===String(value?.id)&&c.nazwa===value?.nazwa))return "konflikt";
+        if(Object.prototype.hasOwnProperty.call(merged,key)&& (merged[key].id!==value.id||merged[key].nazwa!==value.nazwa)){
+          const old=merged[key];
+          if(members.some(c=>String(c.id)===String(old.id)&&c.nazwa===old.nazwa))return "konflikt";
+        }
+        merged[key]=value;
+      }
+      tx.update(GANG_DOC,"walki",[...walki,walka],"walkiAliasy",merged);
+      return true;
+    });
+  }catch(e){console.error("Błąd zapisu walki:",e);return false;}
+}
+// Compare structural snapshots, ignoring object field order.
+function rowSignature(v){
+  if(v===null||typeof v!=="object")return JSON.stringify(v);
+  if(Array.isArray(v))return "["+v.map(rowSignature).join(",")+"]";
+  return "{"+Object.keys(v).sort().map(k=>JSON.stringify(k)+":"+rowSignature(v[k])).join(",")+"}";
+}
+export async function edytujWalkiAtomowo(przed,po){
+  try{
+    return await runTransaction(db,async tx=>{
+      const snap=await tx.get(GANG_DOC);
+      if(!snap.exists())return false;
+      if(rowSignature(snap.data().walki||[])!==rowSignature(przed||[]))return "konflikt";
+      tx.update(GANG_DOC,"walki",po);
+      return true;
+    });
+  }catch(e){console.error("Błąd edycji walk:",e);return false;}
+}
 export async function setStructure(pole, wartosc) {
   try {
     // GUARD: jeśli zapisujemy czlonkowie z domyślnymi nazwami, sprawdź czy nie nadpisujemy prawdziwych

@@ -197,3 +197,31 @@ test("Legacy confirmation without audit is detected",async()=>{
   await setDoc(mainRef,{...main,aktywnaWymiana:{...rozpiska,potwierdzone:{Test:true},potwierdzoneTs:{Test:123}}});
   assert.deepEqual(api.brakujaceLogiRozpiski((await read(mainRef)).aktywnaWymiana),["Test"]);
 });
+
+test("Battle append retries and concurrent distinct uploads are atomic",async()=>{
+  const player={nazwa:"Test",obrazenia:12345,tarcze:0,poziom:2607};
+  const battle=id=>({id,nazwa:id,gracze:[player]});
+  const result=await Promise.all([api.dodajWalkeAtomowo(battle("a"),{testalias:{id:"1",nazwa:"Test"}}),api.dodajWalkeAtomowo(battle("a")),api.dodajWalkeAtomowo(battle("b"))]);
+  assert.equal(result.filter(x=>x===true).length,2);
+  assert.equal(result.filter(x=>x==="bez_zmian").length,1);
+  const d=await read(mainRef);
+  assert.equal(d.walki.length,3);
+  assert.ok(d.walki.some(w=>w.id==="a")&&d.walki.some(w=>w.id==="b"));
+  // A retry can carry an alias only if it was in the winning request.
+  assert.equal(await api.dodajWalkeAtomowo(battle("c"),{testalias:{id:"1",nazwa:"Test"}}),true);
+  assert.deepEqual((await read(mainRef)).walkiAliasy.testalias,{id:"1",nazwa:"Test"});
+});
+test("Battle rejects unknown member and duplicate rows",async()=>{
+  const g={nazwa:"Test",obrazenia:1,tarcze:0};
+  assert.equal(await api.dodajWalkeAtomowo({id:"a",gracze:[{...g,nazwa:"Ghost"}]}),"konflikt");
+  assert.equal(await api.dodajWalkeAtomowo({id:"b",gracze:[g,g]}),"konflikt");
+  assert.deepEqual((await read(mainRef)).walki,main.walki);
+});
+test("Stale history edit does not erase new battle",async()=>{
+  await api.dodajWalkeAtomowo({id:"new",gracze:[{nazwa:"Test",obrazenia:1,tarcze:0}]});
+  assert.equal(await api.edytujWalkiAtomowo(main.walki,[]),"konflikt");
+  assert.equal((await read(mainRef)).walki.length,2);
+  const current=(await read(mainRef)).walki;
+  assert.equal(await api.edytujWalkiAtomowo(current,[]),true);
+  assert.deepEqual((await read(mainRef)).walki,[]);
+});

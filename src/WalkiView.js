@@ -279,13 +279,14 @@ export default function WalkiView({ czlonkowie, walki, zapiszWalki, isAdmin, arc
   };
   const zapiszWalke = async () => {
     if(blokadaZapisu.current)return;
-    if(!wyniki||!nazwaWalki.trim()||!wyniki.gracze.length||edytowanyGracz!==null){
+    if(analizujac||analizujacAktywnosc||!wyniki||!nazwaWalki.trim()||!wyniki.gracze.length||edytowanyGracz!==null){
       alert("Uzupełnij nazwę, ranking i zakończ edycję.");return;
     }
     if(kontrola.obcy.length||kontrola.duplikaty.length||kontrola.liczby.length){
       alert("Popraw nierozpoznane nicki, duplikaty i niepewne obrażenia/tarcze przed zapisem.");return;
     }
-    if((kontrola.poziomy.length||kontrola.brakujacy.length||wyniki.bledy.length||(wynikiAktywnosci&&!aktDolaczona))&&!window.confirm("Są braki lub niepewne dane. Zapisać? Niezweryfikowane poziomy nie będą używane w statystykach."))return;
+    if(wynikiAktywnosci&&!aktDolaczona){alert("Dołącz aktualne dane aktywności przed zapisem lub usuń wybrane screeny.");return;}
+    if((kontrola.poziomy.length||kontrola.brakujacy.length||wyniki.bledy.length)&&!window.confirm("Są braki lub niepewne dane. Zapisać? Niezweryfikowane poziomy nie będą używane w statystykach."))return;
     blokadaZapisu.current=true;setZapisWalki(true);
     try{
       const walka={id:wyniki.id,nazwa:nazwaWalki.trim(),data:wyniki.dataAnalizy,gracze:wyniki.gracze.map(g=>({...g,bylNaWalce:g.bylNaWalce??(g.obrazenia>0||g.tarcze>0?true:null)})),wygrana:wynikWalki,wazna:waznaWalka};
@@ -328,7 +329,9 @@ export default function WalkiView({ czlonkowie, walki, zapiszWalki, isAdmin, arc
   const naprawNicki = async () => {
     if(!window.confirm(Object.entries(zmianyNickow).map(([a,b])=>a+" → "+b).join("\n")+"\nScalić wskazane nicki w historii?"))return;
     if(!await zapiszAutoBackup("przed_naprawa_walk")){alert("Nie wykonano kopii bezpieczeństwa.");return;}
-    await zapiszWalki(zastosujNaprawe(walki, zmianyNickow));
+    const naprawione=zastosujNaprawe(walki,zmianyNickow);
+    if(naprawione.some(w=>w.gracze.some(g=>g.konfliktOdczytu))){alert("Scalenie ujawniło rozbieżne obrażenia lub tarcze. Napraw te wpisy ręcznie przed scaleniem.");return;}
+    try{await zapiszWalki(naprawione);alert("Scalono nicki w historii.");}catch(e){/* wrapper reports failure */}
   };
 
   const generujPodsumowanie = () => {
@@ -612,7 +615,7 @@ function RankingTabelaEdycja({ gracze, edytowanyGracz, setEdytowanyGracz, onChan
 
   const startEdycji = (i) => {
     setEdytowanyGracz(i);
-    setTempVal({ nazwa: gracze[i].nazwa, obrazenia: String(gracze[i].obrazenia??""), tarcze: String(gracze[i].tarcze??""), poziom: String(gracze[i].poziom || ""), poziomAkt:String(gracze[i].poziomAkt||"") });
+    setTempVal({ nazwa: gracze[i].nazwa, obrazenia: String(gracze[i].obrazenia??""), tarcze: String(gracze[i].tarcze??""), poziom: String(gracze[i].poziom || ""), poziomAkt:String(gracze[i].poziomAkt||""),potwierdzLvl:false,potwierdzLvlAkt:false });
   };
 
   const zapiszEdycje = (i) => {
@@ -623,7 +626,7 @@ function RankingTabelaEdycja({ gracze, edytowanyGracz, setEdytowanyGracz, onChan
     const obr=parseLiczbe(tempVal.obrazenia),tarcze=liczbaNieujemna(tempVal.tarcze),lvl=poziomLiczba(tempVal.poziom),lvlAkt=poziomLiczba(tempVal.poziomAkt);
     if(obr===null||tarcze===null||(tempVal.poziom&&!lvl)||(tempVal.poziomAkt&&!lvlAkt)){alert("Sprawdź liczby.");return;}
     if(nazwa!==g.nazwa)zapamietajAlias?.(g.nazwaOCR||g.nazwa,nazwa);
-    now[i]={...g,nazwa,obrazenia:obr,tarcze,poziom:lvl,poziomAkt:lvlAkt,poziomNiepewny:!lvl,poziomAktNiepewny:!!tempVal.poziomAkt&&!lvlAkt,konfliktOdczytu:false};
+    now[i]={...g,nazwa,obrazenia:obr,tarcze,poziom:lvl,poziomAkt:lvlAkt,poziomNiepewny:!lvl||(!tempVal.potwierdzLvl&&!!g.poziomNiepewny),poziomAktNiepewny:!tempVal.potwierdzLvlAkt&&!!g.poziomAktNiepewny,konfliktOdczytu:false};
     now.sort((a, b) => b.obrazenia - a.obrazenia);
     onChange(now);
     setEdytowanyGracz(null);
@@ -673,13 +676,15 @@ function RankingTabelaEdycja({ gracze, edytowanyGracz, setEdytowanyGracz, onChan
                     </div>
                     <div style={{ flex: 1 }}>
                       <div style={{ fontSize: 10, color: "#888", marginBottom: 2 }}>⚡ Poziom (lvl)</div>
-                      <input type="number" value={tempVal.poziom} onChange={e => setTempVal(v => ({ ...v, poziom: e.target.value }))}
+                      <input type="number" value={tempVal.poziom} onChange={e => setTempVal(v => ({ ...v, poziom: e.target.value,potwierdzLvl:false }))}
                         placeholder="np. 550"
                         style={{ width: "100%", padding: "5px 8px", background: "#12122a", border: "1px solid #6496ff44", borderRadius: 4, color: "#6496ff", fontSize: 12, boxSizing: "border-box" }} />
                     </div>
                   </div>
                   <div style={{fontSize:11,color:"#fa0"}}>Odczyty poziomu: {(g.poziomOdczyty||[]).join(" / ")||"—"}; aktywność: {(g.poziomAktOdczyty||[]).join(" / ")||"—"}</div>
-                  <label style={{fontSize:11}}>Poziom ze screena aktywności <input type="number" value={tempVal.poziomAkt} onChange={e=>setTempVal(v=>({...v,poziomAkt:e.target.value}))}/></label>
+                  <label style={{fontSize:11}}>Poziom ze screena aktywności <input type="number" value={tempVal.poziomAkt} onChange={e=>setTempVal(v=>({...v,poziomAkt:e.target.value,potwierdzLvlAkt:false}))}/></label>
+                  {g.poziomNiepewny&&<label style={{fontSize:11}}><input type="checkbox" checked={!!tempVal.potwierdzLvl} onChange={e=>setTempVal(v=>({...v,potwierdzLvl:e.target.checked}))}/> Sprawdziłem poziom rankingu na screenie</label>}
+                  {g.poziomAktNiepewny&&<label style={{fontSize:11}}><input type="checkbox" checked={!!tempVal.potwierdzLvlAkt} onChange={e=>setTempVal(v=>({...v,potwierdzLvlAkt:e.target.checked}))}/> Sprawdziłem poziom aktywności na screenie</label>}
                   <div style={{ display: "flex", gap: 6 }}>
                     <button onClick={() => zapiszEdycje(i)} style={{ flex: 1, padding: "6px", background: "rgba(0,200,100,0.15)", border: "1px solid #0c6", borderRadius: 5, color: "#0c6", cursor: "pointer", fontSize: 12, fontWeight: "bold" }}>✓ Zapisz</button>
                     <button onClick={() => setEdytowanyGracz(null)} style={{ padding: "6px 12px", background: "rgba(255,255,255,0.05)", border: "1px solid #444", borderRadius: 5, color: "#888", cursor: "pointer", fontSize: 12 }}>Anuluj</button>
@@ -692,10 +697,10 @@ function RankingTabelaEdycja({ gracze, edytowanyGracz, setEdytowanyGracz, onChan
                 <div style={{ position: "absolute", left: 0, top: 0, bottom: 0, width: `${(g.obrazenia / max) * 100}%`, background: `${kolor}08`, zIndex: 0 }} />
                 <span style={{ fontSize: 13, color: kolor, fontWeight: "bold", width: 24, zIndex: 1 }}>{i + 1}.</span>
                 <span style={{ flex: 1, fontSize: 12, color: "#ddd", fontWeight: i < 3 ? "bold" : "normal", zIndex: 1 }}>
-                  {g.bylNaWalce !== undefined && (
-                    <span title={g.bylNaWalce ? `Był na walce (${g.minutTemu} min temu)` : "Nieobecny na walce"}
+                  {g.bylNaWalce != null && (
+                    <span title={g.bylNaWalce===true ? "Potwierdzony udział" : g.bylNaWalce==="U"?"Usprawiedliwiony":"Nieobecny"}
                       style={{ marginRight: 4, fontSize: 11 }}>
-                      {g.bylNaWalce ? "🟢" : "🔴"}
+                      {g.bylNaWalce===true ? "🟢" : g.bylNaWalce==="U"?"⚠️":"🔴"}
                     </span>
                   )}
                   {g.nazwa} <span style={{fontSize:10,color:g.poziomNiepewny||g.poziomAktNiepewny?"#fa0":"#888"}}>L{g.poziom??"?"}{g.poziomAkt? " → L"+g.poziomAkt:""}{g.poziomNiepewny||g.poziomAktNiepewny?" ⚠":""}</span><div style={{fontSize:10,color:"#999"}}>{udzialProcent(g.obrazenia||0,total).toFixed(1)}% obrażeń {g.statusAktywnosci? " · "+({udzial:"udział",mozliwa:"możliwa aktywność",brak_oznak:"brak oznak",brak_danych:"brak danych"}[g.statusAktywnosci]||""):""}</div>
@@ -738,13 +743,13 @@ function RankingTabela({ gracze, edytowalne, onChange }) {
           }}>
             <div style={{ position: "absolute", left: 0, top: 0, bottom: 0, width: `${(g.obrazenia / max) * 100}%`, background: `${kolor}08`, zIndex: 0 }} />
             <span style={{ fontSize: 13, color: kolor, fontWeight: "bold", width: 24, zIndex: 1 }}>{i + 1}.</span>
-            {obecnosc !== undefined && (
-              <span style={{ fontSize: 9, zIndex: 1 }} title={obecnosc ? "Był na walce" : "Nie był na walce"}>
-                {obecnosc ? "🟢" : "🔴"}
+            {obecnosc != null && (
+              <span style={{ fontSize: 9, zIndex: 1 }} title={obecnosc===true ? "Był na walce" : obecnosc==="U"?"Usprawiedliwiony":"Nie był na walce"}>
+                {obecnosc===true ? "🟢" : obecnosc==="U"?"⚠️":"🔴"}
               </span>
             )}
             <span style={{ flex: 1, fontSize: 12, color: "#ddd", fontWeight: i < 3 ? "bold" : "normal", zIndex: 1 }}>
-              {g.nazwa} <span style={{ fontSize: 10, color: "#666" }}>L{g.poziom}</span>
+              {g.nazwa} <span style={{fontSize:10,color:g.poziomNiepewny||g.poziomAktNiepewny?"#fa0":"#888"}}>L{g.poziom??"?"}{g.poziomAkt?" → L"+g.poziomAkt:""}{g.poziomNiepewny||g.poziomAktNiepewny?" ⚠":""}</span>
             </span>
             <span style={{ fontSize: 12, color: "#ffd700", minWidth: 70, textAlign: "right", zIndex: 1 }}>🔫 {fmt(g.obrazenia)}</span>
             <span style={{ fontSize: 12, color: "#87CEEB", minWidth: 40, textAlign: "right", zIndex: 1 }}>🛡️ {g.tarcze}</span>
@@ -1000,8 +1005,7 @@ function HistoriaWalk({ walki, usunWalke, isAdmin, zapiszWalki }) {
         ...w,
         gracze: w.gracze.map(g => ({
           ...g,
-          poziomAkt: parseInt(edytowaneLvl[g.nazwa]) || g.poziomAkt || g.poziom || 0,
-          poziom: parseInt(edytowaneLvl[g.nazwa]) || g.poziom || 0,
+          ...(poziomLiczba(edytowaneLvl[g.nazwa]) ? {poziomAkt:poziomLiczba(edytowaneLvl[g.nazwa]),poziomAktNiepewny:false} : {}),
         }))
       };
     });
@@ -1291,7 +1295,7 @@ Napisz tylko komentarz, bez żadnego wstępu.`;
                   👥 Edycja obecności — kliknij gracza żeby zmienić status
                 </div>
                 <div style={{ display: "flex", flexWrap: "wrap", gap: 5 }}>
-                  {w.gracze.sort((a,b)=>a.nazwa.localeCompare(b.nazwa)).map(g => {
+                  {[...w.gracze].sort((a,b)=>a.nazwa.localeCompare(b.nazwa)).map(g => {
                     const byl = g.bylNaWalce;
                     const kolor = byl === true ? "#0c6" : byl === false ? "#f55" : byl === "U" ? "#fa0" : "#888";
                     const bg = byl === true ? "rgba(0,200,100,0.12)" : byl === false ? "rgba(255,50,50,0.1)" : byl === "U" ? "rgba(255,165,0,0.12)" : "rgba(255,255,255,0.05)";
@@ -2219,13 +2223,11 @@ function PodsumowanieSezonu({ podsumowanie, zapiszWalki, walki, readonly=false, 
       setEdycjaGracza(null);
       return;
     }
-    const zaktualizowane = walki.map(w => ({
-      ...w,
-      gracze: w.gracze.map(g =>
-        g.nazwa === staryNick ? { ...g, nazwa: nowyNickVal.trim() } : g
-      )
-    }));
-    await zapiszWalki(zaktualizowane);
+    const zaktualizowane = walki.map(w => ({...w,gracze:scalGraczy(w.gracze.map(g=>g.nazwa===staryNick?{...g,nazwa:nowyNickVal.trim()}:g))}));
+    if(zaktualizowane.some(w=>w.gracze.some(g=>g.konfliktOdczytu))){alert("Rozbieżne wyniki w historii. Nie scalono.");return;}
+    if(!window.confirm("Scalić wskazane nicki we wszystkich walkach?"))return;
+    if(!await zapiszAutoBackup("przed_naprawa_walk")){alert("Nie wykonano kopii bezpieczeństwa.");return;}
+    try{await zapiszWalki(zaktualizowane);}catch(e){return;}
     setEdycjaGracza(null);
     alert(`✓ Zmieniono "${staryNick}" → "${nowyNickVal.trim()}" we wszystkich walkach`);
   };
