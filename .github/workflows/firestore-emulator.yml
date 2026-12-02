@@ -1,7 +1,7 @@
 name: Firestore integration (emulator only)
 on:
   push:
-    branches: ['fix/backup-scanner-safety','fix/scanner-run-import','fix/exchange-confirmation-audit','fix/confirmation-idempotency','fix/walki-2-quality','fix/walki-2-1','main']
+    branches: ['fix/backup-scanner-safety','fix/scanner-run-import','fix/exchange-confirmation-audit','fix/confirmation-idempotency','fix/walki-2-quality','fix/walki-2-1','fix/walki-2-2-update-guard','main']
     paths: ['src/**','scripts/**','package.json','vercel.json','tests/**','.github/workflows/firestore-emulator.yml']
   workflow_dispatch:
 permissions:

@@ -2,7 +2,7 @@ import test from "node:test";
 import assert from "node:assert/strict";
 import {readFile} from "node:fs/promises";
 const code=await readFile(new URL("../src/walkiQuality.js",import.meta.url),"utf8");
-const {normNick,dopasujNick,sprawdzPoziom,poziomLiczba,scalGraczy,scalAktywnosc,dolaczAktywnosc,statusAktywnosci,kontrolaWalki,formaPieciu,udzialProcent,poprawPoziomHistoryczny,frekwencjaDane,jednaLiterowka,dopasujDrugiOdczyt,kontrolaPoziomu,opisPoziomu,obszarPoziomow,sugestiaNicku,odczytyAktywnosci}=await import("data:text/javascript;base64,"+Buffer.from(code).toString("base64"));
+const {normNick,dopasujNick,sprawdzPoziom,poziomLiczba,scalGraczy,scalAktywnosc,dolaczAktywnosc,statusAktywnosci,kontrolaWalki,formaPieciu,udzialProcent,poprawPoziomHistoryczny,frekwencjaDane,jednaLiterowka,dopasujDrugiOdczyt,kontrolaPoziomu,opisPoziomu,obszarPoziomow,sugestiaNicku,odczytyAktywnosci,przygotujGraczaDoZapisu,aktywnoscDane}=await import("data:text/javascript;base64,"+Buffer.from(code).toString("base64"));
 const roster=[{id:1,nazwa:"B4stek"},{id:2,nazwa:"Krime"},{id:3,nazwa:"Nikoś"},{id:4,nazwa:"Tatuś"}];
 test("decorated and spaced nicknames match roster",()=>{
   for(const name of ["™FⒶⓌM™b₄sₜek","™ F A M ™ b 4 s t e k","™FAM™B4ste"])assert.equal(dopasujNick(name,roster),"B4stek");
@@ -35,7 +35,8 @@ test("activity dedup and evidence classification",()=>{
   assert.equal(statusAktywnosci({minutTemu:60},120),"mozliwa");
   assert.equal(statusAktywnosci({minutTemu:180},120),"brak_oznak");
   const rows=dolaczAktywnosc([{nazwa:"Krime",obrazenia:7890,tarcze:0,poziom:1899}],[a,{nazwa:"B4stek",minutTemu:0,poziom:2607}],120);
-  assert.equal(rows[0].bylNaWalce,true);
+  assert.equal(rows[0].bylNaWalce,null);
+  assert.equal(rows[0].statusAktywnosci,"mozliwa");
   assert.equal(rows[0].poziom,1899);
   assert.equal(rows[0].poziomAkt,1900);
   assert.equal(rows[1].bylNaWalce,null);
@@ -137,4 +138,22 @@ test("Rejoining preserves original OCR pair and manual value with separate dedup
   assert.equal(x.poziomAktHistoriaOdczytow.length,2);
   assert.deepEqual(dolaczAktywnosc([x],[v],0)[0].poziomAktHistoriaOdczytow,x.poziomAktHistoriaOdczytow);
   assert.deepEqual(dolaczAktywnosc([x],[],0)[0].poziomAktHistoriaOdczytow,x.poziomAktHistoriaOdczytow);
+});
+
+test("19 player regression: damage cannot override time threshold",()=>{
+  const data=[["MarTur",420],["Fallven",900],["Arczi",180],["Tatuś",3],["Sonny",4],["B4stek",240],["CHMARSONN",120],["Bangmasta",0],["BUBU",38],["Trójkąt71",60],["Szumi",480],["Chupacabra",60],["Krystian",120],["Ponton",180],["Krime",540],["Zielu",180],["Joker",1],["KaY4k",420],["Kasia",120]];
+  const rank=data.map(([nazwa])=>({nazwa,obrazenia:nazwa==="MarTur"?9960000:100,tarcze:0}));
+  const joined=dolaczAktywnosc(rank,data.map(([nazwa,minutTemu])=>({nazwa,minutTemu})),188);
+  assert.deepEqual(aktywnoscDane(joined),{mozliwa:13,brak_oznak:6,brak_danych:0});
+  assert.equal(joined[0].obrazenia,9960000);assert.equal(joined[0].statusAktywnosci,"brak_oznak");
+  assert.ok(joined.every(g=>g.bylNaWalce===null&&g.aktywnoscProg===218));
+  const saved=joined.map(g=>przygotujGraczaDoZapisu(g,true));
+  assert.deepEqual(aktywnoscDane(saved),aktywnoscDane(joined));assert.ok(saved.every(g=>g.bylNaWalce===null));
+});
+test("Time boundary and no data are independent of damage and shields",()=>{
+  assert.equal(statusAktywnosci({obrazenia:999,tarcze:1,minutTemu:218},188),"mozliwa");
+  assert.equal(statusAktywnosci({obrazenia:999,tarcze:1,minutTemu:219},188),"brak_oznak");
+  assert.equal(statusAktywnosci({obrazenia:999,tarcze:1,minutTemu:null},188),"brak_danych");
+  assert.equal(przygotujGraczaDoZapisu({obrazenia:999,bylNaWalce:true,statusAktywnosci:"mozliwa",minutTemu:0},false).bylNaWalce,null);
+  assert.equal(przygotujGraczaDoZapisu({obrazenia:999,statusAktywnosci:"mozliwa",minutTemu:0},false).minutTemu,null);
 });

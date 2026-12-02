@@ -61,7 +61,6 @@ export function scalAktywnosc(rows=[]) {
   return [...map.values()];
 }
 export function statusAktywnosci(row,delay) {
-  if((row.obrazenia??0)>0||(row.tarcze??0)>0)return "udzial";
   const n=liczbaNieujemna(row.minutTemu),d=liczbaNieujemna(delay);
   if(n===null||d===null)return "brak_danych";
   return n<=30+d?"mozliwa":"brak_oznak";
@@ -72,11 +71,11 @@ export function dolaczAktywnosc(gracze,aktywnosc,delay) {
   const rows=gracze.filter(g=>!g.tylkoAktywnosc).map(g=>{
     const v=a.get(g.nazwa);
     const status=statusAktywnosci({...g,minutTemu:v?.minutTemu??null},delay);
-    return {...g,bylNaWalce:status==="udzial"?true:null,statusAktywnosci:status,minutTemu:v?.minutTemu??null,...polaPoziomuAkt(g,v)};
+    return {...g,bylNaWalce:null,statusAktywnosci:status,aktywnoscProg:liczbaNieujemna(delay)+30,minutTemu:v?.minutTemu??null,...polaPoziomuAkt(g,v)};
   });
   const names=new Set(rows.map(g=>g.nazwa));
   for(const v of aktywnosc)if(!names.has(v.nazwa)){
-    rows.push({nazwa:v.nazwa,obrazenia:0,tarcze:0,miejsce:99,poziom:null,...polaPoziomuAkt(previous.get(v.nazwa),v),bylNaWalce:null,minutTemu:v.minutTemu??null,statusAktywnosci:statusAktywnosci(v,delay),tylkoAktywnosc:true});
+    rows.push({nazwa:v.nazwa,obrazenia:0,tarcze:0,miejsce:99,poziom:null,...polaPoziomuAkt(previous.get(v.nazwa),v),bylNaWalce:null,minutTemu:v.minutTemu??null,statusAktywnosci:statusAktywnosci(v,delay),aktywnoscProg:liczbaNieujemna(delay)+30,tylkoAktywnosc:true});
   }
   return rows;
 }
@@ -184,4 +183,17 @@ export function odczytyAktywnosci(g,v){
   }
   const source=g?.poziomAktRecznie?previous:current;
   return {poziomAktPierwszy:source.pierwszy,poziomAktDrugi:source.drugi,poziomAktOdczyty:source.odczyty,poziomAktPowod:source.powod,poziomAktMetoda:source.metoda,poziomAktHistoriaOdczytow:history};
+}
+
+export function przygotujGraczaDoZapisu(g,activityAttached){
+  if(activityAttached)return {...g,bylNaWalce:g.bylNaWalce??null};
+  return {...g,bylNaWalce:null,statusAktywnosci:"brak_danych",minutTemu:null,aktywnoscProg:null};
+}
+export function aktywnoscDane(rows=[]){
+  const out={mozliwa:0,brak_oznak:0,brak_danych:0};
+  for(const g of rows){
+    const status=g.statusAktywnosci;
+    out[status==="mozliwa"||status==="brak_oznak"?status:"brak_danych"]++;
+  }
+  return out;
 }

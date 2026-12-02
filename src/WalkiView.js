@@ -1,5 +1,5 @@
 import { useState, useEffect, useRef } from "react";
-import { dopasujNick, sugestiaNicku, normNick, poziomLiczba, liczbaNieujemna, kontrolaPoziomu, dopasujDrugiOdczyt, opisPoziomu, obszarPoziomow, scalGraczy, scalAktywnosc, statusAktywnosci, dolaczAktywnosc, kontrolaWalki, udzialProcent, formaPieciu, poprawPoziomHistoryczny, frekwencjaDane } from "./walkiQuality";
+import { dopasujNick, sugestiaNicku, normNick, poziomLiczba, liczbaNieujemna, kontrolaPoziomu, dopasujDrugiOdczyt, opisPoziomu, obszarPoziomow, scalGraczy, scalAktywnosc, statusAktywnosci, dolaczAktywnosc, kontrolaWalki, udzialProcent, formaPieciu, poprawPoziomHistoryczny, frekwencjaDane, przygotujGraczaDoZapisu, aktywnoscDane } from "./walkiQuality";
 import { zapiszAutoBackup } from "./firebase";
 
 // Wywołania Gemini idą przez serwer (/api/gemini) — klucze API NIE trafiają do przeglądarki
@@ -252,6 +252,7 @@ export default function WalkiView({ czlonkowie, walki, zapiszWalki, isAdmin, arc
     setPlikiAktywnosci(fs);
     setPodgladAktywnosci(fs.map(f => URL.createObjectURL(f)));
     setWynikiAktywnosci(null);setAktDolaczona(false);setProgressAkt("");
+    setWyniki(prev=>prev?{...prev,gracze:prev.gracze.filter(g=>!g.tylkoAktywnosc).map(g=>przygotujGraczaDoZapisu(g,false))}:prev);
   };
 
   const analizujAktywnosc = async () => {
@@ -289,11 +290,11 @@ export default function WalkiView({ czlonkowie, walki, zapiszWalki, isAdmin, arc
     if(kontrola.obcy.length||kontrola.duplikaty.length||kontrola.liczby.length){
       alert("Popraw nierozpoznane nicki, duplikaty i niepewne obrażenia/tarcze przed zapisem.");return;
     }
-    if(wynikiAktywnosci&&!aktDolaczona){alert("Dołącz aktualne dane aktywności przed zapisem lub usuń wybrane screeny.");return;}
+    if(plikiAktywnosci.length&&!aktDolaczona){alert("Dołącz aktualne dane aktywności przed zapisem lub usuń wybrane screeny.");return;}
     if((kontrola.poziomy.length||kontrola.brakujacy.length||wyniki.bledy.length)&&!window.confirm("Są braki lub niepewne dane. Zapisać? Niezweryfikowane poziomy nie będą używane w statystykach."))return;
     blokadaZapisu.current=true;setZapisWalki(true);
     try{
-      const walka={id:wyniki.id,nazwa:nazwaWalki.trim(),data:wyniki.dataAnalizy,gracze:wyniki.gracze.map(g=>({...g,bylNaWalce:g.bylNaWalce??(g.obrazenia>0||g.tarcze>0?true:null)})),wygrana:wynikWalki,wazna:waznaWalka};
+      const walka={id:wyniki.id,nazwa:nazwaWalki.trim(),data:wyniki.dataAnalizy,gracze:wyniki.gracze.map(g=>przygotujGraczaDoZapisu(g,aktDolaczona)),wygrana:wynikWalki,wazna:waznaWalka,wersjaAktywnosci:2,opoznienieAktywnosci:aktDolaczona?liczbaNieujemna(opoznienie):null};
       const ok=await dodajWalke(walka,noweAliasy);
       if(ok!==true&&ok!=="bez_zmian"){alert("Nie zapisano walki. Dane pozostają w formularzu.");return;}
       zapiszAutoBackup("zapis_walki");
@@ -705,12 +706,12 @@ function RankingTabelaEdycja({ gracze, edytowanyGracz, setEdytowanyGracz, onChan
                 <span style={{ fontSize: 13, color: kolor, fontWeight: "bold", width: 24, zIndex: 1 }}>{i + 1}.</span>
                 <span style={{ flex: 1, fontSize: 12, color: "#ddd", fontWeight: i < 3 ? "bold" : "normal", zIndex: 1 }}>
                   {g.bylNaWalce != null && (
-                    <span title={g.bylNaWalce===true ? "Potwierdzony udział" : g.bylNaWalce==="U"?"Usprawiedliwiony":"Nieobecny"}
+                    <span title={g.bylNaWalce===true ? "Oznaczona obecność" : g.bylNaWalce==="U"?"Usprawiedliwiony":"Nieobecny"}
                       style={{ marginRight: 4, fontSize: 11 }}>
                       {g.bylNaWalce===true ? "🟢" : g.bylNaWalce==="U"?"⚠️":"🔴"}
                     </span>
                   )}
-                  {g.nazwa} {g.sugestiaNicku&&<span style={{color:"#fa0",fontSize:11}}>→ {g.sugestiaNicku} (potwierdź)</span>} <span style={{fontSize:10,color:g.poziomNiepewny||g.poziomAktNiepewny?"#fa0":"#888"}}>L{g.poziom??"?"}{g.poziomAkt? " → L"+g.poziomAkt:""}{g.poziomNiepewny||g.poziomAktNiepewny?" ⚠":""}</span><div style={{fontSize:10,color:"#999"}}>{udzialProcent(g.obrazenia||0,total).toFixed(1)}% obrażeń {g.statusAktywnosci? " · "+({udzial:"udział",mozliwa:"możliwa aktywność",brak_oznak:"brak oznak",brak_danych:"brak danych"}[g.statusAktywnosci]||""):""}</div>
+                  {g.nazwa} {g.sugestiaNicku&&<span style={{color:"#fa0",fontSize:11}}>→ {g.sugestiaNicku} (potwierdź)</span>} <span style={{fontSize:10,color:g.poziomNiepewny||g.poziomAktNiepewny?"#fa0":"#888"}}>L{g.poziom??"?"}{g.poziomAkt? " → L"+g.poziomAkt:""}{g.poziomNiepewny||g.poziomAktNiepewny?" ⚠":""}</span><div style={{fontSize:10,color:"#999"}}>{udzialProcent(g.obrazenia||0,total).toFixed(1)}% obrażeń {g.statusAktywnosci&&<span style={{color:g.statusAktywnosci==="mozliwa"?"#0c6":g.statusAktywnosci==="brak_oznak"?"#f55":"#888"}}> · {({mozliwa:"w progu aktywności",brak_oznak:"poza progiem",brak_danych:"brak danych"}[g.statusAktywnosci]||"")} {g.minutTemu!=null?`(${g.minutTemu} min)`:""}</span>}</div>
                 </span>
                 <span style={{ fontSize: 12, color: "#ffd700", zIndex: 1 }}>🔫 {fmt(g.obrazenia)}</span>
                 <span style={{ fontSize: 12, color: "#87CEEB", minWidth: 40, textAlign: "right", zIndex: 1 }}>🛡️ {g.tarcze}</span>
@@ -750,6 +751,7 @@ function RankingTabela({ gracze, edytowalne, onChange }) {
           }}>
             <div style={{ position: "absolute", left: 0, top: 0, bottom: 0, width: `${(g.obrazenia / max) * 100}%`, background: `${kolor}08`, zIndex: 0 }} />
             <span style={{ fontSize: 13, color: kolor, fontWeight: "bold", width: 24, zIndex: 1 }}>{i + 1}.</span>
+            {g.statusAktywnosci==="mozliwa"||g.statusAktywnosci==="brak_oznak"?<span title={`Aktywność czasowa: ${g.minutTemu} min`} style={{color:g.statusAktywnosci==="mozliwa"?"#0c6":"#f55",fontSize:10}}>◷</span>:null}
             {obecnosc != null && (
               <span style={{ fontSize: 9, zIndex: 1 }} title={obecnosc===true ? "Był na walce" : obecnosc==="U"?"Usprawiedliwiony":"Nie był na walce"}>
                 {obecnosc===true ? "🟢" : obecnosc==="U"?"⚠️":"🔴"}
@@ -1061,13 +1063,13 @@ function HistoriaWalk({ walki, usunWalke, isAdmin, zapiszWalki }) {
     setAiLadowanie(p => ({ ...p, [w.id]: true }));
     try {
       const top3 = [...w.gracze]
-        .filter(g => g.bylNaWalce && (g.obrazenia || 0) > 0)
+        .filter(g => (g.obrazenia || 0) > 0)
         .sort((a, b) => (b.obrazenia || 0) - (a.obrazenia || 0))
         .slice(0, 3);
       const prompt = `Jesteś komentatorem gangu ™FAM™ w grze mobilnej. Napisz jeden krótki, dramatyczny komentarz (max 2 zdania) po polsku do tej walki. Styl: gangsterski, z humorem, emoji.
 Walka: ${w.nazwa || "Walka gangów"}
 Wynik: ${w.wygrana === true ? "WYGRANA 🏆" : w.wygrana === false ? "PRZEGRANA 💀" : "NIEZNANY"}
-Uczestniczyło: ${w.gracze.filter(g => g.bylNaWalce).length}/${w.gracze.length} graczy
+Oznaczona obecność: ${w.gracze.filter(g => g.bylNaWalce===true).length}/${w.gracze.length}; aktywność czasowa (tylko wskazówka): ${aktywnoscDane(w.gracze).mozliwa} w progu, ${aktywnoscDane(w.gracze).brak_oznak} poza progiem. Nie utożsamiaj jej z obecnością.
 ${top3.length > 0 ? `Top gracze: ${top3.map(g => `${g.nazwa} (${g.obrazenia || 0} pkt)`).join(", ")}` : ""}
 Napisz tylko komentarz, bez żadnego wstępu.`;
       const res = await fetch("/api/gemini", {
@@ -1088,7 +1090,8 @@ Napisz tylko komentarz, bez żadnego wstępu.`;
     <div>
       <div style={{ fontSize: 12, color: "#aaa", marginBottom: 10 }}>Zapisano <strong style={{ color: "#ffd700" }}>{walki.length}</strong> walk</div>
       {sorted.map(w => {
-        const bylaNaWalce = w.gracze.filter(g => g.bylNaWalce === true || g.bylNaWalce === "U").length;
+        const bylaNaWalce = w.gracze.filter(g => g.bylNaWalce === true).length;
+        const czasowa=aktywnoscDane(w.gracze);
         const niebylo = w.gracze.filter(g => g.bylNaWalce === false).length;
         const usprawiedliwieni = w.gracze.filter(g => g.bylNaWalce === "U").length;
         const maObecnosc = w.gracze.some(g => g.bylNaWalce != null || g.bylNaWalce === false);
@@ -1156,6 +1159,7 @@ Napisz tylko komentarz, bez żadnego wstępu.`;
             {/* === BODY === */}
             <div style={{ padding: "10px 14px" }}>
 
+              {w.wersjaAktywnosci===2&&<div style={{fontSize:11,marginBottom:10,color:"#aaa"}}>Aktywność czasowa: <span style={{color:"#0c6"}}>{czasowa.mozliwa} w progu</span> · <span style={{color:"#f55"}}>{czasowa.brak_oznak} poza progiem</span> · {czasowa.brak_danych} bez danych{w.opoznienieAktywnosci!=null?` (próg ${30+w.opoznienieAktywnosci} min)`:""}</div>}
               {/* Uczestnictwo */}
               {maObecnosc && (
                 <div style={{ marginBottom: 10 }}>
@@ -1545,7 +1549,9 @@ function obliczPodsumowanieSezonu(walki, czlonkowie) {
         if (!s.historiaPoziomow) s.historiaPoziomow = [];
         s.historiaPoziomow.push({ data: w.data, poziom: poziomGracza });
       }
-      // Jeśli mamy dane aktywności — zapisz obecność (bylNaWalce)
+      if(g.statusAktywnosci==="mozliwa")s.aktywnoscWProgu=(s.aktywnoscWProgu||0)+1;
+      if(g.statusAktywnosci==="brak_oznak")s.aktywnoscPozaProgiem=(s.aktywnoscPozaProgiem||0)+1;
+      // Obecność jest oddzielnym wskaźnikiem.
       if(g.bylNaWalce===true)s.obecnosciLacznie=(s.obecnosciLacznie||0)+1;
       else if(g.bylNaWalce===false)s.nieobecnosciLacznie=(s.nieobecnosciLacznie||0)+1;
       else if(g.bylNaWalce==="U")s.usprawiedliwieniaLacznie=(s.usprawiedliwieniaLacznie||0)+1;
@@ -2308,7 +2314,7 @@ Pisz konkretnie, z nickami, bez lania wody. Styl rzeczowy ale może być z lekki
       {/* Tabela obecności wszystkich członków */}
       {wszyscy.length>0 && (
         <div style={{ marginBottom: 16 }}>
-          <div style={{ fontSize: 13, fontWeight: "bold", color: "#ffd700", marginBottom: 10 }}>📊 Frekwencja na walkach</div>
+          <div style={{ fontSize: 13, fontWeight: "bold", color: "#ffd700", marginBottom: 10 }}>📊 Frekwencja na walkach</div><div style={{fontSize:11,color:"#888",marginBottom:8}}>Obecność oddzielona od aktywności czasowej. Starsze zapisane statusy nie są automatycznie zmieniane.</div><div style={{marginBottom:8,fontSize:11}}>{wszyscy.filter(g=>g.aktywnoscWProgu||g.aktywnoscPozaProgiem).map(g=><div key={g.nazwa}>{g.nazwa}: <span style={{color:"#0c6"}}>{g.aktywnoscWProgu||0} w progu</span> · <span style={{color:"#f55"}}>{g.aktywnoscPozaProgiem||0} poza progiem</span></div>)}</div>
           <div style={{ display: "grid", gridTemplateColumns: "1fr auto auto auto auto auto", gap: "4px 6px", alignItems: "center" }}>
             <div style={{ fontSize: 10, color: "#555", paddingBottom: 4, borderBottom: "1px solid #2a2a3a" }}>Gracz</div>
             <div style={{ fontSize: 10, color: "#555", textAlign: "center", paddingBottom: 4, borderBottom: "1px solid #2a2a3a" }}>Był</div>
