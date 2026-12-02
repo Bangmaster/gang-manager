@@ -2,6 +2,8 @@ import { useState, useEffect, useRef, useLayoutEffect } from "react";
 import { withProtectedOperation, setBattleDraft } from "./versionGuard";
 import { dopasujNick, sugestiaNicku, normNick, poziomLiczba, liczbaNieujemna, kontrolaPoziomu, dopasujDrugiOdczyt, opisPoziomu, obszarPoziomow, scalGraczy, scalAktywnosc, statusAktywnosci, dolaczAktywnosc, kontrolaWalki, udzialProcent, formaPieciu, poprawPoziomHistoryczny, frekwencjaDane, przygotujGraczaDoZapisu, aktywnoscDane } from "./walkiQuality";
 import { zapiszAutoBackup } from "./firebase";
+import { naglowekWalki, etykietaPoziomu, wskaznikWalki } from "./walkiPresentation";
+import "./walkiPresentation.css";
 
 // Wywołania Gemini idą przez serwer (/api/gemini) — klucze API NIE trafiają do przeglądarki
 let kluczIdx = 0;
@@ -741,6 +743,7 @@ function RankingTabelaEdycja({ gracze, edytowanyGracz, setEdytowanyGracz, onChan
   );
 }
 
+function BattleDot({color,label}){return <span className="family-battle-dot" role="img" aria-label={label} title={label} style={{background:color}}/>;}
 function RankingTabela({ gracze, edytowalne, onChange }) {
   const fmt = (n) => {
     if (n >= 1000000) return (n / 1000000).toFixed(2).replace(".", ",") + "M";
@@ -763,14 +766,10 @@ function RankingTabela({ gracze, edytowalne, onChange }) {
           }}>
             <div style={{ position: "absolute", left: 0, top: 0, bottom: 0, width: `${(g.obrazenia / max) * 100}%`, background: `${kolor}08`, zIndex: 0 }} />
             <span style={{ fontSize: 13, color: kolor, fontWeight: "bold", width: 24, zIndex: 1 }}>{i + 1}.</span>
-            {g.statusAktywnosci==="mozliwa"||g.statusAktywnosci==="brak_oznak"?<span title={`Aktywność czasowa: ${g.minutTemu} min`} style={{color:g.statusAktywnosci==="mozliwa"?"#0c6":"#f55",fontSize:10}}>◷</span>:null}
-            {obecnosc != null && (
-              <span style={{ fontSize: 9, zIndex: 1 }} title={obecnosc===true ? "Był na walce" : obecnosc==="U"?"Usprawiedliwiony":"Nie był na walce"}>
-                {obecnosc===true ? "🟢" : obecnosc==="U"?"⚠️":"🔴"}
-              </span>
-            )}
+            <BattleDot {...wskaznikWalki(g)}/>
+            {obecnosc!=null&&["mozliwa","brak_oznak","brak_danych"].includes(g.statusAktywnosci)&&<span className="family-battle-manual" title="Ręczna obecność"><BattleDot {...wskaznikWalki({...g,statusAktywnosci:null})}/></span>}
             <span style={{ flex: 1, fontSize: 12, color: "#ddd", fontWeight: i < 3 ? "bold" : "normal", zIndex: 1 }}>
-              {g.nazwa} <span style={{fontSize:10,color:g.poziomNiepewny||g.poziomAktNiepewny?"#fa0":"#888"}}>L{g.poziom??"?"}{g.poziomAkt?" → L"+g.poziomAkt:""}{g.poziomNiepewny||g.poziomAktNiepewny?" ⚠":""}</span>
+              {g.nazwa} <span style={{fontSize:10,color:g.poziomNiepewny||g.poziomAktNiepewny?"#fa0":"#aaa"}}>{etykietaPoziomu(g)}</span>
             </span>
             <span style={{ fontSize: 12, color: "#ffd700", minWidth: 70, textAlign: "right", zIndex: 1 }}>🔫 {fmt(g.obrazenia)}</span>
             <span style={{ fontSize: 12, color: "#87CEEB", minWidth: 40, textAlign: "right", zIndex: 1 }}>🛡️ {g.tarcze}</span>
@@ -1104,6 +1103,8 @@ Napisz tylko komentarz, bez żadnego wstępu.`;
       {sorted.map(w => {
         const bylaNaWalce = w.gracze.filter(g => g.bylNaWalce === true).length;
         const czasowa=aktywnoscDane(w.gracze);
+        const naglowek=naglowekWalki(w.nazwa);
+
         const niebylo = w.gracze.filter(g => g.bylNaWalce === false).length;
         const usprawiedliwieni = w.gracze.filter(g => g.bylNaWalce === "U").length;
         const maObecnosc = w.gracze.some(g => g.bylNaWalce != null || g.bylNaWalce === false);
@@ -1120,67 +1121,43 @@ Napisz tylko komentarz, bez żadnego wstępu.`;
         const naszeObr = w.gracze.reduce((s, g) => s + (g.obrazenia || 0), 0);
 
         return (
-          <div key={w.id} style={{
+          <div key={w.id} className={"family-battle "+(isWygrana?"family-battle-win":isPrzegrana?"family-battle-loss":"family-battle-neutral")} style={{
             background: isWygrana
               ? "linear-gradient(180deg,rgba(0,200,100,0.06),rgba(0,0,0,0.25))"
               : isPrzegrana
               ? "linear-gradient(180deg,rgba(255,50,50,0.06),rgba(0,0,0,0.25))"
               : "rgba(0,0,0,0.25)",
-            border: `1px solid ${isWygrana ? "#0c633" : isPrzegrana ? "#f5544433" : "#2a2a3a"}`,
+            border: `1px solid ${isWygrana ? "#ad8a22" : isPrzegrana ? "#a33b2c" : "#555"}`,
             borderRadius: 10, marginBottom: 10, overflow: "hidden",
           }}>
-            {/* === NAGŁÓWEK KARTY === */}
-            <div style={{
-              padding: "10px 14px",
-              borderBottom: `1px solid ${isWygrana ? "#0c622" : isPrzegrana ? "#f5544422" : "#1a1a2e"}`,
-              background: isWygrana ? "rgba(0,200,100,0.08)" : isPrzegrana ? "rgba(255,50,50,0.08)" : "rgba(255,255,255,0.02)",
-              display: "flex", alignItems: "center", justifyContent: "space-between", gap: 8, flexWrap: "wrap",
-            }}>
-              <div>
-                <div style={{ display: "flex", alignItems: "center", gap: 8 }}>
-                  <span style={{
-                    fontWeight: "900", fontSize: 16,
-                    color: isWygrana ? "#0c6" : isPrzegrana ? "#f55" : "#888",
-                  }}>
-                    {isWygrana ? "🏆 WYGRANA" : isPrzegrana ? "💀 PRZEGRANA" : "⬜ WALKA"}
-                  </span>
-                  {isAdmin ? (
-                    <button onClick={() => toggleWazna(w.id)} title={w.wazna ? "Odznacz jako ważną" : "Oznacz jako ważną walkę"} style={{
-                      background: "none", border: "none", cursor: "pointer", fontSize: 15, padding: 0,
-                      color: w.wazna ? "#fa0" : "#333", lineHeight: 1,
-                    }}>{w.wazna ? "⭐" : "☆"}</button>
-                  ) : (w.wazna && <span style={{ fontSize: 15, color: "#fa0" }}>⭐</span>)}
-                </div>
-                <div style={{ fontSize: 10, color: "#555", marginTop: 3 }}>
-                  {new Date(w.data).toLocaleDateString("pl-PL", { day: "numeric", month: "short", year: "numeric" })}
-                  {w.nazwa && <span style={{ color: "#666", marginLeft: 6 }}>• {w.nazwa}</span>}
-                  {w.wazna && <span style={{ color: "#fa0", marginLeft: 6 }}>• ważna walka</span>}
-                </div>
+            <div className="family-battle-header">
+              <div className="family-battle-result">
+                <strong style={{color:isWygrana?"#20e66b":isPrzegrana?"#ff6262":"#ddd"}}>{isWygrana?"🏆 WYGRANA":isPrzegrana?"💀 PRZEGRANA":"⬜ WALKA"}</strong>
+                {isAdmin?<button className="family-battle-star" onClick={()=>toggleWazna(w.id)} title={w.wazna?"Odznacz jako ważną":"Oznacz jako ważną walkę"} aria-label={w.wazna?"Odznacz jako ważną":"Oznacz jako ważną walkę"}>{w.wazna?"⭐":"☆"}</button>:w.wazna?<span>⭐</span>:null}
+                {naglowek.numer!==null&&<span className="family-battle-number">Walka #{naglowek.numer}</span>}
               </div>
-              {/* Wynik numeryczny jeśli dostępny */}
-              {naszeObr > 0 && (
-                <div style={{ textAlign: "right" }}>
-                  <div style={{ fontSize: 20, fontWeight: "900", color: isWygrana ? "#0c6" : isPrzegrana ? "#f55" : "#888", lineHeight: 1 }}>
-                    {naszeObr.toLocaleString()}
-                  </div>
-                  <div style={{ fontSize: 9, color: "#444" }}>łączne obrażenia</div>
+              <div className="family-battle-match">
+                <div className="family-battle-opponent">
+                  <strong>{naglowek.przeciwnik?"vs "+naglowek.przeciwnik:"Walka gangów"}</strong>
+                  <div className="family-battle-date">{new Date(w.data).toLocaleDateString("pl-PL",{day:"numeric",month:"short",year:"numeric"})}{w.wazna?" · ważna walka":""}</div>
                 </div>
-              )}
+                <div className="family-battle-damage" style={{color:isWygrana?"#20e66b":isPrzegrana?"#ff6262":"#ddd"}}><strong>{naszeObr.toLocaleString("pl-PL")}</strong><small>łączne obrażenia</small></div>
+              </div>
             </div>
 
             {/* === BODY === */}
             <div style={{ padding: "10px 14px" }}>
 
-              {w.wersjaAktywnosci===2&&<div style={{fontSize:11,marginBottom:10,color:"#aaa"}}>Aktywność czasowa: <span style={{color:"#0c6"}}>{czasowa.mozliwa} w progu</span> · <span style={{color:"#f55"}}>{czasowa.brak_oznak} poza progiem</span> · {czasowa.brak_danych} bez danych{w.opoznienieAktywnosci!=null?` (próg ${30+w.opoznienieAktywnosci} min)`:""}</div>}
+              {w.wersjaAktywnosci===2&&<div className="family-battle-activity"><strong>Aktywność:</strong><span><BattleDot color="#37bd41" label="W progu aktywności"/>{czasowa.mozliwa}</span><span><BattleDot color="#f44" label="Poza progiem aktywności"/>{czasowa.brak_oznak}</span><span><BattleDot color="#aaa" label="Brak danych"/>{czasowa.brak_danych}</span><small className="family-battle-legend">w progu / poza progiem / brak danych</small></div>}
               {/* Uczestnictwo */}
               {maObecnosc && (
                 <div style={{ marginBottom: 10 }}>
                   <div style={{ display: "flex", justifyContent: "space-between", fontSize: 10, color: "#555", marginBottom: 4 }}>
-                    <span>Uczestnictwo</span>
+                    <span style={{fontWeight:700,color:"#bbb"}}>Obecność</span>
                     <span style={{ color: bylaNaWalce >= w.gracze.length * 0.75 ? "#0c6" : "#fa0" }}>
-                      {bylaNaWalce}/{w.gracze.length} 👥
+                      <BattleDot color="#37bd41" label="Był"/>{bylaNaWalce} / {w.gracze.length} 👥
                       {usprawiedliwieni > 0 && <span style={{ color: "#fa0", marginLeft: 4 }}>({usprawiedliwieni} usprawiedl.)</span>}
-                      {niebylo > 0 && <span style={{ color: "#f55", marginLeft: 4 }}>{niebylo} nieob.</span>}
+                      {niebylo > 0 && <span style={{ color: "#f55", marginLeft: 4 }}><BattleDot color="#f44" label="Nie był"/>{niebylo} nieob.</span>}
                     </span>
                   </div>
                   <div style={{ height: 5, borderRadius: 3, background: "#1a1a2e", overflow: "hidden" }}>
@@ -1199,9 +1176,9 @@ Napisz tylko komentarz, bez żadnego wstępu.`;
               {top3.length > 0 && (
                 <div style={{ marginBottom: 10 }}>
                   <div style={{ fontSize: 10, color: "#555", marginBottom: 6, textTransform: "uppercase", letterSpacing: "0.5px" }}>Top gracze</div>
-                  <div style={{ display: "flex", gap: 6 }}>
+                  <div className="family-battle-podium">
                     {top3.map((g, i) => (
-                      <div key={g.nazwa} style={{
+                      <div key={g.nazwa} className="family-battle-medal" style={{
                         flex: 1, padding: "6px 8px", borderRadius: 8, textAlign: "center",
                         background: i === 0 ? "rgba(255,215,0,0.1)" : i === 1 ? "rgba(192,192,192,0.08)" : "rgba(205,127,50,0.08)",
                         border: `1px solid ${i === 0 ? "#ffd70033" : i === 1 ? "#aaa3" : "#cd7f3233"}`,
@@ -1210,7 +1187,7 @@ Napisz tylko komentarz, bez żadnego wstępu.`;
                         <div style={{ fontSize: 10, color: "var(--accent)", fontWeight: "bold", marginTop: 2, overflow: "hidden", textOverflow: "ellipsis", whiteSpace: "nowrap" }}>
                           {g.nazwa.replace(/™FAM™|fAM™|FAM™/gi, "").trim()}
                         </div>
-                        <div style={{ fontSize: 10, color: "#666", marginTop: 1 }}>{(g.obrazenia || 0).toLocaleString()}</div>
+                        <div style={{ fontSize: 12, color: "#ccc", marginTop: 1 }}>{(g.obrazenia || 0).toLocaleString("pl-PL")}</div>
                       </div>
                     ))}
                   </div>
@@ -1243,7 +1220,7 @@ Napisz tylko komentarz, bez żadnego wstępu.`;
 
               {/* Akcje admina */}
               {isAdmin && (
-                <div style={{ display: "flex", gap: 6, flexWrap: "wrap", marginBottom: 10 }}>
+                <div className="family-battle-actions">
                   <button onClick={() => {
                     const noweWalki = walki.map(nw => nw.id === w.id
                       ? { ...nw, wygrana: nw.wygrana === true ? false : nw.wygrana === false ? null : true }
@@ -1280,9 +1257,9 @@ Napisz tylko komentarz, bez żadnego wstępu.`;
                 <div style={{ fontSize: 11, color: "#64c8ff", marginBottom: 8, fontWeight: "bold" }}>
                   ⚡ Edycja poziomów — zapisywane są tylko zaznaczone, sprawdzone wartości
                 </div>
-                <div style={{ display: "grid", gridTemplateColumns: "1fr 1fr", gap: 5, marginBottom: 8 }}>
+                <div className="family-battle-level-grid">
                   {[...w.gracze].sort((a,b)=>a.nazwa.localeCompare(b.nazwa)).map(g => (
-                    <div key={g.nazwa} style={{ display: "flex", alignItems: "center", gap: 5 }}>
+                    <div key={g.nazwa} className="family-battle-level-row">
                       <span style={{ fontSize: 10, color: "#aaa", flex: 1, overflow: "hidden", textOverflow: "ellipsis", whiteSpace: "nowrap" }}>
                         {g.nazwa.replace(/™FAM™|fAM™|FAM™/g, "")}
                       </span>
@@ -1346,6 +1323,7 @@ Napisz tylko komentarz, bez żadnego wstępu.`;
 
             {rozwiniete === w.id && (
               <div style={{ marginTop: 12 }}>
+                {w.wersjaAktywnosci===2&&<div className="family-battle-legend">Aktywność czasowa: zielona — w progu, czerwona — poza progiem, szara — brak danych. {w.opoznienieAktywnosci!=null?`Próg ${30+w.opoznienieAktywnosci} min.`:""} Ręczna obecność jest oznaczona osobno.</div>}
                 <RankingTabela gracze={w.gracze} edytowalne={false} />
               </div>
             )}

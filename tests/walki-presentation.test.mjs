@@ -1,0 +1,20 @@
+import test from "node:test";
+import assert from "node:assert/strict";
+import {readFile} from "node:fs/promises";
+const code=await readFile(new URL("../src/walkiPresentation.js",import.meta.url),"utf8");
+const {naglowekWalki,etykietaPoziomu,wskaznikWalki}=await import("data:text/javascript;base64,"+Buffer.from(code).toString("base64"));
+test("Battle title retains actual opponent and explicit battle number",()=>{
+ assert.deepEqual(naglowekWalki("H_T - Walka 29"),{przeciwnik:"H_T",numer:"29"});
+ assert.deepEqual(naglowekWalki("13 - Walka 28"),{przeciwnik:"13",numer:"28"});
+ assert.deepEqual(naglowekWalki("A-B"),{przeciwnik:"A-B",numer:null});
+ assert.deepEqual(naglowekWalki("Walka #5"),{przeciwnik:"",numer:"5"});
+});
+test("Equal levels collapse visually without hiding discrepancies or warnings",()=>{
+ assert.equal(etykietaPoziomu({poziom:1909,poziomAkt:1909}),"L1909");
+ assert.equal(etykietaPoziomu({poziom:1909,poziomAkt:1910,poziomAktNiepewny:true}),"L1909 → L1910 ⚠");
+});
+test("Activity indicator remains separate from manual attendance and damage",()=>{
+ assert.match(wskaznikWalki({statusAktywnosci:"brak_oznak",bylNaWalce:true,obrazenia:9960000,minutTemu:420}).label,/Poza progiem/);
+ assert.equal(wskaznikWalki({bylNaWalce:"U"}).label,"Usprawiedliwiony");
+ assert.equal(wskaznikWalki({statusAktywnosci:"brak_danych",bylNaWalce:true}).label,"Brak danych aktywności");
+});
