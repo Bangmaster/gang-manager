@@ -2,7 +2,7 @@ import test from "node:test";
 import assert from "node:assert/strict";
 import {readFile} from "node:fs/promises";
 const code=await readFile(new URL("../src/versionGuard.js",import.meta.url),"utf8");
-const {needsUpdate,pendingConfirmationWrites,withConfirmationWrite,subscribeConfirmationWrites,createVersionMonitor}=await import("data:text/javascript;base64,"+Buffer.from(code).toString("base64"));
+const {needsUpdate,pendingConfirmationWrites,withConfirmationWrite,subscribeConfirmationWrites,createVersionMonitor,withProtectedOperation,setBattleDraft,pendingBattleDrafts,updateMode,canReloadForUpdate}=await import("data:text/javascript;base64,"+Buffer.from(code).toString("base64"));
 const a="12345678-1234-1234-1234-123456789abc",b="abcdefab-1234-1234-1234-123456789abc";
 test("Detects new version, not same or invalid responses",()=>{
   assert.equal(needsUpdate(a,{id:b}),true);
@@ -46,4 +46,34 @@ test("Failed version request is visible and next request can detect update",asyn
   const m=createVersionMonitor({current:a,fetchVersion:async()=>{if(++calls===1)throw Error("offline");return {id:b};},onResult:r=>results.push(r)});
   await m.check();assert.equal(results[0].error,"offline");assert.equal(results[0].update,false);
   await m.check(true);assert.equal(results[1].error,null);assert.equal(results[1].update,true);
+});
+
+test("Update cannot block work or reload during parallel OCR and save",async()=>{
+  let endA,endB;
+  const a=withProtectedOperation(()=>new Promise(r=>endA=r));
+  const b=withProtectedOperation(()=>new Promise(r=>endB=r));
+  assert.equal(updateMode(true,pendingConfirmationWrites(),0),"deferred");
+  assert.equal(canReloadForUpdate(),false);
+  endA();await a;assert.equal(canReloadForUpdate(),false);
+  endB();await b;assert.equal(canReloadForUpdate(),true);
+  assert.equal(updateMode(true,0,0),"required");
+});
+test("Draft keeps update deferred after OCR or failed save until explicitly cleared",async()=>{
+  const token={};setBattleDraft(token,true);
+  try{
+    await assert.rejects(withProtectedOperation(async()=>{throw Error("save failed");}));
+    assert.equal(pendingConfirmationWrites(),0);
+    assert.equal(pendingBattleDrafts(),1);
+    assert.equal(updateMode(true,0,pendingBattleDrafts()),"deferred");
+    assert.equal(canReloadForUpdate(),false);
+    setBattleDraft(token,true);assert.equal(pendingBattleDrafts(),1);
+  }finally{setBattleDraft(token,false);}
+  assert.equal(canReloadForUpdate(),true);
+  assert.equal(updateMode(true,0,0),"required");
+});
+test("Draft tracking isolates components and releases only their own lock",()=>{
+  const a={},b={};setBattleDraft(a,true);setBattleDraft(b,true);
+  try{setBattleDraft(a,false);assert.equal(pendingBattleDrafts(),1);assert.equal(canReloadForUpdate(),false);}
+  finally{setBattleDraft(a,false);setBattleDraft(b,false);}
+  assert.equal(updateMode(false,0,0),"normal");assert.equal(canReloadForUpdate(),true);
 });

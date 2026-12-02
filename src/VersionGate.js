@@ -1,13 +1,17 @@
 import React,{useEffect,useRef,useState} from "react";
-import {buildId,validBuildId,createVersionMonitor,pendingConfirmationWrites,subscribeConfirmationWrites} from "./versionGuard";
+import {buildId,validBuildId,createVersionMonitor,pendingConfirmationWrites,subscribeConfirmationWrites,pendingBattleDrafts,subscribeBattleDrafts,updateMode,canReloadForUpdate} from "./versionGuard";
 
 export default function VersionGate({children}){
   const [update,setUpdate]=useState(false);
   const [pending,setPending]=useState(pendingConfirmationWrites);
+  const [draft,setDraft]=useState(pendingBattleDrafts);
+  const mode=updateMode(update,pending,draft);
+  const blocking=mode==="required";
+  useEffect(()=>{const off=subscribeBattleDrafts(setDraft);setDraft(pendingBattleDrafts());return off;},[]);
   const [diag,setDiag]=useState({remote:null,checkedAt:null,error:null});
   const [details,setDetails]=useState(false);
   const content=useRef(null),monitor=useRef(null);
-  useEffect(()=>subscribeConfirmationWrites(setPending),[]);
+  useEffect(()=>{const off=subscribeConfirmationWrites(setPending);setPending(pendingConfirmationWrites());return off;},[]);
   useEffect(()=>{
     if(!validBuildId(buildId)){setDiag(d=>({...d,error:"Brak identyfikatora wersji w aplikacji"}));return;}
     const m=createVersionMonitor({current:buildId,visible:()=>document.visibilityState!=="hidden",
@@ -34,16 +38,17 @@ export default function VersionGate({children}){
     document.addEventListener("resume",wake);
     return ()=>{m.stop();monitor.current=null;clearInterval(timer);window.removeEventListener("focus",wake);window.removeEventListener("online",wake);window.removeEventListener("pageshow",wake);document.removeEventListener("visibilitychange",wake);document.removeEventListener("resume",wake);};
   },[]);
-  useEffect(()=>{if(content.current)content.current.inert=update;},[update]);
+  useEffect(()=>{if(content.current)content.current.inert=blocking;},[blocking]);
   const diagnostic=<div style={{fontSize:11,color:"#aaa",overflowWrap:"anywhere",textAlign:"left"}}>Lokalna: {buildId||"brak"}<br/>Serwer: {diag.remote||"brak"}<br/>Ostatnia kontrola: {diag.checkedAt?new Date(diag.checkedAt).toLocaleTimeString():"—"}<br/>{diag.error?"Błąd: "+diag.error:""}<button onClick={()=>monitor.current?.check(true)} style={{display:"block",marginTop:6}}>Sprawdź teraz</button></div>;
   return <>
-    <div ref={content} aria-hidden={update?true:undefined} style={update?{pointerEvents:"none"}:undefined}>{children}</div>
+    <div ref={content} aria-hidden={blocking?true:undefined} style={blocking?{pointerEvents:"none"}:undefined}>{children}</div>
     {!update&&<div style={{position:"fixed",right:4,bottom:112,zIndex:1000,background:"#111827",borderRadius:6,color:"#aaa",padding:3}}><button aria-label="Diagnostyka wersji" onClick={()=>setDetails(x=>!x)} style={{fontSize:10,background:"transparent",color:"#aaa",border:0}}>ⓘ wersja</button>{details&&diagnostic}</div>}
-    {update&&<div role="dialog" aria-modal="true" aria-labelledby="family-update-title" style={{position:"fixed",inset:0,zIndex:2147483647,background:"rgba(0,0,0,.92)",display:"grid",placeItems:"center",padding:20}}>
+    {mode==="deferred"&&<div role="status" style={{position:"fixed",top:0,left:0,right:0,zIndex:2147483647,background:"#422d08",color:"#ffe0a0",padding:"5px 10px",fontSize:12,textAlign:"center",pointerEvents:"none"}}>Aktualizacja FAMILY dostępna. {pending?"Trwa operacja — nie odświeżaj.":"Dokończ zapis walki lub odrzuć szkic."}</div>}
+    {blocking&&<div role="dialog" aria-modal="true" aria-labelledby="family-update-title" style={{position:"fixed",inset:0,zIndex:2147483647,background:"rgba(0,0,0,.92)",display:"grid",placeItems:"center",padding:20}}>
       <div style={{maxWidth:420,width:"100%",boxSizing:"border-box",background:"#10101e",border:"1px solid #d4af37",borderRadius:12,padding:24,color:"#fff",textAlign:"center"}}>
         <h2 id="family-update-title" style={{color:"#e5c14b"}}>Dostępna aktualizacja FAMILY</h2>
         <p>{pending?"Trwa zapis wymiany. Nie zamykaj aplikacji.":"Odśwież aplikację, aby korzystać z najnowszej wersji. Niezapisane formularze mogą zostać utracone."}</p>
-        <button autoFocus disabled={pending>0} onClick={()=>{if(!pendingConfirmationWrites())window.location.reload();}} style={{width:"100%",padding:12,border:0,borderRadius:8,background:"#d4af37",color:"#111",fontWeight:"bold"}}>{pending?"Zapisywanie…":"Aktualizuj aplikację"}</button>
+        <button autoFocus disabled={pending>0} onClick={()=>{if(canReloadForUpdate())window.location.reload();}} style={{width:"100%",padding:12,border:0,borderRadius:8,background:"#d4af37",color:"#111",fontWeight:"bold"}}>{pending?"Zapisywanie…":"Aktualizuj aplikację"}</button>
         <details style={{marginTop:12}}><summary>Diagnostyka wersji</summary>{diagnostic}</details>
       </div>
     </div>}

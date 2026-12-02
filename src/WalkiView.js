@@ -1,4 +1,5 @@
-import { useState, useEffect, useRef } from "react";
+import { useState, useEffect, useRef, useLayoutEffect } from "react";
+import { withProtectedOperation, setBattleDraft } from "./versionGuard";
 import { dopasujNick, sugestiaNicku, normNick, poziomLiczba, liczbaNieujemna, kontrolaPoziomu, dopasujDrugiOdczyt, opisPoziomu, obszarPoziomow, scalGraczy, scalAktywnosc, statusAktywnosci, dolaczAktywnosc, kontrolaWalki, udzialProcent, formaPieciu, poprawPoziomHistoryczny, frekwencjaDane, przygotujGraczaDoZapisu, aktywnoscDane } from "./walkiQuality";
 import { zapiszAutoBackup } from "./firebase";
 
@@ -223,6 +224,16 @@ export default function WalkiView({ czlonkowie, walki, zapiszWalki, isAdmin, arc
   const [aktDolaczona,setAktDolaczona]=useState(false);
   const wszyscyAliasy={...aliases,...noweAliasy};
   const kontrola=kontrolaWalki(wyniki?.gracze||[],czlonkowie||[]);
+  const draftToken=useRef({});
+  const dirty=!!(pliki.length||plikiAktywnosci.length||wyniki||wynikiAktywnosci||nazwaWalki.trim());
+  useLayoutEffect(()=>{const token=draftToken.current;setBattleDraft(token,dirty);return()=>setBattleDraft(token,false);},[dirty]);
+  useEffect(()=>{if(!dirty)return;const warn=e=>{e.preventDefault();e.returnValue="";};window.addEventListener("beforeunload",warn);return()=>window.removeEventListener("beforeunload",warn);},[dirty]);
+  const odrzucSzkic=()=>{
+    if(analizujac||analizujacAktywnosc||blokadaZapisu.current)return;
+    if(!window.confirm("Odrzucić niezapisane wyniki i screeny?"))return;
+    podgladURL.forEach(u=>URL.revokeObjectURL(u));podgladAktywnosci.forEach(u=>URL.revokeObjectURL(u));
+    setPliki([]);setPlikiAktywnosci([]);setPodgladURL([]);setPodgladAktywnosci([]);setWyniki(null);setWynikiAktywnosci(null);setNoweAliasy({});setAktDolaczona(false);setNazwaWalki("");setWynikWalki(null);setWaznaWalka(false);setEdytowanyGracz(null);setZoomScreen(null);
+  };
 
   const handleFiles = (e) => {
     const fs = Array.from(e.target.files || []);
@@ -236,7 +247,7 @@ export default function WalkiView({ czlonkowie, walki, zapiszWalki, isAdmin, arc
 
   const [progressMsg, setProgressMsg] = useState("");
 
-  const analizuj = async () => {
+  const analizuj = () => withProtectedOperation(async () => {
     if(!pliki.length||analizujac)return;
     setAnalizujac(true);setWyniki(null);setAktDolaczona(false);setEdytowanyGracz(null);
     try{
@@ -244,7 +255,7 @@ export default function WalkiView({ czlonkowie, walki, zapiszWalki, isAdmin, arc
       const gracze=scalGraczy(rows).sort((a,b)=>(b.obrazenia??-1)-(a.obrazenia??-1));
       setWyniki({gracze,bledy:errors,dataAnalizy:new Date().toISOString(),id:crypto.randomUUID()});
     }finally{setAnalizujac(false);setProgressMsg("");}
-  };
+  });
 
   const handleAktywnosc = (e) => {
     const fs = Array.from(e.target.files || []);
@@ -255,7 +266,7 @@ export default function WalkiView({ czlonkowie, walki, zapiszWalki, isAdmin, arc
     setWyniki(prev=>prev?{...prev,gracze:prev.gracze.filter(g=>!g.tylkoAktywnosc).map(g=>przygotujGraczaDoZapisu(g,false))}:prev);
   };
 
-  const analizujAktywnosc = async () => {
+  const analizujAktywnosc = () => withProtectedOperation(async () => {
     if(!plikiAktywnosci.length||analizujacAktywnosc)return;
     setAnalizujacAktywnosc(true);setAktDolaczona(false);setWynikiAktywnosci(null);
     try{
@@ -263,7 +274,7 @@ export default function WalkiView({ czlonkowie, walki, zapiszWalki, isAdmin, arc
       setWynikiAktywnosci(scalAktywnosc(rows));
       if(errors.length)alert(errors.map(e=>e.blad).join("\n"));
     }finally{setAnalizujacAktywnosc(false);setProgressAkt("");}
-  };
+  });
 
   const dołączAktywnoscDoWalki = () => {
     if(!wynikiAktywnosci||!wyniki)return;
@@ -282,7 +293,7 @@ export default function WalkiView({ czlonkowie, walki, zapiszWalki, isAdmin, arc
     if((czlonkowie||[]).some(x=>x.nazwa!==name&&normNick(x.nazwa)===key))return;
     setNoweAliasy(old=>({...old,[key]:{id:String(c.id),nazwa:c.nazwa}}));
   };
-  const zapiszWalke = async () => {
+  const zapiszWalke = () => withProtectedOperation(async () => {
     if(blokadaZapisu.current)return;
     if(analizujac||analizujacAktywnosc||!wyniki||!nazwaWalki.trim()||!wyniki.gracze.length||edytowanyGracz!==null){
       alert("Uzupełnij nazwę, ranking i zakończ edycję.");return;
@@ -297,14 +308,14 @@ export default function WalkiView({ czlonkowie, walki, zapiszWalki, isAdmin, arc
       const walka={id:wyniki.id,nazwa:nazwaWalki.trim(),data:wyniki.dataAnalizy,gracze:wyniki.gracze.map(g=>przygotujGraczaDoZapisu(g,aktDolaczona)),wygrana:wynikWalki,wazna:waznaWalka,wersjaAktywnosci:2,opoznienieAktywnosci:aktDolaczona?liczbaNieujemna(opoznienie):null};
       const ok=await dodajWalke(walka,noweAliasy);
       if(ok!==true&&ok!=="bez_zmian"){alert("Nie zapisano walki. Dane pozostają w formularzu.");return;}
-      zapiszAutoBackup("zapis_walki");
+      await zapiszAutoBackup("zapis_walki");
       podgladURL.forEach(u=>URL.revokeObjectURL(u));podgladAktywnosci.forEach(u=>URL.revokeObjectURL(u));
       setWyniki(null);setPliki([]);setPodgladURL([]);setPlikiAktywnosci([]);setPodgladAktywnosci([]);setWynikiAktywnosci(null);setAktDolaczona(false);setNoweAliasy({});
       setNazwaWalki("");setWynikWalki(null);setWaznaWalka(false);
       alert("✓ Zapisano walkę");
     }catch(e){alert("Nie zapisano walki: "+e.message);}
     finally{blokadaZapisu.current=false;setZapisWalki(false);}
-  };
+  });
 
   const usunWalke = async (id) => {
     if (!window.confirm("Usunąć tę walkę?")) return;
@@ -347,6 +358,7 @@ export default function WalkiView({ czlonkowie, walki, zapiszWalki, isAdmin, arc
   return (
     <div>
       {zoomScreen&&<div role="dialog" aria-modal="true" aria-label="Powiększony screen" style={{position:"fixed",inset:0,zIndex:99999,background:"#090910",display:"flex",flexDirection:"column"}}><div style={{display:"flex",gap:12,alignItems:"center",padding:12,color:"#fff"}}><button onClick={()=>setZoomScale(z=>Math.max(1,z-.5))}>−</button><span>{Math.round(zoomScale*100)}%</span><button onClick={()=>setZoomScale(z=>Math.min(4,z+.5))}>+</button><button autoFocus onClick={()=>setZoomScreen(null)} style={{marginLeft:"auto"}}>Zamknij ✕</button></div><div style={{overflow:"auto",flex:1}}><img src={zoomScreen} alt="Oryginalny screen gry" style={{width:zoomScale*100+"%",maxWidth:"none",display:"block"}}/></div></div>}
+      {dirty&&<button disabled={analizujac||analizujacAktywnosc||zapisWalki} onClick={odrzucSzkic} style={{marginBottom:8,color:"#f99",background:"#251818",border:"1px solid #633",borderRadius:6,padding:6}}>Odrzuć niezapisany szkic walki</button>}
       {/* Cofnięcie ostatnio usuniętej walki */}
       {ostatnioUsunieta && (
         <div style={{ display: "flex", alignItems: "center", gap: 10, background: "rgba(255,165,0,0.12)", border: "1px solid #fa0", borderRadius: 8, padding: "8px 12px", marginBottom: 12, fontSize: 12, color: "#fa0" }}>

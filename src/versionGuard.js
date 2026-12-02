@@ -31,3 +31,17 @@ export function createVersionMonitor({current,fetchVersion,onResult,visible=()=>
   }
   return {check,stop(){stopped=true;queued=false;}};
 }
+
+const drafts=new Set(),draftListeners=new Set();
+export function pendingBattleDrafts(){return drafts.size;}
+export function subscribeBattleDrafts(fn){draftListeners.add(fn);return ()=>draftListeners.delete(fn);}
+export function setBattleDraft(token,dirty){
+  const before=drafts.size;
+  if(dirty)drafts.add(token);else drafts.delete(token);
+  if(before!==drafts.size)for(const fn of draftListeners)fn(drafts.size);
+}
+export function updateMode(update,pending,draft){
+  return !update?"normal":pending||draft?"deferred":"required";
+}
+export function canReloadForUpdate(){return pendingConfirmationWrites()===0&&pendingBattleDrafts()===0;}
+export function withProtectedOperation(fn){return withConfirmationWrite(fn);}
