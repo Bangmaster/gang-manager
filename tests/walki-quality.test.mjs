@@ -2,7 +2,7 @@ import test from "node:test";
 import assert from "node:assert/strict";
 import {readFile} from "node:fs/promises";
 const code=await readFile(new URL("../src/walkiQuality.js",import.meta.url),"utf8");
-const {normNick,dopasujNick,sprawdzPoziom,poziomLiczba,scalGraczy,scalAktywnosc,dolaczAktywnosc,statusAktywnosci,kontrolaWalki,formaPieciu,udzialProcent,poprawPoziomHistoryczny,frekwencjaDane}=await import("data:text/javascript;base64,"+Buffer.from(code).toString("base64"));
+const {normNick,dopasujNick,sprawdzPoziom,poziomLiczba,scalGraczy,scalAktywnosc,dolaczAktywnosc,statusAktywnosci,kontrolaWalki,formaPieciu,udzialProcent,poprawPoziomHistoryczny,frekwencjaDane,jednaLiterowka,dopasujDrugiOdczyt,kontrolaPoziomu,opisPoziomu,obszarPoziomow}=await import("data:text/javascript;base64,"+Buffer.from(code).toString("base64"));
 const roster=[{id:1,nazwa:"B4stek"},{id:2,nazwa:"Krime"},{id:3,nazwa:"Nikoś"},{id:4,nazwa:"Tatuś"}];
 test("decorated and spaced nicknames match roster",()=>{
   for(const name of ["™FⒶⓌM™b₄sₜek","™ F A M ™ b 4 s t e k","™FAM™B4ste"])assert.equal(dopasujNick(name,roster),"B4stek");
@@ -76,4 +76,42 @@ test("Rejoining activity retains manual levels including activity-only rows",()=
   assert.equal(rows[0].poziomAkt,1901);assert.equal(rows[0].poziom,1899);
   assert.equal(rows[1].poziomAkt,2607);assert.equal(rows.length,2);
   assert.equal(dolaczAktywnosc(rows,[{nazwa:"Krime",poziom:1800,minutTemu:60}],120).length,1);
+});
+
+test("Regression from supplied battle screens: brime and Zieluu",()=>{
+  const members=[...roster,{id:5,nazwa:"Zielu"},{id:6,nazwa:"Bangmasta"}];
+  assert.equal(dopasujNick("™FAM™ⓑⓡⓘⓜⓔ",members),"Krime");
+  assert.equal(dopasujNick("™FAM™Zieluu ツ",members),"Zielu");
+  assert.equal(dopasujNick("™FAM™Bangmasta",members),"Bangmasta");
+});
+test("Unique one-edit match; ambiguous and short names remain unresolved",()=>{
+  assert.equal(dopasujNick("Bangmsta",[{nazwa:"Bangmasta"}]),"Bangmasta");
+  assert.equal(dopasujNick("Krime",[{nazwa:"Prime"},{nazwa:"Grime"}]),"Krime");
+  assert.equal(dopasujNick("Bubu",[{nazwa:"Buba"}]),"Bubu");
+  assert.equal(dopasujNick("Bangmsta",[{nazwa:"Bangmasta"}],{},false),"Bangmsta");
+  assert.equal(jednaLiterowka("abcde","abcde"),false);
+});
+test("Rank reconciliation uses printed positions and anchors, not indexes",()=>{
+  const members=[{nazwa:"Kasia"},{nazwa:"Sonny"},{nazwa:"Bangmasta"},{nazwa:"Krime"}];
+  const first=[{miejsce:9,nazwa:"Kasia",poziom:1416},{miejsce:11,nazwa:"Sonny",poziom:2635},{miejsce:12,nazwa:"Bangmasta",poziom:2474}];
+  const second=[{miejsce:12,nazwa:"?",poziom:2474},{miejsce:9,nazwa:"Kasia",poziom:1416},{miejsce:11,nazwa:"Sonny",poziom:2635}];
+  assert.deepEqual(dopasujDrugiOdczyt(first[2],first,second,members),{wartosc:2474,metoda:"miejsce"});
+  assert.equal(kontrolaPoziomu(2474,2474,"miejsce").poziomNiepewny,false);
+  assert.equal(dopasujDrugiOdczyt(first[2],first,[{...second[0],nazwa:"Krime"},...second.slice(1)],members).metoda,"konflikt");
+  assert.equal(dopasujDrugiOdczyt(first[2],first,second.slice(0,2),members).metoda,"brak");
+  assert.equal(dopasujDrugiOdczyt(first[2],first,[...second,second[0]],members).metoda,"konflikt");
+  assert.equal(dopasujDrugiOdczyt(first[2],first,[{miejsce:13,nazwa:"Bangmasta",poziom:2474}],members).metoda,"konflikt");
+});
+test("Missing second reading differs from disagreement, using observed levels",()=>{
+  const x=kontrolaPoziomu(2474,null,"brak");
+  assert.equal(x.poziomPowod,"brak_drugiego");assert.equal(x.poziomNiepewny,true);
+  assert.equal(opisPoziomu(x),"Brak drugiego odczytu");
+  assert.equal(kontrolaPoziomu(2618,2619).poziomPowod,"rozbieznosc");
+  for(const lvl of [2618,2474,1888,1909])assert.equal(kontrolaPoziomu(lvl,lvl).poziomNiepewny,false);
+});
+test("Rank crop includes left avatar and name columns, bounded output",()=>{
+  const a=obszarPoziomow(691,1536);
+  assert.equal(a.x,0);assert.equal(a.y,0);assert.equal(a.h,1536);
+  assert.ok(a.w>=380&&a.w<691);assert.ok(a.outW>a.w&&a.outH<=3200);
+  const b=obszarPoziomow(691,1536,true);assert.equal(b.w,691);
 });

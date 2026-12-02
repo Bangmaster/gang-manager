@@ -3,7 +3,7 @@ export function normNick(s) {
   return String(s??"").normalize("NFKC").normalize("NFD").replace(/[\u0300-\u036f]/g,"")
     .replace(/ł/gi,"l").toLowerCase().replace(/[^a-z0-9]/g,"").replace(/^(?:tm)?(?:fam|fawm)(?:tm)?/,"");
 }
-export function dopasujNick(raw, roster=[], aliases={}) {
+export function dopasujNick(raw, roster=[], aliases={}, fuzzy=true) {
   const name=String(raw??"").trim(), key=normNick(name);
   if(!key)return name;
   if(roster.filter(c=>c.nazwa===name).length===1)return name;
@@ -15,10 +15,13 @@ export function dopasujNick(raw, roster=[], aliases={}) {
     const members=roster.filter(c=>String(c.id)===String(alias.id)&&c.nazwa===alias.nazwa);
     if(members.length===1)return members[0].nazwa;
   }
-  const fixes={b4ste:"b4stek",bastek:"b4stek",chupacabr:"chupacabra"};
+  const fixes={b4ste:"b4stek",bastek:"b4stek",chupacabr:"chupacabra",brime:"krime",zieluu:"zielu"};
   const target=Object.prototype.hasOwnProperty.call(fixes,key)?fixes[key]:null;
   const fixed=target?roster.filter(c=>normNick(c.nazwa)===target):[];
-  return fixed.length===1?fixed[0].nazwa:name;
+  if(fixed.length===1)return fixed[0].nazwa;
+  if(fixed.length>1||!fuzzy||key.length<5)return name;
+  const near=roster.filter(c=>{const k=normNick(c.nazwa);return k.length>=5&&jednaLiterowka(key,k);});
+  return near.length===1?near[0].nazwa:name;
 }
 export function poziomLiczba(v) {
   if(typeof v!=="number"&&typeof v!=="string")return null;
@@ -42,7 +45,7 @@ export function scalGraczy(rows=[]) {
     if(!old){map.set(g.nazwa,g);continue;}
     const best=(g.obrazenia??-1)>(old.obrazenia??-1)?g:old;
     const levels=[...new Set([...(old.poziomOdczyty||[poziomLiczba(old.poziom)]),...(g.poziomOdczyty||[poziomLiczba(g.poziom)])].filter(v=>v!=null))];
-    map.set(g.nazwa,{...best,poziomOdczyty:levels,poziomNiepewny:!!(old.poziomNiepewny||g.poziomNiepewny||levels.length!==1),duplikatOdczytu:true,konfliktOdczytu:!!(old.konfliktOdczytu||g.konfliktOdczytu||old.obrazenia!==g.obrazenia||old.tarcze!==g.tarcze)});
+    map.set(g.nazwa,{...best,poziomOdczyty:levels,poziomNiepewny:!!(old.poziomNiepewny||g.poziomNiepewny||levels.length!==1),poziomPowod:levels.length>1?"konflikt_screenow":old.poziomNiepewny?(old.poziomPowod||"brak_drugiego"):(g.poziomPowod||best.poziomPowod||"zgodne"),duplikatOdczytu:true,konfliktOdczytu:!!(old.konfliktOdczytu||g.konfliktOdczytu||old.obrazenia!==g.obrazenia||old.tarcze!==g.tarcze)});
   }
   return [...map.values()];
 }
@@ -53,7 +56,7 @@ export function scalAktywnosc(rows=[]) {
     if(!old){map.set(row.nazwa,row);continue;}
     const levels=[...new Set([...(old.poziomOdczyty||[]),...(row.poziomOdczyty||[])])];
     const times=[...new Set([old.minutTemu,row.minutTemu].filter(v=>v!=null))];
-    map.set(row.nazwa,{...old,poziomOdczyty:levels,poziomNiepewny:!!(old.poziomNiepewny||row.poziomNiepewny||levels.length!==1),minutTemu:times.length===1&&!old.konfliktAktywnosci?times[0]:null,konfliktAktywnosci:!!(old.konfliktAktywnosci||times.length!==1)});
+    map.set(row.nazwa,{...old,poziomOdczyty:levels,poziomNiepewny:!!(old.poziomNiepewny||row.poziomNiepewny||levels.length!==1),poziomPowod:levels.length>1?"konflikt_screenow":old.poziomNiepewny?(old.poziomPowod||"brak_drugiego"):(row.poziomPowod||"zgodne"),minutTemu:times.length===1&&!old.konfliktAktywnosci?times[0]:null,konfliktAktywnosci:!!(old.konfliktAktywnosci||times.length!==1)});
   }
   return [...map.values()];
 }
@@ -99,7 +102,7 @@ export function formaPieciu(historia=[]){
 
 function polaPoziomuAkt(g,v){
   if(g?.poziomAktRecznie)return {poziomAkt:g.poziomAkt??null,poziomAktNiepewny:!!g.poziomAktNiepewny,poziomAktRecznie:true,poziomAktOdczyty:v?.poziomOdczyty||g.poziomAktOdczyty||[]};
-  return {poziomAkt:v?.poziom??null,poziomAktNiepewny:!!v?.poziomNiepewny,poziomAktOdczyty:v?.poziomOdczyty||[]};
+  return {poziomAkt:v?.poziom??null,poziomAktNiepewny:!!v?.poziomNiepewny,poziomAktOdczyty:v?.poziomOdczyty||[],poziomAktPowod:v?.poziomPowod||null,poziomAktPierwszy:v?.poziomPierwszy??null,poziomAktDrugi:v?.poziomDrugi??null};
 }
 export function poprawPoziomHistoryczny(g,edit){
   if(!edit||edit.potwierdzony!==true)return g;
@@ -111,4 +114,57 @@ export function frekwencjaDane(g,total){
   const byl=g.obecnosciLacznie||0,nieByl=g.nieobecnosciLacznie||0,usp=g.usprawiedliwieniaLacznie||0;
   const znane=byl+nieByl,brak=Math.max(0,total-znane-usp);
   return {byl,nieByl,usp,brak,znane,procent:znane?Math.round(100*byl/znane):null};
+}
+
+export function jednaLiterowka(a,b){
+  if(a===b||Math.abs(a.length-b.length)>1)return false;
+  if(a.length===b.length)return [...a].filter((c,i)=>c!==b[i]).length===1;
+  if(a.length>b.length)[a,b]=[b,a];
+  let i=0,j=0,skip=0;
+  while(i<a.length&&j<b.length){if(a[i]===b[j]){i++;j++;}else{skip++;j++;if(skip>1)return false;}}
+  return true;
+}
+// Rank numbers are absolute printed positions, never array indexes.
+// A unique position may rescue an unreadable nick, never contradict a known identity.
+export function dopasujDrugiOdczyt(row,first,second,roster,aliases={}){
+  const name=v=>dopasujNick(v.nazwa,roster,aliases);
+  const known=v=>roster.some(c=>c.nazwa===name(v));
+  const pos=v=>{const n=liczbaNieujemna(v.miejsce);return n>=1&&n<=20?n:null;};
+  const p=pos(row),n=name(row);
+  const matches=second.filter(v=>n&&name(v)===n);
+  const uniqueFirstName=first.filter(v=>name(v)===n).length===1;
+  if(matches.length===1&&uniqueFirstName){
+    const q=pos(matches[0]);
+    if(p===null||q===null||p===q)return {wartosc:matches[0].poziom,metoda:"nick"};
+    return {wartosc:null,metoda:"konflikt"};
+  }
+  if(matches.length>1||!uniqueFirstName)return {wartosc:null,metoda:"konflikt"};
+  if(p===null||first.filter(v=>pos(v)===p).length!==1)return {wartosc:null,metoda:"brak"};
+  const byPos=second.filter(v=>pos(v)===p);
+  if(byPos.length!==1)return {wartosc:null,metoda:byPos.length?"konflikt":"brak"};
+  const v=byPos[0];
+  if(known(v)&&name(v)!==n)return {wartosc:null,metoda:"konflikt"};
+  // Require additional evidence: same screen has two matching rank/name anchors.
+  const anchors=first.filter(f=>pos(f)!==null&&known(f)&&first.filter(x=>pos(x)===pos(f)).length===1&&second.filter(x=>pos(x)===pos(f)).length===1&&second.some(x=>pos(x)===pos(f)&&name(x)===name(f)));
+  if(anchors.length<2)return {wartosc:null,metoda:"brak"};
+  return {wartosc:v.poziom,metoda:"miejsce"};
+}
+export function kontrolaPoziomu(a,b,metoda="nick"){
+  const x=poziomLiczba(a),y=poziomLiczba(b);
+  const wynik=sprawdzPoziom(a,b);
+  const powod=metoda==="konflikt"?"konflikt_dopasowania":!x&&!y?"brak_obu":!x?"brak_pierwszego":!y?"brak_drugiego":x!==y?"rozbieznosc":metoda==="miejsce"?"zgodne_miejsce":"zgodne";
+  return {...wynik,poziomPierwszy:x,poziomDrugi:y,poziomPowod:powod,poziomMetoda:metoda};
+}
+export function opisPoziomu(g){
+  if(!g.poziomNiepewny)return g.poziomMetoda==="miejsce"?"Zgodne odczyty wg miejsca":"Poziom zweryfikowany";
+  return ({brak_obu:"Brak obu odczytów",brak_pierwszego:"Brak pierwszego odczytu",brak_drugiego:"Brak drugiego odczytu",rozbieznosc:"Rozbieżne poziomy",konflikt_dopasowania:"Niepewne dopasowanie gracza",konflikt_screenow:"Rozbieżność między screenami"})[g.poziomPowod]||"Poziom do sprawdzenia";
+}
+// Crop retains ranks, avatars and names; relative bounds from supplied 691x1536 images.
+// Keep entire vertical span and ignore HUD in the prompt; no guessed row coordinates.
+export function obszarPoziomow(width,height,activity=false){
+  if(!(width>0&&height>0))throw Error("Invalid image dimensions");
+  const left=0,top=0,right=activity?1:0.57,bottom=1;
+  const w=Math.min(width,Math.ceil(width*right)),h=Math.min(height,Math.ceil(height*bottom));
+  const scale=Math.min(2.5,1600/w,3200/h);
+  return {x:left,y:top,w,h,outW:Math.max(1,Math.round(w*scale)),outH:Math.max(1,Math.round(h*scale))};
 }

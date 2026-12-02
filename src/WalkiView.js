@@ -1,5 +1,5 @@
 import { useState, useEffect, useRef } from "react";
-import { dopasujNick, normNick, poziomLiczba, liczbaNieujemna, sprawdzPoziom, scalGraczy, scalAktywnosc, statusAktywnosci, dolaczAktywnosc, kontrolaWalki, udzialProcent, formaPieciu, poprawPoziomHistoryczny, frekwencjaDane } from "./walkiQuality";
+import { dopasujNick, normNick, poziomLiczba, liczbaNieujemna, kontrolaPoziomu, dopasujDrugiOdczyt, opisPoziomu, obszarPoziomow, scalGraczy, scalAktywnosc, statusAktywnosci, dolaczAktywnosc, kontrolaWalki, udzialProcent, formaPieciu, poprawPoziomHistoryczny, frekwencjaDane } from "./walkiQuality";
 import { zapiszAutoBackup } from "./firebase";
 
 // Wywołania Gemini idą przez serwer (/api/gemini) — klucze API NIE trafiają do przeglądarki
@@ -70,7 +70,7 @@ async function scaleScreenyWalki(files) {
 function planNaprawyNickow(walki, czlonkowie, aliases) {
   const zmiany = Object.create(null);
   (walki || []).forEach(w => (w.gracze || []).forEach(g => {
-    const n = dopasujNick(g.nazwa, czlonkowie, aliases);
+    const n = dopasujNick(g.nazwa, czlonkowie, aliases, false);
     if (n !== g.nazwa) zmiany[g.nazwa] = n;
   }));
   return zmiany;
@@ -106,7 +106,7 @@ Zamień czas na minuty:
 - "2 godziny temu" = 120
 
 Zwróć WYŁĄCZNIE JSON (bez markdown):
-{"czlonkowie":[{"nazwa":"SaMaNtA","minutTemu":4,"poziom":1392},{"nazwa":"™FAM™Fallven","minutTemu":120,"poziom":1552}]}
+{"czlonkowie":[{"miejsce":1,"nazwa":"SaMaNtA","minutTemu":4,"poziom":1392},{"miejsce":2,"nazwa":"™FAM™Fallven","minutTemu":120,"poziom":1552}]}
 
 Zwróć każdego gracza TYLKO RAZ. Jeśli poziom albo czas jest nieczytelny, zwróć null. Nie zgaduj cyfr.`;
 }
@@ -138,17 +138,16 @@ Zwróć każdego gracza TYLKO RAZ (bez duplikatów). Jeśli poziom, obrażenia l
 
 // Analizuje screeny walki (scala je najpierw w jeden obraz)
 // Każdy oryginalny ekran analizowany osobno, bez długiej mozaiki.
-async function obrazDoOdczytu(file){
+async function obrazDoOdczytu(file,levels=false,activity=false){
   const img=await new Promise((resolve,reject)=>{
     const image=new Image(),url=URL.createObjectURL(file);
     image.onload=()=>{URL.revokeObjectURL(url);resolve(image);};
     image.onerror=()=>{URL.revokeObjectURL(url);reject(new Error("Nie można odczytać obrazu"));};
     image.src=url;
   });
-  const scale=Math.min(1,1440/img.width,3000/img.height);
   const c=document.createElement("canvas");
-  c.width=Math.max(1,Math.round(img.width*scale));c.height=Math.max(1,Math.round(img.height*scale));
-  c.getContext("2d").drawImage(img,0,0,c.width,c.height);
+  if(levels){const a=obszarPoziomow(img.width,img.height,activity);c.width=a.outW;c.height=a.outH;c.getContext("2d").drawImage(img,a.x,a.y,a.w,a.h,0,0,c.width,c.height);}
+  else{const scale=Math.min(1,1440/img.width,3000/img.height);c.width=Math.max(1,Math.round(img.width*scale));c.height=Math.max(1,Math.round(img.height*scale));c.getContext("2d").drawImage(img,0,0,c.width,c.height); }
   return c.toDataURL("image/jpeg",.96).split(",")[1];
 }
 async function odczytEkranu(base64,prompt,onProgress){
@@ -177,14 +176,15 @@ async function odczytajWalki(files,roster,aliases,activity,onProgress){
       let second=[];
       try{
         onProgress?.("Screen "+(i+1)+"/"+files.length+" — kontrola poziomów");
-        const check=await odczytEkranu(image,'Odczytaj TYLKO nick i poziom każdego widocznego gracza z tego ekranu gry The Gang. Poziom to liczba przy awatarze. Odczytaj każdą cyfrę osobno. Jeśli nieczytelna, wpisz null, nie zgaduj. JSON: {"gracze":[{"nazwa":"Nick","poziom":1234}]}',onProgress);
+        const zoom=await obrazDoOdczytu(files[i],true,activity);
+        const check=await odczytEkranu(zoom,'Odczytaj TYLKO widoczne wiersze listy graczy The Gang. Ignoruj nagłówek własnego profilu, czat i elementy menu. Dla każdego wiersza podaj WYDRUKOWANE miejsce (nie numeruj od 1 ponownie na kolejnym ekranie), nick i poziom przy awatarze. Jeśli miejsce lub cyfra jest nieczytelna wpisz null. Nie zgaduj. JSON: {"gracze":[{"miejsce":12,"nazwa":"Nick","poziom":1234}]}',onProgress);
         if(Array.isArray(check.gracze))second=check.gracze;
       }catch(e){errors.push({blad:"Screen "+(i+1)+": brak drugiego odczytu poziomów"});}
       for(const row of first[field]){
         if(typeof row.nazwa!=="string"||!row.nazwa.trim()||row.nazwa.toLowerCase()==="mob")continue;
         const nazwa=dopasujNick(row.nazwa,roster,aliases);
-        const candidates=second.filter(v=>dopasujNick(v.nazwa,roster,aliases)===nazwa);
-        const levels=sprawdzPoziom(row.poziom,candidates.length===1?candidates[0].poziom:null);
+        const match=dopasujDrugiOdczyt(row,first[field],second,roster,aliases);
+        const levels=kontrolaPoziomu(row.poziom,match.wartosc,match.metoda);
         const base={nazwa,nazwaOCR:row.nazwa,...levels};
         if(activity)rows.push({...base,minutTemu:liczbaNieujemna(row.minutTemu)});
         else rows.push({...base,miejsce:liczbaNieujemna(row.miejsce),obrazenia:liczbaNieujemna(row.obrazenia),tarcze:liczbaNieujemna(row.tarcze)});
@@ -207,6 +207,10 @@ export default function WalkiView({ czlonkowie, walki, zapiszWalki, isAdmin, arc
   const [podsumowanieSezonu, setPodsumowanieSezonu] = useState(null);
   const [edytowanyGracz, setEdytowanyGracz] = useState(null);
   const [aktywnyScreen, setAktywnyScreen] = useState(0);
+  const [zoomScreen,setZoomScreen]=useState(null);
+  const [zoomScale,setZoomScale]=useState(1);
+  const openZoom=url=>{setZoomScale(1);setZoomScreen(url);};
+  useEffect(()=>{if(!zoomScreen)return;const close=e=>{if(e.key==="Escape")setZoomScreen(null);};window.addEventListener("keydown",close);return()=>window.removeEventListener("keydown",close);},[zoomScreen]);
   const [plikiAktywnosci, setPlikiAktywnosci] = useState([]);
   const [podgladAktywnosci, setPodgladAktywnosci] = useState([]);
   const [analizujacAktywnosc, setAnalizujacAktywnosc] = useState(false);
@@ -341,6 +345,7 @@ export default function WalkiView({ czlonkowie, walki, zapiszWalki, isAdmin, arc
 
   return (
     <div>
+      {zoomScreen&&<div role="dialog" aria-modal="true" aria-label="Powiększony screen" style={{position:"fixed",inset:0,zIndex:99999,background:"#090910",display:"flex",flexDirection:"column"}}><div style={{display:"flex",gap:12,alignItems:"center",padding:12,color:"#fff"}}><button onClick={()=>setZoomScale(z=>Math.max(1,z-.5))}>−</button><span>{Math.round(zoomScale*100)}%</span><button onClick={()=>setZoomScale(z=>Math.min(4,z+.5))}>+</button><button autoFocus onClick={()=>setZoomScreen(null)} style={{marginLeft:"auto"}}>Zamknij ✕</button></div><div style={{overflow:"auto",flex:1}}><img src={zoomScreen} alt="Oryginalny screen gry" style={{width:zoomScale*100+"%",maxWidth:"none",display:"block"}}/></div></div>}
       {/* Cofnięcie ostatnio usuniętej walki */}
       {ostatnioUsunieta && (
         <div style={{ display: "flex", alignItems: "center", gap: 10, background: "rgba(255,165,0,0.12)", border: "1px solid #fa0", borderRadius: 8, padding: "8px 12px", marginBottom: 12, fontSize: 12, color: "#fa0" }}>
@@ -485,6 +490,7 @@ export default function WalkiView({ czlonkowie, walki, zapiszWalki, isAdmin, arc
               <div style={{ marginTop: 8, fontSize: 11, color: "#6496ff", textAlign: "center" }}>{progressAkt}</div>
             )}
 
+            {podgladAktywnosci.length>0&&<div style={{display:"flex",gap:6,flexWrap:"wrap",marginBottom:8}}>{podgladAktywnosci.map((url,i)=><button key={i} onClick={()=>openZoom(url)}>🔍 Aktywność {i+1}</button>)}</div>}
             {/* Wyniki aktywności */}
             {wynikiAktywnosci && (
               <div style={{ marginTop: 10 }}>
@@ -497,7 +503,7 @@ export default function WalkiView({ czlonkowie, walki, zapiszWalki, isAdmin, arc
                       fontSize: 10, padding: "2px 8px", borderRadius: 12,
                       background:"rgba(255,255,255,.05)",border:"1px solid #444",color:statusAktywnosci(c,opoznienie)==="mozliwa"?"#fa0":"#aaa",
                     }}>
-                      {c.nazwa} {c.poziomNiepewny?"⚠":""}
+                      {c.nazwa} {c.poziomNiepewny?<span title={opisPoziomu(c)}>⚠ {opisPoziomu(c)}</span>:""}
                       <span style={{ color: "#555", marginLeft: 3 }}>{c.minutTemu??"?"} min</span>
                       <span style={{color:"#6496ff",marginLeft:3}}>L{c.poziom??"?"}</span>
                       {!(czlonkowie||[]).some(x=>x.nazwa===c.nazwa)&&<select value="" onChange={e=>{const name=e.target.value;if(!name)return;zapamietajAlias(c.nazwaOCR||c.nazwa,name);setWynikiAktywnosci(old=>scalAktywnosc(old.map((v,j)=>j===i?{...v,nazwa:name}:v)));setAktDolaczona(false);}}><option value="">Dopasuj…</option>{(czlonkowie||[]).map(x=><option key={x.id} value={x.nazwa}>{x.nazwa}</option>)}</select>}
@@ -554,11 +560,12 @@ export default function WalkiView({ czlonkowie, walki, zapiszWalki, isAdmin, arc
                   )}
                   <img
                     src={podgladURL[aktywnyScreen]}
+                    role="button" tabIndex={0} onClick={()=>openZoom(podgladURL[aktywnyScreen])} onKeyDown={e=>{if(e.key==="Enter"||e.key===" "){e.preventDefault();openZoom(podgladURL[aktywnyScreen]);}}}
                     alt={`Screen ${aktywnyScreen + 1}`}
                     style={{ width: "100%", maxHeight: 320, objectFit: "contain", borderRadius: 8, border: "1px solid #333", background: "#0a0a1a" }}
                   />
                   <div style={{ fontSize: 10, color: "#555", textAlign: "center", marginTop: 4 }}>
-                    📸 Oryginał — porównaj z rozpoznanymi wynikami poniżej
+                    📸 Kliknij screen, aby powiększyć i porównać wyniki
                   </div>
                 </div>
               )}
@@ -681,7 +688,7 @@ function RankingTabelaEdycja({ gracze, edytowanyGracz, setEdytowanyGracz, onChan
                         style={{ width: "100%", padding: "5px 8px", background: "#12122a", border: "1px solid #6496ff44", borderRadius: 4, color: "#6496ff", fontSize: 12, boxSizing: "border-box" }} />
                     </div>
                   </div>
-                  <div style={{fontSize:11,color:"#fa0"}}>Odczyty poziomu: {(g.poziomOdczyty||[]).join(" / ")||"—"}; aktywność: {(g.poziomAktOdczyty||[]).join(" / ")||"—"}</div>
+                  <div style={{fontSize:11,color:"#fa0"}}>Ranking: {g.poziomPierwszy??"—"} / {g.poziomDrugi??"—"} · {opisPoziomu(g)}<br/>Wszystkie odczyty: {(g.poziomOdczyty||[]).join(" / ")||"—"}<br/>Aktywność: {g.poziomAktPierwszy??"—"} / {g.poziomAktDrugi??"—"} {g.poziomAktNiepewny?opisPoziomu({poziomNiepewny:true,poziomPowod:g.poziomAktPowod}):""}</div>
                   <label style={{fontSize:11}}>Poziom ze screena aktywności <input type="number" value={tempVal.poziomAkt} onChange={e=>setTempVal(v=>({...v,poziomAkt:e.target.value,potwierdzLvlAkt:false}))}/></label>
                   {g.poziomNiepewny&&<label style={{fontSize:11}}><input type="checkbox" checked={!!tempVal.potwierdzLvl} onChange={e=>setTempVal(v=>({...v,potwierdzLvl:e.target.checked}))}/> Sprawdziłem poziom rankingu na screenie</label>}
                   {g.poziomAktNiepewny&&<label style={{fontSize:11}}><input type="checkbox" checked={!!tempVal.potwierdzLvlAkt} onChange={e=>setTempVal(v=>({...v,potwierdzLvlAkt:e.target.checked}))}/> Sprawdziłem poziom aktywności na screenie</label>}
