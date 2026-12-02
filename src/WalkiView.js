@@ -1,5 +1,5 @@
 import { useState, useEffect, useRef } from "react";
-import { dopasujNick, normNick, poziomLiczba, liczbaNieujemna, sprawdzPoziom, scalGraczy, scalAktywnosc, statusAktywnosci, dolaczAktywnosc, kontrolaWalki, udzialProcent, formaPieciu } from "./walkiQuality";
+import { dopasujNick, normNick, poziomLiczba, liczbaNieujemna, sprawdzPoziom, scalGraczy, scalAktywnosc, statusAktywnosci, dolaczAktywnosc, kontrolaWalki, udzialProcent, formaPieciu, poprawPoziomHistoryczny, frekwencjaDane } from "./walkiQuality";
 import { zapiszAutoBackup } from "./firebase";
 
 // Wywołania Gemini idą przez serwer (/api/gemini) — klucze API NIE trafiają do przeglądarki
@@ -267,7 +267,7 @@ export default function WalkiView({ czlonkowie, walki, zapiszWalki, isAdmin, arc
     const aktywnosc=scalAktywnosc(wynikiAktywnosci.map(c=>({...c,nazwa:members.has(c.nazwa)?c.nazwa:dopasujNick(c.nazwaOCR||c.nazwa,czlonkowie||[],wszyscyAliasy)})));
     const unknown=aktywnosc.filter(c=>!members.has(c.nazwa));
     if(unknown.length){alert("Nierozpoznane nicki aktywności: "+unknown.map(c=>c.nazwa).join(", ")+". Popraw je przed połączeniem.");return;}
-    setWyniki(prev=>({...prev,gracze:dolaczAktywnosc(prev.gracze.filter(g=>!g.tylkoAktywnosc),aktywnosc,opoznienie)}));
+    setWyniki(prev=>({...prev,gracze:dolaczAktywnosc(prev.gracze,aktywnosc,opoznienie)}));
     setAktDolaczona(true);
   };
 
@@ -626,7 +626,7 @@ function RankingTabelaEdycja({ gracze, edytowanyGracz, setEdytowanyGracz, onChan
     const obr=parseLiczbe(tempVal.obrazenia),tarcze=liczbaNieujemna(tempVal.tarcze),lvl=poziomLiczba(tempVal.poziom),lvlAkt=poziomLiczba(tempVal.poziomAkt);
     if(obr===null||tarcze===null||(tempVal.poziom&&!lvl)||(tempVal.poziomAkt&&!lvlAkt)){alert("Sprawdź liczby.");return;}
     if(nazwa!==g.nazwa)zapamietajAlias?.(g.nazwaOCR||g.nazwa,nazwa);
-    now[i]={...g,nazwa,obrazenia:obr,tarcze,poziom:lvl,poziomAkt:lvlAkt,poziomNiepewny:!lvl||(!tempVal.potwierdzLvl&&!!g.poziomNiepewny),poziomAktNiepewny:!tempVal.potwierdzLvlAkt&&!!g.poziomAktNiepewny,konfliktOdczytu:false};
+    now[i]={...g,nazwa,obrazenia:obr,tarcze,poziom:lvl,poziomAkt:lvlAkt,poziomNiepewny:!lvl||(!tempVal.potwierdzLvl&&!!g.poziomNiepewny),poziomAktNiepewny:!tempVal.potwierdzLvlAkt&&!!g.poziomAktNiepewny,poziomAktRecznie:!!(g.poziomAktRecznie||tempVal.potwierdzLvlAkt||lvlAkt!==(g.poziomAkt??null)),konfliktOdczytu:false};
     now.sort((a, b) => b.obrazenia - a.obrazenia);
     onChange(now);
     setEdytowanyGracz(null);
@@ -992,7 +992,7 @@ function HistoriaWalk({ walki, usunWalke, isAdmin, zapiszWalki }) {
 
   const otworzyjedycjeLvl = (walka) => {
     const init = {};
-    walka.gracze.forEach(g => { init[g.nazwa] = String(g.poziomAkt || g.poziom || ""); });
+    walka.gracze.forEach(g => { const zrodlo=g.poziomAkt!=null?"aktywnosc":"ranking";init[g.nazwa]={zrodlo,wartosc:String((zrodlo==="aktywnosc"?g.poziomAkt:g.poziom)||""),potwierdzony:false}; });
     setEdytowaneLvl(init);
     setTrybEdycjiLvl(walka.id);
     setRozwiniete(walka.id);
@@ -1003,14 +1003,13 @@ function HistoriaWalk({ walki, usunWalke, isAdmin, zapiszWalki }) {
       if (w.id !== walkaId) return w;
       return {
         ...w,
-        gracze: w.gracze.map(g => ({
-          ...g,
-          ...(poziomLiczba(edytowaneLvl[g.nazwa]) ? {poziomAkt:poziomLiczba(edytowaneLvl[g.nazwa]),poziomAktNiepewny:false} : {}),
-        }))
+        gracze: w.gracze.map(g => poprawPoziomHistoryczny(g,edytowaneLvl[g.nazwa]))
       };
     });
-    await zapiszWalki(noweWalki);
-    setTrybEdycjiLvl(null);
+    const selected=Object.values(edytowaneLvl).filter(e=>e.potwierdzony);
+    if(!selected.length){alert("Zaznacz poziomy sprawdzone na screenie.");return;}
+    if(selected.some(e=>!poziomLiczba(e.wartosc))){alert("Sprawdź poprawność zaznaczonych poziomów.");return;}
+    try{await zapiszWalki(noweWalki);setTrybEdycjiLvl(null);}catch(e){/* wrapper reports failure */}
   };
 
   const toggleWazna = async (walkaId) => {
@@ -1256,21 +1255,23 @@ Napisz tylko komentarz, bez żadnego wstępu.`;
             {trybEdycjiLvl === w.id && (
               <div style={{ marginTop: 10, padding: 10, background: "rgba(100,200,255,0.06)", border: "1px solid #64c8ff22", borderRadius: 6 }}>
                 <div style={{ fontSize: 11, color: "#64c8ff", marginBottom: 8, fontWeight: "bold" }}>
-                  ⚡ Edycja poziomów — wpisz lvl dla każdego gracza
+                  ⚡ Edycja poziomów — zapisywane są tylko zaznaczone, sprawdzone wartości
                 </div>
                 <div style={{ display: "grid", gridTemplateColumns: "1fr 1fr", gap: 5, marginBottom: 8 }}>
-                  {w.gracze.sort((a,b)=>a.nazwa.localeCompare(b.nazwa)).map(g => (
+                  {[...w.gracze].sort((a,b)=>a.nazwa.localeCompare(b.nazwa)).map(g => (
                     <div key={g.nazwa} style={{ display: "flex", alignItems: "center", gap: 5 }}>
                       <span style={{ fontSize: 10, color: "#aaa", flex: 1, overflow: "hidden", textOverflow: "ellipsis", whiteSpace: "nowrap" }}>
                         {g.nazwa.replace(/™FAM™|fAM™|FAM™/g, "")}
                       </span>
                       <input
                         type="number"
-                        value={edytowaneLvl[g.nazwa] || ""}
-                        onChange={e => setEdytowaneLvl(prev => ({ ...prev, [g.nazwa]: e.target.value }))}
+                        value={edytowaneLvl[g.nazwa]?.wartosc || ""}
+                        onChange={e => setEdytowaneLvl(prev => ({ ...prev, [g.nazwa]: {...prev[g.nazwa],wartosc:e.target.value,potwierdzony:false} }))}
                         placeholder="lvl"
                         style={{ width: 65, padding: "3px 6px", background: "#12122a", border: "1px solid #64c8ff44", borderRadius: 4, color: "#64c8ff", fontSize: 12, textAlign: "center" }}
                       />
+                      <select aria-label={"Źródło poziomu "+g.nazwa} value={edytowaneLvl[g.nazwa]?.zrodlo||"ranking"} onChange={e=>{const zrodlo=e.target.value;setEdytowaneLvl(prev=>({...prev,[g.nazwa]:{zrodlo,wartosc:String((zrodlo==="ranking"?g.poziom:g.poziomAkt)||""),potwierdzony:false}}));}}><option value="ranking">Ranking</option><option value="aktywnosc">Aktywność</option></select>
+                      <input type="checkbox" aria-label={"Sprawdzono poziom "+g.nazwa} checked={!!edytowaneLvl[g.nazwa]?.potwierdzony} onChange={e=>setEdytowaneLvl(prev=>({...prev,[g.nazwa]:{...prev[g.nazwa],potwierdzony:e.target.checked}}))}/>
                     </div>
                   ))}
                 </div>
@@ -1402,11 +1403,7 @@ function obliczOdznaki(wszyscy, walki, lacznaWalka) {
 
   wszyscy.forEach((g, idx) => {
     const poz = sortObr.findIndex(x => x.nazwa === g.nazwa) + 1;
-    const frekw = lacznaWalka > 0
-      ? g.maObecnoscDane
-        ? Math.round((g.obecnosciLacznie || 0) / lacznaWalka * 100)
-        : Math.round(g.uczestnictwa / lacznaWalka * 100)
-      : 0;
+    const fr=frekwencjaDane(g,lacznaWalka),frekw=fr.procent;
 
     // 👑 Król sezonu
     if (poz === 1) dodaj(g.nazwa, "👑", "Król sezonu", "Najwięcej obrażeń w całym sezonie. Gang kłania się w pas. Lub udaje że kłania.");
@@ -1417,10 +1414,10 @@ function obliczOdznaki(wszyscy, walki, lacznaWalka) {
     if (poz <= 5 && poz > 3) dodaj(g.nazwa, "⚔️", "Walczący dla gangu", `Top ${poz} w rankingu. Solidnie. Bez fajerwerków, ale solidnie.`);
 
     // 🎯 Niezawodny — 100% frekwencja (min 2 walki)
-    if (frekw === 100 && lacznaWalka >= 2) dodaj(g.nazwa, "🎯", "Niezawodny", "Był na każdej walce sezonu. Albo nie ma życia poza gangiem, albo życie poza gangiem jest gorsze. Nie pytamy.");
+    if (frekw === 100 && fr.byl===lacznaWalka && lacznaWalka >= 2) dodaj(g.nazwa, "🎯", "Niezawodny", "Był na każdej walce sezonu. Albo nie ma życia poza gangiem, albo życie poza gangiem jest gorsze. Nie pytamy.");
 
     // 💀 Duch — mniej niż 30% frekwencja
-    if (frekw < 30 && lacznaWalka >= 3) dodaj(g.nazwa, "💀", "Duch gangu", `${frekw}% frekwencja. Oficjalnie jest w gangu. Nieoficjalnie — legenda miejska.`);
+    if (frekw!==null && frekw < 30 && fr.brak===0 && fr.znane>=3) dodaj(g.nazwa, "💀", "Duch gangu", `${frekw}% frekwencja. Oficjalnie jest w gangu. Nieoficjalnie — legenda miejska.`);
 
     // 🛡️ Tarcza — najwięcej tarcz
     const maxTarcze = Math.max(...wszyscy.map(x => x.tarczeLacznie));
@@ -1542,10 +1539,10 @@ function obliczPodsumowanieSezonu(walki, czlonkowie) {
         s.historiaPoziomow.push({ data: w.data, poziom: poziomGracza });
       }
       // Jeśli mamy dane aktywności — zapisz obecność (bylNaWalce)
-      if (g.bylNaWalce === true || g.bylNaWalce === false) {
-        s.obecnosciLacznie = (s.obecnosciLacznie || 0) + (g.bylNaWalce === true ? 1 : 0);
-        s.maObecnoscDane = true;
-      }
+      if(g.bylNaWalce===true)s.obecnosciLacznie=(s.obecnosciLacznie||0)+1;
+      else if(g.bylNaWalce===false)s.nieobecnosciLacznie=(s.nieobecnosciLacznie||0)+1;
+      else if(g.bylNaWalce==="U")s.usprawiedliwieniaLacznie=(s.usprawiedliwieniaLacznie||0)+1;
+      s.maObecnoscDane=!!(s.obecnosciLacznie||s.nieobecnosciLacznie||s.usprawiedliwieniaLacznie);
     });
   });
 
@@ -1556,11 +1553,6 @@ function obliczPodsumowanieSezonu(walki, czlonkowie) {
   wszyscy.forEach((g, i) => { g.pozycjaSezonu = i + 1; });
 
   const lacznaWalka = walki.length;
-  // Helper: prawdziwa frekwencja (z bylNaWalce) lub uczestnictwa jako fallback
-  const getFrekwencja = (g) => {
-    if (g.maObecnoscDane) return { liczba: g.obecnosciLacznie || 0, zDanych: true };
-    return { liczba: g.uczestnictwa, zDanych: false };
-  };
   const ciekawostki = [];
 
   // 1. Król obrażeń
@@ -1677,18 +1669,11 @@ function obliczPodsumowanieSezonu(walki, czlonkowie) {
   }
 
 
-  // 4. Najaktywniejszy — używaj bylNaWalce jeśli dostępne
-  const sortWgAktywnosci = [...wszyscy].sort((a, b) => {
-    const fa = getFrekwencja(a);
-    const fb = getFrekwencja(b);
-    return fb.liczba - fa.liczba;
-  });
-  const najwiecejWalk = sortWgAktywnosci[0];
-  if (najwiecejWalk) {
-    const fr = getFrekwencja(najwiecejWalk);
-    const procent = Math.round((fr.liczba / lacznaWalka) * 100);
-    const label = fr.zDanych ? "obecny na" : "w rankingu";
-    ciekawostki.push({ ikona: "🎮", tytul: "Najaktywniejszy", opis: `${najwiecejWalk.nazwa} — ${label} ${fr.liczba} z ${lacznaWalka} walk (${procent}%)` });
+  // Compare confirmed participation counts, not inferred presence.
+  const najwiecejWalk=[...wszyscy].sort((a,b)=>(b.obecnosciLacznie||0)-(a.obecnosciLacznie||0))[0];
+  if(najwiecejWalk?.obecnosciLacznie){
+    const fr=frekwencjaDane(najwiecejWalk,lacznaWalka);
+    ciekawostki.push({ikona:"🎮",tytul:"Najwięcej potwierdzonych udziałów",opis:najwiecejWalk.nazwa+" — "+fr.byl+" udziałów, "+fr.brak+" walk bez danych."});
   }
 
   // 5. Konsekwentny gracz — najmniejsza wariancja wyników (stabilna forma)
@@ -1985,7 +1970,7 @@ function generujOsobistePodsuamowanie(g, wszyscy, lacznaWalka) {
   const total = wszyscy.length;
   const srednia = Math.round(g.obrazeniaLacznie / Math.max(g.uczestnictwa, 1));
   const sredniaGangu = Math.round(wszyscy.reduce((s,x)=>s+x.obrazeniaLacznie,0) / Math.max(wszyscy.reduce((s,x)=>s+x.uczestnictwa,0),1));
-  const frekwencja = lacznaWalka > 0 ? Math.round(g.uczestnictwa / lacznaWalka * 100) : 0;
+
 
   const maxWalka = g.historiaObr.length > 0 ? Math.max(...g.historiaObr.map(h=>h.obr)) : 0;
   const minWalka = g.historiaObr.length > 0 ? Math.min(...g.historiaObr.map(h=>h.obr)) : 0;
@@ -2035,34 +2020,9 @@ function generujOsobistePodsuamowanie(g, wszyscy, lacznaWalka) {
     linie.push(`Pozycja ${pozycja} z ${total}. Środek stawki — bezpieczna strefa dla tych co nie chcą się wyróżniać ani za bardzo, ani za mało.`);
   }
 
-  // Obecność — użyj bylNaWalce jeśli dostępne
-  if (g.maObecnoscDane && lacznaWalka > 0) {
-    const obecnoscLiczba = g.obecnosciLacznie || 0;
-    const frekAkt = Math.round(obecnoscLiczba / lacznaWalka * 100);
-    const label = `${obecnoscLiczba}/${lacznaWalka} walk`;
-    if (frekAkt === 100) {
-      linie.push(`Obecność: ${label} (100%) — był na każdej walce. Niezawodny jak szwajcarski zegarek. Albo po prostu nie ma co robić.`);
-    } else if (frekAkt >= 80) {
-      linie.push(`Obecność: ${label} (${frekAkt}%) — prawie zawsze tam gdzie trzeba.`);
-    } else if (frekAkt >= 50) {
-      linie.push(`Obecność: ${label} (${frekAkt}%). Pojawia się gdy chce. Gang walczy gdy musi. Matematyka jest bezlitosna.`);
-    } else if (frekAkt > 0) {
-      linie.push(`Obecność: ${label} (${frekAkt}%). Oficjalnie członek. Nieoficjalnie — obserwator.`);
-    } else {
-      linie.push(`Obecność: 0/${lacznaWalka} walk. Był zarejestrowany. Fizycznie — nieobecny. Mamy dane.`);
-    }
-  } else {
-    const label = `${g.uczestnictwa}/${lacznaWalka} walk`;
-    if (frekwencja === 100) {
-      linie.push(`W rankingu: ${label} (100%) — zadawał obrażenia w każdej walce.`);
-    } else if (frekwencja >= 80) {
-      linie.push(`W rankingu: ${label} (${frekwencja}%) — prawie zawsze aktywny.`);
-    } else if (frekwencja >= 50) {
-      linie.push(`W rankingu: ${label} (${frekwencja}%). Grał kiedy chciał. Gang walczył kiedy musiał.`);
-    } else {
-      linie.push(`W rankingu: ${label} (${frekwencja}%). Był tu. Czasem. Głównie duchem.`);
-    }
-  }
+  const fr=frekwencjaDane(g,lacznaWalka);
+  linie.push("Obecność: "+fr.byl+" potwierdzonych, "+fr.nieByl+" nieobecności, "+fr.usp+" usprawiedliwionych, "+fr.brak+" bez danych."+(fr.procent===null?" Brak podstaw do procentowej oceny.":" Frekwencja w rozstrzygniętych walkach: "+fr.procent+"%."));
+
 
   // Obrażenia vs średnia gangu
   const stosunekDoSredniej = srednia / Math.max(sredniaGangu, 1);
@@ -2244,7 +2204,7 @@ function PodsumowanieSezonu({ podsumowanie, zapiszWalki, walki, readonly=false, 
 
       const tabela = wszyscy.map(g => {
         const obecnoscWazne = waznaWalki.length > 0
-          ? waznaWalki.filter(w => w.gracze.some(gr => gr.nazwa === g.nazwa && (gr.bylNaWalce === true || gr.bylNaWalce === "U"))).length
+          ? waznaWalki.filter(w => w.gracze.some(gr => gr.nazwa === g.nazwa && (gr.bylNaWalce === true))).length
           : null;
         const nieobecnoscWazne = waznaWalki.length > 0
           ? waznaWalki.filter(w => w.gracze.some(gr => gr.nazwa === g.nazwa && gr.bylNaWalce === false)).length
@@ -2258,7 +2218,7 @@ function PodsumowanieSezonu({ podsumowanie, zapiszWalki, walki, readonly=false, 
         const wazneObrTxt = waznaWalki.length > 0
           ? `, obrażenia w ważnych walkach: ${ow} (${totalObrWazne > 0 ? ((ow / totalObrWazne) * 100).toFixed(1) : "0"}% wkładu drużyny w ważnych${obecnoscWazne > 0 ? `, śr. ${Math.round(ow / obecnoscWazne)} na walkę` : ""})`
           : "";
-        return `- ${g.nazwa}: uczestnictwo ${g.uczestnictwa}/${lacznaWalka} walk, śr. obrażenia ${Math.round(g.obrazeniaLacznie / g.uczestnictwa)}, łączne obrażenia ${g.obrazeniaLacznie} (${procWklad}% wkładu drużyny)${waznaWalki.length > 0 ? `, ważne walki: był na ${obecnoscWazne}/${waznaWalki.length}, nieobecny na ${nieobecnoscWazne}/${waznaWalki.length}` : ""}${wazneObrTxt}, ${kartyTxt}`;
+        return `- ${g.nazwa}: wpisy w rankingu ${g.uczestnictwa}/${lacznaWalka}, śr. obrażenia ${Math.round(g.obrazeniaLacznie / g.uczestnictwa)}, łączne obrażenia ${g.obrazeniaLacznie} (${procWklad}% wkładu drużyny)${waznaWalki.length > 0 ? `, ważne walki: był na ${obecnoscWazne}/${waznaWalki.length}, nieobecny na ${nieobecnoscWazne}/${waznaWalki.length}` : ""}${wazneObrTxt}, potwierdzone udziały ${g.obecnosciLacznie||0}, nieobecności ${g.nieobecnosciLacznie||0}, usprawiedliwienia ${g.usprawiedliwieniaLacznie||0}, brak danych ${frekwencjaDane(g,lacznaWalka).brak}, ${kartyTxt}`;
       }).join("\n");
 
       const prompt = `Jesteś analitykiem gangu ™FAM™ w grze mobilnej The Gang. Masz pełne statystyki sezonu dla wszystkich członków gangu. Zrób dogłębną, rzeczową analizę po polsku.
@@ -2269,6 +2229,7 @@ Dane graczy:
 ${tabela}
 
 WAŻNE zasady oceny:
+- Brak danych o obecności nie jest nieobecnością. Usprawiedliwienia nie są nieobecnościami nieusprawiedliwionymi. Nie wyciągaj negatywnych wniosków z nieznanych statusów ani z samego wpisu w rankingu.
 - Karty: po zamknięciu kręgu gracz zaczyna zbierać od nowa, więc niski postęp w obecnym kręgu u kogoś, kto ma zamknięte kręgi, NIE jest słabością. Oceniaj zaangażowanie w karty łącznie: zamknięte kręgi + postęp w obecnym.
 - Obrażenia zadane w ważnych walkach liczą się najbardziej (obok obecności). Ktoś obecny na ważnej walce, ale z bardzo niskimi obrażeniami tam, jest słaby mimo obecności.
 
@@ -2338,20 +2299,18 @@ Pisz konkretnie, z nickami, bez lania wody. Styl rzeczowy ale może być z lekki
       </div>
 
       {/* Tabela obecności wszystkich członków */}
-      {wszyscy.some(g => g.maObecnoscDane) && (
+      {wszyscy.length>0 && (
         <div style={{ marginBottom: 16 }}>
           <div style={{ fontSize: 13, fontWeight: "bold", color: "#ffd700", marginBottom: 10 }}>📊 Frekwencja na walkach</div>
-          <div style={{ display: "grid", gridTemplateColumns: "1fr auto auto auto", gap: "4px 10px", alignItems: "center" }}>
+          <div style={{ display: "grid", gridTemplateColumns: "1fr auto auto auto auto auto", gap: "4px 6px", alignItems: "center" }}>
             <div style={{ fontSize: 10, color: "#555", paddingBottom: 4, borderBottom: "1px solid #2a2a3a" }}>Gracz</div>
             <div style={{ fontSize: 10, color: "#555", textAlign: "center", paddingBottom: 4, borderBottom: "1px solid #2a2a3a" }}>Był</div>
             <div style={{ fontSize: 10, color: "#555", textAlign: "center", paddingBottom: 4, borderBottom: "1px solid #2a2a3a" }}>Nie był</div>
-            <div style={{ fontSize: 10, color: "#555", textAlign: "center", paddingBottom: 4, borderBottom: "1px solid #2a2a3a" }}>%</div>
+            <div style={{fontSize:10}}>Usp.</div><div style={{fontSize:10}}>Brak</div>
+            <div style={{ fontSize: 10, color: "#555", textAlign: "center", paddingBottom: 4, borderBottom: "1px solid #2a2a3a" }}>% znanych</div>
             {[...wszyscy].sort((a,b) => (b.obecnosciLacznie||0) - (a.obecnosciLacznie||0)).map(g => {
-              if (!g.maObecnoscDane) return null;
-              const byl = g.obecnosciLacznie || 0;
-              const nieByl = lacznaWalka - byl;
-              const proc = Math.round(byl / lacznaWalka * 100);
-              const kolor = proc >= 80 ? "#0c6" : proc >= 50 ? "#fa0" : "#f55";
+              const fr=frekwencjaDane(g,lacznaWalka),byl=fr.byl,nieByl=fr.nieByl,proc=fr.procent;
+              const kolor=proc===null?"#888":proc>=80?"#0c6":proc>=50?"#fa0":"#f55";
               return [
                 <div key={`n_${g.nazwa}`} style={{ fontSize: 11, color: "#ddd" }}>
                   {g.nazwa.replace(/™FAM™|fAM™|FAM™/g, "")}
@@ -2362,8 +2321,10 @@ Pisz konkretnie, z nickami, bez lania wody. Styl rzeczowy ale może być z lekki
                 <div key={`nb_${g.nazwa}`} style={{ fontSize: 11, color: "#f55", textAlign: "center" }}>
                   {nieByl > 0 ? `🔴 ${nieByl}` : "—"}
                 </div>,
+                <div key={`u_${g.nazwa}`} style={{fontSize:11,color:"#fa0",textAlign:"center"}}>{fr.usp}</div>,
+                <div key={`x_${g.nazwa}`} style={{fontSize:11,color:"#aaa",textAlign:"center"}}>{fr.brak}</div>,
                 <div key={`p_${g.nazwa}`} style={{ fontSize: 11, color: kolor, textAlign: "center", fontWeight: "bold" }}>
-                  {proc}%
+                  {proc===null?"—":proc+"%"}
                 </div>,
               ];
             })}

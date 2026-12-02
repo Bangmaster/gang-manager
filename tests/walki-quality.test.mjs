@@ -2,7 +2,7 @@ import test from "node:test";
 import assert from "node:assert/strict";
 import {readFile} from "node:fs/promises";
 const code=await readFile(new URL("../src/walkiQuality.js",import.meta.url),"utf8");
-const {normNick,dopasujNick,sprawdzPoziom,poziomLiczba,scalGraczy,scalAktywnosc,dolaczAktywnosc,statusAktywnosci,kontrolaWalki,formaPieciu,udzialProcent}=await import("data:text/javascript;base64,"+Buffer.from(code).toString("base64"));
+const {normNick,dopasujNick,sprawdzPoziom,poziomLiczba,scalGraczy,scalAktywnosc,dolaczAktywnosc,statusAktywnosci,kontrolaWalki,formaPieciu,udzialProcent,poprawPoziomHistoryczny,frekwencjaDane}=await import("data:text/javascript;base64,"+Buffer.from(code).toString("base64"));
 const roster=[{id:1,nazwa:"B4stek"},{id:2,nazwa:"Krime"},{id:3,nazwa:"Nikoś"},{id:4,nazwa:"Tatuś"}];
 test("decorated and spaced nicknames match roster",()=>{
   for(const name of ["™FⒶⓌM™b₄sₜek","™ F A M ™ b 4 s t e k","™FAM™B4ste"])assert.equal(dopasujNick(name,roster),"B4stek");
@@ -54,4 +54,26 @@ test("last five observed results compared with season average",()=>{
   assert.equal(formaPieciu(rows).srednia,100);
   assert.ok(Math.abs(formaPieciu(rows).procent-20)<1e-8);
   assert.equal(formaPieciu(rows.slice(0,4)),null);
+});
+
+test("Unknown and excused attendance do not count as absences",()=>{
+  assert.deepEqual(frekwencjaDane({obecnosciLacznie:2,nieobecnosciLacznie:1,usprawiedliwieniaLacznie:1},6),{byl:2,nieByl:1,usp:1,brak:2,znane:3,procent:67});
+  assert.equal(frekwencjaDane({},5).procent,null);
+  assert.equal(frekwencjaDane({usprawiedliwieniaLacznie:5},5).procent,null);
+});
+test("History level changes require explicit verification and preserve other source",()=>{
+  const g={nazwa:"Krime",poziom:1899,poziomAkt:1900,poziomNiepewny:true,poziomAktNiepewny:true};
+  assert.equal(poprawPoziomHistoryczny(g,{zrodlo:"ranking",wartosc:1901,potwierdzony:false}),g);
+  assert.equal(poprawPoziomHistoryczny(g,{zrodlo:"ranking",wartosc:"bad",potwierdzony:true}),g);
+  const x=poprawPoziomHistoryczny(g,{zrodlo:"ranking",wartosc:"1901",potwierdzony:true});
+  assert.equal(x.poziom,1901);assert.equal(x.poziomNiepewny,false);
+  assert.equal(x.poziomAkt,1900);assert.equal(x.poziomAktNiepewny,true);
+});
+test("Rejoining activity retains manual levels including activity-only rows",()=>{
+  const g={nazwa:"Krime",obrazenia:10,tarcze:0,poziom:1899,poziomAkt:1901,poziomAktRecznie:true,poziomAktNiepewny:false};
+  const only={nazwa:"B4stek",tylkoAktywnosc:true,poziomAkt:2607,poziomAktRecznie:true};
+  const rows=dolaczAktywnosc([g,only],[{nazwa:"Krime",poziom:1800,minutTemu:60},{nazwa:"B4stek",poziom:2601,minutTemu:10}],120);
+  assert.equal(rows[0].poziomAkt,1901);assert.equal(rows[0].poziom,1899);
+  assert.equal(rows[1].poziomAkt,2607);assert.equal(rows.length,2);
+  assert.equal(dolaczAktywnosc(rows,[{nazwa:"Krime",poziom:1800,minutTemu:60}],120).length,1);
 });

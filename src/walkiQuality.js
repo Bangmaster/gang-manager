@@ -65,14 +65,15 @@ export function statusAktywnosci(row,delay) {
 }
 export function dolaczAktywnosc(gracze,aktywnosc,delay) {
   const a=new Map(aktywnosc.map(g=>[g.nazwa,g]));
-  const rows=gracze.map(g=>{
+  const previous=new Map(gracze.map(g=>[g.nazwa,g]));
+  const rows=gracze.filter(g=>!g.tylkoAktywnosc).map(g=>{
     const v=a.get(g.nazwa);
     const status=statusAktywnosci({...g,minutTemu:v?.minutTemu??null},delay);
-    return {...g,bylNaWalce:status==="udzial"?true:null,statusAktywnosci:status,minutTemu:v?.minutTemu??null,poziomAkt:v?.poziom??null,poziomAktNiepewny:!!v?.poziomNiepewny,poziomAktOdczyty:v?.poziomOdczyty||[]};
+    return {...g,bylNaWalce:status==="udzial"?true:null,statusAktywnosci:status,minutTemu:v?.minutTemu??null,...polaPoziomuAkt(g,v)};
   });
   const names=new Set(rows.map(g=>g.nazwa));
   for(const v of aktywnosc)if(!names.has(v.nazwa)){
-    rows.push({nazwa:v.nazwa,obrazenia:0,tarcze:0,miejsce:99,poziom:null,poziomAkt:v.poziom??null,poziomAktNiepewny:!!v.poziomNiepewny,poziomAktOdczyty:v.poziomOdczyty||[],bylNaWalce:null,minutTemu:v.minutTemu??null,statusAktywnosci:statusAktywnosci(v,delay),tylkoAktywnosc:true});
+    rows.push({nazwa:v.nazwa,obrazenia:0,tarcze:0,miejsce:99,poziom:null,...polaPoziomuAkt(previous.get(v.nazwa),v),bylNaWalce:null,minutTemu:v.minutTemu??null,statusAktywnosci:statusAktywnosci(v,delay),tylkoAktywnosc:true});
   }
   return rows;
 }
@@ -94,4 +95,20 @@ export function formaPieciu(historia=[]){
   const avg=arr=>arr.reduce((s,x)=>s+x.obr,0)/arr.length;
   const all=avg(sorted),last=avg(sorted.slice(-5));
   return {srednia:last,procent:all>0?(last/all-1)*100:null};
+}
+
+function polaPoziomuAkt(g,v){
+  if(g?.poziomAktRecznie)return {poziomAkt:g.poziomAkt??null,poziomAktNiepewny:!!g.poziomAktNiepewny,poziomAktRecznie:true,poziomAktOdczyty:v?.poziomOdczyty||g.poziomAktOdczyty||[]};
+  return {poziomAkt:v?.poziom??null,poziomAktNiepewny:!!v?.poziomNiepewny,poziomAktOdczyty:v?.poziomOdczyty||[]};
+}
+export function poprawPoziomHistoryczny(g,edit){
+  if(!edit||edit.potwierdzony!==true)return g;
+  const lvl=poziomLiczba(edit.wartosc);
+  if(lvl===null)return g;
+  return edit.zrodlo==="ranking"?{...g,poziom:lvl,poziomNiepewny:false,poziomRecznie:true}:edit.zrodlo==="aktywnosc"?{...g,poziomAkt:lvl,poziomAktNiepewny:false,poziomAktRecznie:true}:g;
+}
+export function frekwencjaDane(g,total){
+  const byl=g.obecnosciLacznie||0,nieByl=g.nieobecnosciLacznie||0,usp=g.usprawiedliwieniaLacznie||0;
+  const znane=byl+nieByl,brak=Math.max(0,total-znane-usp);
+  return {byl,nieByl,usp,brak,znane,procent:znane?Math.round(100*byl/znane):null};
 }
