@@ -2,7 +2,7 @@ import test from "node:test";
 import assert from "node:assert/strict";
 import {readFile} from "node:fs/promises";
 const code=await readFile(new URL("../src/walkiPresentation.js",import.meta.url),"utf8");
-const {naglowekWalki,etykietaPoziomu,wskaznikWalki,herbPrzeciwnika,HERBY_GANGOW,GANG_ART_PATH}=await import("data:text/javascript;base64,"+Buffer.from(code).toString("base64"));
+const {naglowekWalki,etykietaPoziomu,wskaznikWalki,herbPrzeciwnika,HERBY_GANGOW,GANG_ART_PATH,tloWalki}=await import("data:text/javascript;base64,"+Buffer.from(code).toString("base64"));
 test("Battle title retains actual opponent and explicit battle number",()=>{
  assert.deepEqual(naglowekWalki("H_T - Walka 29"),{przeciwnik:"H_T",numer:"29"});
  assert.deepEqual(naglowekWalki("13 - Walka 28"),{przeciwnik:"13",numer:"28"});
@@ -41,4 +41,12 @@ test("All 32 local Gang Edition artwork files are real WebP within budget",async
   bytes+=b.length;
  }
  assert.ok(bytes<=815*1024,"Artwork budget exceeded: "+bytes);
+});
+
+test("Important styling overrides the background but not the recorded result",()=>{
+ assert.equal(tloWalki(true,false),"bg-victory.webp");
+ assert.equal(tloWalki(false,false),"bg-defeat.webp");
+ assert.equal(tloWalki(null,false),"bg-neutral.webp");
+ assert.equal(tloWalki(true,true),"bg-important.webp");
+ assert.equal(tloWalki(false,true),"bg-important.webp");
 });

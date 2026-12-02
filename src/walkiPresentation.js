@@ -23,3 +23,7 @@ export function herbPrzeciwnika(value) {
   for (const char of name) { hash = Math.imul(hash ^ char.codePointAt(0), 16777619) >>> 0; }
   return "crest-" + HERBY_GANGOW[hash % HERBY_GANGOW.length] + ".webp";
 }
+
+export function tloWalki(wygrana,wazna) {
+  return wazna ? "bg-important.webp" : wygrana === true ? "bg-victory.webp" : wygrana === false ? "bg-defeat.webp" : "bg-neutral.webp";
+}

@@ -42,10 +42,10 @@
 }
 
 /* WALKI 2.4 GANG EDITION — local artwork, no business-logic dependencies. */
-.family-battle{--battle-art:url("/static/walki-2-4/bg-neutral.webp");--battle-tone:#23272b;--battle-trim:#87919a}
-.family-battle-win{--battle-art:url("/static/walki-2-4/bg-victory.webp");--battle-tone:#112d22;--battle-trim:#5eb889}
-.family-battle-loss{--battle-art:url("/static/walki-2-4/bg-defeat.webp");--battle-tone:#39171c;--battle-trim:#e36d70}
-.family-battle-important{--battle-art:url("/static/walki-2-4/bg-important.webp");--battle-tone:#332516;box-shadow:0 0 0 1px #d5ad5826,0 3px 14px #0007}
+.family-battle{--battle-tone:#23272b;--battle-trim:#87919a}
+.family-battle-win{--battle-tone:#112d22;--battle-trim:#5eb889}
+.family-battle-loss{--battle-tone:#39171c;--battle-trim:#e36d70}
+.family-battle-important{--battle-tone:#332516;box-shadow:0 0 0 1px #d5ad5826,0 3px 14px #0007}
 .family-battle .family-battle-header{
  background-color:var(--battle-tone);
  background-image:linear-gradient(180deg,rgba(8,10,12,.76),rgba(8,10,12,.87)),var(--battle-art);

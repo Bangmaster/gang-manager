@@ -2,7 +2,7 @@ import { useState, useEffect, useRef, useLayoutEffect } from "react";
 import { withProtectedOperation, setBattleDraft } from "./versionGuard";
 import { dopasujNick, sugestiaNicku, normNick, poziomLiczba, liczbaNieujemna, kontrolaPoziomu, dopasujDrugiOdczyt, opisPoziomu, obszarPoziomow, scalGraczy, scalAktywnosc, statusAktywnosci, dolaczAktywnosc, kontrolaWalki, udzialProcent, formaPieciu, poprawPoziomHistoryczny, frekwencjaDane, przygotujGraczaDoZapisu, aktywnoscDane } from "./walkiQuality";
 import { zapiszAutoBackup } from "./firebase";
-import { naglowekWalki, etykietaPoziomu, wskaznikWalki, herbPrzeciwnika, GANG_ART_PATH } from "./walkiPresentation";
+import { naglowekWalki, etykietaPoziomu, wskaznikWalki, herbPrzeciwnika, tloWalki, GANG_ART_PATH } from "./walkiPresentation";
 import "./walkiPresentation.css";
 
 // Decorative art must never obscure or replace actual battle information.
@@ -1139,6 +1139,7 @@ Napisz tylko komentarz, bez żadnego wstępu.`;
               : isPrzegrana
               ? "linear-gradient(180deg,rgba(255,50,50,0.06),rgba(0,0,0,0.25))"
               : "rgba(0,0,0,0.25)",
+            "--battle-art": `url("${GANG_ART_PATH+tloWalki(w.wygrana,w.wazna)}")`,
             border: `1px solid ${w.wazna ? "#d5ad58" : isWygrana ? "#3d7959" : isPrzegrana ? "#a33b2c" : "#555"}`,
             borderRadius: 10, marginBottom: 10, overflow: "hidden",
           }}>
