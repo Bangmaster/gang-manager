@@ -175,3 +175,25 @@ test("Publishing replaces the whole map without stale flags",async()=>{
   assert.deepEqual(w.potwierdzone,{});
   assert.equal(Object.keys(w.logiPotwierdzen).length,1);
 });
+
+test("Duplicate confirmation across devices writes only one log",async()=>{
+  await seed();
+  const results=await Promise.all([api.ustawPotwierdzenie("Test",true,ocz,"Test"),api.ustawPotwierdzenie("Test",true,ocz,"Test")]);
+  assert.deepEqual(results.sort(),[true,"bez_zmian"].sort());
+  const w=(await read(mainRef)).aktywnaWymiana;
+  assert.equal(Object.keys(w.logiPotwierdzen).length,1);
+  assert.deepEqual(api.brakujaceLogiRozpiski(w),[]);
+});
+test("Undo and reconfirm are legitimate distinct operations",async()=>{
+  await seed();
+  assert.equal(await api.ustawPotwierdzenie("Test",true,ocz,"Test"),true);
+  assert.equal(await api.ustawPotwierdzenie("Test",false,ocz,"Test"),true);
+  assert.equal(await api.ustawPotwierdzenie("Test",false,ocz,"Test"),"bez_zmian");
+  assert.equal(await api.ustawPotwierdzenie("Test",true,ocz,"Test"),true);
+  assert.equal(Object.keys((await read(mainRef)).aktywnaWymiana.logiPotwierdzen).length,3);
+});
+test("Legacy confirmation without audit is detected",async()=>{
+  await seed();
+  await setDoc(mainRef,{...main,aktywnaWymiana:{...rozpiska,potwierdzone:{Test:true},potwierdzoneTs:{Test:123}}});
+  assert.deepEqual(api.brakujaceLogiRozpiski((await read(mainRef)).aktywnaWymiana),["Test"]);
+});

@@ -2,7 +2,7 @@ import React, { useState, useEffect, useRef, useMemo, startTransition } from "re
 
 import { createPortal } from "react-dom";
 import "./gangStyles.css";
-import { loadGangData, saveGangData, subscribeGangData, setCardField, setStructure, ustawPotwierdzenie, ustawWymianyAktywnej, zapiszRozpiske, logiRozpiski, setOnline, setOffline, subscribeOnline, zapiszKalendarz, subscribeKalendarz, zapiszLog, subscribeLogi, getFingerprint, pobierzFingerprinty, zapiszFingerprint, zapiszHistorieWymian, pobierzHistorieWymian, subscribeHistoria, obliczLicznikOtrzymanych, zablokujUrządzenie, odblokujUrządzenie, pobierzZablokowane, subscribeZablokowane, zapiszArchiwumWalk, subscribeArchiwumWalk, zapiszWiadomosc, subscribeChat, pobierzPelnyBackup, przywrocPelnyBackup, zapiszAutoBackup, zapiszKartyHurtem, pobierzListeBackupow, przywrocAutoBackup, zapiszPin, sprawdzPin, maPin, resetujPin, pobierzStatusyPinow, registerFCMToken, unregisterFCMToken, onForegroundMessage, loadEventData, setEventCardField, setEventStructure, subscribeEventData } from "./firebase"; // eslint-disable-line no-unused-vars
+import { loadGangData, saveGangData, subscribeGangData, setCardField, setStructure, ustawPotwierdzenie, ustawWymianyAktywnej, zapiszRozpiske, logiRozpiski, brakujaceLogiRozpiski, setOnline, setOffline, subscribeOnline, zapiszKalendarz, subscribeKalendarz, zapiszLog, subscribeLogi, getFingerprint, pobierzFingerprinty, zapiszFingerprint, zapiszHistorieWymian, pobierzHistorieWymian, subscribeHistoria, obliczLicznikOtrzymanych, zablokujUrządzenie, odblokujUrządzenie, pobierzZablokowane, subscribeZablokowane, zapiszArchiwumWalk, subscribeArchiwumWalk, zapiszWiadomosc, subscribeChat, pobierzPelnyBackup, przywrocPelnyBackup, zapiszAutoBackup, zapiszKartyHurtem, pobierzListeBackupow, przywrocAutoBackup, zapiszPin, sprawdzPin, maPin, resetujPin, pobierzStatusyPinow, registerFCMToken, unregisterFCMToken, onForegroundMessage, loadEventData, setEventCardField, setEventStructure, subscribeEventData } from "./firebase"; // eslint-disable-line no-unused-vars
 import OcrView from "./OcrView";
 import WalkiView from "./WalkiView";
 import GangiView from "./GangiView";
@@ -825,14 +825,14 @@ function App() {
       alert("Ta wymiana została już zamknięta lub zmieniona przez admina.");
       return false;
     }
-    if (ok !== true) {
+    if (ok !== true && ok !== "bez_zmian") {
       setStatusZapisu("❌ Błąd");
       alert("❌ Nie udało się zapisać potwierdzenia (brak internetu?). Spróbuj jeszcze raz — dopóki nie zobaczysz zielonego „POTWIERDZONA”, wymiana NIE jest zapisana.");
       return false;
     }
     setStatusZapisu("✓ Zapisano");
     setTimeout(() => setStatusZapisu(""), 1200);
-    return true;
+    return ok;
   };
 
   const zapiszWymianyAkt = async (wymiany, resetNick, ocz) => {
@@ -3630,6 +3630,18 @@ function AktywnaWymiana({aktywnaWymiana,zalogowany,czlonkowie,talie,posiadane,du
   const [streak, setStreak] = useState(0);
   const [zapisPotw,setZapisPotw]=useState(false);
   const blokadaPotw=useRef(false);
+  const [lokalnePotw,setLokalnePotw]=useState(null);
+  const [komunikatPotw,setKomunikatPotw]=useState("");
+  const rundaId=aktywnaWymiana?.idRozpiski||aktywnaWymiana?.data;
+  const rundaWersja=Number(aktywnaWymiana?.wersjaRozpiski||0);
+  useEffect(()=>{
+    if(!lokalnePotw) return;
+    const {id,wersja,nick,wartosc}=lokalnePotw;
+    if(id!==rundaId || wersja!==rundaWersja) {setLokalnePotw(null);setKomunikatPotw("");return;}
+    const m=aktywnaWymiana?.potwierdzone||{};
+    const aktualny=!!(m[nick]??Object.entries(m).find(([k])=>normalizuj(k)===normalizuj(nick))?.[1]);
+    if(aktualny===wartosc) setLokalnePotw(null);
+  },[aktywnaWymiana,lokalnePotw,rundaId,rundaWersja]);
 
   const loginLowerHook = normalizuj(zalogowany.login);
   useEffect(() => {
@@ -3665,16 +3677,23 @@ function AktywnaWymiana({aktywnaWymiana,zalogowany,czlonkowie,talie,posiadane,du
     wymiany.reduce((acc,w)=>{acc[w.od]=1;return acc;},{})
   ).find(nick => normalizuj(nick) === loginLower) || zalogowany.login;
   // Klucz potwierdzenia też szukamy case-insensitive + bez polskich znaków
-  const mojKluczPotw = Object.keys(potwierdzone)
-    .find(k => normalizuj(k) === loginLower) || zalogowany.login;
 
-  const czyPotwierdzilem=potwierdzone[mojNick] ?? potwierdzone[mojKluczPotw];
+
+
   const ocz={id:aktywnaWymiana.idRozpiski||data,wersja:Number(aktywnaWymiana.wersjaRozpiski||0)};
-  const statusNadawcy=n=>!!(potwierdzone[n] ?? Object.entries(potwierdzone).find(([k])=>normalizuj(k)===normalizuj(n))?.[1]);
+  const statusNadawcy=n=>lokalnePotw?.id===ocz.id&&lokalnePotw?.wersja===ocz.wersja&&lokalnePotw?.nick===n ? lokalnePotw.wartosc : !!(potwierdzone[n] ?? Object.entries(potwierdzone).find(([k])=>normalizuj(k)===normalizuj(n))?.[1]);
+  const czyPotwierdzilem=statusNadawcy(mojNick);
   const bezpiecznePotw=async(nick,wartosc)=>{
-    if(blokadaPotw.current) return false;
+    if(blokadaPotw.current || lokalnePotw) return false;
     blokadaPotw.current=true;setZapisPotw(true);
-    try{return await zapiszPotwierdzenie(nick,wartosc,ocz);}
+    try{
+      const wynik=await zapiszPotwierdzenie(nick,wartosc,ocz);
+      if(wynik===true || wynik==="bez_zmian"){
+        setLokalnePotw({...ocz,nick,wartosc});
+        setKomunikatPotw(wartosc?"✅ Wysyłka zapisana na serwerze. Nie klikaj ponownie.":"✅ Cofnięcie zapisane na serwerze.");
+      }
+      return wynik;
+    }
     finally{blokadaPotw.current=false;setZapisPotw(false);}
   };
   const poNadawcach={};
@@ -3692,7 +3711,7 @@ function AktywnaWymiana({aktywnaWymiana,zalogowany,czlonkowie,talie,posiadane,du
     zapiszAutoBackup("potwierdzenie");
     // 1. Oznacz jako potwierdzone (tylko moje pole) — efekty dopiero po udanym zapisie
     const zapisano = await bezpiecznePotw(mojNick,true);
-    if(!zapisano) return;
+    if(zapisano!==true) return;
     playSound("success");
     launchConfetti(2000);
 
@@ -3713,7 +3732,7 @@ function AktywnaWymiana({aktywnaWymiana,zalogowany,czlonkowie,talie,posiadane,du
   };
   const potwierdzeZaKogos=async(nadawca,wartoscPotw)=>{
     const zapisano = await bezpiecznePotw(nadawca,wartoscPotw);
-    if(!zapisano) return;
+    if(zapisano!==true) return;
     // Jeśli admin potwierdza (nie cofa) — zaznacz kartę w danych gangu
     if(wartoscPotw&&zapiszKarte){
       const wymianyNadawcy=poNadawcach[nadawca]||[];
@@ -3917,7 +3936,7 @@ function AktywnaWymiana({aktywnaWymiana,zalogowany,czlonkowie,talie,posiadane,du
           ))}
           <div style={{marginTop:12}}>
             {!czyPotwierdzilem?(
-              <button onClick={potwierdz} disabled={zapisPotw} style={{
+              <button onClick={potwierdz} disabled={zapisPotw || !!lokalnePotw} style={{
                 width:"100%",padding:12,
                 background:"linear-gradient(135deg,#0c6,#0fa)",
                 border:"none",borderRadius:8,color:"#000",fontSize:14,fontWeight:"bold",
@@ -3928,7 +3947,7 @@ function AktywnaWymiana({aktywnaWymiana,zalogowany,czlonkowie,talie,posiadane,du
                 {zapisPotw?"⏳ Zapisuję na serwerze...":"✅ Potwierdzam — wysłałem kartę!"}
               </button>
             ):(
-              <button onClick={cofnijPotwierdzenie} disabled={zapisPotw} style={{width:"100%",padding:8,background:"var(--card)",border:"1px solid #333",borderRadius:8,color:"var(--muted)",fontSize:12,cursor:"pointer"}}>
+              <button onClick={cofnijPotwierdzenie} disabled={zapisPotw || !!lokalnePotw} style={{width:"100%",padding:8,background:"var(--card)",border:"1px solid #333",borderRadius:8,color:"var(--muted)",fontSize:12,cursor:"pointer"}}>
                 ↩️ Cofnij potwierdzenie
               </button>
             )}
@@ -3940,6 +3959,7 @@ function AktywnaWymiana({aktywnaWymiana,zalogowany,czlonkowie,talie,posiadane,du
         </div>
       )}
 
+      {komunikatPotw&&<div role="status" style={{padding:10,color:"#0c6",fontWeight:"bold"}}>{komunikatPotw}</div>}
       {/* Status wszystkich — z podmianą dla admina */}
       <div style={{background:"rgba(0,0,0,0.25)",border:"1px solid var(--border)",borderRadius:10,padding:14}}>
         <div style={{fontSize:13,fontWeight:"bold",color:"var(--accent)",marginBottom:10}}>
@@ -3954,7 +3974,7 @@ function AktywnaWymiana({aktywnaWymiana,zalogowany,czlonkowie,talie,posiadane,du
               {/* Nagłówek nadawcy */}
               <div style={{display:"flex",alignItems:"center",gap:8,padding:"8px 10px"}}>
                 {isAdmin?(
-                  <button disabled={zapisPotw} onClick={()=>potwierdzeZaKogos(nadawca,!potw)}
+                  <button disabled={zapisPotw || !!lokalnePotw} onClick={()=>potwierdzeZaKogos(nadawca,!potw)}
                     style={{fontSize:16,background:"none",border:"none",cursor:"pointer",padding:0}}
                     title={potw?"Cofnij potwierdzenie":"Potwierdź za tę osobę"}>
                     {potw?"✅":"⏳"}
@@ -4044,17 +4064,18 @@ function AktywnaWymiana({aktywnaWymiana,zalogowany,czlonkowie,talie,posiadane,du
           );
         })}
       </div>
-      {zalogowany.rola==="admin"&&<LogiRozpiskiPanel logi={logiRozpiski(aktywnaWymiana)}/>}
+      {zalogowany.rola==="admin"&&<LogiRozpiskiPanel logi={logiRozpiski(aktywnaWymiana)} brakujace={brakujaceLogiRozpiski(aktywnaWymiana)}/>}
     </div>
   );
 }
 
 // ============================================================
-function LogiRozpiskiPanel({logi=[]}) {
+function LogiRozpiskiPanel({logi=[],brakujace=[]}) {
   const [filtr,setFiltr]=useState("all");
   const nazwy={publikacja:"Opublikowano rozpiskę",potwierdzenie:"Potwierdzono wysyłkę",cofniecie:"Cofnięto potwierdzenie",podmiana:"Podmieniono kartę — reset potwierdzenia",usuniecie_pozycji:"Usunięto pozycję"};
   return <div style={{marginTop:16,padding:12,border:"1px solid var(--border)",borderRadius:10}}>
     <div style={{fontWeight:"bold",color:"var(--accent)",marginBottom:8}}>🕒 Historia operacji rozpiski (admin)</div>
+    {brakujace.length>0&&<div style={{padding:8,color:"#fa0",fontSize:12}}>⚠️ Potwierdzenia bez zgodnego logu: {brakujace.join(", ")}. Możliwa starsza wersja aplikacji; nie jest to dowód niewysłania karty.</div>}
     <select value={filtr} onChange={e=>setFiltr(e.target.value)} style={{marginBottom:8,background:"var(--card)",color:"var(--text)"}}>
       <option value="all">Wszystkie</option><option value="potwierdzenie">Potwierdzenia</option><option value="cofniecie">Cofnięcia</option><option value="podmiana">Podmiany</option><option value="usuniecie_pozycji">Usunięcia</option>
     </select>

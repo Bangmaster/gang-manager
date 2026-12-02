@@ -510,6 +510,8 @@ export async function ustawPotwierdzenie(nick, wartosc, ocz, kto) {
       const canonical=aktualnyNick(w,nick);
       if(!canonical) return "brak";
       const poprzedni=!!(w.potwierdzone?.[canonical] ?? Object.entries(w.potwierdzone||{}).find(([k])=>normNick(k)===normNick(canonical))?.[1]);
+      // An already saved state is a successful no-op, even across devices.
+      if(poprzedni===!!wartosc) return "bez_zmian";
       tx.update(GANG_DOC,...potwPola(w,canonical,wartosc),
         new FieldPath("aktywnaWymiana","logiPotwierdzen",logId),auditEntry(wartosc?"potwierdzenie":"cofniecie",kto,canonical,{przed:poprzedni,po:!!wartosc}));
       return true;
@@ -537,6 +539,19 @@ export async function ustawWymianyAktywnej(wymiany, resetNick, ocz, kto) {
 // Wpisy archiwalne zachowują czas serwera jako zwykłe liczby (JSON).
 export function logiRozpiski(w) {
   return Object.values(w?.logiPotwierdzen||{}).map(l=>({...l,czas:typeof l.czas==="number"?l.czas:l.czas?.toMillis?.()??(typeof l.czas?.seconds==="number"?l.czas.seconds*1000:0)})).sort((a,b)=>b.czas-a.czas);
+}
+export function brakujaceLogiRozpiski(w) {
+  const logi=logiRozpiski(w);
+  return [...new Set((w?.wymiany||[]).map(x=>x.od))].filter(n=>{
+    const wpis=Object.entries(w.potwierdzone||{}).find(([k])=>normNick(k)===normNick(n));
+    const stan=w.potwierdzone?.[n] ?? wpis?.[1];
+    if(!stan) return false;
+    const klucz=Object.prototype.hasOwnProperty.call(w.potwierdzone||{},n)?n:wpis?.[0];
+    const ts=w.potwierdzoneTs?.[klucz];
+    const czas=typeof ts==="number"?ts:ts?.toMillis?.()??0;
+    const ostatni=logi.find(l=>normNick(l.nick)===normNick(n)&&["potwierdzenie","cofniecie","podmiana"].includes(l.typ));
+    return !ostatni || ostatni.typ!=="potwierdzenie" || !czas || ostatni.czas!==czas;
+  });
 }
 export async function zapiszRozpiske(wartosc, ocz, kto) {
   const logId=auditId(),noweId=auditId();
