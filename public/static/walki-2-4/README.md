@@ -1,3 +1,3 @@
-# WALKI 2.4 GANG EDITION assets
+# WALKI 2.4 GANG EDITION artwork
 
-Place the 32 generated, optimized WebP files from the approved WALKI-2.4-assets.zip here (directly, not in a subfolder). Artwork is decorative, generated for FAMILY; not official gang emblems. All files must pass walki-presentation and mobile tests before merge. Until the binary files are added, the asset tests will intentionally fail. Do not deploy this incomplete branch to production.
+32 original AI-generated decorative WebP assets prepared for FAMILY: 24 fictional opponent crests, FAMILY crest, three medals and four backgrounds. Not official opponent emblems. All 32 files have been transferred with matching Git blob SHA-1 hashes. Preserve crest order in walkiPresentation.js. No Firebase dependency.
