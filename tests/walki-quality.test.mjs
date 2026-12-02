@@ -2,7 +2,7 @@ import test from "node:test";
 import assert from "node:assert/strict";
 import {readFile} from "node:fs/promises";
 const code=await readFile(new URL("../src/walkiQuality.js",import.meta.url),"utf8");
-const {normNick,dopasujNick,sprawdzPoziom,poziomLiczba,scalGraczy,scalAktywnosc,dolaczAktywnosc,statusAktywnosci,kontrolaWalki,formaPieciu,udzialProcent,poprawPoziomHistoryczny,frekwencjaDane,jednaLiterowka,dopasujDrugiOdczyt,kontrolaPoziomu,opisPoziomu,obszarPoziomow}=await import("data:text/javascript;base64,"+Buffer.from(code).toString("base64"));
+const {normNick,dopasujNick,sprawdzPoziom,poziomLiczba,scalGraczy,scalAktywnosc,dolaczAktywnosc,statusAktywnosci,kontrolaWalki,formaPieciu,udzialProcent,poprawPoziomHistoryczny,frekwencjaDane,jednaLiterowka,dopasujDrugiOdczyt,kontrolaPoziomu,opisPoziomu,obszarPoziomow,sugestiaNicku,odczytyAktywnosci}=await import("data:text/javascript;base64,"+Buffer.from(code).toString("base64"));
 const roster=[{id:1,nazwa:"B4stek"},{id:2,nazwa:"Krime"},{id:3,nazwa:"Nikoś"},{id:4,nazwa:"Tatuś"}];
 test("decorated and spaced nicknames match roster",()=>{
   for(const name of ["™FⒶⓌM™b₄sₜek","™ F A M ™ b 4 s t e k","™FAM™B4ste"])assert.equal(dopasujNick(name,roster),"B4stek");
@@ -85,7 +85,8 @@ test("Regression from supplied battle screens: brime and Zieluu",()=>{
   assert.equal(dopasujNick("™FAM™Bangmasta",members),"Bangmasta");
 });
 test("Unique one-edit match; ambiguous and short names remain unresolved",()=>{
-  assert.equal(dopasujNick("Bangmsta",[{nazwa:"Bangmasta"}]),"Bangmasta");
+  assert.equal(dopasujNick("Bangmsta",[{nazwa:"Bangmasta"}]),"Bangmsta");
+  assert.equal(sugestiaNicku("Bangmsta",[{nazwa:"Bangmasta"}]),"Bangmasta");
   assert.equal(dopasujNick("Krime",[{nazwa:"Prime"},{nazwa:"Grime"}]),"Krime");
   assert.equal(dopasujNick("Bubu",[{nazwa:"Buba"}]),"Bubu");
   assert.equal(dopasujNick("Bangmsta",[{nazwa:"Bangmasta"}],{},false),"Bangmsta");
@@ -114,4 +115,26 @@ test("Rank crop includes left avatar and name columns, bounded output",()=>{
   assert.equal(a.x,0);assert.equal(a.y,0);assert.equal(a.h,1536);
   assert.ok(a.w>=380&&a.w<691);assert.ok(a.outW>a.w&&a.outH<=3200);
   const b=obszarPoziomow(691,1536,true);assert.equal(b.w,691);
+});
+
+test("Fuzzy suggestions never silently pass roster validation or create identity anchors",()=>{
+  const members=[{id:1,nazwa:"Bangmasta"},{id:2,nazwa:"Krime"},{id:3,nazwa:"Zielu"}];
+  const raw="Bangmsta",name=dopasujNick(raw,members);
+  assert.equal(name,raw);
+  assert.equal(sugestiaNicku(raw,members),"Bangmasta");
+  assert.deepEqual(kontrolaWalki([{nazwa:name,poziom:2474,obrazenia:838190,tarcze:0}],members).obcy,[raw]);
+  assert.equal(sugestiaNicku("Brime",members),null);
+  assert.equal(dopasujNick("Brime",members),"Krime");
+  assert.equal(dopasujNick(raw,members,{bangmsta:{id:"1",nazwa:"Bangmasta"}}),"Bangmasta");
+  assert.equal(sugestiaNicku(raw,members,{bangmsta:{id:"1",nazwa:"Bangmasta"}}),null);
+});
+test("Rejoining preserves original OCR pair and manual value with separate deduplicated history",()=>{
+  const g={nazwa:"Krime",obrazenia:10,tarcze:0,poziom:1899,poziomAkt:1901,poziomAktRecznie:true,poziomAktNiepewny:false,poziomAktPierwszy:1900,poziomAktDrugi:1902,poziomAktOdczyty:[1900,1902],poziomAktPowod:"rozbieznosc"};
+  const v={nazwa:"Krime",minutTemu:20,...kontrolaPoziomu(1903,1903)};
+  const x=dolaczAktywnosc([g],[v],0)[0];
+  assert.equal(x.poziomAkt,1901);assert.equal(x.poziomAktNiepewny,false);
+  assert.deepEqual(x.poziomAktOdczyty,[1900,1902]);assert.equal(x.poziomAktPierwszy,1900);assert.equal(x.poziomAktDrugi,1902);assert.equal(x.poziomAktPowod,"rozbieznosc");
+  assert.equal(x.poziomAktHistoriaOdczytow.length,2);
+  assert.deepEqual(dolaczAktywnosc([x],[v],0)[0].poziomAktHistoriaOdczytow,x.poziomAktHistoriaOdczytow);
+  assert.deepEqual(dolaczAktywnosc([x],[],0)[0].poziomAktHistoriaOdczytow,x.poziomAktHistoriaOdczytow);
 });

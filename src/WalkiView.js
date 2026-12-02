@@ -1,5 +1,5 @@
 import { useState, useEffect, useRef } from "react";
-import { dopasujNick, normNick, poziomLiczba, liczbaNieujemna, kontrolaPoziomu, dopasujDrugiOdczyt, opisPoziomu, obszarPoziomow, scalGraczy, scalAktywnosc, statusAktywnosci, dolaczAktywnosc, kontrolaWalki, udzialProcent, formaPieciu, poprawPoziomHistoryczny, frekwencjaDane } from "./walkiQuality";
+import { dopasujNick, sugestiaNicku, normNick, poziomLiczba, liczbaNieujemna, kontrolaPoziomu, dopasujDrugiOdczyt, opisPoziomu, obszarPoziomow, scalGraczy, scalAktywnosc, statusAktywnosci, dolaczAktywnosc, kontrolaWalki, udzialProcent, formaPieciu, poprawPoziomHistoryczny, frekwencjaDane } from "./walkiQuality";
 import { zapiszAutoBackup } from "./firebase";
 
 // Wywołania Gemini idą przez serwer (/api/gemini) — klucze API NIE trafiają do przeglądarki
@@ -185,7 +185,7 @@ async function odczytajWalki(files,roster,aliases,activity,onProgress){
         const nazwa=dopasujNick(row.nazwa,roster,aliases);
         const match=dopasujDrugiOdczyt(row,first[field],second,roster,aliases);
         const levels=kontrolaPoziomu(row.poziom,match.wartosc,match.metoda);
-        const base={nazwa,nazwaOCR:row.nazwa,...levels};
+        const base={nazwa,nazwaOCR:row.nazwa,sugestiaNicku:sugestiaNicku(row.nazwa,roster,aliases),...levels};
         if(activity)rows.push({...base,minutTemu:liczbaNieujemna(row.minutTemu)});
         else rows.push({...base,miejsce:liczbaNieujemna(row.miejsce),obrazenia:liczbaNieujemna(row.obrazenia),tarcze:liczbaNieujemna(row.tarcze)});
       }
@@ -506,7 +506,7 @@ export default function WalkiView({ czlonkowie, walki, zapiszWalki, isAdmin, arc
                       {c.nazwa} {c.poziomNiepewny?<span title={opisPoziomu(c)}>⚠ {opisPoziomu(c)}</span>:""}
                       <span style={{ color: "#555", marginLeft: 3 }}>{c.minutTemu??"?"} min</span>
                       <span style={{color:"#6496ff",marginLeft:3}}>L{c.poziom??"?"}</span>
-                      {!(czlonkowie||[]).some(x=>x.nazwa===c.nazwa)&&<select value="" onChange={e=>{const name=e.target.value;if(!name)return;zapamietajAlias(c.nazwaOCR||c.nazwa,name);setWynikiAktywnosci(old=>scalAktywnosc(old.map((v,j)=>j===i?{...v,nazwa:name}:v)));setAktDolaczona(false);}}><option value="">Dopasuj…</option>{(czlonkowie||[]).map(x=><option key={x.id} value={x.nazwa}>{x.nazwa}</option>)}</select>}
+                      {!(czlonkowie||[]).some(x=>x.nazwa===c.nazwa)&&<select value="" onChange={e=>{const name=e.target.value;if(!name)return;zapamietajAlias(c.nazwaOCR||c.nazwa,name);setWynikiAktywnosci(old=>scalAktywnosc(old.map((v,j)=>j===i?{...v,nazwa:name,sugestiaNicku:null}:v)));setAktDolaczona(false);}}><option value="">{c.sugestiaNicku?"Sugestia: "+c.sugestiaNicku+" — wybierz":"Dopasuj…"}</option>{(czlonkowie||[]).map(x=><option key={x.id} value={x.nazwa}>{x.nazwa}</option>)}</select>}
                     </div>
                   ))}
                 </div>
@@ -622,18 +622,18 @@ function RankingTabelaEdycja({ gracze, edytowanyGracz, setEdytowanyGracz, onChan
 
   const startEdycji = (i) => {
     setEdytowanyGracz(i);
-    setTempVal({ nazwa: gracze[i].nazwa, obrazenia: String(gracze[i].obrazenia??""), tarcze: String(gracze[i].tarcze??""), poziom: String(gracze[i].poziom || ""), poziomAkt:String(gracze[i].poziomAkt||""),potwierdzLvl:false,potwierdzLvlAkt:false });
+    setTempVal({ nazwa: gracze[i].sugestiaNicku||gracze[i].nazwa, obrazenia: String(gracze[i].obrazenia??""), tarcze: String(gracze[i].tarcze??""), poziom: String(gracze[i].poziom || ""), poziomAkt:String(gracze[i].poziomAkt||""),potwierdzLvl:false,potwierdzLvlAkt:false });
   };
 
   const zapiszEdycje = (i) => {
     const now = [...gracze];
-    const g=now[i],nazwa=dopasujNick(tempVal.nazwa,czlonkowie);
+    const g=now[i],nazwa=dopasujNick(tempVal.nazwa,czlonkowie,{},false);
     if(!czlonkowie.some(c=>c.nazwa===nazwa)){alert("Wybierz prawidłowy nick członka.");return;}
     if(now.some((v,j)=>j!==i&&v.nazwa===nazwa)){alert("Ten członek jest już w rankingu. Usuń błędny duplikat po porównaniu ze screenem.");return;}
     const obr=parseLiczbe(tempVal.obrazenia),tarcze=liczbaNieujemna(tempVal.tarcze),lvl=poziomLiczba(tempVal.poziom),lvlAkt=poziomLiczba(tempVal.poziomAkt);
     if(obr===null||tarcze===null||(tempVal.poziom&&!lvl)||(tempVal.poziomAkt&&!lvlAkt)){alert("Sprawdź liczby.");return;}
     if(nazwa!==g.nazwa)zapamietajAlias?.(g.nazwaOCR||g.nazwa,nazwa);
-    now[i]={...g,nazwa,obrazenia:obr,tarcze,poziom:lvl,poziomAkt:lvlAkt,poziomNiepewny:!lvl||(!tempVal.potwierdzLvl&&!!g.poziomNiepewny),poziomAktNiepewny:!tempVal.potwierdzLvlAkt&&!!g.poziomAktNiepewny,poziomAktRecznie:!!(g.poziomAktRecznie||tempVal.potwierdzLvlAkt||lvlAkt!==(g.poziomAkt??null)),konfliktOdczytu:false};
+    now[i]={...g,nazwa,sugestiaNicku:null,obrazenia:obr,tarcze,poziom:lvl,poziomAkt:lvlAkt,poziomNiepewny:!lvl||(!tempVal.potwierdzLvl&&!!g.poziomNiepewny),poziomAktNiepewny:!tempVal.potwierdzLvlAkt&&!!g.poziomAktNiepewny,poziomAktRecznie:!!(g.poziomAktRecznie||tempVal.potwierdzLvlAkt||lvlAkt!==(g.poziomAkt??null)),konfliktOdczytu:false};
     now.sort((a, b) => b.obrazenia - a.obrazenia);
     onChange(now);
     setEdytowanyGracz(null);
@@ -688,7 +688,7 @@ function RankingTabelaEdycja({ gracze, edytowanyGracz, setEdytowanyGracz, onChan
                         style={{ width: "100%", padding: "5px 8px", background: "#12122a", border: "1px solid #6496ff44", borderRadius: 4, color: "#6496ff", fontSize: 12, boxSizing: "border-box" }} />
                     </div>
                   </div>
-                  <div style={{fontSize:11,color:"#fa0"}}>Ranking: {g.poziomPierwszy??"—"} / {g.poziomDrugi??"—"} · {opisPoziomu(g)}<br/>Wszystkie odczyty: {(g.poziomOdczyty||[]).join(" / ")||"—"}<br/>Aktywność: {g.poziomAktPierwszy??"—"} / {g.poziomAktDrugi??"—"} {g.poziomAktNiepewny?opisPoziomu({poziomNiepewny:true,poziomPowod:g.poziomAktPowod}):""}</div>
+                  <div style={{fontSize:11,color:"#fa0"}}>Ranking: {g.poziomPierwszy??"—"} / {g.poziomDrugi??"—"} · {opisPoziomu(g)}<br/>Wszystkie odczyty: {(g.poziomOdczyty||[]).join(" / ")||"—"}<br/>Aktywność: {g.poziomAktPierwszy??"—"} / {g.poziomAktDrugi??"—"} {g.poziomAktNiepewny?opisPoziomu({poziomNiepewny:true,poziomPowod:g.poziomAktPowod}):""}{g.poziomAktRecznie&&<div>Ręczna korekta: {g.poziomAkt??"—"}</div>}{(g.poziomAktHistoriaOdczytow||[]).length>0&&<details><summary>Historia odczytów aktywności</summary>{g.poziomAktHistoriaOdczytow.map((v,j)=><div key={j}>{v.pierwszy??"—"} / {v.drugi??"—"} · {(v.odczyty||[]).join(", ")} · {v.powod||"—"}</div>)}</details>}</div>
                   <label style={{fontSize:11}}>Poziom ze screena aktywności <input type="number" value={tempVal.poziomAkt} onChange={e=>setTempVal(v=>({...v,poziomAkt:e.target.value,potwierdzLvlAkt:false}))}/></label>
                   {g.poziomNiepewny&&<label style={{fontSize:11}}><input type="checkbox" checked={!!tempVal.potwierdzLvl} onChange={e=>setTempVal(v=>({...v,potwierdzLvl:e.target.checked}))}/> Sprawdziłem poziom rankingu na screenie</label>}
                   {g.poziomAktNiepewny&&<label style={{fontSize:11}}><input type="checkbox" checked={!!tempVal.potwierdzLvlAkt} onChange={e=>setTempVal(v=>({...v,potwierdzLvlAkt:e.target.checked}))}/> Sprawdziłem poziom aktywności na screenie</label>}
@@ -710,7 +710,7 @@ function RankingTabelaEdycja({ gracze, edytowanyGracz, setEdytowanyGracz, onChan
                       {g.bylNaWalce===true ? "🟢" : g.bylNaWalce==="U"?"⚠️":"🔴"}
                     </span>
                   )}
-                  {g.nazwa} <span style={{fontSize:10,color:g.poziomNiepewny||g.poziomAktNiepewny?"#fa0":"#888"}}>L{g.poziom??"?"}{g.poziomAkt? " → L"+g.poziomAkt:""}{g.poziomNiepewny||g.poziomAktNiepewny?" ⚠":""}</span><div style={{fontSize:10,color:"#999"}}>{udzialProcent(g.obrazenia||0,total).toFixed(1)}% obrażeń {g.statusAktywnosci? " · "+({udzial:"udział",mozliwa:"możliwa aktywność",brak_oznak:"brak oznak",brak_danych:"brak danych"}[g.statusAktywnosci]||""):""}</div>
+                  {g.nazwa} {g.sugestiaNicku&&<span style={{color:"#fa0",fontSize:11}}>→ {g.sugestiaNicku} (potwierdź)</span>} <span style={{fontSize:10,color:g.poziomNiepewny||g.poziomAktNiepewny?"#fa0":"#888"}}>L{g.poziom??"?"}{g.poziomAkt? " → L"+g.poziomAkt:""}{g.poziomNiepewny||g.poziomAktNiepewny?" ⚠":""}</span><div style={{fontSize:10,color:"#999"}}>{udzialProcent(g.obrazenia||0,total).toFixed(1)}% obrażeń {g.statusAktywnosci? " · "+({udzial:"udział",mozliwa:"możliwa aktywność",brak_oznak:"brak oznak",brak_danych:"brak danych"}[g.statusAktywnosci]||""):""}</div>
                 </span>
                 <span style={{ fontSize: 12, color: "#ffd700", zIndex: 1 }}>🔫 {fmt(g.obrazenia)}</span>
                 <span style={{ fontSize: 12, color: "#87CEEB", minWidth: 40, textAlign: "right", zIndex: 1 }}>🛡️ {g.tarcze}</span>

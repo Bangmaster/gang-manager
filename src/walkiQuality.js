@@ -3,7 +3,7 @@ export function normNick(s) {
   return String(s??"").normalize("NFKC").normalize("NFD").replace(/[\u0300-\u036f]/g,"")
     .replace(/ł/gi,"l").toLowerCase().replace(/[^a-z0-9]/g,"").replace(/^(?:tm)?(?:fam|fawm)(?:tm)?/,"");
 }
-export function dopasujNick(raw, roster=[], aliases={}, fuzzy=true) {
+export function dopasujNick(raw, roster=[], aliases={}, fuzzy=false) {
   const name=String(raw??"").trim(), key=normNick(name);
   if(!key)return name;
   if(roster.filter(c=>c.nazwa===name).length===1)return name;
@@ -101,8 +101,8 @@ export function formaPieciu(historia=[]){
 }
 
 function polaPoziomuAkt(g,v){
-  if(g?.poziomAktRecznie)return {poziomAkt:g.poziomAkt??null,poziomAktNiepewny:!!g.poziomAktNiepewny,poziomAktRecznie:true,poziomAktOdczyty:v?.poziomOdczyty||g.poziomAktOdczyty||[]};
-  return {poziomAkt:v?.poziom??null,poziomAktNiepewny:!!v?.poziomNiepewny,poziomAktOdczyty:v?.poziomOdczyty||[],poziomAktPowod:v?.poziomPowod||null,poziomAktPierwszy:v?.poziomPierwszy??null,poziomAktDrugi:v?.poziomDrugi??null};
+  if(g?.poziomAktRecznie)return {poziomAkt:g.poziomAkt??null,poziomAktNiepewny:!!g.poziomAktNiepewny,poziomAktRecznie:true,...odczytyAktywnosci(g,v)};
+  return {poziomAkt:v?.poziom??null,poziomAktNiepewny:!!v?.poziomNiepewny,...odczytyAktywnosci(g,v)};
 }
 export function poprawPoziomHistoryczny(g,edit){
   if(!edit||edit.potwierdzony!==true)return g;
@@ -167,4 +167,21 @@ export function obszarPoziomow(width,height,activity=false){
   const w=Math.min(width,Math.ceil(width*right)),h=Math.min(height,Math.ceil(height*bottom));
   const scale=Math.min(2.5,1600/w,3200/h);
   return {x:left,y:top,w,h,outW:Math.max(1,Math.round(w*scale)),outH:Math.max(1,Math.round(h*scale))};
+}
+
+export function sugestiaNicku(raw,roster=[],aliases={}){
+  const strict=dopasujNick(raw,roster,aliases,false);
+  const proposed=dopasujNick(raw,roster,aliases,true);
+  return proposed!==strict?proposed:null;
+}
+export function odczytyAktywnosci(g,v){
+  const current={pierwszy:v?.poziomPierwszy??null,drugi:v?.poziomDrugi??null,odczyty:v?.poziomOdczyty||[],powod:v?.poziomPowod??null,metoda:v?.poziomMetoda??null};
+  const previous={pierwszy:g?.poziomAktPierwszy??null,drugi:g?.poziomAktDrugi??null,odczyty:g?.poziomAktOdczyty||[],powod:g?.poziomAktPowod??null,metoda:g?.poziomAktMetoda??null};
+  const history=[...(g?.poziomAktHistoriaOdczytow||[])];
+  for(const entry of [previous,...(v?[current]:[])]){
+    if(entry.pierwszy===null&&entry.drugi===null&&!entry.odczyty.length&&!entry.powod)continue;
+    if(!history.some(x=>JSON.stringify(x)===JSON.stringify(entry)))history.push(entry);
+  }
+  const source=g?.poziomAktRecznie?previous:current;
+  return {poziomAktPierwszy:source.pierwszy,poziomAktDrugi:source.drugi,poziomAktOdczyty:source.odczyty,poziomAktPowod:source.powod,poziomAktMetoda:source.metoda,poziomAktHistoriaOdczytow:history};
 }
