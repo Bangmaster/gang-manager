@@ -2,6 +2,7 @@ import React, { useState, useEffect, useRef, useMemo, startTransition } from "re
 
 import { createPortal } from "react-dom";
 import "./gangStyles.css";
+import { withConfirmationWrite } from "./versionGuard";
 import { loadGangData, saveGangData, subscribeGangData, setCardField, setStructure, ustawPotwierdzenie, ustawWymianyAktywnej, zapiszRozpiske, logiRozpiski, brakujaceLogiRozpiski, setOnline, setOffline, subscribeOnline, zapiszKalendarz, subscribeKalendarz, zapiszLog, subscribeLogi, getFingerprint, pobierzFingerprinty, zapiszFingerprint, zapiszHistorieWymian, pobierzHistorieWymian, subscribeHistoria, obliczLicznikOtrzymanych, zablokujUrządzenie, odblokujUrządzenie, pobierzZablokowane, subscribeZablokowane, zapiszArchiwumWalk, subscribeArchiwumWalk, zapiszWiadomosc, subscribeChat, pobierzPelnyBackup, przywrocPelnyBackup, zapiszAutoBackup, zapiszKartyHurtem, pobierzListeBackupow, przywrocAutoBackup, zapiszPin, sprawdzPin, maPin, resetujPin, pobierzStatusyPinow, registerFCMToken, unregisterFCMToken, onForegroundMessage, loadEventData, setEventCardField, setEventStructure, subscribeEventData } from "./firebase"; // eslint-disable-line no-unused-vars
 import OcrView from "./OcrView";
 import WalkiView from "./WalkiView";
@@ -3643,6 +3644,15 @@ function AktywnaWymiana({aktywnaWymiana,zalogowany,czlonkowie,talie,posiadane,du
     if(aktualny===wartosc) setLokalnePotw(null);
   },[aktywnaWymiana,lokalnePotw,rundaId,rundaWersja]);
 
+  useEffect(()=>{
+    if(!lokalnePotw) return;
+    const timer=setTimeout(()=>{
+      setLokalnePotw(null);
+      setKomunikatPotw("Zapis potwierdzony przez serwer, ale widok nie został zsynchronizowany. Odśwież aplikację przed następną zmianą.");
+    },15000);
+    return ()=>clearTimeout(timer);
+  },[lokalnePotw]);
+
   const loginLowerHook = normalizuj(zalogowany.login);
   useEffect(() => {
     if (!aktywnaWymiana) return;
@@ -3707,7 +3717,7 @@ function AktywnaWymiana({aktywnaWymiana,zalogowany,czlonkowie,talie,posiadane,du
 
   const wszystkichNadawcow=Object.keys(poNadawcach).length;
 
-  const potwierdz=async()=>{
+  const potwierdz=()=>withConfirmationWrite(async()=>{
     zapiszAutoBackup("potwierdzenie");
     // 1. Oznacz jako potwierdzone (tylko moje pole) — efekty dopiero po udanym zapisie
     const zapisano = await bezpiecznePotw(mojNick,true);
@@ -3729,8 +3739,8 @@ function AktywnaWymiana({aktywnaWymiana,zalogowany,czlonkowie,talie,posiadane,du
         }
       }
     }
-  };
-  const potwierdzeZaKogos=async(nadawca,wartoscPotw)=>{
+  });
+  const potwierdzeZaKogos=(nadawca,wartoscPotw)=>withConfirmationWrite(async()=>{
     const zapisano = await bezpiecznePotw(nadawca,wartoscPotw);
     if(zapisano!==true) return;
     // Jeśli admin potwierdza (nie cofa) — zaznacz kartę w danych gangu
@@ -3748,10 +3758,10 @@ function AktywnaWymiana({aktywnaWymiana,zalogowany,czlonkowie,talie,posiadane,du
         }
       }
     }
-  };
-  const cofnijPotwierdzenie=async()=>{
+  });
+  const cofnijPotwierdzenie=()=>withConfirmationWrite(async()=>{
     await bezpiecznePotw(mojNick,false);
-  };
+  });
 
   const zamknijWymiane=async()=>{
     if(!window.confirm("Zamknąć aktywną wymianę? Zniknie dla wszystkich.")) return;

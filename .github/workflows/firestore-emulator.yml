@@ -2,7 +2,7 @@ name: Firestore integration (emulator only)
 on:
   push:
     branches: ['fix/backup-scanner-safety','fix/scanner-run-import','fix/exchange-confirmation-audit','fix/confirmation-idempotency','main']
-    paths: ['src/App.js','src/firebase.js','tests/**','.github/workflows/firestore-emulator.yml']
+    paths: ['src/**','scripts/**','package.json','vercel.json','tests/**','.github/workflows/firestore-emulator.yml']
   workflow_dispatch:
 permissions:
   contents: read
@@ -18,4 +18,5 @@ jobs:
         with:
           node-version: '24'
       - run: npm install --ignore-scripts --no-package-lock --no-audit --no-fund
+      - run: node --test tests/version-guard.test.mjs
       - run: npx --yes firebase-tools@13.35.1 emulators:exec --project demo-family-scanner --only firestore --config tests/firebase-emulator.json "node --test tests/firestore.integration.mjs"

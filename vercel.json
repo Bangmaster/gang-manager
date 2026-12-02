@@ -1,8 +1,28 @@
 {
   "rewrites": [
     {
-      "source": "/((?!api|logo192.png|logo512.png|manifest.json|service-worker.js|favicon.ico).*)",
+      "source": "/((?!api|logo192.png|logo512.png|manifest.json|service-worker.js|firebase-messaging-sw.js|favicon.ico|version.json|static/|asset-manifest.json).*)",
       "destination": "/index.html"
+    }
+  ],
+  "headers": [
+    {
+      "source": "/version.json",
+      "headers": [
+        {
+          "key": "Cache-Control",
+          "value": "no-store, max-age=0, must-revalidate"
+        }
+      ]
+    },
+    {
+      "source": "/",
+      "headers": [
+        {
+          "key": "Cache-Control",
+          "value": "no-cache, must-revalidate"
+        }
+      ]
     }
   ]
 }
