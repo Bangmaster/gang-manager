@@ -1,4 +1,5 @@
-import { useState, useEffect } from "react";
+import { useState, useEffect, useRef } from "react";
+import { dopasujNick, normNick, poziomLiczba, liczbaNieujemna, sprawdzPoziom, scalGraczy, scalAktywnosc, statusAktywnosci, dolaczAktywnosc, kontrolaWalki, udzialProcent, formaPieciu } from "./walkiQuality";
 import { zapiszAutoBackup } from "./firebase";
 
 // Wywołania Gemini idą przez serwer (/api/gemini) — klucze API NIE trafiają do przeglądarki
@@ -66,80 +67,10 @@ async function scaleScreenyWalki(files) {
 
 // Prompt dla screenów aktywności członków
 // Automatyczna poprawka nicków, które AI często ucina na zrzutach ekranu
-function poprawNick(nazwa) {
-  if (typeof nazwa !== "string") return nazwa;
-  const n = nazwa.trim();
-  if (/b4ste$/i.test(n)) return n + "k";
-  if (/chupacabr$/i.test(n)) return n + "a";
-  return nazwa;
-}
-
-// Uproszczona forma nicku do porównań: bez polskich znaków, tagu FAM/™, spacji i znaków specjalnych
-function normNick(s) {
-  return String(s || "")
-    .normalize("NFD").replace(/[\u0300-\u036f]/g, "")
-    .replace(/ł/gi, "l")
-    .toLowerCase()
-    .replace(/™/g, "")
-    .replace(/^fam/, "")
-    .replace(/[^a-z0-9]/g, "");
-}
-
-function odlegloscEdycyjna(a, b) {
-  if (a === b) return 0;
-  const m = a.length, n = b.length;
-  if (!m) return n; if (!n) return m;
-  let poprz = Array.from({ length: n + 1 }, (_, k) => k);
-  for (let x = 1; x <= m; x++) {
-    const biez = [x];
-    for (let y = 1; y <= n; y++) {
-      biez[y] = Math.min(poprz[y] + 1, biez[y - 1] + 1, poprz[y - 1] + (a[x - 1] === b[y - 1] ? 0 : 1));
-    }
-    poprz = biez;
-  }
-  return poprz[n];
-}
-
-// Dopasowuje nick odczytany przez AI do listy członków gangu:
-// 1) ten sam nick po normalizacji, 2) nick ucięty (prefiks), 3) drobna literówka.
-// Dopasowanie musi być JEDNOZNACZNE — przy wątpliwościach zwracamy nick bez zmian.
-function dopasujNick(nazwa, czlonkowie) {
-  const wstepny = poprawNick(nazwa);
-  if (!Array.isArray(czlonkowie) || czlonkowie.length === 0) return wstepny;
-  const n = normNick(wstepny);
-  if (!n) return wstepny;
-  const kand = czlonkowie.map(c => ({ nazwa: c.nazwa, k: normNick(c.nazwa) })).filter(x => x.k);
-  const dokladne = kand.filter(x => x.k === n);
-  if (dokladne.length === 1) return dokladne[0].nazwa;
-  if (dokladne.length > 1) return wstepny;
-  if (n.length >= 4) {
-    const prefiks = kand.filter(x => (x.k.startsWith(n) && x.k.length - n.length <= 3) || (n.startsWith(x.k) && x.k.length >= 4 && n.length - x.k.length <= 2));
-    if (prefiks.length === 1) return prefiks[0].nazwa;
-    if (prefiks.length > 1) return wstepny;
-  }
-  if (n.length >= 5) {
-    const prog = n.length >= 9 ? 2 : 1;
-    const bliskie = kand.map(x => ({ ...x, d: odlegloscEdycyjna(n, x.k) })).filter(x => x.d <= prog).sort((a, b) => a.d - b.d);
-    if (bliskie.length === 1 || (bliskie.length > 1 && bliskie[0].d < bliskie[1].d)) return bliskie[0].nazwa;
-  }
-  return wstepny;
-}
-
-// Jeśli po poprawie nicków ten sam gracz występuje dwa razy — zostaje wpis z większymi obrażeniami
-function scalGraczy(gracze) {
-  const mapa = new Map();
-  (gracze || []).forEach(g => {
-    const klucz = g.nazwa;
-    const juz = mapa.get(klucz);
-    if (!juz || (g.obrazenia || 0) > (juz.obrazenia || 0)) mapa.set(klucz, g);
-  });
-  return Array.from(mapa.values());
-}
-
-function planNaprawyNickow(walki, czlonkowie) {
-  const zmiany = {};
+function planNaprawyNickow(walki, czlonkowie, aliases) {
+  const zmiany = Object.create(null);
   (walki || []).forEach(w => (w.gracze || []).forEach(g => {
-    const n = dopasujNick(g.nazwa, czlonkowie);
+    const n = dopasujNick(g.nazwa, czlonkowie, aliases);
     if (n !== g.nazwa) zmiany[g.nazwa] = n;
   }));
   return zmiany;
@@ -177,73 +108,10 @@ Zamień czas na minuty:
 Zwróć WYŁĄCZNIE JSON (bez markdown):
 {"czlonkowie":[{"nazwa":"SaMaNtA","minutTemu":4,"poziom":1392},{"nazwa":"™FAM™Fallven","minutTemu":120,"poziom":1552}]}
 
-Zwróć każdego gracza TYLKO RAZ. Ignoruj graczy bez czasu aktywności.`;
+Zwróć każdego gracza TYLKO RAZ. Jeśli poziom albo czas jest nieczytelny, zwróć null. Nie zgaduj cyfr.`;
 }
 
 // Analizuje screeny aktywności członków
-async function analyzeActivityImages(files, onProgress) {
-  try {
-    onProgress?.(`📸 Scalanie ${files.length} screen${files.length === 1 ? "u" : "ów"} aktywności...`);
-    const base64 = files.length === 1
-      ? await new Promise((res, rej) => {
-          const r = new FileReader();
-          r.onload = () => res(r.result.split(",")[1]);
-          r.onerror = rej;
-          r.readAsDataURL(files[0]);
-        })
-      : await scaleScreenyWalki(files); // ta sama funkcja skalowania
-
-    onProgress?.("🤖 Analizuję aktywność członków...");
-
-    let ostatniBladMsg = "";
-    for (let proba = 0; proba < 3; proba++) {
-      try {
-        const response = await wolajGeminiObraz(buildActivityPrompt(files.length), base64);
-
-        if (!response.ok) {
-          const errText = await response.text();
-          let msg = `Błąd ${response.status}`;
-          try {
-            const j = JSON.parse(errText);
-            const code = j.error?.code, m = j.error?.message || "";
-            if (code === 429) msg = "⏳ Limit — czekaj";
-            else if (code === 403) msg = "🔑 Klucz zablokowany";
-            else msg = `Błąd ${code}: ${m.substring(0, 80)}`;
-          } catch {}
-          ostatniBladMsg = msg;
-          nastepnyKlucz();
-          if (proba < 2) {
-            onProgress?.(`${msg} — próba ${proba + 2}/3 za 10s...`);
-            await new Promise(r => setTimeout(r, 10000));
-          }
-          continue;
-        }
-
-        const data = await response.json();
-        let text = (data.candidates?.[0]?.content?.parts?.[0]?.text || "").trim();
-        if (text.startsWith("```json")) text = text.slice(7);
-        else if (text.startsWith("```")) text = text.slice(3);
-        if (text.endsWith("```")) text = text.slice(0, -3);
-        const parsed = JSON.parse(text.trim());
-        nastepnyKlucz();
-        return { sukces: true, czlonkowie: (parsed.czlonkowie || []).map(c => ({ ...c, nazwa: poprawNick(c.nazwa) })) };
-
-      } catch (e) {
-        ostatniBladMsg = e.message;
-        nastepnyKlucz();
-        if (proba < 2) {
-          onProgress?.(`Błąd — próba ${proba + 2}/3 za 10s...`);
-          await new Promise(r => setTimeout(r, 10000));
-        }
-      }
-    }
-    return { sukces: false, blad: ostatniBladMsg, czlonkowie: [] };
-
-  } catch (e) {
-    return { sukces: false, blad: e.message, czlonkowie: [] };
-  }
-}
-
 // Prompt dla scalonego rankingu
 function buildBattlePrompt(ileScreenow) {
   const wieloInfo = ileScreenow > 1
@@ -265,76 +133,68 @@ Ignoruj dodatkowe ikonki (korona, tarcza, wózki) — nie zmieniają liczb.
 Zwróć WYŁĄCZNIE JSON (bez markdown):
 {"gracze":[{"miejsce":1,"nazwa":"SaMaNtA","poziom":1349,"obrazenia":75150000,"tarcze":24}]}
 
-Zwróć każdego gracza TYLKO RAZ (bez duplikatów).`;
+Zwróć każdego gracza TYLKO RAZ (bez duplikatów). Jeśli poziom, obrażenia lub tarcze są nieczytelne, zwróć null. Nie zgaduj cyfr.`;
 }
 
 // Analizuje screeny walki (scala je najpierw w jeden obraz)
-async function analyzeBattleImages(files, onProgress) {
-  try {
-    onProgress?.(`📸 Scalanie ${files.length} screen${files.length === 1 ? "u" : "ów"}...`);
-    const base64 = files.length === 1
-      ? await new Promise((res, rej) => {
-          const r = new FileReader();
-          r.onload = () => res(r.result.split(",")[1]);
-          r.onerror = rej;
-          r.readAsDataURL(files[0]);
-        })
-      : await scaleScreenyWalki(files);
-
-    onProgress?.("🤖 Analizuję ranking...");
-
-    let ostatniBladMsg = "";
-    for (let proba = 0; proba < 3; proba++) {
-      try {
-        const response = await wolajGeminiObraz(buildBattlePrompt(files.length), base64);
-
-        if (!response.ok) {
-          const errText = await response.text();
-          let msg = `Błąd ${response.status}`;
-          try {
-            const j = JSON.parse(errText);
-            const code = j.error?.code, m = j.error?.message || "";
-            if (code === 429) msg = "⏳ Limit — czekaj";
-            else if (code === 403) msg = "🔑 Klucz API zablokowany";
-            else msg = `Błąd ${code}: ${m.substring(0, 80)}`;
-          } catch {}
-          ostatniBladMsg = msg;
-          nastepnyKlucz();
-          if (proba < 2) {
-            onProgress?.(`${msg} — próba ${proba + 2}/3 za 10s...`);
-            await new Promise(r => setTimeout(r, 10000));
-          }
-          continue;
-        }
-
-        const data = await response.json();
-        let text = (data.candidates?.[0]?.content?.parts?.[0]?.text || "").trim();
-        if (text.startsWith("```json")) text = text.slice(7);
-        else if (text.startsWith("```")) text = text.slice(3);
-        if (text.endsWith("```")) text = text.slice(0, -3);
-        const parsed = JSON.parse(text.trim());
-        const gracze = (parsed.gracze || []).map(g => ({ ...g, nazwa: poprawNick(g.nazwa) })).sort((a, b) => b.obrazenia - a.obrazenia);
-        nastepnyKlucz();
-        return { sukces: true, gracze };
-
-      } catch (e) {
-        ostatniBladMsg = e.message;
-        nastepnyKlucz();
-        if (proba < 2) {
-          onProgress?.(`Błąd — próba ${proba + 2}/3 za 10s...`);
-          await new Promise(r => setTimeout(r, 10000));
-        }
-      }
-    }
-    return { sukces: false, blad: ostatniBladMsg, gracze: [] };
-
-  } catch (e) {
-    return { sukces: false, blad: e.message, gracze: [] };
-  }
+// Każdy oryginalny ekran analizowany osobno, bez długiej mozaiki.
+async function obrazDoOdczytu(file){
+  const img=await new Promise((resolve,reject)=>{
+    const image=new Image(),url=URL.createObjectURL(file);
+    image.onload=()=>{URL.revokeObjectURL(url);resolve(image);};
+    image.onerror=()=>{URL.revokeObjectURL(url);reject(new Error("Nie można odczytać obrazu"));};
+    image.src=url;
+  });
+  const scale=Math.min(1,1440/img.width,3000/img.height);
+  const c=document.createElement("canvas");
+  c.width=Math.max(1,Math.round(img.width*scale));c.height=Math.max(1,Math.round(img.height*scale));
+  c.getContext("2d").drawImage(img,0,0,c.width,c.height);
+  return c.toDataURL("image/jpeg",.96).split(",")[1];
 }
-
+async function odczytEkranu(base64,prompt,onProgress){
+  let blad;
+  for(let i=0;i<3;i++){
+    try{
+      const response=await wolajGeminiObraz(prompt,base64);
+      if(!response.ok)throw new Error("Błąd Gemini "+response.status);
+      const data=await response.json();
+      const raw=(data.candidates?.[0]?.content?.parts||[]).filter(p=>!p.thought).map(p=>p.text||"").join("").trim();
+      const parsed=JSON.parse(raw.replace(/^\x60\x60\x60(?:json)?\s*/i,"").replace(/\x60\x60\x60$/,"").trim());
+      nastepnyKlucz();return parsed;
+    }catch(e){blad=e;nastepnyKlucz();if(i<2){onProgress?.("Ponawiam odczyt "+(i+2)+"/3");await new Promise(r=>setTimeout(r,1500));}}
+  }
+  throw blad;
+}
+async function odczytajWalki(files,roster,aliases,activity,onProgress){
+  const rows=[],errors=[];
+  const field=activity?"czlonkowie":"gracze";
+  for(let i=0;i<files.length;i++){
+    try{
+      onProgress?.("Screen "+(i+1)+"/"+files.length+" — ranking i poziomy");
+      const image=await obrazDoOdczytu(files[i]);
+      const first=await odczytEkranu(image,activity?buildActivityPrompt(1):buildBattlePrompt(1),onProgress);
+      if(!Array.isArray(first[field])||!first[field].length)throw new Error("Brak rozpoznanych wierszy");
+      let second=[];
+      try{
+        onProgress?.("Screen "+(i+1)+"/"+files.length+" — kontrola poziomów");
+        const check=await odczytEkranu(image,'Odczytaj TYLKO nick i poziom każdego widocznego gracza z tego ekranu gry The Gang. Poziom to liczba przy awatarze. Odczytaj każdą cyfrę osobno. Jeśli nieczytelna, wpisz null, nie zgaduj. JSON: {"gracze":[{"nazwa":"Nick","poziom":1234}]}',onProgress);
+        if(Array.isArray(check.gracze))second=check.gracze;
+      }catch(e){errors.push({blad:"Screen "+(i+1)+": brak drugiego odczytu poziomów"});}
+      for(const row of first[field]){
+        if(typeof row.nazwa!=="string"||!row.nazwa.trim()||row.nazwa.toLowerCase()==="mob")continue;
+        const nazwa=dopasujNick(row.nazwa,roster,aliases);
+        const candidates=second.filter(v=>dopasujNick(v.nazwa,roster,aliases)===nazwa);
+        const levels=sprawdzPoziom(row.poziom,candidates.length===1?candidates[0].poziom:null);
+        const base={nazwa,nazwaOCR:row.nazwa,...levels};
+        if(activity)rows.push({...base,minutTemu:liczbaNieujemna(row.minutTemu)});
+        else rows.push({...base,miejsce:liczbaNieujemna(row.miejsce),obrazenia:liczbaNieujemna(row.obrazenia),tarcze:liczbaNieujemna(row.tarcze)});
+      }
+    }catch(e){errors.push({blad:"Screen "+(i+1)+": "+e.message});}
+  }
+  return {rows,errors};
+}
 // Główny komponent
-export default function WalkiView({ czlonkowie, walki, zapiszWalki, isAdmin, archiwumWalk=[], talie=[], posiadane={}, duplikaty={} }) {
+export default function WalkiView({ czlonkowie, walki, zapiszWalki, isAdmin, archiwumWalk=[], talie=[], posiadane={}, duplikaty={}, aliases={}, dodajWalke }) {
   const [pliki, setPliki] = useState([]);
   const [podgladURL, setPodgladURL] = useState([]);
   const [ostatnioUsunieta, setOstatnioUsunieta] = useState(null); // {walka, idx} — do cofnięcia
@@ -353,6 +213,12 @@ export default function WalkiView({ czlonkowie, walki, zapiszWalki, isAdmin, arc
   const [wynikiAktywnosci, setWynikiAktywnosci] = useState(null);
   const [opoznienie, setOpoznienie] = useState("0");
   const [progressAkt, setProgressAkt] = useState("");
+  const [zapisWalki,setZapisWalki]=useState(false);
+  const blokadaZapisu=useRef(false);
+  const [noweAliasy,setNoweAliasy]=useState({});
+  const [aktDolaczona,setAktDolaczona]=useState(false);
+  const wszyscyAliasy={...aliases,...noweAliasy};
+  const kontrola=kontrolaWalki(wyniki?.gracze||[],czlonkowie||[]);
 
   const handleFiles = (e) => {
     const fs = Array.from(e.target.files || []);
@@ -361,25 +227,19 @@ export default function WalkiView({ czlonkowie, walki, zapiszWalki, isAdmin, arc
     const urls = fs.map(f => URL.createObjectURL(f));
     setPliki(fs);
     setPodgladURL(urls);
-    setWyniki(null);
+    setWyniki(null);setAktywnyScreen(0);setAktDolaczona(false);setNoweAliasy({});
   };
 
   const [progressMsg, setProgressMsg] = useState("");
 
   const analizuj = async () => {
-    if (pliki.length === 0) return;
-    setAnalizujac(true);
-    setProgressMsg("");
-
-    const wynik = await analyzeBattleImages(pliki, setProgressMsg);
-
-    if (!wynik.sukces) {
-      setWyniki({ gracze: [], bledy: [{ blad: wynik.blad }], dataAnalizy: new Date().toISOString() });
-    } else {
-      const graczeDopasowani = scalGraczy(wynik.gracze.map(g => ({ ...g, nazwa: dopasujNick(g.nazwa, czlonkowie) }))).sort((a, b) => b.obrazenia - a.obrazenia);
-      setWyniki({ gracze: graczeDopasowani, bledy: [], dataAnalizy: new Date().toISOString() });
-    }
-    setAnalizujac(false);
+    if(!pliki.length||analizujac)return;
+    setAnalizujac(true);setWyniki(null);setAktDolaczona(false);setEdytowanyGracz(null);
+    try{
+      const {rows,errors}=await odczytajWalki(pliki,czlonkowie||[],wszyscyAliasy,false,setProgressMsg);
+      const gracze=scalGraczy(rows).sort((a,b)=>(b.obrazenia??-1)-(a.obrazenia??-1));
+      setWyniki({gracze,bledy:errors,dataAnalizy:new Date().toISOString(),id:crypto.randomUUID()});
+    }finally{setAnalizujac(false);setProgressMsg("");}
   };
 
   const handleAktywnosc = (e) => {
@@ -387,71 +247,57 @@ export default function WalkiView({ czlonkowie, walki, zapiszWalki, isAdmin, arc
     podgladAktywnosci.forEach(u => URL.revokeObjectURL(u));
     setPlikiAktywnosci(fs);
     setPodgladAktywnosci(fs.map(f => URL.createObjectURL(f)));
-    setWynikiAktywnosci(null);
+    setWynikiAktywnosci(null);setAktDolaczona(false);setProgressAkt("");
   };
 
   const analizujAktywnosc = async () => {
-    if (plikiAktywnosci.length === 0) return;
-    setAnalizujacAktywnosc(true);
-    setProgressAkt("");
-    const wynik = await analyzeActivityImages(plikiAktywnosci, setProgressAkt);
-    if (wynik.sukces) {
-      const opozn = parseInt(opoznienie) || 0;
-      const PROG = 30 + opozn; // walka trwa 30 min + opóźnienie screena
-      const przetworzone = wynik.czlonkowie
-        .filter(c => c.nazwa && c.nazwa.toLowerCase() !== "mob")
-        .map(c => ({
-          ...c,
-          nazwa: dopasujNick(c.nazwa, czlonkowie),
-          bylNaWalce: c.minutTemu <= PROG,
-          poziom: c.poziom || null,
-        }));
-      setWynikiAktywnosci(przetworzone);
-    }
-    setAnalizujacAktywnosc(false);
+    if(!plikiAktywnosci.length||analizujacAktywnosc)return;
+    setAnalizujacAktywnosc(true);setAktDolaczona(false);setWynikiAktywnosci(null);
+    try{
+      const {rows,errors}=await odczytajWalki(plikiAktywnosci,czlonkowie||[],wszyscyAliasy,true,setProgressAkt);
+      setWynikiAktywnosci(scalAktywnosc(rows));
+      if(errors.length)alert(errors.map(e=>e.blad).join("\n"));
+    }finally{setAnalizujacAktywnosc(false);setProgressAkt("");}
   };
 
   const dołączAktywnoscDoWalki = () => {
-    if (!wynikiAktywnosci || !wyniki) return;
-    // Dołącz info o aktywności do graczy w wynikach walki
-    const aktMap = {};
-    wynikiAktywnosci.forEach(c => { aktMap[c.nazwa.toLowerCase()] = c; });
-    const zaktualizowani = wyniki.gracze.map(g => {
-      const akt = aktMap[g.nazwa.toLowerCase()];
-      return akt ? { ...g, bylNaWalce: akt.bylNaWalce, minutTemu: akt.minutTemu } : g;
-    });
-    // Dodaj też tych co są na aktywności ale nie na rankingu walki (0 obrażeń)
-    wynikiAktywnosci.forEach(c => {
-      const jestNaRankingu = wyniki.gracze.some(g => g.nazwa.toLowerCase() === c.nazwa.toLowerCase());
-      if (!jestNaRankingu && c.bylNaWalce) {
-        zaktualizowani.push({ nazwa: c.nazwa, obrazenia: 0, tarcze: 0, bylNaWalce: true, minutTemu: c.minutTemu, miejsce: 99 });
-      }
-    });
-    setWyniki(prev => ({ ...prev, gracze: zaktualizowani }));
-    alert(`✅ Dołączono dane aktywności. ${wynikiAktywnosci.filter(c=>c.bylNaWalce).length} osób było na walce.`);
+    if(!wynikiAktywnosci||!wyniki)return;
+    if(liczbaNieujemna(opoznienie)===null){alert("Podaj poprawne opóźnienie screena.");return;}
+    const members=new Set((czlonkowie||[]).map(c=>c.nazwa));
+    const aktywnosc=scalAktywnosc(wynikiAktywnosci.map(c=>({...c,nazwa:members.has(c.nazwa)?c.nazwa:dopasujNick(c.nazwaOCR||c.nazwa,czlonkowie||[],wszyscyAliasy)})));
+    const unknown=aktywnosc.filter(c=>!members.has(c.nazwa));
+    if(unknown.length){alert("Nierozpoznane nicki aktywności: "+unknown.map(c=>c.nazwa).join(", ")+". Popraw je przed połączeniem.");return;}
+    setWyniki(prev=>({...prev,gracze:dolaczAktywnosc(prev.gracze.filter(g=>!g.tylkoAktywnosc),aktywnosc,opoznienie)}));
+    setAktDolaczona(true);
   };
 
+  const zapamietajAlias=(raw,name)=>{
+    const c=(czlonkowie||[]).find(x=>x.nazwa===name),key=normNick(raw);
+    if(!c||!key||c.id==null||key===normNick(name)||["__proto__","constructor","prototype"].includes(key))return;
+    if((czlonkowie||[]).some(x=>x.nazwa!==name&&normNick(x.nazwa)===key))return;
+    setNoweAliasy(old=>({...old,[key]:{id:String(c.id),nazwa:c.nazwa}}));
+  };
   const zapiszWalke = async () => {
-    if (!wyniki || !nazwaWalki.trim()) {
-      alert("Wpisz nazwę/datę walki przed zapisaniem!");
-      return;
+    if(blokadaZapisu.current)return;
+    if(!wyniki||!nazwaWalki.trim()||!wyniki.gracze.length||edytowanyGracz!==null){
+      alert("Uzupełnij nazwę, ranking i zakończ edycję.");return;
     }
-    const noweWalki = [...(walki || []), {
-      id: Date.now(),
-      nazwa: nazwaWalki.trim(),
-      data: wyniki.dataAnalizy,
-      gracze: wyniki.gracze,
-      wygrana: wynikWalki,
-      wazna: waznaWalka,
-    }];
-    await zapiszWalki(noweWalki);
-    zapiszAutoBackup("zapis_walki");
-    setWyniki(null);
-    setPliki([]);
-    setNazwaWalki("");
-    setWynikWalki(null);
-    setWaznaWalka(false);
-    alert(`✓ Zapisano walkę "${nazwaWalki.trim()}"`);
+    if(kontrola.obcy.length||kontrola.duplikaty.length||kontrola.liczby.length){
+      alert("Popraw nierozpoznane nicki, duplikaty i niepewne obrażenia/tarcze przed zapisem.");return;
+    }
+    if((kontrola.poziomy.length||kontrola.brakujacy.length||wyniki.bledy.length||(wynikiAktywnosci&&!aktDolaczona))&&!window.confirm("Są braki lub niepewne dane. Zapisać? Niezweryfikowane poziomy nie będą używane w statystykach."))return;
+    blokadaZapisu.current=true;setZapisWalki(true);
+    try{
+      const walka={id:wyniki.id,nazwa:nazwaWalki.trim(),data:wyniki.dataAnalizy,gracze:wyniki.gracze.map(g=>({...g,bylNaWalce:g.bylNaWalce??(g.obrazenia>0||g.tarcze>0?true:null)})),wygrana:wynikWalki,wazna:waznaWalka};
+      const ok=await dodajWalke(walka,noweAliasy);
+      if(ok!==true&&ok!=="bez_zmian"){alert("Nie zapisano walki. Dane pozostają w formularzu.");return;}
+      zapiszAutoBackup("zapis_walki");
+      podgladURL.forEach(u=>URL.revokeObjectURL(u));podgladAktywnosci.forEach(u=>URL.revokeObjectURL(u));
+      setWyniki(null);setPliki([]);setPodgladURL([]);setPlikiAktywnosci([]);setPodgladAktywnosci([]);setWynikiAktywnosci(null);setAktDolaczona(false);setNoweAliasy({});
+      setNazwaWalki("");setWynikWalki(null);setWaznaWalka(false);
+      alert("✓ Zapisano walkę");
+    }catch(e){alert("Nie zapisano walki: "+e.message);}
+    finally{blokadaZapisu.current=false;setZapisWalki(false);}
   };
 
   const usunWalke = async (id) => {
@@ -477,9 +323,11 @@ export default function WalkiView({ czlonkowie, walki, zapiszWalki, isAdmin, arc
     setOstatnioUsunieta(null);
   };
 
-  const zmianyNickow = isAdmin ? planNaprawyNickow(walki, czlonkowie) : {};
+  const zmianyNickow = isAdmin ? planNaprawyNickow(walki, czlonkowie, wszyscyAliasy) : {};
   const liczbaZmianNickow = Object.keys(zmianyNickow).length;
   const naprawNicki = async () => {
+    if(!window.confirm(Object.entries(zmianyNickow).map(([a,b])=>a+" → "+b).join("\n")+"\nScalić wskazane nicki w historii?"))return;
+    if(!await zapiszAutoBackup("przed_naprawa_walk")){alert("Nie wykonano kopii bezpieczeństwa.");return;}
     await zapiszWalki(zastosujNaprawe(walki, zmianyNickow));
   };
 
@@ -559,7 +407,7 @@ export default function WalkiView({ czlonkowie, walki, zapiszWalki, isAdmin, arc
               placeholder="Nazwa/data walki, np. Walka z 17.05.2026"
               style={{ width: "100%", padding: "8px 10px", background: "#12122a", border: "1px solid #333", borderRadius: 6, color: "#fff", fontSize: 13, marginBottom: 10, boxSizing: "border-box" }} />
 
-            <input type="file" accept="image/*" multiple onChange={handleFiles}
+            <input type="file" accept="image/*" multiple onChange={handleFiles} disabled={analizujac||zapisWalki}
               style={{ width: "100%", padding: 8, background: "#12122a", border: "1px solid #333", borderRadius: 6, color: "#fff", fontSize: 12, marginBottom: 10 }} />
 
             {pliki.length > 0 && (
@@ -595,21 +443,21 @@ export default function WalkiView({ czlonkowie, walki, zapiszWalki, isAdmin, arc
             </div>
             <div style={{ fontSize: 11, color: "#555", marginBottom: 10, lineHeight: 1.6 }}>
               Wgraj screeny z zakładki <strong style={{ color: "#aaa" }}>Członkowie</strong> gangu zrobione zaraz po walce.
-              Apka sprawdzi kto był aktywny w trakcie walki (30 min + opóźnienie).
+              Ostatnia aktywność jest wskazówką, nie dowodem udziału w walce (30 min + opóźnienie).
             </div>
 
             {/* Opóźnienie */}
             <div style={{ display: "flex", alignItems: "center", gap: 8, marginBottom: 10 }}>
               <div style={{ fontSize: 11, color: "#aaa", flexShrink: 0 }}>Ile minut po walce robisz screen?</div>
-              <input type="number" value={opoznienie} onChange={e => setOpoznienie(e.target.value)}
-                min="0" max="60" style={{
+              <input type="number" value={opoznienie} onChange={e => {setOpoznienie(e.target.value);setAktDolaczona(false);}}
+                min="0" style={{
                   width: 60, padding: "4px 8px", background: "#12122a", border: "1px solid #6496ff44",
                   borderRadius: 6, color: "#6496ff", fontSize: 14, fontWeight: "bold", textAlign: "center"
                 }}/>
               <div style={{ fontSize: 10, color: "#555" }}>min (próg: {30 + (parseInt(opoznienie)||0)} min)</div>
             </div>
 
-            <input type="file" accept="image/*" multiple onChange={handleAktywnosc}
+            <input type="file" accept="image/*" multiple onChange={handleAktywnosc} disabled={analizujacAktywnosc||zapisWalki}
               style={{ width: "100%", padding: 8, background: "#12122a", border: "1px solid #333", borderRadius: 6, color: "#fff", fontSize: 12, marginBottom: 8 }} />
 
             {plikiAktywnosci.length > 0 && (
@@ -638,20 +486,18 @@ export default function WalkiView({ czlonkowie, walki, zapiszWalki, isAdmin, arc
             {wynikiAktywnosci && (
               <div style={{ marginTop: 10 }}>
                 <div style={{ fontSize: 11, color: "#aaa", marginBottom: 6 }}>
-                  ✅ <strong style={{ color: "#0c6" }}>{wynikiAktywnosci.filter(c=>c.bylNaWalce).length} było</strong> na walce ·
-                  <strong style={{ color: "#f55" }}> {wynikiAktywnosci.filter(c=>!c.bylNaWalce).length} nieobecnych</strong>
+                  <strong style={{ color: "#fa0" }}>{wynikiAktywnosci.filter(c=>statusAktywnosci(c,opoznienie)==="mozliwa").length} możliwie aktywnych</strong> · <strong>{wynikiAktywnosci.filter(c=>statusAktywnosci(c,opoznienie)==="brak_oznak").length} bez oznak</strong> · {wynikiAktywnosci.filter(c=>statusAktywnosci(c,opoznienie)==="brak_danych").length} bez danych
                 </div>
                 <div style={{ display: "flex", flexWrap: "wrap", gap: 4, marginBottom: 10 }}>
-                  {wynikiAktywnosci.map(c => (
-                    <div key={c.nazwa} style={{
+                  {wynikiAktywnosci.map((c,i) => (
+                    <div key={i} style={{
                       fontSize: 10, padding: "2px 8px", borderRadius: 12,
-                      background: c.bylNaWalce ? "rgba(0,200,100,0.15)" : "rgba(255,50,50,0.12)",
-                      border: `1px solid ${c.bylNaWalce ? "#0c633" : "#f5544433"}`,
-                      color: c.bylNaWalce ? "#0c6" : "#f55",
+                      background:"rgba(255,255,255,.05)",border:"1px solid #444",color:statusAktywnosci(c,opoznienie)==="mozliwa"?"#fa0":"#aaa",
                     }}>
-                      {c.bylNaWalce ? "✓" : "✗"} {c.nazwa}
-                      <span style={{ color: "#555", marginLeft: 3 }}>{c.minutTemu}min</span>
-                      {c.poziom && <span style={{ color: "#6496ff", marginLeft: 3 }}>L{c.poziom}</span>}
+                      {c.nazwa} {c.poziomNiepewny?"⚠":""}
+                      <span style={{ color: "#555", marginLeft: 3 }}>{c.minutTemu??"?"} min</span>
+                      <span style={{color:"#6496ff",marginLeft:3}}>L{c.poziom??"?"}</span>
+                      {!(czlonkowie||[]).some(x=>x.nazwa===c.nazwa)&&<select value="" onChange={e=>{const name=e.target.value;if(!name)return;zapamietajAlias(c.nazwaOCR||c.nazwa,name);setWynikiAktywnosci(old=>scalAktywnosc(old.map((v,j)=>j===i?{...v,nazwa:name}:v)));setAktDolaczona(false);}}><option value="">Dopasuj…</option>{(czlonkowie||[]).map(x=><option key={x.id} value={x.nazwa}>{x.nazwa}</option>)}</select>}
                     </div>
                   ))}
                 </div>
@@ -661,7 +507,7 @@ export default function WalkiView({ czlonkowie, walki, zapiszWalki, isAdmin, arc
                     border: "1px solid #0c633", borderRadius: 6,
                     color: "#0c6", fontSize: 12, fontWeight: "bold", cursor: "pointer",
                   }}>
-                    ➕ Dołącz aktywność do wyników walki
+                    {aktDolaczona?"✓ Aktywność dołączona":"➕ Dołącz aktywność do wyników walki"}
                   </button>
                 )}
               </div>
@@ -672,12 +518,16 @@ export default function WalkiView({ czlonkowie, walki, zapiszWalki, isAdmin, arc
             <div style={{ background: "rgba(0,0,0,0.3)", border: "1px solid #2a2a3a", borderRadius: 10, padding: 14, marginBottom: 14 }}>
               <div style={{ display: "flex", justifyContent: "space-between", alignItems: "center", marginBottom: 10, flexWrap: "wrap", gap: 8 }}>
                 <div style={{ fontWeight: "bold", color: "#ffd700", fontSize: 14 }}>📊 Ranking — {wyniki.gracze.length} graczy</div>
-                <button onClick={zapiszWalke} style={{
+                <button onClick={zapiszWalke} disabled={zapisWalki||analizujac||analizujacAktywnosc||edytowanyGracz!==null} style={{
                   padding: "8px 16px", background: "linear-gradient(135deg,#0c6,#0fa)", border: "none", borderRadius: 8,
                   color: "#000", fontSize: 12, fontWeight: "bold", cursor: "pointer",
-                }}>✓ Zapisz walkę</button>
+                }}>{zapisWalki?"Zapisywanie…":"✓ Zapisz walkę"}</button>
               </div>
 
+              <div style={{padding:8,border:"1px solid #444",borderRadius:6,fontSize:12,marginBottom:8}}>
+                Rozpoznano {kontrola.rozpoznano}/{(czlonkowie||[]).length} członków.
+                {Object.entries({Brakujacy:kontrola.brakujacy,"Nierozpoznane nicki":kontrola.obcy,Duplikaty:kontrola.duplikaty,"Poziomy do sprawdzenia":kontrola.poziomy,"Liczby do sprawdzenia":kontrola.liczby}).map(([label,rows])=>rows.length>0&&<div key={label} style={{color:"#fa0"}}>{label}: {rows.join(", ")}</div>)}
+              </div>
               {wyniki.bledy.length > 0 && (
                 <div style={{ background: "rgba(255,50,50,0.08)", border: "1px solid #f5544455", borderRadius: 6, padding: 8, marginBottom: 10, fontSize: 11, color: "#f55" }}>
                   ⚠️ Błędy: {wyniki.bledy.map(b => b.blad).join(", ")}
@@ -717,6 +567,7 @@ export default function WalkiView({ czlonkowie, walki, zapiszWalki, isAdmin, arc
                 gracze={wyniki.gracze}
                 edytowanyGracz={edytowanyGracz}
                 setEdytowanyGracz={setEdytowanyGracz}
+                czlonkowie={czlonkowie||[]} zapamietajAlias={zapamietajAlias}
                 onChange={(now) => setWyniki(w => ({ ...w, gracze: now }))}
               />
             </div>
@@ -744,30 +595,35 @@ export default function WalkiView({ czlonkowie, walki, zapiszWalki, isAdmin, arc
   );
 }
 
-function RankingTabelaEdycja({ gracze, edytowanyGracz, setEdytowanyGracz, onChange }) {
+function RankingTabelaEdycja({ gracze, edytowanyGracz, setEdytowanyGracz, onChange, czlonkowie=[], zapamietajAlias }) {
   const [tempVal, setTempVal] = useState({});
 
   const fmt = (n) => {
     if (n >= 1000000) return (n / 1000000).toFixed(2).replace(".", ",") + "M";
     if (n >= 1000) return (n / 1000).toFixed(2).replace(".", ",") + "k";
-    return n.toString();
+    return n==null?"?":n.toString();
   };
 
   const parseLiczbe = (s) => {
-    const clean = s.replace(",", ".").trim();
-    if (clean.endsWith("M") || clean.endsWith("m")) return Math.round(parseFloat(clean) * 1000000);
-    if (clean.endsWith("K") || clean.endsWith("k")) return Math.round(parseFloat(clean) * 1000);
-    return parseInt(clean) || 0;
+    const clean = String(s??"").replace(",", ".").trim();
+    if(/^\d+(?:\.\d+)?[km]$/i.test(clean))return liczbaNieujemna(Math.round(parseFloat(clean)*(/m$/i.test(clean)?1e6:1e3)));
+    return liczbaNieujemna(clean);
   };
 
   const startEdycji = (i) => {
     setEdytowanyGracz(i);
-    setTempVal({ nazwa: gracze[i].nazwa, obrazenia: fmt(gracze[i].obrazenia), tarcze: String(gracze[i].tarcze), poziom: String(gracze[i].poziom || "") });
+    setTempVal({ nazwa: gracze[i].nazwa, obrazenia: String(gracze[i].obrazenia??""), tarcze: String(gracze[i].tarcze??""), poziom: String(gracze[i].poziom || ""), poziomAkt:String(gracze[i].poziomAkt||"") });
   };
 
   const zapiszEdycje = (i) => {
     const now = [...gracze];
-    now[i] = { ...now[i], nazwa: tempVal.nazwa || now[i].nazwa, obrazenia: parseLiczbe(tempVal.obrazenia), tarcze: parseInt(tempVal.tarcze) || 0, poziom: parseInt(tempVal.poziom) || now[i].poziom || 0, poziomAkt: parseInt(tempVal.poziom) || now[i].poziomAkt || 0 };
+    const g=now[i],nazwa=dopasujNick(tempVal.nazwa,czlonkowie);
+    if(!czlonkowie.some(c=>c.nazwa===nazwa)){alert("Wybierz prawidłowy nick członka.");return;}
+    if(now.some((v,j)=>j!==i&&v.nazwa===nazwa)){alert("Ten członek jest już w rankingu. Usuń błędny duplikat po porównaniu ze screenem.");return;}
+    const obr=parseLiczbe(tempVal.obrazenia),tarcze=liczbaNieujemna(tempVal.tarcze),lvl=poziomLiczba(tempVal.poziom),lvlAkt=poziomLiczba(tempVal.poziomAkt);
+    if(obr===null||tarcze===null||(tempVal.poziom&&!lvl)||(tempVal.poziomAkt&&!lvlAkt)){alert("Sprawdź liczby.");return;}
+    if(nazwa!==g.nazwa)zapamietajAlias?.(g.nazwaOCR||g.nazwa,nazwa);
+    now[i]={...g,nazwa,obrazenia:obr,tarcze,poziom:lvl,poziomAkt:lvlAkt,poziomNiepewny:!lvl,poziomAktNiepewny:!!tempVal.poziomAkt&&!lvlAkt,konfliktOdczytu:false};
     now.sort((a, b) => b.obrazenia - a.obrazenia);
     onChange(now);
     setEdytowanyGracz(null);
@@ -779,13 +635,14 @@ function RankingTabelaEdycja({ gracze, edytowanyGracz, setEdytowanyGracz, onChan
     const now = [...gracze, { nazwa: "Nowy gracz", poziom: 0, obrazenia: 0, tarcze: 0 }];
     onChange(now);
     setEdytowanyGracz(now.length - 1);
-    setTempVal({ nazwa: "", obrazenia: "0", tarcze: "0", poziom: "" });
+    setTempVal({ nazwa: "", obrazenia: "0", tarcze: "0", poziom: "", poziomAkt:"" });
   };
 
   const max = Math.max(1, ...gracze.map(g => g.obrazenia));
+  const total=gracze.reduce((sum,g)=>sum+(g.obrazenia||0),0);
 
   return (
-    <div>
+    <div><datalist id="walki-roster">{czlonkowie.map(c=><option key={c.id} value={c.nazwa}/>)}</datalist>
       {gracze.map((g, i) => {
         const kolor = i === 0 ? "#ffd700" : i === 1 ? "#c0c0c0" : i === 2 ? "#cd7f32" : "#888";
         const edytuje = edytowanyGracz === i;
@@ -801,7 +658,7 @@ function RankingTabelaEdycja({ gracze, edytowanyGracz, setEdytowanyGracz, onChan
                 <div style={{ fontSize: 11, color: "#ffd700", marginBottom: 6 }}>✏️ Edytujesz gracza #{i + 1}</div>
                 <div style={{ display: "flex", flexDirection: "column", gap: 6 }}>
                   <input value={tempVal.nazwa} onChange={e => setTempVal(v => ({ ...v, nazwa: e.target.value }))}
-                    placeholder="Nazwa gracza"
+                    placeholder="Nazwa gracza" list="walki-roster"
                     style={{ padding: "5px 8px", background: "#12122a", border: "1px solid #444", borderRadius: 4, color: "#fff", fontSize: 12 }} />
                   <div style={{ display: "flex", gap: 6 }}>
                     <div style={{ flex: 2 }}>
@@ -821,6 +678,8 @@ function RankingTabelaEdycja({ gracze, edytowanyGracz, setEdytowanyGracz, onChan
                         style={{ width: "100%", padding: "5px 8px", background: "#12122a", border: "1px solid #6496ff44", borderRadius: 4, color: "#6496ff", fontSize: 12, boxSizing: "border-box" }} />
                     </div>
                   </div>
+                  <div style={{fontSize:11,color:"#fa0"}}>Odczyty poziomu: {(g.poziomOdczyty||[]).join(" / ")||"—"}; aktywność: {(g.poziomAktOdczyty||[]).join(" / ")||"—"}</div>
+                  <label style={{fontSize:11}}>Poziom ze screena aktywności <input type="number" value={tempVal.poziomAkt} onChange={e=>setTempVal(v=>({...v,poziomAkt:e.target.value}))}/></label>
                   <div style={{ display: "flex", gap: 6 }}>
                     <button onClick={() => zapiszEdycje(i)} style={{ flex: 1, padding: "6px", background: "rgba(0,200,100,0.15)", border: "1px solid #0c6", borderRadius: 5, color: "#0c6", cursor: "pointer", fontSize: 12, fontWeight: "bold" }}>✓ Zapisz</button>
                     <button onClick={() => setEdytowanyGracz(null)} style={{ padding: "6px 12px", background: "rgba(255,255,255,0.05)", border: "1px solid #444", borderRadius: 5, color: "#888", cursor: "pointer", fontSize: 12 }}>Anuluj</button>
@@ -839,7 +698,7 @@ function RankingTabelaEdycja({ gracze, edytowanyGracz, setEdytowanyGracz, onChan
                       {g.bylNaWalce ? "🟢" : "🔴"}
                     </span>
                   )}
-                  {g.nazwa} <span style={{ fontSize: 10, color: "#555" }}>L{g.poziom}</span>
+                  {g.nazwa} <span style={{fontSize:10,color:g.poziomNiepewny||g.poziomAktNiepewny?"#fa0":"#888"}}>L{g.poziom??"?"}{g.poziomAkt? " → L"+g.poziomAkt:""}{g.poziomNiepewny||g.poziomAktNiepewny?" ⚠":""}</span><div style={{fontSize:10,color:"#999"}}>{udzialProcent(g.obrazenia||0,total).toFixed(1)}% obrażeń {g.statusAktywnosci? " · "+({udzial:"udział",mozliwa:"możliwa aktywność",brak_oznak:"brak oznak",brak_danych:"brak danych"}[g.statusAktywnosci]||""):""}</div>
                 </span>
                 <span style={{ fontSize: 12, color: "#ffd700", zIndex: 1 }}>🔫 {fmt(g.obrazenia)}</span>
                 <span style={{ fontSize: 12, color: "#87CEEB", minWidth: 40, textAlign: "right", zIndex: 1 }}>🛡️ {g.tarcze}</span>
@@ -861,7 +720,7 @@ function RankingTabela({ gracze, edytowalne, onChange }) {
   const fmt = (n) => {
     if (n >= 1000000) return (n / 1000000).toFixed(2).replace(".", ",") + "M";
     if (n >= 1000) return (n / 1000).toFixed(2).replace(".", ",") + "k";
-    return n.toString();
+    return n==null?"?":n.toString();
   };
   // Sortuj wg obrażeń malejąco
   const posortowani = [...gracze].sort((a, b) => b.obrazenia - a.obrazenia);
@@ -1673,14 +1532,14 @@ function obliczPodsumowanieSezonu(walki, czlonkowie) {
       s.historiaObr.push({ data: w.data, obr: g.obrazenia, walkaId: w.id });
       s.historiaPozyc.push({ data: w.data, walkaId: w.id, obrazenia: g.obrazenia });
       // Zapisz poziom jeśli dostępny (z danych aktywności)
-      const poziomGracza = g.poziomAkt || g.poziom || null;
+      const poziomGracza = (!g.poziomAktNiepewny&&g.poziomAkt)||(!g.poziomNiepewny&&g.poziom)||null;
       if (poziomGracza) {
         if (!s.historiaPoziomow) s.historiaPoziomow = [];
         s.historiaPoziomow.push({ data: w.data, poziom: poziomGracza });
       }
       // Jeśli mamy dane aktywności — zapisz obecność (bylNaWalce)
-      if (g.bylNaWalce !== undefined) {
-        s.obecnosciLacznie = (s.obecnosciLacznie || 0) + (g.bylNaWalce ? 1 : 0);
+      if (g.bylNaWalce === true || g.bylNaWalce === false) {
+        s.obecnosciLacznie = (s.obecnosciLacznie || 0) + (g.bylNaWalce === true ? 1 : 0);
         s.maObecnoscDane = true;
       }
     });
@@ -2071,7 +1930,7 @@ function obliczPodsumowanieSezonu(walki, czlonkowie) {
 function formatLiczby(n) {
   if (n >= 1000000) return (n / 1000000).toFixed(2).replace(".", ",") + "M";
   if (n >= 1000) return (n / 1000).toFixed(2).replace(".", ",") + "k";
-  return n.toString();
+  return n==null?"?":n.toString();
 }
 
 function GraczRaport({ g, i, linie, kolor, total, odznaki }) {
@@ -2559,6 +2418,7 @@ Pisz konkretnie, z nickami, bez lania wody. Styl rzeczowy ale może być z lekki
           const kolor = i === 0 ? "#ffd700" : i === 1 ? "#c0c0c0" : i === 2 ? "#cd7f32" : "#888";
           const sredniaObr = Math.round(g.obrazeniaLacznie / g.uczestnictwa);
           const sredniaTarcz = (g.tarczeLacznie / g.uczestnictwa).toFixed(1);
+          const forma=formaPieciu(g.historiaObr);
           const edytuje = edycjaGracza === g.nazwa;
           const histLvlRank = g.historiaPoziomow || [];
           const lvlStart = histLvlRank.length > 0 ? histLvlRank[0].poziom : null;
@@ -2605,6 +2465,7 @@ Pisz konkretnie, z nickami, bez lania wody. Styl rzeczowy ale może być z lekki
                   <div style={{ display: "flex", gap: 12, fontSize: 11, color: "#aaa", flexWrap: "wrap", paddingLeft: 34 }}>
                     <span>🔫 łącznie: <strong style={{ color: "#ffd700" }}>{formatLiczby(g.obrazeniaLacznie)}</strong></span>
                     <span>średnio: {formatLiczby(sredniaObr)}</span>
+                    {forma&&<span>ostatnie 5 wpisów: {formatLiczby(Math.round(forma.srednia))}{forma.procent!==null?" ("+(forma.procent>=0?"+":"")+forma.procent.toFixed(1)+"%)":""}</span>}
                     <span>🛡️ tarcz: <strong style={{ color: "#87CEEB" }}>{g.tarczeLacznie}</strong></span>
                     <span>śr. {sredniaTarcz}</span>
                     {lvlEnd && <span style={{ color: "#6496ff" }}>
