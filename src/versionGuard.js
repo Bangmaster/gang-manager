@@ -13,3 +13,21 @@ export async function withConfirmationWrite(fn){
   try{return await fn();}
   finally{pending--;notify();}
 }
+
+export function createVersionMonitor({current,fetchVersion,onResult,visible=()=>true,now=()=>Date.now()}){
+  let stopped=false,running=false,queued=false,found=false;
+  async function check(force=false){
+    if(stopped||(!force&&!visible()))return;
+    if(running){queued=true;return;}
+    running=true;
+    try{
+      const remote=await fetchVersion(now());
+      if(stopped)return;
+      if(!validBuildId(remote?.id))throw Error("Nieprawidłowa odpowiedź wersji");
+      found=found||needsUpdate(current,remote);
+      onResult({remote:remote.id,checkedAt:now(),error:null,update:found});
+    }catch(e){if(!stopped)onResult({checkedAt:now(),error:String(e?.message||e),update:found});}
+    finally{running=false;if(queued&&!stopped){queued=false;void check(true);}}
+  }
+  return {check,stop(){stopped=true;queued=false;}};
+}
