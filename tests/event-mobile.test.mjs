@@ -1,0 +1,50 @@
+import test from "node:test";
+import assert from "node:assert/strict";
+import {createServer} from "node:http";
+import {readFile,mkdir} from "node:fs/promises";
+import {resolve,extname} from "node:path";
+import {chromium} from "playwright";
+test("EVENT mobile: independent reset confirmation and reward-safe OCR/manual slots",async()=>{
+ const root=resolve("build"),mime={".html":"text/html",".js":"application/javascript",".css":"text/css",".json":"application/json"};
+ const server=createServer(async(req,res)=>{
+  try{const p=new URL(req.url,"http://localhost").pathname;const f=resolve(root,"."+(p==="/"?"/index.html":p));if(!f.startsWith(root+"/"))throw Error("path");res.writeHead(200,{"Content-Type":mime[extname(f)]||"application/octet-stream"});res.end(await readFile(f));}
+  catch{if(!res.headersSent)res.writeHead(404);res.end();}
+ });
+ await new Promise(r=>server.listen(0,"127.0.0.1",r));let browser;
+ try{
+  browser=await chromium.launch();
+  const base="http://127.0.0.1:"+server.address().port;
+  await mkdir("test-results",{recursive:true});
+  for(const width of [320,360,393,430]){
+   const page=await browser.newPage({viewport:{width,height:800},deviceScaleFactor:1,isMobile:true,hasTouch:true,serviceWorkers:"block"});
+   await page.route("**/*",route=>route.request().url().startsWith(base+"/")?route.continue():route.abort());
+   const errors=[];page.on("pageerror",e=>errors.push(e.message));page.on("dialog",d=>d.accept());
+   await page.goto(base+"/?view=event");
+   const fit=async()=>assert.ok(await page.evaluate(()=>document.documentElement.scrollWidth<=innerWidth+1),width+"px document overflow");
+   await page.getByRole("button",{name:/Zakończ event/}).click();
+   const reset=page.getByRole("button",{name:"TAK, przygotuj nowy event"});
+   assert.equal(await reset.isEnabled(),false);
+   await page.getByLabel("Mam aktualną kopię zapasową").check();
+   await fit();await reset.click();
+   await page.getByText("Miejsca na nowy event są przygotowane.",{exact:false}).waitFor();
+   await page.getByRole("button",{name:/OCR talii eventowej/}).click();
+   await page.locator("input[type=file]").setInputFiles({name:"fixture.png",mimeType:"image/png",buffer:Buffer.from([1,2,3])});
+   await page.getByText("OCR event",{exact:true}).waitFor();
+   await page.getByLabel("Wybierz istniejącą talię").selectOption("1");
+   assert.equal(await page.getByText("🔒 Nagrody K1–K3 pozostają bez zmian",{exact:true}).count(),1);
+   assert.equal(await page.getByText("K2: 0",{exact:true}).count(),1);
+   await fit();await page.screenshot({path:"test-results/event-ocr-"+width+".png",fullPage:true});
+   await page.getByRole("button",{name:"✓ Uzupełnij talię #1",exact:true}).click();
+   await page.getByRole("button",{name:/1\. OCR event/}).waitFor();
+   await page.getByRole("button",{name:"+ Nowa talia",exact:true}).click();
+   await page.getByLabel("Nazwa talii eventowej").fill("Ręczny event");
+   await page.getByLabel("Wybierz istniejącą talię").selectOption("2");
+   await page.getByRole("button",{name:"✓ Uzupełnij talię #2",exact:true}).click();
+   await page.getByRole("button",{name:/2\. Ręczny event/}).waitFor();
+   assert.equal(await page.getByRole("button",{name:/do uzupełnienia/}).count(),0);
+   await fit();assert.deepEqual(errors,[]);
+   console.log("EVENT reset OCR/manual mobile PASS: "+width+"px");
+   await page.close();
+  }
+ }finally{if(browser)await browser.close();await new Promise(r=>server.close(r));}
+});

@@ -2,7 +2,7 @@ import React,{useState,useMemo} from "react";
 import ReactDOM from "react-dom/client";
 import WalkiView from "./WalkiView";
 import GangiView from "./GangiView";
-import {EdycjaTalii} from "./App";
+import {EdycjaTalii,EdycjaTaliiEvent} from "./App";
 import "./gangStyles.css";
 const raw=[["MarTur",3087,9960000,420],["Krystian",1983,6150000,120],["Ponton",1934,3850000,180],["B4stek",2618,3150000,240],["Trójkąt71",2381,2800000,60],["KaY4k",1721,2330000,420],["Arczi",2802,2330000,180],["Tatuś",2662,2100000,3],["Kasia",1416,1370000,120],["Chupacabra",2014,984940,60],["Sonny",2635,857610,4],["Bangmasta",2474,838190,0],["Zielu",1888,384880,180],["Szumi",2168,214590,480],["BUBU",2396,143800,38],["Krime",1909,66380,540],["CHMARSONN",2541,48560,120],["Joker",1784,41350,1],["Fallven",3072,11490,900]];
 const players=raw.map(([nazwa,poziom,obrazenia,minutTemu],i)=>({nazwa,poziom,poziomAkt:poziom,obrazenia,tarcze:0,minutTemu,statusAktywnosci:minutTemu<=218?"mozliwa":"brak_oznak",bylNaWalce:i===0?true:null}));
@@ -43,5 +43,24 @@ function TalieFixture(){
  };
  return <main style={{padding:14,boxSizing:"border-box",color:"#ddd","--accent":"#ffd700","--text":"#ddd","--muted":"#aaa","--card-solid":"#17171e"}}><EdycjaTalii talie={talie} zapisz={setTalie} importer={importer} analizator={async()=>({sukces:true,dane:{talia:"OCR test",karty:deckCards}})}/></main>;
 }
+const eventCards=Array.from({length:9},(_,i)=>({nazwa:"Event card "+(i+1),typ:"złota"}));
+const oldEventCards=eventCards.map(c=>({nazwa:"Old "+c.nazwa,typ:"diamentowa"}));
+const eventSlot=n=>({id:"es_"+n,numer:n,nazwa:"Stary event "+n,karty:oldEventCards,nagroda_amunicja:n*100,nagroda_amunicja_k2:0,nagroda_amunicja_k3:n*300});
+function EventFixture(){
+ const [talie,setTalie]=useState([eventSlot(1),eventSlot(2)]);
+ const [epoch,setEpoch]=useState("legacy");
+ const importer=async req=>{
+  if(!req.eventowy||req.oczekiwanyEvent!==epoch||!req.oczekiwana)throw Error("Unexpected event import");
+  const row=talie.find(t=>t.id===req.oczekiwana.id);
+  if(!row||row.nazwa||row.numer!==req.numer||req.karty.some(c=>c.typ!=="diamentowa"))throw Error("Wrong slot or card type");
+  const result={...row,nazwa:req.nazwa,karty:req.karty};
+  setTalie(rows=>rows.map(r=>r.id===row.id?result:r));return result;
+ };
+ const reset=async(id,expected)=>{
+  if(id!==epoch||JSON.stringify(talie)!==JSON.stringify(expected))throw Error("Stale fixture");
+  setTalie(rows=>rows.map(t=>({...t,nazwa:"",karty:[]})));setEpoch("event-next");return "event-next";
+ };
+ return <main style={{padding:8,boxSizing:"border-box",color:"#ddd","--accent":"#ffd700","--text":"#ddd","--muted":"#aaa","--card-solid":"#17171e"}}><EdycjaTaliiEvent key={epoch} talieEvent={talie} eventEpoch={epoch} zapisz={setTalie} importer={importer} resetEvent={reset} analizator={async()=>({sukces:true,dane:{talia:"OCR event",karty:eventCards}})}/></main>;
+}
 const view=new URLSearchParams(window.location.search).get("view");
-ReactDOM.createRoot(document.getElementById("root")).render(view==="gangi"?<GangiFixture/>:view==="talie"?<TalieFixture/>:<Fixture/>);
+ReactDOM.createRoot(document.getElementById("root")).render(view==="gangi"?<GangiFixture/>:view==="talie"?<TalieFixture/>:view==="event"?<EventFixture/>:<Fixture/>);

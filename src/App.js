@@ -3180,15 +3180,16 @@ export function EdycjaTalii({talie,zapisz,talieEvent=[],eventEpoch="legacy",tylk
     setOcrWynik(null);
     epochOcr.current=eventEpoch;
     setNagrodyOcrEvent({});
-    const wynik=await analizator(file);
-    if(wynik.sukces){
-      setOcrWynik(wynik.dane);
-      setOcrNumer("");
-      setOcrNagroda("");
-    } else {
-      alert("Błąd OCR: "+wynik.blad);
-    }
-    setOcrAnalizuje(false);
+    e.target.value="";
+    try{
+      const wynik=await analizator(file);
+      if(wynik.sukces){
+        setOcrWynik(wynik.dane);
+        setOcrNumer("");
+        setOcrNagroda("");
+      }else{alert("Błąd OCR: "+wynik.blad);}
+    }catch(error){alert("Błąd OCR: "+(error.message||"Nie udało się odczytać obrazu."));}
+    finally{setOcrAnalizuje(false);}
   };
 
   const zatwierdzeOcrTalie=async()=>{
@@ -3267,7 +3268,7 @@ export function EdycjaTalii({talie,zapisz,talieEvent=[],eventEpoch="legacy",tylk
       {/* Panel OCR nowej talii */}
       {ocrMode&&(
         <div style={{background:"rgba(255,165,0,0.06)",border:"1px solid #fa033",borderRadius:10,padding:14,marginBottom:14}}>
-          <div style={{fontSize:13,fontWeight:"bold",color:"#fa0",marginBottom:8}}>📸 OCR nowej talii — wgraj screen z ekranu talii</div>
+          <div style={{fontSize:13,fontWeight:"bold",color:"#fa0",marginBottom:8}}>📸 OCR {ocrEvent?"talii eventowej":"nowej talii"} — wgraj screen z ekranu talii</div>
           <div style={{fontSize:11,color:"var(--muted)",marginBottom:10}}>AI rozpozna nazwę i karty. Wybierz numer pustej talii po resecie — zachowamy jej nagrody.</div>
 
           <input type="file" accept="image/*" onChange={analizujScreenTalii} disabled={ocrAnalizuje||importujeTalie}
@@ -7612,6 +7613,7 @@ export function EdycjaTaliiEvent({ talieEvent, zapisz, eventEpoch="legacy", rese
         <label style={{display:"flex",alignItems:"center",gap:8,marginBottom:10}}><input type="checkbox" checked={backup} disabled={busy} onChange={e=>setBackup(e.target.checked)}/> Mam aktualną kopię zapasową</label>
         <button disabled={!backup||busy} onClick={resetuj} style={{minHeight:44,width:"100%",border:0,borderRadius:8,background:"#a32",color:"#fff",fontWeight:"bold"}}>{busy?"Resetuję…":"TAK, przygotuj nowy event"}</button>
       </div>}
+      {!resetPanel&&talieEvent.length>0&&talieEvent.every(t=>!t.nazwa&&!t.karty?.length)&&<div role="status" style={{padding:10,border:"1px solid #00e67655",borderRadius:8,marginBottom:10,color:"#00e676",fontSize:12}}>Miejsca na nowy event są przygotowane. Numery i nagrody zachowane.</div>}
       {ocr&&<EdycjaTalii talie={[]} zapisz={()=>{}} talieEvent={talieEvent} eventEpoch={eventEpoch} tylkoOcrEvent importer={importer} analizator={analizator}/>}
       {/* Lista talii */}
       <div style={{ display: "flex", flexWrap: "wrap", gap: 6, marginBottom: 16 }}>

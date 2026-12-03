@@ -41,4 +41,4 @@ jobs:
         run: node tests/build-walki-fixture.cjs
         env:
           CI: 'false'
-      - run: node --test tests/walki-mobile.test.mjs tests/gangi-mobile.test.mjs tests/talie-mobile.test.mjs
+      - run: node --test tests/walki-mobile.test.mjs tests/gangi-mobile.test.mjs tests/talie-mobile.test.mjs tests/event-mobile.test.mjs
