@@ -3,7 +3,7 @@ import ReactDOM from "react-dom/client";
 import WalkiView from "./WalkiView";
 import GangiView from "./GangiView";
 import {zmienDecyzjeNickow} from "./gangiLogika";
-import {EdycjaTalii,EdycjaTaliiEvent,DaneView} from "./App";
+import {EdycjaTalii,EdycjaTaliiEvent,DaneView,GAME_MIRROR_HEADER_IMAGE} from "./App";
 import {useEventSnapshot} from "./eventSync";
 import "./gangStyles.css";
 const raw=[["MarTur",3087,9960000,420],["Krystian",1983,6150000,120],["Ponton",1934,3850000,180],["B4stek",2618,3150000,240],["Trójkąt71",2381,2800000,60],["KaY4k",1721,2330000,420],["Arczi",2802,2330000,180],["Tatuś",2662,2100000,3],["Kasia",1416,1370000,120],["Chupacabra",2014,984940,60],["Sonny",2635,857610,4],["Bangmasta",2474,838190,0],["Zielu",1888,384880,180],["Szumi",2168,214590,480],["BUBU",2396,143800,38],["Krime",1909,66380,540],["CHMARSONN",2541,48560,120],["Joker",1784,41350,1],["Fallven",3072,11490,900]];
@@ -89,6 +89,7 @@ function MirrorFixture(){
   setWrites(n=>n+1);
  };
  return <main style={{padding:8,color:"#ddd","--accent":"#ffd700","--text":"#ddd","--border":"#57451c","--card":"#17171e","--card-solid":"#17171e","--muted":"#aaa"}}>
+ <header className="gm-header" style={{background:"#080808",backgroundImage:GAME_MIRROR_HEADER_IMAGE,backgroundSize:"100% 100%, auto 100%",backgroundPosition:"center, right center",backgroundRepeat:"no-repeat",padding:12,borderBottom:"2px solid #b8860b",minHeight:70}}><strong style={{color:"#f3d37b"}}>⚔ FAMILY — MENADŻER</strong><p style={{fontSize:12}}>GAME MIRROR · dane testowe</p></header>
  <output data-testid="writes">{writes}</output>
  <DaneView talie={mirrorDecks} czlonkowie={roster} czlonkowieOryg={roster} typWymiany="złote" posiadane={posiadane} duplikaty={duplikaty} zalogowany={{rola:role,login:"MarTur"}} zapiszKarte={save}/>
  </main>;

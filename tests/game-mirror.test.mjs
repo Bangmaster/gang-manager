@@ -5,7 +5,7 @@ import {readFile,mkdir} from "node:fs/promises";
 import {resolve,extname} from "node:path";
 import {chromium} from "playwright";
 test("GAME MIRROR: order, stable controls, filters, roles and responsive grid",async()=>{
- const root=resolve("build"),mime={".html":"text/html",".js":"application/javascript",".css":"text/css",".json":"application/json"};
+ const root=resolve("build"),mime={".html":"text/html",".js":"application/javascript",".css":"text/css",".json":"application/json",".webp":"image/webp"};
  const server=createServer(async(req,res)=>{
   try{const p=new URL(req.url,"http://localhost").pathname;const f=resolve(root,"."+(p==="/"?"/index.html":p));if(!f.startsWith(root+"/"))throw Error("path");res.writeHead(200,{"Content-Type":mime[extname(f)]||"application/octet-stream"});res.end(await readFile(f));}
   catch{if(!res.headersSent)res.writeHead(404);res.end();}
@@ -24,6 +24,9 @@ test("GAME MIRROR: order, stable controls, filters, roles and responsive grid",a
    const card=deck.getByRole("button",{name:"Karta Karta 1",exact:true});
    const dup=deck.getByRole("button",{name:"Duplikat Karta 1",exact:true});
    await card.waitFor();
+   const artwork=await page.evaluate(async()=>{const image=new Image();image.src="/static/game-mirror/header-noir.webp";await image.decode();return [image.naturalWidth,image.naturalHeight];});
+   assert.deepEqual(artwork,[480,160]);
+   assert.match(await page.locator(".gm-header").evaluate(e=>getComputedStyle(e).backgroundImage),/header-noir\.webp/);
    assert.deepEqual(await deck.locator(".gm-card-name").allTextContents(),["Karta 1","Karta 2","Karta 3","Bardzo długa nazwa karty","Karta 5","Karta 6","Karta 7","Karta 8","Karta 9"]);
    assert.ok(await page.evaluate(()=>document.documentElement.scrollWidth<=innerWidth+1),width+"px overflow");
    const columns=await page.locator(".gm-decks").evaluate(e=>getComputedStyle(e).gridTemplateColumns.split(" ").length);
@@ -38,6 +41,7 @@ test("GAME MIRROR: order, stable controls, filters, roles and responsive grid",a
    await page.getByRole("button",{name:"🃏 Wszystkie",exact:true}).click();
    await deck.getByRole("button",{name:"⚡ Uzupełnij",exact:true}).click();assert.equal(await deck.locator(".gm-ownership[aria-pressed=true]").count(),9);
    await deck.getByRole("button",{name:"🗑 Usuń",exact:true}).click();assert.equal(await deck.locator(".gm-ownership[aria-pressed=true]").count(),0);
+   await card.click();await dup.click();await deck.getByRole("button",{name:"Karta Karta 2",exact:true}).click();
    await page.screenshot({path:"test-results/game-mirror-"+width+".png",fullPage:true});
    assert.deepEqual(errors,[]);await page.close();
   }

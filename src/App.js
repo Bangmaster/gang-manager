@@ -12,6 +12,9 @@ import GangiView from "./GangiView";
 import RaportView from "./RaportView";
 import { analyzeDeckStructure } from "./gemini";
 
+// Static, local header artwork; applied only to the DANE tab.
+export const GAME_MIRROR_HEADER_IMAGE = 'linear-gradient(90deg, #080808 0%, rgba(8,8,8,.75) 38%, rgba(8,8,8,.18) 68%, rgba(8,8,8,.5) 100%), url("/static/game-mirror/header-noir.webp")';
+
 // Page Visibility API — zapobiega lagowi przy powrocie do karty
 if (typeof document !== "undefined") {
   document.addEventListener("visibilitychange", () => {
@@ -1023,8 +1026,12 @@ function App() {
         </div>
       )}
 
-      <div style={{
+      <div className={zakładka==="dane"?"gm-header":undefined} style={{
         background:"rgba(0,0,0,0.95)",
+        backgroundImage:zakładka==="dane"?GAME_MIRROR_HEADER_IMAGE:undefined,
+        backgroundSize:zakładka==="dane"?"100% 100%, auto 100%":undefined,
+        backgroundPosition:zakładka==="dane"?"center, right center":undefined,
+        backgroundRepeat:zakładka==="dane"?"no-repeat":undefined,
         padding:"12px 16px",
         borderBottom:"2px solid #b8860b",
         display:"flex",justifyContent:"space-between",alignItems:"center",flexWrap:"wrap",gap:8,
@@ -1042,7 +1049,7 @@ function App() {
             <span><span style={{color:"var(--accent)"}}>{zalogowany.login}</span> <span style={{color:"var(--muted)"}}>({zalogowany.rola})</span></span>
             {statusZapisu && <span style={{color:statusZapisu.includes("✓")?"#0c6":statusZapisu.includes("❌")?"#f55":"#fa0"}}>{statusZapisu}</span>}
             {/* Tip dnia */}
-            <span style={{fontSize:10,color:"#444",fontStyle:"italic",maxWidth:200,overflow:"hidden",textOverflow:"ellipsis",whiteSpace:"nowrap"}}
+            <span style={{fontSize:10,color:zakładka==="dane"?"#b5b0a4":"#444",fontStyle:"italic",maxWidth:200,overflow:"hidden",textOverflow:"ellipsis",whiteSpace:"nowrap"}}
               title={TIPY[Math.floor(Date.now()/43200000)%TIPY.length]}>
               {TIPY[Math.floor(Date.now()/43200000)%TIPY.length]}
             </span>
@@ -1652,7 +1659,7 @@ export function DaneView({talie,czlonkowie,czlonkowieOryg,typWymiany,posiadane,d
       {osoba&&(
         <div className="gm-person">
           <div style={{fontSize:15,fontWeight:"bold",color:"var(--accent)",marginBottom:8,display:"flex",justifyContent:"space-between",alignItems:"center",flexWrap:"wrap",gap:8}}>
-            <span className="gm-person-name">✏️ {osoba.nazwa}</span>
+            <span className="gm-person-name"><span aria-hidden="true" className="gm-family-mark">F</span> {osoba.nazwa}</span>
             {!mozeEdytowac && <span style={{fontSize:11,color:"#f55",fontWeight:"normal"}}>🔒 tylko podgląd</span>}
           </div>
           <OsiagnieciaWidget talie={talie} czlonkowie={czlonkowie} posiadane={posiadane} duplikaty={duplikaty} zalogowany={zalogowany}/>
@@ -1729,7 +1736,7 @@ export function DaneView({talie,czlonkowie,czlonkowieOryg,typWymiany,posiadane,d
                 <div style={{display:"flex",justifyContent:"space-between",alignItems:"center",marginBottom:6,flexWrap:"wrap",gap:4}}>
                   <div style={{display:"flex",alignItems:"center",gap:6,flexWrap:"wrap"}}>
                     <span style={{fontSize:10,background:trudna?"rgba(255,50,50,0.18)":"rgba(255,215,0,0.1)",border:`1px solid ${trudna?"#f55":"#b8860b"}`,borderRadius:4,padding:"1px 5px",color:trudna?"#f55":"#b8860b"}}>#{talia.numer}</span>
-                    <span style={{fontWeight:"bold",fontSize:13}}>{talia.nazwa}</span>
+                    <span className="gm-deck-name" style={{fontWeight:"bold",fontSize:13}}>{talia.nazwa}</span>
                     <span style={{fontSize:11,color:"var(--muted)"}}>🎯{talia.nagroda_amunicja?.toLocaleString()}</span>
                   </div>
                   <div style={{display:"flex",alignItems:"center",gap:8,flexWrap:"wrap"}}>

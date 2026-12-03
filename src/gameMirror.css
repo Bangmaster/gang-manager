@@ -30,3 +30,16 @@
 @media (min-width:760px) and (max-width:1199px) {.gm-decks {grid-template-columns:repeat(2,minmax(0,1fr));}}
 @media (max-width:759px) {.gm-decks {grid-template-columns:minmax(0,1fr);}}
 @media (pointer:fine) {.gm-ownership:hover:not([aria-disabled=true]) {background:rgba(255,255,255,.07);}}
+
+/* Static noir finish: no filters, loops, additional fonts or per-card images. */
+.gm-header {text-shadow:0 1px 2px #000;}
+.gm-person {background:linear-gradient(135deg,rgba(180,137,44,.07),transparent 40%),#0c0c10;}
+.gm-person-name {display:inline-flex;align-items:center;gap:8px;color:#edce82;}
+.gm-family-mark {display:inline-grid;place-items:center;flex:none;width:24px;height:26px;border:1px solid #c9a14c;border-radius:4px 4px 9px 9px;background:linear-gradient(145deg,#392d13,#12100b);color:#e5c46e;font-family:Georgia,serif;font-size:15px;line-height:1;text-shadow:0 1px 2px #000;}
+.gm-deck-name {color:#f3e8cd;}
+.gm-card {background-image:repeating-linear-gradient(130deg,rgba(255,255,255,.018) 0px,rgba(255,255,255,.018) 1px,transparent 1px,transparent 5px),linear-gradient(145deg,#303034,#161619);box-shadow:inset 0 1px 0 rgba(255,255,255,.15);}
+.gm-card.gm-owned.gm-gold {background-image:repeating-linear-gradient(130deg,rgba(255,221,124,.035) 0px,rgba(255,221,124,.035) 1px,transparent 1px,transparent 5px),radial-gradient(ellipse at 50% 0%,#76521c,#21170a 82%);box-shadow:inset 0 0 0 1px rgba(255,220,129,.23),inset 0 1px 0 #f7d57a;}
+.gm-card.gm-owned.gm-diamond {background-image:repeating-linear-gradient(130deg,rgba(167,228,255,.04) 0px,rgba(167,228,255,.04) 1px,transparent 1px,transparent 5px),radial-gradient(ellipse at 50% 0%,#225a83,#101f32 82%);box-shadow:inset 0 0 0 1px rgba(156,221,255,.2),inset 0 1px 0 #a6e2ff;}
+.gm-owned .gm-card-type {letter-spacing:.08em;}
+.gm-owned.gm-gold .gm-dup {background:linear-gradient(180deg,#f6da8a 0%,#d1a13d 48%,#b7892b 52%,#e0b34e 100%);border-top-color:#f1d387;}
+.gm-owned.gm-diamond .gm-dup {background:linear-gradient(180deg,#b7eaff 0%,#6ab4e4 48%,#4997c8 52%,#8bcff1 100%);border-top-color:#a6e2ff;}
