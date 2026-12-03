@@ -295,3 +295,19 @@ export function znajdzGang(gangi, nazwa) {
   lista.forEach((g) => { const x = podobienstwo(g.nazwa, nazwa); if (x < d) { d = x; naj = g; } });
   return naj && d <= 0.2 ? naj : null;
 }
+
+// Statystyki poziomów z konkretnego pomiaru, nie z sumy mocy raportowanej w grze.
+// Nie imputujemy brakujących graczy; liczba poprawnych odczytów jest jawna.
+export function statystykiPoziomow(snapshot) {
+  const values=(snapshot?.gracze||[]).map(g=>g.l).filter(v=>typeof v==="number"&&Number.isFinite(v)&&v>0).sort((a,b)=>a-b);
+  const n=values.length;
+  if(!n)return {liczba:0,srednia:null,mediana:null};
+  return {liczba:n,srednia:values.reduce((s,v)=>s+v,0)/n,mediana:n%2?values[(n-1)/2]:(values[n/2-1]+values[n/2])/2};
+}
+export function sortujStatystykiGangow(wiersze,tryb="tempo") {
+  const value=w=>({tempo:w.w?.pctNaTydzien,moc:w.moc,mediana:w.poziomy?.mediana,srednia:w.poziomy?.srednia,przyrost:w.w?.delta}[tryb]);
+  return [...wiersze].sort((a,b)=>{
+    const x=value(a),y=value(b),okx=Number.isFinite(x),oky=Number.isFinite(y);
+    return okx&&oky?y-x||String(a.g.id).localeCompare(String(b.g.id)):okx?-1:oky?1:String(a.g.id).localeCompare(String(b.g.id));
+  });
+}
