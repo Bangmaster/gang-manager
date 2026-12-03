@@ -55,10 +55,13 @@ test("WALKI mobile cards, ranking and admin/member permissions fit 320, 360, 393
     }return problems;
    });assert.deepEqual(overflow,[],width+"px overflow");};
    await fit();
-   const toggle=win.getByRole("button",{name:"Pokaż szczegóły walki"});
+   // The accessible name changes when expanded. Keep a stable locator for both states.
+   const toggle=win.locator(".family-battle-details-toggle");
+   assert.equal(await win.getByRole("button",{name:"Pokaż szczegóły walki",exact:true}).count(),1);
    assert.equal(await toggle.getAttribute("aria-expanded"),"false");
    assert.ok(await toggle.evaluate(e=>e.getBoundingClientRect().height)>=44);
    await toggle.click();
+   await win.getByRole("button",{name:"Zwiń szczegóły walki",exact:true}).waitFor();
    assert.equal(await toggle.getAttribute("aria-expanded"),"true");
    const row=win.locator(".family-battle-ranking-row").first();
    assert.match(await row.innerText(),/MarTur\s+L3087/);
@@ -86,11 +89,16 @@ test("WALKI mobile cards, ranking and admin/member permissions fit 320, 360, 393
    assert.equal(await page.getByRole("button",{name:"Usuń walkę"}).count(),0);
    for(const card of [win,loss]){
     const details=card.locator(".family-battle-details-toggle");
-    assert.equal(await details.innerText().then(s=>s.includes("Pokaż szczegóły walki")),true);
+    assert.equal(await card.getByRole("button",{name:"Pokaż szczegóły walki",exact:true}).count(),1);
     assert.equal(await details.getAttribute("aria-expanded"),"false");
     assert.ok(await details.evaluate(e=>e.getBoundingClientRect().height)>=44);
-    assert.ok(await details.evaluate(e=>Math.abs(e.getBoundingClientRect().width-e.parentElement.clientWidth+28)<=2));
+    assert.ok(await details.evaluate(e=>{
+     const parent=e.parentElement, style=getComputedStyle(parent);
+     const contentWidth=parent.clientWidth-parseFloat(style.paddingLeft)-parseFloat(style.paddingRight);
+     return Math.abs(e.getBoundingClientRect().width-contentWidth)<=2;
+    }),"Details button fills the available width");
     await details.click();
+    await card.getByRole("button",{name:"Zwiń szczegóły walki",exact:true}).waitFor();
     assert.equal(await details.getAttribute("aria-expanded"),"true");
     assert.equal(await card.locator(".family-battle-ranking-row").count(),19);
     assert.match(await card.locator(".family-battle-ranking-row").first().innerText(),/MarTur\s+L3087/);
@@ -104,6 +112,7 @@ test("WALKI mobile cards, ranking and admin/member permissions fit 320, 360, 393
      assert.equal(await first.getByRole("img",{name:"Był na walce"}).count(),1);
     }
     await details.click();
+    await card.getByRole("button",{name:"Pokaż szczegóły walki",exact:true}).waitFor();
     assert.equal(await details.getAttribute("aria-expanded"),"false");
     assert.equal(await card.locator(".family-battle-ranking-row").count(),0);
    }
