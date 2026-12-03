@@ -3117,14 +3117,14 @@ function WynikView({wersja="v1",talie,czlonkowie,posiadane,duplikaty,typWymiany,
 function WyborTaliiSezonowej({talie,numer,onChange,disabled=false}) {
   const numery=[...new Set(talie.map(t=>Number(t.numer)).filter(n=>Number.isSafeInteger(n)&&n>0))].sort((a,b)=>a-b);
   return <div style={{display:"flex",gap:8,flexWrap:"wrap",alignItems:"end",marginBottom:8}}>
-    <label style={{flex:"1 1 130px",fontSize:12,color:"var(--muted)"}}>Wybierz istniejącą talię
+    <label style={{flex:"1 1 130px",minWidth:0,fontSize:12,color:"var(--muted)"}}>Wybierz istniejącą talię
       <select aria-label="Wybierz istniejącą talię" disabled={disabled} value={numery.includes(Number(numer))?String(Number(numer)):""} onChange={e=>onChange(e.target.value)}
         style={{display:"block",width:"100%",minHeight:44,boxSizing:"border-box",marginTop:4,background:"var(--card-solid)",color:"var(--text)",border:"1px solid #444",borderRadius:6}}>
         <option value="">Wybierz numer…</option>
         {numery.map(n=>{const c=celTaliiSezonowej(talie,n);return <option key={n} value={n}>#{n} — {c.typ==="pusta"?"do uzupełnienia":c.typ==="duplikat"?"konflikt numeru":c.talia?.nazwa||"zajęta"}</option>;})}
       </select>
     </label>
-    <label style={{fontSize:12,color:"var(--muted)",flex:"1 1 90px"}}>Numer talii
+    <label style={{fontSize:12,color:"var(--muted)",flex:"1 1 90px",minWidth:0}}>Numer talii
       <input type="number" aria-label="Numer talii" min="1" step="1" disabled={disabled} value={numer} onChange={e=>onChange(e.target.value)} placeholder="np. 1"
         style={{display:"block",width:"100%",minHeight:44,boxSizing:"border-box",marginTop:4,background:"var(--card-solid)",color:"var(--text)",border:"1px solid #444",borderRadius:6,padding:8}}/>
     </label>
@@ -3144,7 +3144,7 @@ function InformacjaTaliiSezonowej({cel}) {
   </div>;
 }
 
-function EdycjaTalii({talie,zapisz,talieEvent=[],zapiszEvent=()=>{}}) {
+export function EdycjaTalii({talie,zapisz,talieEvent=[],zapiszEvent=()=>{},importer=zapiszTalieSezonowa,analizator=analyzeDeckStructure}) {
   const [wybranaIdx,setWybranaIdx]=useState(0);
   const [nowaKarta,setNowaKarta]=useState({nazwa:"",typ:"złota"});
   const [nowyModal,setNowyModal]=useState(false);
@@ -3163,7 +3163,7 @@ function EdycjaTalii({talie,zapisz,talieEvent=[],zapiszEvent=()=>{}}) {
     if(blokadaImportu.current)return false;
     blokadaImportu.current=true;setImportujeTalie(true);
     try{
-      const wynik=await withProtectedOperation(()=>zapiszTalieSezonowa({numer:cel.numer,nazwa:nowa.nazwa,karty:nowa.karty,id:nowa.id,noweNagrody:nowa,oczekiwana:cel.talia||null,tryb,potwierdzono}));
+      const wynik=await withProtectedOperation(()=>importer({numer:cel.numer,nazwa:nowa.nazwa,karty:nowa.karty,id:nowa.id,noweNagrody:nowa,oczekiwana:cel.talia||null,tryb,potwierdzono}));
       const po=cel.talia?talie.map(t=>t.id===wynik.id?wynik:t):[...talie,wynik];
       setWybranaIdx(po.sort((a,b)=>(a.numer||99)-(b.numer||99)).findIndex(t=>t.id===wynik.id));
       return true;
@@ -3176,7 +3176,7 @@ function EdycjaTalii({talie,zapisz,talieEvent=[],zapiszEvent=()=>{}}) {
     if(!file) return;
     setOcrAnalizuje(true);
     setOcrWynik(null);
-    const wynik=await analyzeDeckStructure(file);
+    const wynik=await analizator(file);
     if(wynik.sukces){
       setOcrWynik(wynik.dane);
       setOcrNumer("");
@@ -3262,8 +3262,8 @@ function EdycjaTalii({talie,zapisz,talieEvent=[],zapiszEvent=()=>{}}) {
       <div style={{display:"flex",justifyContent:"space-between",alignItems:"center",marginBottom:12,flexWrap:"wrap",gap:8}}>
         <div style={{fontSize:14,fontWeight:"bold",color:"var(--accent)"}}>⚙️ Talie ({talie.length})</div>
         <div style={{display:"flex",gap:8}}>
-          <button onClick={()=>{setOcrMode(!ocrMode);setOcrWynik(null);}} style={{padding:"6px 14px",background:ocrMode?"rgba(255,215,0,0.15)":"rgba(255,165,0,0.1)",border:`1px solid ${ocrMode?"var(--accent)":"#fa055"}`,borderRadius:8,color:ocrMode?"var(--accent)":"#fa0",cursor:"pointer",fontSize:12}}>📸 OCR nowej talii</button>
-          <button onClick={()=>setNowyModal(true)} style={{padding:"6px 14px",background:"rgba(0,200,100,0.12)",border:"1px solid #0c655",borderRadius:8,color:"#0c6",cursor:"pointer",fontSize:12}}>+ Ręcznie</button>
+          <button disabled={importujeTalie} onClick={()=>{setNowyModal(false);setOcrMode(!ocrMode);setOcrWynik(null);}} style={{padding:"6px 14px",background:ocrMode?"rgba(255,215,0,0.15)":"rgba(255,165,0,0.1)",border:`1px solid ${ocrMode?"var(--accent)":"#fa055"}`,borderRadius:8,color:ocrMode?"var(--accent)":"#fa0",cursor:"pointer",fontSize:12}}>📸 OCR nowej talii</button>
+          <button disabled={importujeTalie} onClick={()=>{setOcrMode(false);setOcrWynik(null);setNowyModal(true);}} style={{padding:"6px 14px",background:"rgba(0,200,100,0.12)",border:"1px solid #0c655",borderRadius:8,color:"#0c6",cursor:"pointer",fontSize:12}}>+ Ręcznie</button>
         </div>
       </div>
 
@@ -3273,7 +3273,7 @@ function EdycjaTalii({talie,zapisz,talieEvent=[],zapiszEvent=()=>{}}) {
           <div style={{fontSize:13,fontWeight:"bold",color:"#fa0",marginBottom:8}}>📸 OCR nowej talii — wgraj screen z ekranu talii</div>
           <div style={{fontSize:11,color:"var(--muted)",marginBottom:10}}>AI rozpozna nazwę i karty. Wybierz numer pustej talii po resecie — zachowamy jej nagrody K1–K5.</div>
 
-          <input type="file" accept="image/*" onChange={analizujScreenTalii} disabled={ocrAnalizuje}
+          <input type="file" accept="image/*" onChange={analizujScreenTalii} disabled={ocrAnalizuje||importujeTalie}
             style={{width:"100%",padding:8,background:"var(--card-solid)",border:"1px solid #333",borderRadius:6,color:"#fff",fontSize:12,marginBottom:8,boxSizing:"border-box"}}/>
 
           {ocrAnalizuje&&<div style={{textAlign:"center",padding:12,color:"#fa0",fontSize:12}}>🤖 Analizuję screen...</div>}
@@ -3342,7 +3342,7 @@ function EdycjaTalii({talie,zapisz,talieEvent=[],zapiszEvent=()=>{}}) {
           ))}
           <div style={{display:"flex",gap:8}}>
             <button disabled={importujeTalie||!nowaTalia.nazwa.trim()||["nieprawidlowy","duplikat","zajeta"].includes(recznyCel.typ)} onClick={dodajTalie} style={{padding:"8px 16px",background:"#0c6",border:"none",borderRadius:6,color:"#fff",cursor:"pointer",fontWeight:"bold"}}>{importujeTalie?"Zapisuję…":recznyCel.typ==="pusta"?"Uzupełnij talię #"+recznyCel.numer:"Dodaj"}</button>
-            <button onClick={()=>setNowyModal(false)} style={{padding:"8px 16px",background:"rgba(255,50,50,0.15)",border:"1px solid #f55",borderRadius:6,color:"#f55",cursor:"pointer"}}>Anuluj</button>
+            <button disabled={importujeTalie} onClick={()=>setNowyModal(false)} style={{padding:"8px 16px",background:"rgba(255,50,50,0.15)",border:"1px solid #f55",borderRadius:6,color:"#f55",cursor:"pointer"}}>Anuluj</button>
           </div>
         </div>
       )}

@@ -2,6 +2,7 @@ import React,{useState,useMemo} from "react";
 import ReactDOM from "react-dom/client";
 import WalkiView from "./WalkiView";
 import GangiView from "./GangiView";
+import {EdycjaTalii} from "./App";
 import "./gangStyles.css";
 const raw=[["MarTur",3087,9960000,420],["Krystian",1983,6150000,120],["Ponton",1934,3850000,180],["B4stek",2618,3150000,240],["Trójkąt71",2381,2800000,60],["KaY4k",1721,2330000,420],["Arczi",2802,2330000,180],["Tatuś",2662,2100000,3],["Kasia",1416,1370000,120],["Chupacabra",2014,984940,60],["Sonny",2635,857610,4],["Bangmasta",2474,838190,0],["Zielu",1888,384880,180],["Szumi",2168,214590,480],["BUBU",2396,143800,38],["Krime",1909,66380,540],["CHMARSONN",2541,48560,120],["Joker",1784,41350,1],["Fallven",3072,11490,900]];
 const players=raw.map(([nazwa,poziom,obrazenia,minutTemu],i)=>({nazwa,poziom,poziomAkt:poziom,obrazenia,tarcze:0,minutTemu,statusAktywnosci:minutTemu<=218?"mozliwa":"brak_oznak",bylNaWalce:i===0?true:null}));
@@ -26,4 +27,21 @@ function GangiFixture(){
  }),[reset]);
  return <main style={{padding:14,boxSizing:"border-box",color:"#ddd","--accent":"#ffd700"}}><button onClick={()=>setReset(true)}>Symuluj reset (fixture)</button><GangiView isAdmin subscriptions={subscriptions}/></main>;
 }
-ReactDOM.createRoot(document.getElementById("root")).render(new URLSearchParams(window.location.search).get("view")==="gangi"?<GangiFixture/>:<Fixture/>);
+const deckSlot=n=>({id:"slot_"+n,numer:n,nazwa:"",karty:[],nagroda_amunicja:100*n,nagroda_amunicja_k2:200*n,nagroda_amunicja_k3:0,nagroda_amunicja_k4:400*n,nagroda_amunicja_k5:500*n});
+const deckCards=[{nazwa:"Nowa karta",typ:"złota"},{nazwa:"Druga karta",typ:"diamentowa"}];
+function TalieFixture(){
+ const [talie,setTalie]=useState([deckSlot(1),deckSlot(2),{...deckSlot(3),nazwa:"Zajęta",karty:deckCards},{...deckSlot(4),id:"dup1"},{...deckSlot(4),id:"dup2"}]);
+ const importer=async req=>{
+  // Only test the real UI here. Actual transaction is tested in the Firestore emulator.
+  const prev=req.oczekiwana;
+  if(!prev||!["ocr","recznie"].includes(req.tryb))throw Error("Unexpected fixture request");
+  const actual=talie.find(t=>t.id===prev.id);
+  if(!actual||actual.nazwa||actual.numer!==req.numer)throw Error("Invalid target");
+  const next={...actual,nazwa:req.nazwa,karty:req.karty};
+  setTalie(rows=>rows.map(t=>t.id===actual.id?next:t));
+  return next;
+ };
+ return <main style={{padding:14,boxSizing:"border-box",color:"#ddd","--accent":"#ffd700","--text":"#ddd","--muted":"#aaa","--card-solid":"#17171e"}}><EdycjaTalii talie={talie} zapisz={setTalie} importer={importer} analizator={async()=>({sukces:true,dane:{talia:"OCR test",karty:deckCards}})}/></main>;
+}
+const view=new URLSearchParams(window.location.search).get("view");
+ReactDOM.createRoot(document.getElementById("root")).render(view==="gangi"?<GangiFixture/>:view==="talie"?<TalieFixture/>:<Fixture/>);
