@@ -1042,3 +1042,49 @@ export async function resetSezonAtomowo(oczekiwany, kto) {
     return nowyId;
   });
 }
+
+
+// Niezależna kopia GANGI: zawiera bieżący sezon i wszystkie zakończone sezony.
+// Odczyt transakcyjny, bez zapisu. Nie zmieniamy formatu dawnych backupów aplikacji.
+export async function pobierzKopieGangow() {
+  const data = Date.now();
+  return runTransaction(db, async tx => {
+    const index = odczytSezonow(await tx.get(SEZONY_GANGOW_DOC));
+    const active = await tx.get(aktywnyRef(index.aktywny));
+    if (!active.exists() && index.aktywny !== LEGACY_SEZON) throw new Error("Brak bieżącego sezonu.");
+    const historia = [];
+    for (const s of index.historia) {
+      const snap = await tx.get(sezonRef(s.id));
+      if (!snap.exists()) throw new Error("Niepełne archiwum: " + s.id);
+      historia.push({...s,gangi:snap.data().gangi || {}});
+    }
+    return {typ:"family-gangi",wersja:1,data,aktualny:{id:index.aktywny,gangi:active.data()?.gangi || {}},historia};
+  });
+}
+
+// Przywrócenie z kopii jest celowo NIEDESTRUKCYJNE: wyłącznie jako dodatkowe
+// archiwa. Nie zastępuje aktywnego sezonu ani nie usuwa istniejącej historii.
+export async function przywrocKopieGangowDoHistorii(kopia) {
+  const mapa = x => x && typeof x === "object" && !Array.isArray(x);
+  const idOk = x => typeof x === "string" && /^[a-zA-Z0-9_-]{1,128}$/.test(x);
+  const znacznikOk = n => Number.isSafeInteger(n) && n > 0 && n <= 8640000000000000;
+  if (kopia?.typ !== "family-gangi" || kopia.wersja !== 1 || !znacznikOk(kopia.data) || !mapa(kopia.aktualny) || !Array.isArray(kopia.historia) || kopia.historia.length > 100) throw new Error("Nieprawidłowa lub zbyt duża kopia GANGI.");
+  const sezony = [{...kopia.aktualny,zakonczono:kopia.data},...kopia.historia];
+  if (new Set(sezony.map(s=>s?.id)).size !== sezony.length || sezony.some(s=>!idOk(s?.id) || !znacznikOk(s.zakonczono) || !mapa(s.gangi) || Object.entries(s.gangi).some(([id,g])=>!idOk(id) || !mapa(g) || g.id!==id || typeof g.nazwa!=="string" || !Array.isArray(g.snapshoty) || g.snapshoty.some(x=>!mapa(x)||typeof x.data!=="string"||!Array.isArray(x.gracze))))) throw new Error("Nieprawidłowe dane sezonów w kopii.");
+  const doImportu = sezony.filter(s=>Object.keys(s.gangi).length).map(s=>({
+    ...s, nowyId:doc(collection(db,"gang")).id, importKey:kopia.data+":"+s.id
+  }));
+  return runTransaction(db, async tx => {
+    const index = odczytSezonow(await tx.get(SEZONY_GANGOW_DOC));
+    const historia = [...index.historia];
+    let liczba=0;
+    for (const s of doImportu) {
+      if (historia.some(h=>h.importKey===s.importKey)) continue;
+      tx.set(sezonRef(s.nowyId),{gangi:s.gangi});
+      historia.push({id:s.nowyId,zakonczono:s.zakonczono,gangow:Object.keys(s.gangi).length,importKey:s.importKey,odzyskany:true});
+      liczba++;
+    }
+    if (liczba) tx.set(SEZONY_GANGOW_DOC,{...index,historia:historia.sort((a,b)=>b.zakonczono-a.zakonczono)});
+    return liczba;
+  });
+}

@@ -1,5 +1,5 @@
 import { useState, useEffect, useMemo } from "react";
-import { subscribeSezonyGangow, subscribePorownanieSezon, zapiszGangPorownanie, usunGangPorownanie } from "./firebase";
+import { subscribeSezonyGangow, subscribePorownanieSezon, zapiszGangPorownanie, usunGangPorownanie, pobierzKopieGangow, przywrocKopieGangowDoHistorii } from "./firebase";
 import { withProtectedOperation } from "./versionGuard";
 import { wolajGeminiObraz, nastepnyKlucz } from "./WalkiView";
 import * as L from "./gangiLogika";
@@ -382,18 +382,56 @@ export default function GangiView({ isAdmin }) {
   const [index, setIndex] = useState(null);
   const [wybrany, setWybrany] = useState("");
   const [blad, setBlad] = useState("");
+  const [kopiaBusy,setKopiaBusy] = useState(false);
+  const [kopiaInfo,setKopiaInfo] = useState("");
   useEffect(()=>subscribeSezonyGangow(x=>{setIndex(x);setBlad("");},e=>{setIndex(null);setBlad(e.message);}),[]);
   const archiwum = index?.historia.find(s=>s.id===wybrany);
   const sezon = archiwum?.id || index?.aktywny;
+  const eksportuj = async () => {
+    if(kopiaBusy)return;
+    setKopiaBusy(true);setKopiaInfo("");
+    try {
+      const kopia=await pobierzKopieGangow();
+      const url=URL.createObjectURL(new Blob([JSON.stringify(kopia,null,2)],{type:"application/json"}));
+      const a=document.createElement("a");a.href=url;a.download="family-gangi-"+new Date(kopia.data).toISOString().slice(0,10)+".json";
+      document.body.appendChild(a);a.click();a.remove();
+      setTimeout(()=>URL.revokeObjectURL(url),1000);
+      setKopiaInfo("Kopia bieżących i historycznych statystyk przygotowana.");
+    } catch(e) {setKopiaInfo("Błąd kopii: "+e.message);}
+    finally {setKopiaBusy(false);}
+  };
+  const importuj = async e => {
+    const plik=e.target.files?.[0];e.target.value="";
+    if(!plik||kopiaBusy)return;
+    if(plik.size>20*1024*1024){setKopiaInfo("Plik przekracza 20 MB.");return;}
+    setKopiaBusy(true);setKopiaInfo("");
+    try {
+      const kopia=JSON.parse(await plik.text());
+      if(!window.confirm("Dodać dane z tej kopii jako dodatkowe sezony w historii? Bieżące dane i istniejące archiwum pozostaną bez zmian."))return;
+      const n=await withProtectedOperation(()=>przywrocKopieGangowDoHistorii(kopia));
+      setKopiaInfo(n ? "Odzyskano sezonów: "+n : "Brak nowych sezonów w kopii.");
+    } catch(e){setKopiaInfo("Nie przywrócono kopii: "+e.message);}
+    finally{setKopiaBusy(false);}
+  };
   return <div>
     <div style={{...karta,display:"flex",gap:8,flexWrap:"wrap"}}>
       <button aria-pressed={!wybrany} style={{...przycisk("255,215,0"),minHeight:44}} onClick={()=>setWybrany("")}>⚔️ Aktualny sezon</button>
       <button aria-pressed={!!wybrany} style={{...przycisk("255,215,0"),minHeight:44}} onClick={()=>setWybrany(index?.historia[0]?.id || "historia")}>📚 Historia sezonów</button>
       {!!wybrany && !!index?.historia.length && <select aria-label="Wybierz zakończony sezon" value={archiwum?.id || ""} onChange={e=>setWybrany(e.target.value)} style={{...pole,width:"100%",minHeight:44}}>
         <option value="" disabled>Wybierz sezon</option>
-        {index.historia.map(s=><option key={s.id} value={s.id}>{new Date(s.zakonczono).toLocaleString("pl-PL")} · {s.gangow} gangów</option>)}
+        {index.historia.map(s=><option key={s.id} value={s.id}>{new Date(s.zakonczono).toLocaleString("pl-PL")} · {s.gangow} gangów{s.odzyskany?" · kopia":""}</option>)}
       </select>}
     </div>
+    {isAdmin&&index&&<details style={karta}>
+      <summary style={{cursor:"pointer",minHeight:32,color:"var(--accent)"}}>💾 Kopia statystyk GANGI</summary>
+      <p style={{fontSize:12,color:"var(--muted)"}}>Osobna kopia wszystkich sezonów. Przywracanie dodaje odzyskane dane do historii, nie nadpisuje aktywnego sezonu.</p>
+      <button disabled={kopiaBusy} onClick={eksportuj} style={{...przycisk("77,184,255",kopiaBusy),minHeight:44,width:"100%"}}>Pobierz kopię JSON</button>
+      <label style={{display:"block",fontSize:12,marginTop:10}}>Odzyskaj do historii z pliku JSON
+        <input aria-label="Odzyskaj kopię GANGI do historii" type="file" accept=".json,application/json" disabled={kopiaBusy} onChange={importuj} style={{...pole,display:"block",width:"100%",boxSizing:"border-box",marginTop:5}}/>
+      </label>
+      {kopiaBusy&&<div role="status">Przetwarzanie…</div>}
+      {kopiaInfo&&<div role="status" style={{fontSize:12,marginTop:8}}>{kopiaInfo}</div>}
+    </details>}
     {blad ? <div role="alert">{blad}</div> : !index ? <div>Ładowanie sezonów…</div> :
       wybrany && !archiwum ? <div style={karta}>Brak zakończonych sezonów lub wybierz sezon z listy.</div> :
       <GangiSezon key={(archiwum?"archive:":"active:")+sezon} sezon={sezon} archiwalny={!!archiwum} isAdmin={isAdmin&&!archiwum}/>}

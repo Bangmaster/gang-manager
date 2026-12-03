@@ -285,3 +285,37 @@ test("GANGI reset preserves exchange audit and rewards; invalid archive index bl
   assert.equal(m.talie[0].nagroda_amunicja_k5,50);assert.equal(m.talie[0].nazwa,"");assert.equal(m.aktywnaWymiana,null);
   assert.equal(JSON.parse((await read(doc(db,"gang","historia"))).historia)[0].idRozpiski,"test");
 });
+
+test("GANGI archive permission failure rolls back every reset write",async()=>{
+  await setDoc(porownanieRef,{gangi:{fam:{...familyGang,nazwa:"BLOCK_ARCHIVE"}}});
+  const przed=await read(mainRef);
+  await assert.rejects(api.resetSezonAtomowo("legacy","tester"));
+  assert.deepEqual(await read(mainRef),przed);
+  assert.equal((await getDocFromServer(indeksSezonow)).exists(),false);
+  assert.equal((await getDocFromServer(sezonGangow("legacy"))).exists(),false);
+  assert.equal((await read(porownanieRef)).gangi.fam.nazwa,"BLOCK_ARCHIVE");
+});
+test("GANGI racing save is either archived or rejected, never carried into new season",async()=>{
+  await setDoc(porownanieRef,{gangi:{fam:familyGang}});
+  const edited={...familyGang,snapshoty:[...familyGang.snapshoty,{...familyGang.snapshoty[0],data:"2026-12-03",ts:1796256000000,moc:110}]};
+  const [saved,id]=await Promise.all([api.zapiszGangPorownanie(edited,"legacy",familyGang),api.resetSezonAtomowo("legacy","tester")]);
+  assert.deepEqual((await read(sezonGangow("legacy"))).gangi.fam,saved?edited:familyGang);
+  assert.deepEqual((await read(sezonGangow(id))).gangi,{});
+});
+test("GANGI JSON copy exports all seasons and recovery never overwrites active or existing archive",async()=>{
+  await setDoc(porownanieRef,{gangi:{fam:familyGang}});
+  const id=await api.resetSezonAtomowo("legacy","tester");
+  await api.zapiszGangPorownanie(rivalGang,id,null);
+  const copy=await api.pobierzKopieGangow();
+  assert.equal(copy.typ,"family-gangi");assert.deepEqual(copy.aktualny.gangi,{rival:rivalGang});
+  assert.deepEqual(copy.historia[0].gangi,{fam:familyGang});
+  assert.equal(await api.przywrocKopieGangowDoHistorii(copy),2);
+  assert.equal(await api.przywrocKopieGangowDoHistorii(copy),0);
+  const index=await read(indeksSezonow);
+  assert.equal(index.aktywny,id);
+  assert.equal(index.historia.length,3);
+  assert.deepEqual((await read(sezonGangow(id))).gangi,{rival:rivalGang});
+  assert.deepEqual((await read(sezonGangow("legacy"))).gangi,{fam:familyGang});
+  await assert.rejects(api.przywrocKopieGangowDoHistorii({...copy,historia:[{id:"bad",zakonczono:copy.data,gangi:{broken:{id:"other"}}}]}));
+  assert.deepEqual(await read(indeksSezonow),index);
+});
