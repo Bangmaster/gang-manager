@@ -15,3 +15,40 @@ test("GANGI ranking prioritizes chosen metric, missing data last, stable ties",(
  const rows=[c,b,a], ids=mode=>L.sortujStatystykiGangow(rows,mode).map(w=>w.g.id);
  assert.deepEqual(ids("tempo"),["a","b","c"]);assert.deepEqual(ids("moc"),["c","b","a"]);assert.deepEqual(ids("mediana"),["b","a","c"]);assert.deepEqual(ids("srednia"),["b","a","c"]);assert.deepEqual(ids("przyrost"),["b","a","c"]);assert.deepEqual(rows,[c,b,a]);
 });
+
+const day=86400000;
+const snap=(i,rows)=>({ts:1795564800000+i*day,gracze:rows.map(([n,l],j)=>({n,l,m:j+1})),moc:rows.reduce((s,r)=>s+r[1],0)});
+const gang=rows=>({snapshoty:rows.map((r,i)=>snap(i,r))});
+test("GANGI identity strips only separated CPT/BOSS suffix, preserves actual nick and gang name",()=>{
+ assert.equal(L.normGracza("⚡GR⚡ Suker ⚡ CPT"),L.normGracza("⚡GR⚡ Suker ⚡"));
+ assert.equal(L.normGracza("Madzia BOSS"),"madzia");
+ assert.equal(L.normGracza("Boss"),"boss");assert.equal(L.normGracza("BigBoss"),"bigboss");assert.equal(L.normGracza("CPT Adam"),"cptadam");
+ assert.equal(L.normNazwa("Madzia BOSS"),"madziaboss");
+ const g=gang([[["Suker CPT",2888],["Madzia CPT",2655]],[["Suker",3312],["Madzia BOSS",3134]]]);
+ const r=L.sledzGraczy(g);assert.equal(r.nowi.length,0);assert.equal(r.odeszli.length,0);assert.equal(L.wzrostOrganiczny(g).delta,903);
+ assert.deepEqual(r.wiersze.map(x=>x.nick),["Suker","Madzia BOSS"]);
+});
+test("GANGI joins, leaves and returns count only documented continuous growth; all views agree",()=>{
+ const g=gang([[["A",100],["Leaver",300]],[["A",120],["Leaver",330],["New",1500]],[["A",140],["New",1600]],[["A",160],["New",1700],["Leaver",500]],[["A",180],["New",1900],["Leaver",530]]]);
+ const r=L.sledzGraczy(g),w=L.wzrostOrganiczny(g),map=L.przyrostyGraczy(g).mapaPoMiejscu;
+ assert.equal(r.wiersze.find(x=>x.nick==="New").delta,400);
+ assert.equal(r.wiersze.find(x=>x.nick==="Leaver").delta,60);
+ assert.equal(r.wiersze.find(x=>x.nick==="Leaver").powroty,1);
+ assert.equal(w.delta,540);assert.equal(r.wiersze.reduce((s,x)=>s+x.delta,0),w.delta);
+ assert.equal(map[2].delta,400);assert.equal(map[2].nowy,true);assert.equal(map[3].delta,60);
+ assert.equal(L.serieOrganiczna(g).at(-1).wartosc,w.pct);
+ const departed=L.sledzGraczy({snapshoty:g.snapshoty.slice(0,3)}).wiersze.find(x=>x.nick==="Leaver");assert.equal(departed.aktywny,false);assert.equal(departed.delta,30);
+ const cut=L.sledzGraczy(g,g.snapshoty[2].ts);assert.equal(cut.wiersze.find(x=>x.nick==="New").delta,300);
+});
+test("GANGI unresolved OCR and duplicate normalized names do not add fictional growth",()=>{
+ const g=gang([[["Sukee",100],["Adam CPT",200],["Adam",300]],[["Suker BOSS",200],["Adam",400],["Adam BOSS",500]],[["Suker",230],["Adam",600]]]);
+ const r=L.sledzGraczy(g);
+ assert.ok(r.niepewne.some(x=>x.typ==="nick"));assert.ok(r.niepewne.some(x=>x.typ==="kolizja"));
+ assert.equal(L.wzrostOrganiczny(g).delta,30);assert.equal(r.wiersze.reduce((s,x)=>s+x.delta,0),30);
+});
+test("GANGI falling OCR level and recovery do not double count; one snapshot has no growth",()=>{
+ const g=gang([[["Tester",100]],[["Tester",120]],[["Tester",90]],[["Tester",120]],[["Tester",130]]]);
+ assert.equal(L.wzrostOrganiczny(g).delta,30);assert.equal(L.sledzGraczy(g).wiersze[0].pewne,false);
+ assert.equal(L.wzrostOrganiczny({snapshoty:g.snapshoty.slice(0,1)}),null);
+ assert.equal(L.przyrostyGraczy(g,g.snapshoty.at(-1).ts),null);
+});

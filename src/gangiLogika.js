@@ -122,42 +122,47 @@ export function sprawdzSnapshot(sn, poprzedni = null) {
 
 // ---------- porównanie dwóch zdjęć stanu tego samego gangu ----------
 // Zwraca { zmiany:[{nick,m,bylo,jest,delta,pewne}], nowi:[{n,l,m}], odeszli:[{n,l,m}], deltaMoc }
+// Funkcje są osobnym, końcowym tokenem interfejsu gry, nie częścią nicku.
+// Nie zmieniamy normNazwa używanej do nazw gangów ani oryginalnego tekstu OCR.
+export function normGracza(nick) {
+  const raw=String(nick||"").normalize("NFKC").trim();
+  return normNazwa(raw.replace(/[\s\p{P}\p{S}]+(?:CPT|BOSS)[\s\p{P}\p{S}]*$/iu,""));
+}
+const poprawnyLvl=g=>typeof g?.l==="number"&&Number.isFinite(g.l)&&g.l>0;
+const grupyGraczy=rows=>{
+  const map=new Map();
+  rows.forEach((g,i)=>{const k=normGracza(g.n);if(k){if(!map.has(k))map.set(k,[]);map.get(k).push(i);}});
+  return map;
+};
 export function porownaj(stare, nowe) {
-  const A = (stare.gracze || []).map((x, i) => ({ ...x, i, uzyty: false }));
-  const B = (nowe.gracze || []).map((x, i) => ({ ...x, i, uzyty: false }));
-  const pary = [];
-  const polacz = (a, b, pewne) => { a.uzyty = b.uzyty = true; pary.push({ a, b, pewne }); };
-
-  // przebieg 1: identyczna znormalizowana nazwa (przy kilku takich samych — najbliższy poziom)
-  B.forEach((b) => {
-    if (b.uzyty) return;
-    const nb = normNazwa(b.n);
-    if (!nb) return;
-    const kand = A.filter((a) => !a.uzyty && normNazwa(a.n) === nb).sort((x, y) => Math.abs(x.l - b.l) - Math.abs(y.l - b.l));
-    if (kand.length) polacz(kand[0], b, true);
+  const A=stare.gracze||[],B=nowe.gracze||[],ga=grupyGraczy(A),gb=grupyGraczy(B);
+  const ua=new Set(),ub=new Set(),zmiany=[],niepewne=[];
+  for(const [key,ai] of ga){
+    const bi=gb.get(key);
+    if(!bi)continue;
+    if(ai.length!==1||bi.length!==1){
+      niepewne.push({typ:"kolizja",a:ai.map(i=>A[i].n),b:bi.map(i=>B[i].n),ai,bi});continue;
+    }
+    const i=ai[0],j=bi[0],a=A[i],b=B[j];
+    ua.add(i);ub.add(j);
+    const valid=poprawnyLvl(a)&&poprawnyLvl(b);
+    zmiany.push({nick:b.n,nickPoprzedni:a.n,m:b.m,bylo:a.l,jest:b.l,delta:valid?b.l-a.l:0,pewne:valid,ai:i,bi:j});
+  }
+  // Literówka OCR: tylko sugestia, nigdy automatyczny przyrost. Wymagamy
+  // wzajemnie jednoznacznego kandydata, różnicy jednego znaku i ciągłości poziomu.
+  const cand=[];
+  A.forEach((a,i)=>{if(ua.has(i)||!poprawnyLvl(a))return;
+    B.forEach((b,j)=>{if(ub.has(j)||!poprawnyLvl(b)||b.l<a.l)return;
+      const x=normGracza(a.n),y=normGracza(b.n);
+      if(Math.min(x.length,y.length)>=5&&ga.get(x)?.length===1&&gb.get(y)?.length===1&&odlegloscEdycyjna(x,y)===1)cand.push({i,j});
+    });
   });
-  // przebieg 2: podobna nazwa (literówki OCR), pewne tylko gdy poziom nie spadł
-  const kandydaci = [];
-  B.forEach((b) => { if (!b.uzyty) A.forEach((a) => { if (!a.uzyty) {
-    const d = podobienstwo(a.n, b.n);
-    if (d <= 0.25) kandydaci.push({ a, b, d, gain: b.l - a.l });
-  } }); });
-  kandydaci.sort((x, y) => x.d - y.d || Math.abs(x.gain) - Math.abs(y.gain));
-  kandydaci.forEach((c) => { if (!c.a.uzyty && !c.b.uzyty) polacz(c.a, c.b, c.gain >= 0); });
-  // przebieg 3: nazwy niepodobne, ale poziom zgodny (wzrost 0..250) — pozostałe pary, oznaczone jako niepewne
-  const kand3 = [];
-  B.forEach((b) => { if (!b.uzyty) A.forEach((a) => { if (!a.uzyty) {
-    const gain = b.l - a.l;
-    if (gain >= 0 && gain <= 250 && podobienstwo(a.n, b.n) <= 0.6) kand3.push({ a, b, gain });
-  } }); });
-  kand3.sort((x, y) => x.gain - y.gain);
-  kand3.forEach((c) => { if (!c.a.uzyty && !c.b.uzyty) polacz(c.a, c.b, false); });
-
-  const zmiany = pary.map(({ a, b, pewne }) => ({ nick: b.n, nickPoprzedni: a.n, m: b.m, bylo: a.l, jest: b.l, delta: b.l - a.l, pewne })).sort((x, y) => x.m - y.m);
-  const nowi = B.filter((b) => !b.uzyty).map((b) => ({ n: b.n, l: b.l, m: b.m }));
-  const odeszli = A.filter((a) => !a.uzyty).map((a) => ({ n: a.n, l: a.l, m: a.m }));
-  const moc = (s) => s.moc || (s.gracze || []).reduce((t, x) => t + x.l, 0);
-  return { zmiany, nowi, odeszli, deltaMoc: moc(nowe) - moc(stare) };
+  for(const {i,j} of cand){
+    if(cand.filter(c=>c.i===i).length===1&&cand.filter(c=>c.j===j).length===1)niepewne.push({typ:"nick",a:[A[i].n],b:[B[j].n],ai:[i],bi:[j]});
+  }
+  const nowi=B.flatMap((b,i)=>ub.has(i)?[]:[{...b,i}]);
+  const odeszli=A.flatMap((a,i)=>ua.has(i)?[]:[{...a,i}]);
+  return {zmiany:zmiany.sort((a,b)=>a.m-b.m),nowi,odeszli,niepewne,deltaMoc:mocSnapshotu(nowe)-mocSnapshotu(stare)};
 }
 
 // ---------- seria czasowa i wzrost w okresie ----------
@@ -226,23 +231,67 @@ function odKtorego(gang, odTs) {
   return i < 0 ? [] : s.slice(i);
 }
 
-export function krokiOrganiczne(gang, odTs) {
-  const s = odKtorego(gang, odTs);
-  const kroki = [];
-  for (let i = 1; i < s.length; i++) {
-    const r = porownaj(s[i - 1], s[i]);
-    const pewne = r.zmiany.filter((z) => z.pewne && z.delta >= 0);
-    const org = pewne.reduce((t, z) => t + z.delta, 0);
-    const baza = mocSnapshotu(s[i - 1]);
-    kroki.push({
-      od: s[i - 1].ts, do: s[i].ts, org, baza, pct: baza ? org / baza * 100 : 0,
-      nowi: r.nowi.length, odeszli: r.odeszli.length,
-      mocNowych: r.nowi.reduce((t, x) => t + x.l, 0), mocOdeszlych: r.odeszli.reduce((t, x) => t + x.l, 0),
-      deltaMoc: r.deltaMoc,
-    });
+// Jedno źródło prawdy: obserwacje w kolejności, bez zaliczania poziomów
+// wniesionych przy wejściu/powrocie. Nie szacujemy wzrostu w nieobserwowanych lukach.
+export function sledzGraczy(gang,odTs){
+  const s=odKtorego(gang,odTs),wiersze=[],kroki=[],nowi=[],odeszli=[],niepewne=[];
+  if(!s.length)return {wiersze,kroki,nowi,odeszli,niepewne,deltaMoc:0};
+  const known=new Map();let active=new Map();
+  const start=(g,sn,first,collision)=>{
+    const key=normGracza(g.n);
+    let r=!collision&&key?known.get(key):null;
+    if(r&&r.aktywny)r=null;
+    if(!r){
+      r={id:wiersze.length,nick:g.n,bylo:poprawnyLvl(g)?g.l:null,jest:poprawnyLvl(g)?g.l:null,delta:0,od:sn.ts,do:sn.ts,aktywny:true,dolaczyl:!first,powroty:0,pewne:!collision&&!!key,liczbaKrokow:0,szczyt:poprawnyLvl(g)?g.l:null,m:g.m,miejsceStart:first?g.m:null};
+      wiersze.push(r);
+      if(!collision&&key)known.set(key,r);
+    }else{
+      r.powroty++;r.aktywny=true;r.nick=g.n;r.jest=poprawnyLvl(g)?g.l:null;r.do=sn.ts;r.m=g.m;r.szczyt=r.jest;
+    }
+    if(collision){r.pewne=false;if(key)known.delete(key);}
+    return r;
+  };
+  const initial=s[0].gracze||[],g0=grupyGraczy(initial);
+  initial.forEach((g,i)=>active.set(i,start(g,s[0],true,(g0.get(normGracza(g.n))||[]).length!==1)));
+  for(let i=1;i<s.length;i++){
+    const prev=s[i-1],next=s[i],B=next.gracze||[],groups=grupyGraczy(B),p=porownaj(prev,next),current=new Map();
+    const flagsA=new Set(p.niepewne.flatMap(x=>x.ai)),flagsB=new Set(p.niepewne.flatMap(x=>x.bi));
+    p.niepewne.forEach(x=>niepewne.push({...x,od:prev.ts,do:next.ts}));
+    let org=0;
+    for(const z of p.zmiany){
+      const r=active.get(z.ai),g=B[z.bi];if(!r)throw Error("Brak ścieżki gracza");
+      r.nick=g.n;r.jest=poprawnyLvl(g)?g.l:null;r.do=next.ts;r.m=g.m;r.aktywny=true;
+      if(z.pewne&&r.szczyt!==null){
+        // Po spadku odczytu nie doliczamy ponownie odzyskania tej samej wartości.
+        const gain=Math.max(0,g.l-r.szczyt);
+        r.delta+=gain;org+=gain;r.liczbaKrokow++;
+        if(z.delta<0||g.l<r.szczyt)r.pewne=false;
+        r.szczyt=Math.max(r.szczyt,g.l);
+      }else{
+        r.pewne=false;
+        if(poprawnyLvl(g))r.szczyt=Math.max(r.szczyt??g.l,g.l);
+      }
+      current.set(z.bi,r);
+    }
+    for(const g of p.odeszli){
+      const r=active.get(g.i);if(r){r.aktywny=false;if(flagsA.has(g.i))r.pewne=false;}
+      odeszli.push({...g,ts:next.ts,niepewny:flagsA.has(g.i)});
+    }
+    // Kolizja w poprzednim lub aktualnym pomiarze nie może scalić dwóch ścieżek.
+    for(const hint of p.niepewne)if(hint.typ==="kolizja")for(const name of [...hint.a,...hint.b])known.delete(normGracza(name));
+    for(const g of p.nowi){
+      const key=normGracza(g.n),collision=(groups.get(key)||[]).length!==1;
+      const r=start(g,next,false,collision);
+      if(flagsB.has(g.i))r.pewne=false;
+      current.set(g.i,r);nowi.push({...g,ts:next.ts,niepewny:flagsB.has(g.i)});
+    }
+    active=current;
+    const baza=mocSnapshotu(prev);
+    kroki.push({od:prev.ts,do:next.ts,org,baza,pct:baza?org/baza*100:0,nowi:p.nowi.length,odeszli:p.odeszli.length,mocNowych:p.nowi.reduce((t,x)=>t+(poprawnyLvl(x)?x.l:0),0),mocOdeszlych:p.odeszli.reduce((t,x)=>t+(poprawnyLvl(x)?x.l:0),0),deltaMoc:p.deltaMoc,niepewne:p.niepewne.length});
   }
-  return kroki;
+  return {wiersze,kroki,nowi,odeszli,niepewne,deltaMoc:mocSnapshotu(s[s.length-1])-mocSnapshotu(s[0])};
 }
+export function krokiOrganiczne(gang,odTs){return sledzGraczy(gang,odTs).kroki;}
 
 export function wzrostOrganiczny(gang, odTs) {
   const kroki = krokiOrganiczne(gang, odTs);
@@ -271,19 +320,17 @@ export function serieOrganiczna(gang, odTs) {
   return punkty;
 }
 
-// przyrost każdego gracza (po tożsamości, nie po miejscu) między początkiem okresu a ostatnim zdjęciem
-// zwraca mapę znormalizowany nick -> {delta, pewne, miejsceStart}
-export function przyrostyGraczy(gang, odTs) {
-  const s = odKtorego(gang, odTs);
-  if (s.length < 2) return null;
-  const pierwszy = s[0], ostatni = s[s.length - 1];
-  const r = porownaj(pierwszy, ostatni);
-  const mapa = {};
-  r.zmiany.forEach((z) => { mapa[normNazwa(z.nick)] = { delta: z.delta, pewne: z.pewne, bylo: z.bylo }; });
-  const poz = {};
-  [...(pierwszy.gracze || [])].sort((a, b) => b.l - a.l).forEach((g, i) => { poz[normNazwa(g.n)] = i + 1; });
-  r.zmiany.forEach((z) => { const k = normNazwa(z.nick); const p = poz[normNazwa(z.nickPoprzedni)]; if (mapa[k]) mapa[k].miejsceStart = p; });
-  return { mapa, od: pierwszy.ts, do: ostatni.ts, nowi: r.nowi.map((x) => normNazwa(x.n)) };
+// Pojedynki 1:1: aktualni gracze, ta sama suma co w tabeli i rankingu.
+// Klucz aktualnego miejsca jest lokalny dla ostatniego snapshotu, nie identyfikuje osoby w czasie.
+export function przyrostyGraczy(gang,odTs){
+  const s=odKtorego(gang,odTs);if(s.length<2)return null;
+  const {wiersze}=sledzGraczy(gang,odTs),mapaPoMiejscu=Object.create(null);
+  for(const r of wiersze.filter(r=>r.aktywny)){
+    const k=String(r.m);
+    if(Object.prototype.hasOwnProperty.call(mapaPoMiejscu,k))mapaPoMiejscu[k]=null;
+    else mapaPoMiejscu[k]={delta:r.liczbaKrokow?r.delta:null,pewne:r.pewne,bylo:r.bylo,miejsceStart:r.miejsceStart,nowy:r.dolaczyl,powroty:r.powroty};
+  }
+  return {mapaPoMiejscu,od:s[0].ts,do:s[s.length-1].ts};
 }
 
 // dopasowanie gangu po nazwie (do wskazania istniejącego gangu przy nowym screenie)
