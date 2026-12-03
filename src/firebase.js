@@ -954,7 +954,10 @@ const aktywnyRef = id => id === LEGACY_SEZON ? POROWNANIE_DOC : sezonRef(id);
 const odczytSezonow = snap => {
   if (!snap.exists()) return {aktywny: LEGACY_SEZON, historia: []};
   const d = snap.data();
-  if (typeof d.aktywny !== "string" || !/^[a-zA-Z0-9_-]+$/.test(d.aktywny) || !Array.isArray(d.historia)) throw new Error("Nieprawidłowy indeks sezonów GANGI.");
+  const poprawneId = id => typeof id==="string" && /^[a-zA-Z0-9_-]{1,128}$/.test(id);
+  if (!poprawneId(d.aktywny) || !Array.isArray(d.historia) ||
+    d.historia.some(s=>!poprawneId(s?.id)||s.id===d.aktywny||!Number.isSafeInteger(s.zakonczono)||s.zakonczono<=0||s.zakonczono>8640000000000000||!Number.isSafeInteger(s.gangow)||s.gangow<0) ||
+    new Set(d.historia.map(s=>s.id)).size!==d.historia.length) throw new Error("Nieprawidłowy indeks sezonów GANGI.");
   return d;
 };
 export function subscribeSezonyGangow(callback, onError) {
@@ -1070,7 +1073,7 @@ export async function przywrocKopieGangowDoHistorii(kopia) {
   const znacznikOk = n => Number.isSafeInteger(n) && n > 0 && n <= 8640000000000000;
   if (kopia?.typ !== "family-gangi" || kopia.wersja !== 1 || !znacznikOk(kopia.data) || !mapa(kopia.aktualny) || !Array.isArray(kopia.historia) || kopia.historia.length > 100) throw new Error("Nieprawidłowa lub zbyt duża kopia GANGI.");
   const sezony = [{...kopia.aktualny,zakonczono:kopia.data},...kopia.historia];
-  if (new Set(sezony.map(s=>s?.id)).size !== sezony.length || sezony.some(s=>!idOk(s?.id) || !znacznikOk(s.zakonczono) || !mapa(s.gangi) || Object.entries(s.gangi).some(([id,g])=>!idOk(id) || !mapa(g) || g.id!==id || typeof g.nazwa!=="string" || !Array.isArray(g.snapshoty) || g.snapshoty.some(x=>!mapa(x)||typeof x.data!=="string"||!Array.isArray(x.gracze))))) throw new Error("Nieprawidłowe dane sezonów w kopii.");
+  if (new Set(sezony.map(s=>s?.id)).size !== sezony.length || sezony.some(s=>!idOk(s?.id) || !znacznikOk(s.zakonczono) || !mapa(s.gangi) || Object.entries(s.gangi).some(([id,g])=>typeof id!=="string" || !id || id.length>200 || ["__proto__","constructor","prototype"].includes(id) || !mapa(g) || g.id!==id || typeof g.nazwa!=="string" || !Array.isArray(g.snapshoty) || g.snapshoty.some(x=>!mapa(x)||typeof x.data!=="string"||!Array.isArray(x.gracze))))) throw new Error("Nieprawidłowe dane sezonów w kopii.");
   const doImportu = sezony.filter(s=>Object.keys(s.gangi).length).map(s=>({
     ...s, nowyId:doc(collection(db,"gang")).id, importKey:kopia.data+":"+s.id
   }));

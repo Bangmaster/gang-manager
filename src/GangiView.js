@@ -378,13 +378,14 @@ function KrzywaDzwonowa({ gang }) {
   );
 }
 
-export default function GangiView({ isAdmin }) {
+const liveSubscriptions = {seasons:subscribeSezonyGangow,season:subscribePorownanieSezon};
+export default function GangiView({ isAdmin, subscriptions=liveSubscriptions }) {
   const [index, setIndex] = useState(null);
   const [wybrany, setWybrany] = useState("");
   const [blad, setBlad] = useState("");
   const [kopiaBusy,setKopiaBusy] = useState(false);
   const [kopiaInfo,setKopiaInfo] = useState("");
-  useEffect(()=>subscribeSezonyGangow(x=>{setIndex(x);setBlad("");},e=>{setIndex(null);setBlad(e.message);}),[]);
+  useEffect(()=>subscriptions.seasons(x=>{setIndex(x);setBlad("");},e=>{setIndex(null);setBlad(e.message);}),[subscriptions]);
   const archiwum = index?.historia.find(s=>s.id===wybrany);
   const sezon = archiwum?.id || index?.aktywny;
   const eksportuj = async () => {
@@ -434,11 +435,11 @@ export default function GangiView({ isAdmin }) {
     </details>}
     {blad ? <div role="alert">{blad}</div> : !index ? <div>Ładowanie sezonów…</div> :
       wybrany && !archiwum ? <div style={karta}>Brak zakończonych sezonów lub wybierz sezon z listy.</div> :
-      <GangiSezon key={(archiwum?"archive:":"active:")+sezon} sezon={sezon} archiwalny={!!archiwum} isAdmin={isAdmin&&!archiwum}/>}
+      <GangiSezon key={(archiwum?"archive:":"active:")+sezon} sezon={sezon} archiwalny={!!archiwum} isAdmin={isAdmin&&!archiwum} subscriptions={subscriptions}/>}
   </div>;
 }
 
-function GangiSezon({ isAdmin, sezon, archiwalny }) {
+function GangiSezon({ isAdmin, sezon, archiwalny, subscriptions }) {
   const [gangi, setGangi] = useState({});
   const [gotowe, setGotowe] = useState(false);
   const [blad, setBlad] = useState("");
@@ -452,7 +453,7 @@ function GangiSezon({ isAdmin, sezon, archiwalny }) {
   const [otwarty, setOtwarty] = useState(null);
   const [rywalId, setRywalId] = useState("");
 
-  useEffect(() => subscribePorownanieSezon(sezon, archiwalny, x=>{setGangi(x);setGotowe(true);setBlad("");}, e=>{setGotowe(false);setBlad(e.message);}), [sezon,archiwalny]);
+  useEffect(() => subscriptions.season(sezon, archiwalny, x=>{setGangi(x);setGotowe(true);setBlad("");}, e=>{setGotowe(false);setBlad(e.message);}), [sezon,archiwalny,subscriptions]);
 
   const lista = useMemo(() => Object.values(gangi), [gangi]);
   const odTs = okresOd ? L.dataNaTs(okresOd) : null;
@@ -635,7 +636,7 @@ function GangiSezon({ isAdmin, sezon, archiwalny }) {
             <>
               <div style={{ ...karta, marginBottom: 8 }}>
                 <span style={{ fontSize: 12, color: "var(--muted)" }}>Porównaj nasz gang 1:1 z: </span>
-                <select value={rywalId} onChange={(e) => setRywalId(e.target.value)} style={pole}>
+                <select value={rywalId} onChange={(e) => setRywalId(e.target.value)} style={{...pole,maxWidth:"100%"}}>
                   <option value="">— wybierz gang —</option>
                   {lista.filter((g) => !g.nasz).map((g) => <option key={g.id} value={g.id}>{g.nazwa}</option>)}
                 </select>

@@ -319,3 +319,13 @@ test("GANGI JSON copy exports all seasons and recovery never overwrites active o
   await assert.rejects(api.przywrocKopieGangowDoHistorii({...copy,historia:[{id:"bad",zakonczono:copy.data,gangi:{broken:{id:"other"}}}]}));
   assert.deepEqual(await read(indeksSezonow),index);
 });
+
+test("GANGI backup accepts Unicode gang identifiers produced by name normalization",async()=>{
+  const unicode={...rivalGang,id:"東京_abc",nazwa:"東京"};
+  await setDoc(porownanieRef,{gangi:{[unicode.id]:unicode}});
+  const copy=await api.pobierzKopieGangow();
+  assert.equal(await api.przywrocKopieGangowDoHistorii(copy),1);
+  const index=await read(indeksSezonow);
+  assert.equal(index.aktywny,"legacy");
+  assert.deepEqual((await read(sezonGangow(index.historia[0].id))).gangi,{[unicode.id]:unicode});
+});
