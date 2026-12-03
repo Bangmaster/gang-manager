@@ -89,7 +89,7 @@ function MirrorFixture(){
   setWrites(n=>n+1);
  };
  return <main style={{padding:8,color:"#ddd","--accent":"#ffd700","--text":"#ddd","--border":"#57451c","--card":"#17171e","--card-solid":"#17171e","--muted":"#aaa"}}>
- <header className="gm-header" style={{background:"#080808",backgroundImage:GAME_MIRROR_HEADER_IMAGE,backgroundSize:"100% 100%, auto 100%",backgroundPosition:"center, right center",backgroundRepeat:"no-repeat",padding:12,borderBottom:"2px solid #b8860b",minHeight:70}}><strong style={{color:"#f3d37b"}}>⚔ FAMILY — MENADŻER</strong><p style={{fontSize:12}}>GAME MIRROR · dane testowe</p></header>
+ <header className="gm-header" style={{backgroundColor:"#080808",backgroundImage:GAME_MIRROR_HEADER_IMAGE,backgroundSize:"100% 100%, auto 100%",backgroundPosition:"center, right center",backgroundRepeat:"no-repeat",padding:12,borderBottom:"2px solid #b8860b",minHeight:70}}><strong style={{color:"#f3d37b"}}>⚔ FAMILY — MENADŻER</strong><p style={{fontSize:12}}>GAME MIRROR · dane testowe</p></header>
  <output data-testid="writes">{writes}</output>
  <DaneView talie={mirrorDecks} czlonkowie={roster} czlonkowieOryg={roster} typWymiany="złote" posiadane={posiadane} duplikaty={duplikaty} zalogowany={{rola:role,login:"MarTur"}} zapiszKarte={save}/>
  </main>;

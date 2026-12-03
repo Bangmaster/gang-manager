@@ -1027,7 +1027,7 @@ function App() {
       )}
 
       <div className={zakładka==="dane"?"gm-header":undefined} style={{
-        background:"rgba(0,0,0,0.95)",
+        backgroundColor:"rgba(0,0,0,0.95)",
         backgroundImage:zakładka==="dane"?GAME_MIRROR_HEADER_IMAGE:undefined,
         backgroundSize:zakładka==="dane"?"100% 100%, auto 100%":undefined,
         backgroundPosition:zakładka==="dane"?"center, right center":undefined,
