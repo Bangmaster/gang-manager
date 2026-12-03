@@ -2,8 +2,8 @@ import React, { useState, useEffect, useRef, useMemo, startTransition } from "re
 
 import { createPortal } from "react-dom";
 import "./gangStyles.css";
-import { withConfirmationWrite } from "./versionGuard";
-import { loadGangData, saveGangData, subscribeGangData, setCardField, setStructure, ustawPotwierdzenie, ustawWymianyAktywnej, zapiszRozpiske, logiRozpiski, brakujaceLogiRozpiski, dodajWalkeAtomowo, edytujWalkiAtomowo, setOnline, setOffline, subscribeOnline, zapiszKalendarz, subscribeKalendarz, zapiszLog, subscribeLogi, getFingerprint, pobierzFingerprinty, zapiszFingerprint, zapiszHistorieWymian, pobierzHistorieWymian, subscribeHistoria, obliczLicznikOtrzymanych, zablokujUrządzenie, odblokujUrządzenie, pobierzZablokowane, subscribeZablokowane, zapiszArchiwumWalk, subscribeArchiwumWalk, zapiszWiadomosc, subscribeChat, pobierzPelnyBackup, przywrocPelnyBackup, zapiszAutoBackup, zapiszKartyHurtem, pobierzListeBackupow, przywrocAutoBackup, zapiszPin, sprawdzPin, maPin, resetujPin, pobierzStatusyPinow, registerFCMToken, unregisterFCMToken, onForegroundMessage, loadEventData, setEventCardField, setEventStructure, subscribeEventData } from "./firebase"; // eslint-disable-line no-unused-vars
+import { withConfirmationWrite, withProtectedOperation } from "./versionGuard";
+import { resetSezonAtomowo, subscribeSezonyGangow, loadGangData, saveGangData, subscribeGangData, setCardField, setStructure, ustawPotwierdzenie, ustawWymianyAktywnej, zapiszRozpiske, logiRozpiski, brakujaceLogiRozpiski, dodajWalkeAtomowo, edytujWalkiAtomowo, setOnline, setOffline, subscribeOnline, zapiszKalendarz, subscribeKalendarz, zapiszLog, subscribeLogi, getFingerprint, pobierzFingerprinty, zapiszFingerprint, zapiszHistorieWymian, pobierzHistorieWymian, subscribeHistoria, obliczLicznikOtrzymanych, zablokujUrządzenie, odblokujUrządzenie, pobierzZablokowane, subscribeZablokowane, zapiszArchiwumWalk, subscribeArchiwumWalk, zapiszWiadomosc, subscribeChat, pobierzPelnyBackup, przywrocPelnyBackup, zapiszAutoBackup, zapiszKartyHurtem, pobierzListeBackupow, przywrocAutoBackup, zapiszPin, sprawdzPin, maPin, resetujPin, pobierzStatusyPinow, registerFCMToken, unregisterFCMToken, onForegroundMessage, loadEventData, setEventCardField, setEventStructure, subscribeEventData } from "./firebase"; // eslint-disable-line no-unused-vars
 import OcrView from "./OcrView";
 import WalkiView from "./WalkiView";
 import GangiView from "./GangiView";
@@ -4145,7 +4145,7 @@ function TestyView({daneEvent=null,talie,czlonkowie,posiadane,duplikaty,zapiszKa
       {tryb==="szybkie"&&<SzybkieWprowadzanie talie={talie} czlonkowie={czlonkowie} posiadane={posiadane} duplikaty={duplikaty} zapiszKarte={zapiszKarte} wybranaOsoba={wybranaOsoba} setWybranaOsoba={setWybranaOsoba} wybranaTalia={wybranaTalia} setWybranaTalia={setWybranaTalia}/>}
       {tryb==="postep"&&<PostepSezonu talie={talie} czlonkowie={czlonkowie} posiadane={posiadane}/>}
       {tryb==="historia"&&<HistoriaWymian pokazLogi={zalogowany.rola==="admin"} zapiszStrukture={zapiszStrukture} aktywnaWymiana={aktywnaWymiana} czlonkowie={czlonkowie}/>}
-      {tryb==="reset"&&<ResetSezonu talie={talie} czlonkowie={czlonkowie} zapiszStrukture={zapiszStrukture} walki={dane.walki||[]}/>}
+      {tryb==="reset"&&<ResetSezonu talie={talie} czlonkowie={czlonkowie} kto={zalogowany?.login}/>}
       {tryb==="backup"&&<><BackupDanych dane={dane} zapiszStrukture={zapiszStrukture}/><ImportSkanu dane={dane} daneEvent={daneEvent}/></>}
       {tryb==="push"&&<PowiadomieniaPush zalogowany={zalogowany} isAdmin={isAdmin} historiaPush={historiaPush}/>}
       {tryb==="duple"&&<DupleView czlonkowie={czlonkowie} talie={talie} duplikaty={duplikaty}/>}
@@ -5104,40 +5104,23 @@ To NADPISZE wszystkie obecne dane gangu!`
 // ============================================================
 // RESET SEZONU
 // ============================================================
-function ResetSezonu({talie,czlonkowie,zapiszStrukture,walki=[]}) {
-  const [krok,setKrok]=useState(0); // 0=info, 1=potwierdzenie, 2=sukces
+function ResetSezonu({talie,czlonkowie,kto}) {
+  const [krok,setKrok]=useState(0);
   const [resetujace,setResetujace]=useState(false);
+  const [sezon,setSezon]=useState(null);
+  const [oczekiwany,setOczekiwany]=useState(null);
+  const [blad,setBlad]=useState("");
+  const blokada=useRef(false);
+  useEffect(()=>subscribeSezonyGangow(x=>setSezon(x.aktywny),e=>{setSezon(null);setBlad(e.message);}),[]);
 
   const wykonajReset=async()=>{
-    setResetujace(true);
-    // Przenieś aktualne walki do archiwum przed kasowaniem
-    if (walki && walki.length > 0) {
-      const dataSezonu = new Date().toLocaleDateString("pl-PL");
-      await zapiszArchiwumWalk({
-        sezon: dataSezonu,
-        data: Date.now(),
-        walki: walki,
-      });
-    }
-    await zapiszStrukture("posiadane",{});
-    await zapiszStrukture("duplikaty",{});
-    await zapiszStrukture("aktywnaWymiana",null);
-    await zapiszStrukture("walki",[]);
-    // Kasuj nazwy talii i kart, ale zachowaj nagrody K1/K2
-    const talieZachowaneNagrody = talie.map(t => ({
-      id: t.id,
-      numer: t.numer,
-      nazwa: "",
-      nagroda_amunicja: t.nagroda_amunicja || 0,
-      nagroda_amunicja_k2: t.nagroda_amunicja_k2,
-      nagroda_amunicja_k3: t.nagroda_amunicja_k3,
-      nagroda_amunicja_k4: t.nagroda_amunicja_k4,
-      nagroda_amunicja_k5: t.nagroda_amunicja_k5,
-      karty: [],
-    }));
-    await zapiszStrukture("talie", talieZachowaneNagrody);
-    setResetujace(false);
-    setKrok(2);
+    if(blokada.current || !oczekiwany || oczekiwany!==sezon)return;
+    blokada.current=true;setResetujace(true);setBlad("");
+    try {
+      await withProtectedOperation(()=>resetSezonAtomowo(oczekiwany,kto));
+      setKrok(2);
+    } catch(e) {setBlad(e.message||"Nie udało się wykonać resetu.");}
+    finally {blokada.current=false;setResetujace(false);}
   };
 
   const kartyCount=talie.reduce((s,t)=>s+t.karty.length,0);
@@ -5146,7 +5129,7 @@ function ResetSezonu({talie,czlonkowie,zapiszStrukture,walki=[]}) {
     <div style={{textAlign:"center",padding:30}}>
       <div style={{fontSize:40,marginBottom:10}}>🎉</div>
       <div style={{fontSize:16,fontWeight:"bold",color:"#0c6",marginBottom:8}}>Reset sezonu zakończony!</div>
-      <div style={{fontSize:12,color:"var(--muted)",marginBottom:16}}>Reset zakończony. Nagrody za talie zachowane. Wgraj nowe karty przez OCR w zakładce ⚙️ Talie.</div>
+      <div style={{fontSize:12,color:"var(--muted)",marginBottom:16}}>Reset zakończony. Statystyki GANGI i walki zachowano w historii. Wgraj nowe karty przez OCR w zakładce ⚙️ Talie.</div>
       <button onClick={()=>setKrok(0)} style={{padding:"8px 16px",background:"rgba(255,215,0,0.15)",border:"1px solid #b8860b",borderRadius:6,color:"var(--accent)",cursor:"pointer",fontSize:12}}>
         ← Wróć
       </button>
@@ -5160,18 +5143,21 @@ function ResetSezonu({talie,czlonkowie,zapiszStrukture,walki=[]}) {
         Zostaną wymazane:<br/>
         • <strong style={{color:"#f55"}}>Wszystkie posiadane karty i duplikaty</strong><br/>
         • <strong style={{color:"#f55"}}>Nazwy talii i kart ({talie.length} talii, {kartyCount} kart)</strong><br/>
-        • Aktywna wymiana<br/><br/>
+        • Aktywna wymiana (zapis w historii)<br/>
+        • Bieżące statystyki GANGI i WALKI (przeniesione do historii)<br/><br/>
         Zostaną zachowane:<br/>
         • <strong style={{color:"#0c6"}}>Nagrody za talie K1 i K2</strong><br/>
         • Członkowie gangu<br/>
-        • Historia walk<br/><br/>
+        • Historia walk i statystyk GANGI<br/><br/>
         <strong>Tej operacji nie można cofnąć!</strong>
+        {blad&&<div role="alert" style={{color:"#f55",marginTop:8}}>{blad}</div>}
+        {sezon!==oczekiwany&&<div role="alert">Sezon się zmienił. Anuluj i odśwież widok.</div>}
       </div>
       <div style={{display:"flex",gap:8}}>
-        <button onClick={wykonajReset} disabled={resetujace} style={{flex:1,padding:12,background:"linear-gradient(135deg,#f55,#f00)",border:"none",borderRadius:8,color:"#fff",fontWeight:"bold",cursor:"pointer",fontSize:13}}>
+        <button onClick={wykonajReset} disabled={resetujace||!sezon||sezon!==oczekiwany} style={{flex:1,padding:12,background:"linear-gradient(135deg,#f55,#f00)",border:"none",borderRadius:8,color:"#fff",fontWeight:"bold",cursor:"pointer",fontSize:13}}>
           {resetujace?"⏳ Resetuję...":"🗑️ TAK, resetuj sezon"}
         </button>
-        <button onClick={()=>setKrok(0)} style={{padding:"12px 20px",background:"var(--card)",border:"1px solid #333",borderRadius:8,color:"var(--muted)",cursor:"pointer",fontSize:13}}>
+        <button disabled={resetujace} onClick={()=>setKrok(0)} style={{padding:"12px 20px",background:"var(--card)",border:"1px solid #333",borderRadius:8,color:"var(--muted)",cursor:"pointer",fontSize:13}}>
           Anuluj
         </button>
       </div>
@@ -5188,7 +5174,8 @@ function ResetSezonu({talie,czlonkowie,zapiszStrukture,walki=[]}) {
           • Wszystkie posiadane karty i duplikaty<br/>
           • Nazwy talii i kart (nowy sezon = nowe karty)<br/>
           • Aktywna wymiana<br/>
-          • Walki bieżącego sezonu (przeniesione do archiwum)<br/><br/>
+          • Walki bieżącego sezonu (przeniesione do archiwum)<br/>
+          • Statystyki GANGI (przeniesione do historii)<br/><br/>
           <strong style={{color:"#aaa"}}>Co zostanie zachowane:</strong><br/>
           • <strong style={{color:"#0c6"}}>Nagrody za talie K1 i K2</strong><br/>
           • <strong style={{color:"#0c6"}}>Historia walk → zakładka Poprzednie sezony</strong><br/>
@@ -5196,7 +5183,8 @@ function ResetSezonu({talie,czlonkowie,zapiszStrukture,walki=[]}) {
           • Kalendarz eventów
         </div>
       </div>
-      <button onClick={()=>setKrok(1)} style={{width:"100%",padding:14,background:"rgba(255,50,50,0.15)",border:"2px solid #f5544455",borderRadius:10,color:"#f55",cursor:"pointer",fontSize:14,fontWeight:"bold"}}>
+      {blad&&<div role="alert" style={{color:"#f55"}}>{blad}</div>}
+      <button disabled={!sezon} onClick={()=>{setOczekiwany(sezon);setBlad("");setKrok(1);}} style={{width:"100%",padding:14,background:"rgba(255,50,50,0.15)",border:"2px solid #f5544455",borderRadius:10,color:"#f55",cursor:"pointer",fontSize:14,fontWeight:"bold"}}>
         🔄 Rozpocznij reset sezonu
       </button>
     </div>

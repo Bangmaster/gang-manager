@@ -225,3 +225,63 @@ test("Stale history edit does not erase new battle",async()=>{
   assert.equal(await api.edytujWalkiAtomowo(current,[]),true);
   assert.deepEqual((await read(mainRef)).walki,[]);
 });
+
+
+// GANGI seasonal isolation: always local emulator (see module guard above).
+const porownanieRef=doc(db,"gang","porownanie");
+const indeksSezonow=doc(db,"gang","porownanie_sezony");
+const sezonGangow=id=>doc(db,"gang","porownanie_sezon_"+id);
+const familyGang={id:"fam",nazwa:"FAMILY",nasz:true,snapshoty:[{data:"2026-11-25",ts:1795564800000,moc:100,gracze:[{m:1,n:"Test",l:100}]}]};
+const rivalGang={...familyGang,id:"rival",nazwa:"RIVAL",nasz:false};
+test("GANGI first reset archives exact server data, resets common season and isolates legacy writes",async()=>{
+  await setDoc(porownanieRef,{gangi:{fam:familyGang,rival:rivalGang}});
+  const id=await api.resetSezonAtomowo("legacy","tester");
+  assert.deepEqual((await read(sezonGangow("legacy"))).gangi,{fam:familyGang,rival:rivalGang});
+  assert.deepEqual((await read(sezonGangow(id))).gangi,{});
+  const m=await read(mainRef);
+  assert.deepEqual(m.walki,[]);assert.deepEqual(m.archiwumWalk[0].walki,main.walki);
+  assert.deepEqual(m.posiadane,{});assert.deepEqual(m.duplikaty,{});assert.deepEqual(m.czlonkowie,main.czlonkowie);
+  assert.deepEqual(await read(eventRef),event);
+  await setDoc(porownanieRef,{gangi:{fam:{...familyGang,nazwa:"OLD CLIENT"}}});
+  assert.deepEqual((await read(sezonGangow("legacy"))).gangi.fam,familyGang);
+  assert.deepEqual((await read(sezonGangow(id))).gangi,{});
+  assert.equal(await api.zapiszGangPorownanie(familyGang,"legacy",familyGang),false);
+  assert.equal(await api.zapiszGangPorownanie(familyGang,id,null),true);
+  assert.equal(await api.zapiszGangPorownanie(rivalGang,id,null),true);
+  const second=await api.resetSezonAtomowo(id,"tester");
+  assert.deepEqual((await read(sezonGangow(id))).gangi,{fam:familyGang,rival:rivalGang});
+  assert.deepEqual((await read(sezonGangow(second))).gangi,{});
+  assert.deepEqual((await read(indeksSezonow)).historia.map(s=>s.id),[id,"legacy"]);
+  await assert.rejects(api.resetSezonAtomowo(id,"tester"));
+  await assert.rejects(api.resetSezonAtomowo(second,"tester"));
+});
+test("GANGI concurrent resets commit at most one transition",async()=>{
+  await setDoc(porownanieRef,{gangi:{fam:familyGang}});
+  const result=await Promise.allSettled([api.resetSezonAtomowo("legacy","a"),api.resetSezonAtomowo("legacy","b")]);
+  assert.equal(result.filter(x=>x.status==="fulfilled").length,1);
+  assert.equal((await read(indeksSezonow)).historia.length,1);
+  assert.equal((await read(mainRef)).archiwumWalk.length,1);
+});
+test("GANGI concurrent writes preserve distinct gangs and reject stale edits",async()=>{
+  assert.deepEqual(await Promise.all([api.zapiszGangPorownanie(familyGang,"legacy",null),api.zapiszGangPorownanie(rivalGang,"legacy",null)]),[true,true]);
+  const edited={...familyGang,nazwa:"FAMILY EDIT"};
+  assert.equal(await api.zapiszGangPorownanie(edited,"legacy",familyGang),true);
+  assert.equal(await api.usunGangPorownanie("fam","legacy",familyGang),false);
+  assert.equal(await api.zapiszGangPorownanie({...rivalGang,nasz:true},"legacy",rivalGang),true);
+  const map=(await read(porownanieRef)).gangi;
+  assert.equal(map.fam.nasz,false);assert.equal(map.rival.nasz,true);
+});
+test("GANGI reset preserves exchange audit and rewards; invalid archive index blocks all writes",async()=>{
+  await setDoc(mainRef,{...main,talie:[{id:"t",numer:1,nazwa:"old",karty:[],nagroda_amunicja:10,nagroda_amunicja_k5:50}],aktywnaWymiana:{idRozpiski:"test",data:"2026-11-25",wymiany:[{od:"Test"}],potwierdzone:{Test:true}}});
+  await setDoc(porownanieRef,{gangi:{fam:familyGang}});
+  await setDoc(indeksSezonow,{aktywny:"legacy",historia:"invalid"});
+  const przed=await read(mainRef);
+  await assert.rejects(api.resetSezonAtomowo("legacy","tester"));
+  assert.deepEqual(await read(mainRef),przed);
+  assert.deepEqual((await read(porownanieRef)).gangi,{fam:familyGang});
+  await setDoc(indeksSezonow,{aktywny:"legacy",historia:[]});
+  await api.resetSezonAtomowo("legacy","tester");
+  const m=await read(mainRef);
+  assert.equal(m.talie[0].nagroda_amunicja_k5,50);assert.equal(m.talie[0].nazwa,"");assert.equal(m.aktywnaWymiana,null);
+  assert.equal(JSON.parse((await read(doc(db,"gang","historia"))).historia)[0].idRozpiski,"test");
+});

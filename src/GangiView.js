@@ -1,5 +1,6 @@
 import { useState, useEffect, useMemo } from "react";
-import { subscribePorownanie, zapiszGangPorownanie, usunGangPorownanie } from "./firebase";
+import { subscribeSezonyGangow, subscribePorownanieSezon, zapiszGangPorownanie, usunGangPorownanie } from "./firebase";
+import { withProtectedOperation } from "./versionGuard";
 import { wolajGeminiObraz, nastepnyKlucz } from "./WalkiView";
 import * as L from "./gangiLogika";
 
@@ -378,7 +379,31 @@ function KrzywaDzwonowa({ gang }) {
 }
 
 export default function GangiView({ isAdmin }) {
+  const [index, setIndex] = useState(null);
+  const [wybrany, setWybrany] = useState("");
+  const [blad, setBlad] = useState("");
+  useEffect(()=>subscribeSezonyGangow(x=>{setIndex(x);setBlad("");},e=>{setIndex(null);setBlad(e.message);}),[]);
+  const archiwum = index?.historia.find(s=>s.id===wybrany);
+  const sezon = archiwum?.id || index?.aktywny;
+  return <div>
+    <div style={{...karta,display:"flex",gap:8,flexWrap:"wrap"}}>
+      <button aria-pressed={!wybrany} style={{...przycisk("255,215,0"),minHeight:44}} onClick={()=>setWybrany("")}>⚔️ Aktualny sezon</button>
+      <button aria-pressed={!!wybrany} style={{...przycisk("255,215,0"),minHeight:44}} onClick={()=>setWybrany(index?.historia[0]?.id || "historia")}>📚 Historia sezonów</button>
+      {!!wybrany && !!index?.historia.length && <select aria-label="Wybierz zakończony sezon" value={archiwum?.id || ""} onChange={e=>setWybrany(e.target.value)} style={{...pole,width:"100%",minHeight:44}}>
+        <option value="" disabled>Wybierz sezon</option>
+        {index.historia.map(s=><option key={s.id} value={s.id}>{new Date(s.zakonczono).toLocaleString("pl-PL")} · {s.gangow} gangów</option>)}
+      </select>}
+    </div>
+    {blad ? <div role="alert">{blad}</div> : !index ? <div>Ładowanie sezonów…</div> :
+      wybrany && !archiwum ? <div style={karta}>Brak zakończonych sezonów lub wybierz sezon z listy.</div> :
+      <GangiSezon key={(archiwum?"archive:":"active:")+sezon} sezon={sezon} archiwalny={!!archiwum} isAdmin={isAdmin&&!archiwum}/>}
+  </div>;
+}
+
+function GangiSezon({ isAdmin, sezon, archiwalny }) {
   const [gangi, setGangi] = useState({});
+  const [gotowe, setGotowe] = useState(false);
+  const [blad, setBlad] = useState("");
   const [pliki, setPliki] = useState([]);
   const [analizuje, setAnalizuje] = useState(false);
   const [postep, setPostep] = useState("");
@@ -389,7 +414,7 @@ export default function GangiView({ isAdmin }) {
   const [otwarty, setOtwarty] = useState(null);
   const [rywalId, setRywalId] = useState("");
 
-  useEffect(() => subscribePorownanie(setGangi), []);
+  useEffect(() => subscribePorownanieSezon(sezon, archiwalny, x=>{setGangi(x);setGotowe(true);setBlad("");}, e=>{setGotowe(false);setBlad(e.message);}), [sezon,archiwalny]);
 
   const lista = useMemo(() => Object.values(gangi), [gangi]);
   const odTs = okresOd ? L.dataNaTs(okresOd) : null;
@@ -410,7 +435,7 @@ export default function GangiView({ isAdmin }) {
   const miejsceTempa = nasz?.w ? ranking.findIndex((w) => w.g.nasz) + 1 : null;
 
   const analizuj = async () => {
-    if (!pliki.length) return;
+    if (!isAdmin || !gotowe || !pliki.length) return;
     setAnalizuje(true);
     const odczyty = [];
     const uwagi = [];
@@ -433,6 +458,7 @@ export default function GangiView({ isAdmin }) {
   };
 
   const zapisz = async (kontrola) => {
+    if (!isAdmin || !gotowe || zapisuje) return;
     setZapisuje(true);
     const istn = podglad.gangId !== "nowy" ? gangi[podglad.gangId] : null;
     const ts = L.dataNaTs(podglad.data);
@@ -446,28 +472,30 @@ export default function GangiView({ isAdmin }) {
     const poprzednie = (istn?.snapshoty || []).filter((x) => x.data !== snap.data);
     const gang = { id, nazwa: podglad.nazwa.trim(), nasz: istn ? !!istn.nasz : !!podglad.nasz, snapshoty: [...poprzednie, snap].sort((a, b) => a.ts - b.ts) };
     // tylko jeden gang może być "nasz"
-    if (gang.nasz) await Promise.all(Object.values(gangi).filter((g) => g.nasz && g.id !== id).map((g) => zapiszGangPorownanie({ ...g, nasz: false })));
-    const ok = await zapiszGangPorownanie(gang);
+    const ok = await withProtectedOperation(()=>zapiszGangPorownanie(gang, sezon, istn || null));
     setZapisuje(false);
-    if (ok) { setPodglad(null); setOtwarty(id); } else alert("❌ Nie udało się zapisać. Spróbuj ponownie.");
+    if (ok) { setPodglad(null); setOtwarty(id); } else alert("❌ Sezon lub dane zmieniły się albo zapis nie powiódł się. Sprawdź aktualne dane przed ponowieniem.");
   };
 
   const usunSnapshot = async (g, data) => {
+    if(!isAdmin||!gotowe)return;
     if (!window.confirm(`Usunąć zdjęcie stanu z ${data} (${g.nazwa})?`)) return;
     const reszta = g.snapshoty.filter((x) => x.data !== data);
-    if (!reszta.length) { await usunGangPorownanie(g.id); return; }
-    await zapiszGangPorownanie({ ...g, snapshoty: reszta });
+    const ok = await withProtectedOperation(()=>!reszta.length ? usunGangPorownanie(g.id,sezon,g) : zapiszGangPorownanie({...g,snapshoty:reszta},sezon,g));
+    if (!ok) alert("Nie zapisano zmiany. Sprawdź aktualny sezon i dane.");
   };
 
   const usunGang = async (g) => {
+    if(!isAdmin||!gotowe)return;
     if (!window.confirm(`Usunąć gang „${g.nazwa}” razem z całą historią (${g.snapshoty.length} zdjęć stanu)? Tego nie da się cofnąć.`)) return;
-    await usunGangPorownanie(g.id);
-    setOtwarty(null);
+    const ok=await withProtectedOperation(()=>usunGangPorownanie(g.id,sezon,g));
+    if(ok)setOtwarty(null);else alert("Nie usunięto gangu. Sprawdź aktualne dane.");
   };
 
   const oznaczNasz = async (g) => {
-    await Promise.all(lista.filter((x) => x.nasz && x.id !== g.id).map((x) => zapiszGangPorownanie({ ...x, nasz: false })));
-    await zapiszGangPorownanie({ ...g, nasz: true });
+    if(!isAdmin||!gotowe)return;
+    const ok=await withProtectedOperation(()=>zapiszGangPorownanie({...g,nasz:true},sezon,g));
+    if(!ok)alert("Nie zapisano zmiany. Sprawdź aktualne dane.");
   };
 
   const ustawOkres = (dni) => {
@@ -477,12 +505,15 @@ export default function GangiView({ isAdmin }) {
     setOkresOd(`${t.getFullYear()}-${p(t.getMonth() + 1)}-${p(t.getDate())}`);
   };
 
+  if(blad)return <div role="alert" style={karta}>{blad}</div>;
+  if(!gotowe)return <div style={karta}>Ładowanie statystyk…</div>;
   return (
     <div>
+      {archiwalny&&<div style={karta}>🔒 Zakończony sezon · tylko odczyt</div>}
       <div style={{ ...karta, background: "rgba(255,215,0,0.05)", border: "1px solid #b8860b55" }}>
         <div style={{ fontSize: 15, fontWeight: "bold", color: "var(--accent)", marginBottom: 4 }}>📈 Porównanie gangów</div>
         <div style={{ fontSize: 11, color: "var(--muted)", lineHeight: 1.6 }}>
-          Wgrywaj screeny listy członków (zakładka CZŁONKOWIE) top gangów oraz naszego, mniej więcej raz w tygodniu. Moc gangu to suma poziomów graczy —
+          {archiwalny ? "Historyczne pomiary gangów. " : "Wgrywaj screeny listy członków (zakładka CZŁONKOWIE) top gangów oraz naszego, mniej więcej raz w tygodniu. "}Moc gangu to suma poziomów graczy —
           aplikacja sprawdza to przy każdym zdjęciu stanu i pokazuje, jak szybko rośniemy względem rywali.
         </div>
       </div>
@@ -503,7 +534,7 @@ export default function GangiView({ isAdmin }) {
       {podglad && <PodgladStanu podglad={podglad} setPodglad={setPodglad} gangi={gangi} onZapisz={zapisz} onAnuluj={() => setPodglad(null)} zapisuje={zapisuje} />}
 
       {lista.length === 0 ? (
-        <div style={{ textAlign: "center", padding: 30, color: "#666", fontSize: 13 }}>Brak danych. Wgraj pierwszy screen gangu (najlepiej od razu naszego i 2–3 gangów do porównania).</div>
+        <div style={{ textAlign: "center", padding: 30, color: "#666", fontSize: 13 }}>{archiwalny ? "Brak zapisanych pomiarów w tym sezonie." : "Brak danych nowego sezonu. Wgraj pierwszy screen gangu (najlepiej od razu naszego i 2–3 gangów do porównania)."}</div>
       ) : (
         <>
           <div style={karta}>

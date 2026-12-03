@@ -945,33 +945,100 @@ export async function zapiszKartyHurtem(zmiany, kregi = []) {
   return true;
 }
 
-// === PORÓWNANIE GANGÓW (zdjęcia stanu obcych gangów i naszego) ===
-// Osobny dokument, żeby nie rozpychać gang/main (limit 1 MB na dokument).
+// === GANGI 2.0: aktywny sezon i odrębne archiwa ===
 const POROWNANIE_DOC = doc(db, "gang", "porownanie");
-
-export function subscribePorownanie(callback) {
-  return onSnapshot(POROWNANIE_DOC, (snap) => {
-    callback(snap.exists() ? (snap.data().gangi || {}) : {});
-  }, (err) => console.error("Błąd subskrypcji porównania gangów:", err));
+const SEZONY_GANGOW_DOC = doc(db, "gang", "porownanie_sezony");
+const LEGACY_SEZON = "legacy";
+const sezonRef = id => doc(db, "gang", "porownanie_sezon_" + id);
+const aktywnyRef = id => id === LEGACY_SEZON ? POROWNANIE_DOC : sezonRef(id);
+const odczytSezonow = snap => {
+  if (!snap.exists()) return {aktywny: LEGACY_SEZON, historia: []};
+  const d = snap.data();
+  if (typeof d.aktywny !== "string" || !/^[a-zA-Z0-9_-]+$/.test(d.aktywny) || !Array.isArray(d.historia)) throw new Error("Nieprawidłowy indeks sezonów GANGI.");
+  return d;
+};
+export function subscribeSezonyGangow(callback, onError) {
+  return onSnapshot(SEZONY_GANGOW_DOC, {includeMetadataChanges:true}, snap => {
+    try { callback(odczytSezonow(snap)); } catch(e) { onError?.(e); }
+  }, onError);
+}
+export function subscribePorownanieSezon(id, archiwalny, callback, onError) {
+  return onSnapshot(archiwalny ? sezonRef(id) : aktywnyRef(id), snap => {
+    if (!snap.exists() && (archiwalny || id !== LEGACY_SEZON)) {
+      onError?.(new Error("Brak dokumentu sezonu GANGI.")); return;
+    }
+    callback(snap.data()?.gangi || {});
+  }, onError);
 }
 
-export async function zapiszGangPorownanie(gang) {
+// Porównanie całego oczekiwanego rekordu chroni również przed równoległą edycją
+// tego samego gangu. Zmiany innych gangów nie są nadpisywane.
+async function zmienGangPorownanie(id, nowy, sezon, przed) {
   try {
-    // zapis jednego gangu; tablica snapshotów jest zastępowana w całości
-    await setDoc(POROWNANIE_DOC, { gangi: { [gang.id]: gang } }, { merge: true });
-    return true;
-  } catch (e) {
-    console.error("Błąd zapisu porównania gangów:", e);
-    return false;
-  }
+    return await runTransaction(db, async tx => {
+      const index = odczytSezonow(await tx.get(SEZONY_GANGOW_DOC));
+      if (index.aktywny !== sezon) return false;
+      const ref = aktywnyRef(sezon), snap = await tx.get(ref);
+      if (!snap.exists() && sezon !== LEGACY_SEZON) return false;
+      const gangi = {...(snap.data()?.gangi || {})};
+      if (rowSignature(gangi[id] || null) !== rowSignature(przed || null)) return false;
+      if (nowy) {
+        if (nowy.nasz) for (const [k,g] of Object.entries(gangi)) {
+          if (k !== id && g.nasz) gangi[k] = {...g, nasz:false};
+        }
+        gangi[id] = nowy;
+      } else delete gangi[id];
+      if (snap.exists()) tx.update(ref, "gangi", gangi);
+      else tx.set(ref, {gangi});
+      return true;
+    });
+  } catch(e) { console.error("Błąd zapisu GANGI:",e); return false; }
 }
+export const zapiszGangPorownanie = (gang, sezon, przed) => zmienGangPorownanie(gang.id, gang, sezon, przed);
+export const usunGangPorownanie = (id, sezon, przed) => zmienGangPorownanie(id, null, sezon, przed);
 
-export async function usunGangPorownanie(id) {
-  try {
-    await updateDoc(POROWNANIE_DOC, new FieldPath("gangi", id), deleteField());
-    return true;
-  } catch (e) {
-    console.error("Błąd usuwania gangu z porównania:", e);
-    return false;
-  }
+// Wszystkie dotychczasowe operacje resetu oraz przełączenie GANGI w jednej transakcji.
+// Nie używać stanu React jako źródła archiwum. Identyfikator oczekiwany blokuje ponowienie
+// operacji po sukcesie oraz reset z drugiego, nieodświeżonego widoku.
+export async function resetSezonAtomowo(oczekiwany, kto) {
+  const nowyId = doc(collection(db,"gang")).id;
+  const data = Date.now(), dzien = new Date(data).toLocaleDateString("pl-PL");
+  return runTransaction(db, async tx => {
+    const main = await tx.get(GANG_DOC);
+    const index = odczytSezonow(await tx.get(SEZONY_GANGOW_DOC));
+    if (!main.exists() || !Array.isArray(main.data().talie)) throw new Error("Brak wiarygodnych danych głównych.");
+    if (index.aktywny !== oczekiwany) throw new Error("Sezon już się zmienił. Odśwież widok.");
+    const staryRef = aktywnyRef(index.aktywny);
+    const stary = await tx.get(staryRef);
+    if (!stary.exists() && index.aktywny !== LEGACY_SEZON) throw new Error("Brak dokumentu aktywnego sezonu.");
+    const d = main.data(), gangi = stary.data()?.gangi || {}, w = d.aktywnaWymiana;
+    const hs = w ? await tx.get(HISTORIA_DOC) : null;
+    const maDane = Object.keys(gangi).length || (d.walki||[]).length || w ||
+      Object.keys(d.posiadane||{}).length || Object.keys(d.duplikaty||{}).length ||
+      d.talie.some(t => t.nazwa || (t.karty||[]).length);
+    if (!maDane) throw new Error("Bieżący sezon jest pusty. Nie wykonano ponownego resetu.");
+    const talie = d.talie.map(t => {
+      const wynik = {id:t.id,numer:t.numer,nazwa:"",nagroda_amunicja:t.nagroda_amunicja||0,karty:[]};
+      for (const k of ["nagroda_amunicja_k2","nagroda_amunicja_k3","nagroda_amunicja_k4","nagroda_amunicja_k5"]) if (t[k] !== undefined) wynik[k]=t[k];
+      return Object.fromEntries(Object.entries(wynik).filter(([,v])=>v!==undefined));
+    });
+    const historia = [...index.historia];
+    if (Object.keys(gangi).length) {
+      // Legacy copy is detached from the path written by older app versions.
+      // Later seasons already have an independent document: no duplicate copy.
+      if (index.aktywny === LEGACY_SEZON) tx.set(sezonRef(LEGACY_SEZON), {gangi});
+      historia.unshift({id:index.aktywny, zakonczono:data, gangow:Object.keys(gangi).length});
+    }
+    if (w) {
+      const poprzednie = JSON.parse(hs.data()?.historia||"[]");
+      const wpis={id:data,idRozpiski:idRozpiski(w),data:w.data||new Date(data).toISOString(),typWymiany:w.typWymiany||"",wymiany:w.wymiany||[],potwierdzone:w.potwierdzone||{},potwierdzonychCount:Object.values(w.potwierdzone||{}).filter(Boolean).length,lacznieWymian:(w.wymiany||[]).length,logiPotwierdzen:logiRozpiski(w),zamknietaPrzez:String(kto||"nieznany"),powodZamkniecia:"zamkniecie"};
+      tx.set(HISTORIA_DOC,{historia:JSON.stringify([wpis,...poprzednie.filter(x=>x.idRozpiski!==wpis.idRozpiski)].slice(0,50))});
+    }
+    const archiwumWalk = [...(d.archiwumWalk||[])];
+    if ((d.walki||[]).length) archiwumWalk.push({sezon:dzien,data,walki:d.walki});
+    tx.update(GANG_DOC,{posiadane:{},duplikaty:{},aktywnaWymiana:null,walki:[],talie,archiwumWalk});
+    tx.set(sezonRef(nowyId),{gangi:{}});
+    tx.set(SEZONY_GANGOW_DOC,{aktywny:nowyId,historia,rozpoczeto:data});
+    return nowyId;
+  });
 }
