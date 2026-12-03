@@ -27,6 +27,18 @@ test("GAME MIRROR: order, stable controls, filters, roles and responsive grid",a
    const artwork=await page.evaluate(async()=>{const image=new Image();image.src="/static/game-mirror/header-noir.webp";await image.decode();return [image.naturalWidth,image.naturalHeight];});
    assert.deepEqual(artwork,[480,160]);
    assert.match(await page.locator(".gm-header").evaluate(e=>getComputedStyle(e).backgroundImage),/header-noir\.webp/);
+   const header=await page.locator(".gm-header").evaluate(e=>{
+    const title=e.querySelector(".gm-app-title"),copy=e.querySelector(".gm-header-copy"),actions=e.querySelector(".gm-header-actions");
+    const h=e.getBoundingClientRect(),t=title.getBoundingClientRect(),c=copy.getBoundingClientRect(),a=actions.getBoundingClientRect();
+    const st=getComputedStyle(title),hs=getComputedStyle(e);
+    return {color:st.color,fontSize:parseFloat(st.fontSize),letterSpacing:parseFloat(st.letterSpacing),titleFits:title.scrollWidth<=title.clientWidth+1,copyRight:c.right,actionsRight:a.right,titleRight:t.right,headerRight:h.right,reserve:parseFloat(hs.paddingRight)};
+   });
+   assert.equal(header.color,"rgb(255, 228, 154)");
+   assert.ok(header.titleFits&&header.letterSpacing<=.65,width+"px compact title");
+   if(width<800){
+    assert.ok(header.fontSize<=16&&header.reserve>=96,width+"px portrait lane");
+    assert.ok(Math.max(header.titleRight,header.copyRight,header.actionsRight)<=header.headerRight-header.reserve+1,width+"px header overlap");
+   }
    assert.deepEqual(await deck.locator(".gm-card-name").allTextContents(),["Karta 1","Karta 2","Karta 3","Bardzo długa nazwa karty","Karta 5","Karta 6","Karta 7","Karta 8","Karta 9"]);
    assert.ok(await page.evaluate(()=>document.documentElement.scrollWidth<=innerWidth+1),width+"px overflow");
    const columns=await page.locator(".gm-decks").evaluate(e=>getComputedStyle(e).gridTemplateColumns.split(" ").length);

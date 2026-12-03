@@ -32,7 +32,17 @@
 @media (pointer:fine) {.gm-ownership:hover:not([aria-disabled=true]) {background:rgba(255,255,255,.07);}}
 
 /* Static noir finish: no filters, loops, additional fonts or per-card images. */
-.gm-header {text-shadow:0 1px 2px #000;}
+.gm-header {box-sizing:border-box;padding:12px 16px;min-height:80px;text-shadow:0 1px 2px #000;background-size:100% 100%,auto 100%;background-position:center,right 220px center;background-repeat:no-repeat;}
+.gm-header-copy {min-width:0;max-width:calc(100% - 420px);overflow-wrap:anywhere;}
+.gm-app-title {font-size:17px;font-weight:bold;letter-spacing:.65px;line-height:1.2;color:#ffe49a;text-shadow:0 1px 2px #080808;}
+.gm-header-actions {min-width:0;flex-wrap:wrap;}
+@media (max-width:799px) {
+  /* Right-hand artwork lane: title, metadata and controls stay to its left. */
+  .gm-header {--gm-art-reserve:clamp(96px,29vw,132px);padding:10px var(--gm-art-reserve) 10px 12px;min-height:100px;background-size:100% 100%,clamp(216px,72vw,310px) auto;background-position:center,right center;}
+  .gm-header-copy,.gm-header-actions {flex:1 1 100%;max-width:100%;}
+  .gm-app-title {font-size:clamp(14px,3.8vw,16px);letter-spacing:.25px;}
+  .gm-header-copy > div:not(.gm-app-title) > span {max-width:100%;}
+}
 .gm-person {background:linear-gradient(135deg,rgba(180,137,44,.07),transparent 40%),#0c0c10;}
 .gm-person-name {display:inline-flex;align-items:center;gap:8px;color:#edce82;}
 .gm-family-mark {display:inline-grid;place-items:center;flex:none;width:24px;height:26px;border:1px solid #c9a14c;border-radius:4px 4px 9px 9px;background:linear-gradient(145deg,#392d13,#12100b);color:#e5c46e;font-family:Georgia,serif;font-size:15px;line-height:1;text-shadow:0 1px 2px #000;}

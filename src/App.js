@@ -13,7 +13,7 @@ import RaportView from "./RaportView";
 import { analyzeDeckStructure } from "./gemini";
 
 // Static, local header artwork; applied only to the DANE tab.
-export const GAME_MIRROR_HEADER_IMAGE = 'linear-gradient(90deg, #080808 0%, rgba(8,8,8,.75) 38%, rgba(8,8,8,.18) 68%, rgba(8,8,8,.5) 100%), url("/static/game-mirror/header-noir.webp")';
+export const GAME_MIRROR_HEADER_IMAGE = 'linear-gradient(90deg, #080808 0%, rgba(8,8,8,.85) 38%, rgba(8,8,8,.12) 68%, rgba(8,8,8,.05) 100%), url("/static/game-mirror/header-noir.webp")';
 
 // Page Visibility API — zapobiega lagowi przy powrocie do karty
 if (typeof document !== "undefined") {
@@ -1029,18 +1029,15 @@ function App() {
       <div className={zakładka==="dane"?"gm-header":undefined} style={{
         backgroundColor:"rgba(0,0,0,0.95)",
         backgroundImage:zakładka==="dane"?GAME_MIRROR_HEADER_IMAGE:undefined,
-        backgroundSize:zakładka==="dane"?"100% 100%, auto 100%":undefined,
-        backgroundPosition:zakładka==="dane"?"center, right center":undefined,
-        backgroundRepeat:zakładka==="dane"?"no-repeat":undefined,
-        padding:"12px 16px",
+        padding:zakładka==="dane"?undefined:"12px 16px",
         borderBottom:"2px solid #b8860b",
         display:"flex",justifyContent:"space-between",alignItems:"center",flexWrap:"wrap",gap:8,
         position:"sticky",top:0,zIndex:100,
         transform:"translateZ(0)",
         willChange:"transform",
       }}>
-        <div>
-          <div style={{
+        <div className={zakładka==="dane"?"gm-header-copy":undefined}>
+          <div className={zakładka==="dane"?"gm-app-title":undefined} style={zakładka==="dane"?undefined:{
             fontSize:18,fontWeight:"bold",letterSpacing:3,
             background:"linear-gradient(90deg,#ffd700,#fff8dc,#ffd700)",
             WebkitBackgroundClip:"text",WebkitTextFillColor:"transparent",
@@ -1078,7 +1075,7 @@ function App() {
             })()}
           </div>
         </div>
-        <div style={{display:"flex",gap:8,alignItems:"center"}}>
+        <div className={zakładka==="dane"?"gm-header-actions":undefined} style={{display:"flex",gap:8,alignItems:"center"}}>
           <button onClick={()=>setTypWymiany(t=>{
             const nowy = t==="złote"?"diamentowe":t==="diamentowe"?"event":"złote";
             if(nowy==="event" && trybWymiany==="progi") setTrybWymiany("priorytet");
