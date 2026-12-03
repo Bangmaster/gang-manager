@@ -3,7 +3,7 @@ import React, { useState, useEffect, useRef, useMemo, startTransition } from "re
 import { createPortal } from "react-dom";
 import "./gangStyles.css";
 import { withConfirmationWrite, withProtectedOperation } from "./versionGuard";
-import { resetSezonAtomowo, subscribeSezonyGangow, loadGangData, saveGangData, subscribeGangData, setCardField, setStructure, ustawPotwierdzenie, ustawWymianyAktywnej, zapiszRozpiske, logiRozpiski, brakujaceLogiRozpiski, dodajWalkeAtomowo, edytujWalkiAtomowo, setOnline, setOffline, subscribeOnline, zapiszKalendarz, subscribeKalendarz, zapiszLog, subscribeLogi, getFingerprint, pobierzFingerprinty, zapiszFingerprint, zapiszHistorieWymian, pobierzHistorieWymian, subscribeHistoria, obliczLicznikOtrzymanych, zablokujUrządzenie, odblokujUrządzenie, pobierzZablokowane, subscribeZablokowane, zapiszArchiwumWalk, subscribeArchiwumWalk, zapiszWiadomosc, subscribeChat, pobierzPelnyBackup, przywrocPelnyBackup, zapiszAutoBackup, zapiszKartyHurtem, pobierzListeBackupow, przywrocAutoBackup, zapiszPin, sprawdzPin, maPin, resetujPin, pobierzStatusyPinow, registerFCMToken, unregisterFCMToken, onForegroundMessage, loadEventData, setEventCardField, setEventStructure, subscribeEventData } from "./firebase"; // eslint-disable-line no-unused-vars
+import { celTaliiSezonowej, polaNagrodTalii, zapiszTalieSezonowa, resetSezonAtomowo, subscribeSezonyGangow, loadGangData, saveGangData, subscribeGangData, setCardField, setStructure, ustawPotwierdzenie, ustawWymianyAktywnej, zapiszRozpiske, logiRozpiski, brakujaceLogiRozpiski, dodajWalkeAtomowo, edytujWalkiAtomowo, setOnline, setOffline, subscribeOnline, zapiszKalendarz, subscribeKalendarz, zapiszLog, subscribeLogi, getFingerprint, pobierzFingerprinty, zapiszFingerprint, zapiszHistorieWymian, pobierzHistorieWymian, subscribeHistoria, obliczLicznikOtrzymanych, zablokujUrządzenie, odblokujUrządzenie, pobierzZablokowane, subscribeZablokowane, zapiszArchiwumWalk, subscribeArchiwumWalk, zapiszWiadomosc, subscribeChat, pobierzPelnyBackup, przywrocPelnyBackup, zapiszAutoBackup, zapiszKartyHurtem, pobierzListeBackupow, przywrocAutoBackup, zapiszPin, sprawdzPin, maPin, resetujPin, pobierzStatusyPinow, registerFCMToken, unregisterFCMToken, onForegroundMessage, loadEventData, setEventCardField, setEventStructure, subscribeEventData } from "./firebase"; // eslint-disable-line no-unused-vars
 import OcrView from "./OcrView";
 import WalkiView from "./WalkiView";
 import GangiView from "./GangiView";
@@ -3114,6 +3114,36 @@ function WynikView({wersja="v1",talie,czlonkowie,posiadane,duplikaty,typWymiany,
   );
 }
 
+function WyborTaliiSezonowej({talie,numer,onChange,disabled=false}) {
+  const numery=[...new Set(talie.map(t=>Number(t.numer)).filter(n=>Number.isSafeInteger(n)&&n>0))].sort((a,b)=>a-b);
+  return <div style={{display:"flex",gap:8,flexWrap:"wrap",alignItems:"end",marginBottom:8}}>
+    <label style={{flex:"1 1 130px",fontSize:12,color:"var(--muted)"}}>Wybierz istniejącą talię
+      <select aria-label="Wybierz istniejącą talię" disabled={disabled} value={numery.includes(Number(numer))?String(Number(numer)):""} onChange={e=>onChange(e.target.value)}
+        style={{display:"block",width:"100%",minHeight:44,boxSizing:"border-box",marginTop:4,background:"var(--card-solid)",color:"var(--text)",border:"1px solid #444",borderRadius:6}}>
+        <option value="">Wybierz numer…</option>
+        {numery.map(n=>{const c=celTaliiSezonowej(talie,n);return <option key={n} value={n}>#{n} — {c.typ==="pusta"?"do uzupełnienia":c.typ==="duplikat"?"konflikt numeru":c.talia?.nazwa||"zajęta"}</option>;})}
+      </select>
+    </label>
+    <label style={{fontSize:12,color:"var(--muted)",flex:"1 1 90px"}}>Numer talii
+      <input type="number" aria-label="Numer talii" min="1" step="1" disabled={disabled} value={numer} onChange={e=>onChange(e.target.value)} placeholder="np. 1"
+        style={{display:"block",width:"100%",minHeight:44,boxSizing:"border-box",marginTop:4,background:"var(--card-solid)",color:"var(--text)",border:"1px solid #444",borderRadius:6,padding:8}}/>
+    </label>
+  </div>;
+}
+function InformacjaTaliiSezonowej({cel}) {
+  if(cel.typ==="nieprawidlowy")return null;
+  if(cel.typ==="duplikat")return <div role="alert" style={{color:"#f55",fontSize:12,marginBottom:8}}>⚠️ Kilka talii ma ten numer. Zapis zablokowany.</div>;
+  if(cel.typ==="nowa")return <div style={{color:"var(--muted)",fontSize:12,marginBottom:8}}>Brak talii o tym numerze — zostanie utworzona nowa.</div>;
+  return <div style={{background:"rgba(255,215,0,0.07)",border:"1px solid #b8860b55",borderRadius:8,padding:10,marginBottom:10,fontSize:12}}>
+    <div style={{fontWeight:"bold",color:cel.typ==="pusta"?"#0c6":"#fa0",marginBottom:6}}>{cel.typ==="pusta"?"✓ Znaleziono pustą talię #"+cel.numer:"⚠️ Talia #"+cel.numer+" jest już zajęta: "+cel.talia.nazwa}</div>
+    <div style={{color:"var(--accent)",marginBottom:5}}>🔒 Nagrody K1–K5 pozostają bez zmian</div>
+    <div style={{display:"grid",gridTemplateColumns:"repeat(2,minmax(0,1fr))",gap:6}}>
+      {polaNagrodTalii.map((p,i)=><div key={p}>K{i+1}: <b>{cel.talia[p]===undefined||cel.talia[p]===null||cel.talia[p]===""?"—":Number(cel.talia[p]).toLocaleString("pl-PL")}</b></div>)}
+    </div>
+    <div style={{color:"var(--muted)",marginTop:6}}>— oznacza brak osobnej ustawionej nagrody. Nie zmieniamy zasad obliczania amunicji.</div>
+  </div>;
+}
+
 function EdycjaTalii({talie,zapisz,talieEvent=[],zapiszEvent=()=>{}}) {
   const [wybranaIdx,setWybranaIdx]=useState(0);
   const [nowaKarta,setNowaKarta]=useState({nazwa:"",typ:"złota"});
@@ -3125,6 +3155,21 @@ function EdycjaTalii({talie,zapisz,talieEvent=[],zapiszEvent=()=>{}}) {
   const [ocrNumer,setOcrNumer]=useState("");
   const [ocrNagroda,setOcrNagroda]=useState("");
   const [ocrEvent,setOcrEvent]=useState(false); // czy zapisać jako eventową
+  const [importujeTalie,setImportujeTalie]=useState(false);
+  const blokadaImportu=useRef(false);
+  const ocrCel=celTaliiSezonowej(talie,ocrNumer);
+  const recznyCel=celTaliiSezonowej(talie,nowaTalia.numer);
+  const zapiszImport=async(cel,nowa,tryb,potwierdzono=false)=>{
+    if(blokadaImportu.current)return false;
+    blokadaImportu.current=true;setImportujeTalie(true);
+    try{
+      const wynik=await withProtectedOperation(()=>zapiszTalieSezonowa({numer:cel.numer,nazwa:nowa.nazwa,karty:nowa.karty,id:nowa.id,noweNagrody:nowa,oczekiwana:cel.talia||null,tryb,potwierdzono}));
+      const po=cel.talia?talie.map(t=>t.id===wynik.id?wynik:t):[...talie,wynik];
+      setWybranaIdx(po.sort((a,b)=>(a.numer||99)-(b.numer||99)).findIndex(t=>t.id===wynik.id));
+      return true;
+    }catch(e){alert("Nie zapisano talii: "+(e.message||"Spróbuj ponownie."));return false;}
+    finally{blokadaImportu.current=false;setImportujeTalie(false);}
+  };
 
   const analizujScreenTalii=async(e)=>{
     const file=e.target.files?.[0];
@@ -3142,8 +3187,8 @@ function EdycjaTalii({talie,zapisz,talieEvent=[],zapiszEvent=()=>{}}) {
     setOcrAnalizuje(false);
   };
 
-  const zatwierdzeOcrTalie=()=>{
-    if(!ocrWynik) return;
+  const zatwierdzeOcrTalie=async()=>{
+    if(!ocrWynik||blokadaImportu.current) return;
     const id=(ocrEvent?"event_":"")+ocrWynik.talia.toLowerCase().replace(/\s+/g,"_")+"_"+Date.now();
     const nowaTaliaOcr={
       id, nazwa:ocrWynik.talia,
@@ -3161,14 +3206,14 @@ function EdycjaTalii({talie,zapisz,talieEvent=[],zapiszEvent=()=>{}}) {
         zapiszEvent([...talieEvent,nowaTaliaOcr]);
       }
     } else {
-      // Zapisz do zwykłych talii
-      const istnieje=talie.find(t=>normalizuj(t.nazwa)===normalizuj(ocrWynik.talia));
-      if(istnieje){
-        if(!window.confirm(`Talia "${ocrWynik.talia}" już istnieje. Nadpisać karty?`)) return;
-        zapisz(talie.map(t=>normalizuj(t.nazwa)===normalizuj(ocrWynik.talia)?{...t,karty:nowaTaliaOcr.karty}:t));
-      } else {
-        zapisz([...talie,nowaTaliaOcr]);
+      if(["nieprawidlowy","duplikat"].includes(ocrCel.typ)){alert("Wybierz prawidłowy, niepowielony numer talii.");return;}
+      let potwierdzono=false;
+      if(ocrCel.typ==="zajeta"){
+        if(normalizuj(ocrCel.talia.nazwa).trim()!==normalizuj(ocrWynik.talia).trim()){alert("Ten numer jest zajęty przez inną talię. Wybierz właściwy numer.");return;}
+        if(!window.confirm(`Talia #${ocrCel.numer} "${ocrCel.talia.nazwa}" już istnieje. Zastąpić listę kart? Nagrody pozostaną bez zmian.`))return;
+        potwierdzono=true;
       }
+      if(!await zapiszImport(ocrCel,{...nowaTaliaOcr,nagroda_amunicja:ocrNagroda},"ocr",potwierdzono))return;
     }
     setOcrWynik(null);
     setOcrMode(false);
@@ -3198,12 +3243,11 @@ function EdycjaTalii({talie,zapisz,talieEvent=[],zapiszEvent=()=>{}}) {
     if(pole.startsWith("nagroda_amunicja_k")&&(val===""||val===null||isNaN(parseInt(val)))){const kopia={...t};delete kopia[pole];return kopia;}
     return {...t,[pole]:pole==="numer"?parseInt(val)||t.numer:parseInt(val)||0};
   }));
-  const dodajTalie=()=>{
-    if(!nowaTalia.nazwa.trim()) return;
+  const dodajTalie=async()=>{
+    if(!nowaTalia.nazwa.trim()||blokadaImportu.current)return;
+    if(["nieprawidlowy","duplikat","zajeta"].includes(recznyCel.typ)){alert("Wybierz wolny numer lub pustą talię po resecie.");return;}
     const id=nowaTalia.nazwa.toLowerCase().replace(/\s+/g,"_")+"_"+Date.now();
-    const nagrodyKregow={};
-    [2,3,4,5].forEach(n=>{const v=parseInt(nowaTalia[`nagroda_amunicja_k${n}`]);if(!isNaN(v))nagrodyKregow[`nagroda_amunicja_k${n}`]=v;});
-    zapisz([...talie,{id,nazwa:nowaTalia.nazwa.trim(),numer:parseInt(nowaTalia.numer)||99,nagroda_amunicja:parseInt(nowaTalia.nagroda_amunicja)||0,...nagrodyKregow,karty:[]}]);
+    if(!await zapiszImport(recznyCel,{...nowaTalia,id,karty:[]},"recznie"))return;
     setNowaTalia({nazwa:"",numer:"",nagroda_amunicja:""});
     setNowyModal(false);
   };
@@ -3227,7 +3271,7 @@ function EdycjaTalii({talie,zapisz,talieEvent=[],zapiszEvent=()=>{}}) {
       {ocrMode&&(
         <div style={{background:"rgba(255,165,0,0.06)",border:"1px solid #fa033",borderRadius:10,padding:14,marginBottom:14}}>
           <div style={{fontSize:13,fontWeight:"bold",color:"#fa0",marginBottom:8}}>📸 OCR nowej talii — wgraj screen z ekranu talii</div>
-          <div style={{fontSize:11,color:"var(--muted)",marginBottom:10}}>AI rozpozna nazwę talii i wszystkie 9 kart automatycznie. Potem ustawisz numer i nagrodę.</div>
+          <div style={{fontSize:11,color:"var(--muted)",marginBottom:10}}>AI rozpozna nazwę i karty. Wybierz numer pustej talii po resecie — zachowamy jej nagrody K1–K5.</div>
 
           <input type="file" accept="image/*" onChange={analizujScreenTalii} disabled={ocrAnalizuje}
             style={{width:"100%",padding:8,background:"var(--card-solid)",border:"1px solid #333",borderRadius:6,color:"#fff",fontSize:12,marginBottom:8,boxSizing:"border-box"}}/>
@@ -3239,6 +3283,7 @@ function EdycjaTalii({talie,zapisz,talieEvent=[],zapiszEvent=()=>{}}) {
               <div style={{fontSize:13,fontWeight:"bold",color:"var(--accent)",marginBottom:8}}>
                 ✅ Rozpoznano: <span style={{color:"#0c6"}}>{ocrWynik.talia}</span>
               </div>
+              {ocrEvent?(
               <div style={{display:"flex",gap:8,marginBottom:10,flexWrap:"wrap"}}>
                 <label style={{fontSize:11,color:"#aaa"}}>Numer talii:
                   <input type="number" value={ocrNumer} onChange={e=>setOcrNumer(e.target.value)} placeholder="np. 8"
@@ -3249,6 +3294,13 @@ function EdycjaTalii({talie,zapisz,talieEvent=[],zapiszEvent=()=>{}}) {
                     style={{display:"block",marginTop:4,width:90,padding:"5px 8px",background:"var(--card-solid)",border:"1px solid #333",borderRadius:4,color:"#fff",fontSize:12}}/>
                 </label>
               </div>
+              ):<>
+                <WyborTaliiSezonowej talie={talie} numer={ocrNumer} onChange={setOcrNumer} disabled={importujeTalie}/>
+                <InformacjaTaliiSezonowej cel={ocrCel}/>
+                {ocrCel.typ==="nowa"&&<label style={{display:"block",fontSize:12,marginBottom:10,color:"var(--muted)"}}>Nagroda K1 (amunicja) dla nowej talii
+                  <input type="number" min="0" step="1" value={ocrNagroda} onChange={e=>setOcrNagroda(e.target.value)} disabled={importujeTalie} style={{display:"block",width:"100%",boxSizing:"border-box",minHeight:44,marginTop:4,background:"var(--card-solid)",color:"var(--text)",border:"1px solid #444",borderRadius:6,padding:8}}/>
+                </label>}
+              </>}
               <div style={{marginBottom:10}}>
                 {ocrWynik.karty.map((k,i)=>(
                   <div key={i} style={{display:"flex",alignItems:"center",gap:8,padding:"4px 0",borderBottom:"1px solid #12122a"}}>
@@ -3263,15 +3315,15 @@ function EdycjaTalii({talie,zapisz,talieEvent=[],zapiszEvent=()=>{}}) {
                 ))}
               </div>
               <div style={{display:"flex",alignItems:"center",gap:10,marginBottom:10,padding:"8px 12px",background:"rgba(0,230,118,0.06)",border:"1px solid #00e67633",borderRadius:8}}>
-                <input type="checkbox" id="ocrEventChk" checked={ocrEvent} onChange={e=>setOcrEvent(e.target.checked)}
+                <input type="checkbox" id="ocrEventChk" checked={ocrEvent} disabled={importujeTalie} onChange={e=>setOcrEvent(e.target.checked)}
                   style={{width:16,height:16,cursor:"pointer",accentColor:"#00e676"}}/>
                 <label htmlFor="ocrEventChk" style={{cursor:"pointer",fontSize:12,color:ocrEvent?"#00e676":"var(--muted)",fontWeight:ocrEvent?"bold":"normal"}}>
                   🎉 Zapisz jako talia <strong>EVENTOWA</strong>
                   {ocrEvent&&<span style={{fontSize:10,color:"#555",marginLeft:6}}>(wszystkie karty → diamentowe, zapis do gang/event)</span>}
                 </label>
               </div>
-              <button onClick={zatwierdzeOcrTalie} style={{width:"100%",padding:10,background:ocrEvent?"linear-gradient(135deg,#00e676,#0fa)":"linear-gradient(135deg,#0c6,#0fa)",border:"none",borderRadius:8,color:"#000",fontWeight:"bold",cursor:"pointer",fontSize:13}}>
-                ✓ Zatwierdź i dodaj {ocrEvent?"talię eventową":"talię"}
+              <button onClick={zatwierdzeOcrTalie} disabled={importujeTalie||(!ocrEvent&&["nieprawidlowy","duplikat"].includes(ocrCel.typ))} style={{width:"100%",padding:10,background:ocrEvent?"linear-gradient(135deg,#00e676,#0fa)":"linear-gradient(135deg,#0c6,#0fa)",border:"none",borderRadius:8,color:"#000",fontWeight:"bold",cursor:"pointer",fontSize:13}}>
+                {importujeTalie?"⏳ Zapisuję…":ocrEvent?"✓ Zatwierdź i dodaj talię eventową":ocrCel.typ==="pusta"?"✓ Uzupełnij talię #"+ocrCel.numer:"✓ Zatwierdź talię"}
               </button>
             </div>
           )}
@@ -3281,12 +3333,15 @@ function EdycjaTalii({talie,zapisz,talieEvent=[],zapiszEvent=()=>{}}) {
       {nowyModal&&(
         <div style={{background:"rgba(0,0,0,0.4)",border:"1px solid #0c655",borderRadius:10,padding:16,marginBottom:14}}>
           <div style={{fontWeight:"bold",color:"#0c6",marginBottom:10}}>Nowa talia</div>
-          {[{p:"nazwa",l:"Nazwa"},{p:"numer",l:"Numer"},{p:"nagroda_amunicja",l:"Nagroda K1 (amunicja)"},{p:"nagroda_amunicja_k2",l:"Nagroda K2"},{p:"nagroda_amunicja_k3",l:"Nagroda K3"},{p:"nagroda_amunicja_k4",l:"Nagroda K4"},{p:"nagroda_amunicja_k5",l:"Nagroda K5"}].map(f=>(
-            <input key={f.p} value={nowaTalia[f.p]||""} onChange={e=>setNowaTalia(n=>({...n,[f.p]:e.target.value}))} placeholder={f.l}
-              style={{display:"block",width:"100%",marginBottom:8,padding:"8px 10px",background:"var(--card-solid)",border:`1px solid ${f.p==="nagroda_amunicja_k2"?"#da70d655":"#333"}`,borderRadius:6,color:f.p==="nagroda_amunicja_k2"?"#da70d6":"#fff",fontSize:13,boxSizing:"border-box"}}/>
+          <input aria-label="Nazwa talii" value={nowaTalia.nazwa} disabled={importujeTalie} onChange={e=>setNowaTalia(n=>({...n,nazwa:e.target.value}))} placeholder="Nazwa" style={{display:"block",width:"100%",minHeight:44,marginBottom:8,boxSizing:"border-box",padding:8,background:"var(--card-solid)",border:"1px solid #444",borderRadius:6,color:"var(--text)"}}/>
+          <WyborTaliiSezonowej talie={talie} numer={nowaTalia.numer} onChange={v=>setNowaTalia(n=>({...n,numer:v}))} disabled={importujeTalie}/>
+          <InformacjaTaliiSezonowej cel={recznyCel}/>
+          {recznyCel.typ==="nowa"&&polaNagrodTalii.map((p,i)=>(
+            <input key={p} type="number" min="0" step="1" aria-label={"Nagroda K"+(i+1)} value={nowaTalia[p]??""} disabled={importujeTalie} onChange={e=>setNowaTalia(n=>({...n,[p]:e.target.value}))} placeholder={"Nagroda K"+(i+1)}
+              style={{display:"block",width:"100%",marginBottom:8,padding:"8px 10px",minHeight:44,background:"var(--card-solid)",border:"1px solid #333",borderRadius:6,color:"var(--text)",fontSize:13,boxSizing:"border-box"}}/>
           ))}
           <div style={{display:"flex",gap:8}}>
-            <button onClick={dodajTalie} style={{padding:"8px 16px",background:"#0c6",border:"none",borderRadius:6,color:"#fff",cursor:"pointer",fontWeight:"bold"}}>Dodaj</button>
+            <button disabled={importujeTalie||!nowaTalia.nazwa.trim()||["nieprawidlowy","duplikat","zajeta"].includes(recznyCel.typ)} onClick={dodajTalie} style={{padding:"8px 16px",background:"#0c6",border:"none",borderRadius:6,color:"#fff",cursor:"pointer",fontWeight:"bold"}}>{importujeTalie?"Zapisuję…":recznyCel.typ==="pusta"?"Uzupełnij talię #"+recznyCel.numer:"Dodaj"}</button>
             <button onClick={()=>setNowyModal(false)} style={{padding:"8px 16px",background:"rgba(255,50,50,0.15)",border:"1px solid #f55",borderRadius:6,color:"#f55",cursor:"pointer"}}>Anuluj</button>
           </div>
         </div>

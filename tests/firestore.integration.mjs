@@ -347,3 +347,50 @@ test("Season reset and full backup preserve all five reward fields, including ze
   await api.przywrocPelnyBackup(copy);
   assert.deepEqual((await read(mainRef)).talie,talie);
 });
+
+const slot=(n)=>({id:"slot_"+n,numer:n,nazwa:"",karty:[],nagroda_amunicja:n*100,nagroda_amunicja_k2:n*200,nagroda_amunicja_k3:0,nagroda_amunicja_k4:n*400,nagroda_amunicja_k5:n*500});
+const importCards=[{nazwa:"Nowa karta",typ:"złota"},{nazwa:"Inna karta",typ:"diamentowa"}];
+const importDeck=(t,extra={})=>({numer:t.numer,nazwa:"Nowa "+t.numer,karty:importCards,id:"new_"+t.numer,oczekiwana:t,...extra});
+test("SMART TALIE: fill all 15 reset slots with OCR, preserve IDs and all K1–K5 rewards",async()=>{
+  const talie=Array.from({length:15},(_,i)=>({...slot(i+1),nazwa:"Stara "+(i+1),karty:importCards}));
+  await setDoc(mainRef,{...main,talie});
+  await api.resetSezonAtomowo("legacy","tester");
+  const reset=(await read(mainRef)).talie;
+  for(const t of reset)await api.zapiszTalieSezonowa(importDeck(t,{noweNagrody:{nagroda_amunicja:999,nagroda_amunicja_k5:999}}));
+  assert.deepEqual((await read(mainRef)).talie,reset.map(t=>({...t,nazwa:"Nowa "+t.numer,karty:importCards})));
+  assert.deepEqual(await read(eventRef),event);
+});
+test("SMART TALIE: manual fill preserves zero, missing fields and latest server rewards",async()=>{
+  const t={...slot(1),nagroda_amunicja_k4:0};delete t.nagroda_amunicja_k5;
+  await setDoc(mainRef,{...main,talie:[{...t,nagroda_amunicja_k2:999}]});
+  const result=await api.zapiszTalieSezonowa(importDeck(t,{tryb:"recznie",karty:[],noweNagrody:{nagroda_amunicja_k2:12,nagroda_amunicja_k5:44}}));
+  assert.deepEqual(result,{...t,nazwa:"Nowa 1",nagroda_amunicja_k2:999});
+  assert.deepEqual((await read(mainRef)).talie,[result]);
+});
+test("SMART TALIE: absent slot creates new deck; duplicate numbers/names and wrong occupied slots block",async()=>{
+  const t=slot(1);await setDoc(mainRef,{...main,talie:[t,{...slot(2),nazwa:"Zajęta",karty:importCards},{...slot(3),id:"dup1"},{...slot(3),id:"dup2"}]});
+  const before=await read(mainRef);
+  await assert.rejects(api.zapiszTalieSezonowa(importDeck(t,{numer:3,oczekiwana:null})));
+  await assert.rejects(api.zapiszTalieSezonowa(importDeck(t,{nazwa:"Zajęta"})));
+  await assert.rejects(api.zapiszTalieSezonowa(importDeck(before.talie[1],{nazwa:"Inna",potwierdzono:true})));
+  await assert.rejects(api.zapiszTalieSezonowa(importDeck(t,{numer:"1.5"})));
+  assert.deepEqual(await read(mainRef),before);
+  const added=await api.zapiszTalieSezonowa({numer:"16",nazwa:"Nowa",karty:importCards,id:"new_16",noweNagrody:{nagroda_amunicja:0,nagroda_amunicja_k5:"500"}});
+  assert.deepEqual(added,{id:"new_16",numer:16,nazwa:"Nowa",karty:importCards,nagroda_amunicja:0,nagroda_amunicja_k5:500});
+  assert.deepEqual((await read(mainRef)).talie,[...before.talie,added]);
+});
+test("SMART TALIE: concurrent fills of same slot reject stale write; other slots remain intact",async()=>{
+  const t=slot(1),u=slot(2);await setDoc(mainRef,{...main,talie:[t,u]});
+  const result=await Promise.allSettled([api.zapiszTalieSezonowa(importDeck(t)),api.zapiszTalieSezonowa(importDeck(t,{nazwa:"Konkurent"})),api.zapiszTalieSezonowa(importDeck(u))]);
+  assert.equal(result.filter(r=>r.status==="fulfilled").length,2);
+  assert.equal(result.filter(r=>r.status==="rejected").length,1);
+  const rows=(await read(mainRef)).talie;
+  assert.equal(rows.length,2);assert.equal(rows[0].id,t.id);assert.deepEqual(rows[1],{...u,nazwa:"Nowa 2",karty:importCards});
+});
+test("SMART TALIE: existing same-name OCR requires confirmation and protects collected cards",async()=>{
+  const t={...slot(1),nazwa:"Nowa 1",karty:importCards};await setDoc(mainRef,{...main,talie:[t],posiadane:{"1_slot_1_Nowa karta":true}});
+  await assert.rejects(api.zapiszTalieSezonowa(importDeck(t)));
+  await assert.rejects(api.zapiszTalieSezonowa(importDeck(t,{potwierdzono:true,karty:[{nazwa:"Inna",typ:"złota"}]})));
+  assert.deepEqual(await api.zapiszTalieSezonowa(importDeck(t,{potwierdzono:true})),t);
+  assert.deepEqual((await read(mainRef)).posiadane,{"1_slot_1_Nowa karta":true});
+});

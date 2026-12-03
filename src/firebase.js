@@ -1091,3 +1091,69 @@ export async function przywrocKopieGangowDoHistorii(kopia) {
     return liczba;
   });
 }
+
+// === TALIE: uzupełnianie pustego miejsca po resecie, bez zmiany nagród ===
+export const polaNagrodTalii = ["nagroda_amunicja","nagroda_amunicja_k2","nagroda_amunicja_k3","nagroda_amunicja_k4","nagroda_amunicja_k5"];
+const numerTaliiSezonowej = v => {
+  if (typeof v !== "string" && typeof v !== "number") return null;
+  if (!String(v).trim() || !/^\d+$/.test(String(v).trim())) return null;
+  const n=Number(v);
+  return Number.isSafeInteger(n)&&n>0?n:null;
+};
+const pustaTaliaSezonowa = t => typeof t.nazwa==="string" && !t.nazwa.trim() && Array.isArray(t.karty) && !t.karty.length;
+export function celTaliiSezonowej(talie,numer) {
+  const n=numerTaliiSezonowej(numer);
+  if(n===null)return {typ:"nieprawidlowy"};
+  const matches=(talie||[]).filter(t=>numerTaliiSezonowej(t.numer)===n);
+  if(matches.length>1)return {typ:"duplikat",numer:n};
+  if(!matches.length)return {typ:"nowa",numer:n};
+  const talia=matches[0];
+  return {typ:pustaTaliaSezonowa(talia)?"pusta":"zajeta",numer:n,talia};
+}
+// Porównujemy strukturę (nie nagrody). Jeżeli w trakcie zapisu ktoś edytował
+// nagrody, zachowujemy najnowsze wartości z serwera, nie kopię z formularza.
+const strukturaTalii = t => t ? {id:t.id,numer:t.numer,nazwa:t.nazwa,karty:t.karty} : null;
+export async function zapiszTalieSezonowa({numer,nazwa,karty,id,noweNagrody={},oczekiwana=null,tryb="ocr",potwierdzono=false}) {
+  const n=numerTaliiSezonowej(numer), name=typeof nazwa==="string"?nazwa.trim():"";
+  if(n===null||!name||!["ocr","recznie"].includes(tryb)||!Array.isArray(karty)||
+    (tryb==="ocr"&&!karty.length)||(tryb==="recznie"&&karty.length)||
+    karty.some(k=>typeof k?.nazwa!=="string"||!k.nazwa.trim()||!["złota","diamentowa"].includes(k.typ))||
+    new Set(karty.map(k=>normNick(k.nazwa).trim())).size!==karty.length) throw new Error("Nieprawidłowy numer, nazwa lub lista kart.");
+  return runTransaction(db,async tx=>{
+    const snap=await tx.get(GANG_DOC);
+    if(!snap.exists()||!Array.isArray(snap.data().talie))throw new Error("Brak wiarygodnych danych talii.");
+    const d=snap.data(),talie=d.talie,cel=celTaliiSezonowej(talie,n);
+    if(cel.typ==="duplikat")throw new Error("Numer talii jest powielony. Najpierw rozwiąż konflikt.");
+    if(rowSignature(strukturaTalii(cel.talia))!==rowSignature(strukturaTalii(oczekiwana)))throw new Error("Talia zmieniła się na innym urządzeniu. Sprawdź dane i spróbuj ponownie.");
+    if(talie.some(t=>t.id!==cel.talia?.id&&normNick(t.nazwa).trim()===normNick(name).trim()))throw new Error("Talia o tej nazwie istnieje pod innym numerem.");
+    let wynik, next;
+    if(cel.talia){
+      const stara=cel.talia;
+      if(cel.typ==="zajeta"){
+        if(tryb!=="ocr"||!potwierdzono||normNick(stara.nazwa).trim()!==normNick(name).trim())throw new Error("Numer zajęty przez istniejącą talię. Nie nadpisano danych.");
+        // Zostaw nazwę i identyfikator istniejącej talii. Zmiana kart z zapisanym
+        // stanem kolekcji wymaga osobnego, świadomego procesu migracji kart.
+        const maKarty=Object.keys(d.posiadane||{}).concat(Object.keys(d.duplikaty||{})).some(k=>k.includes("_"+stara.id+"_"));
+        if(maKarty&&rowSignature(stara.karty)!==rowSignature(karty))throw new Error("Talia ma już zapisane karty graczy. Nie zastępujemy jej listy przez OCR.");
+        wynik={...stara,karty};
+      }else{
+        wynik={...stara,nazwa:name,karty};
+      }
+      next=talie.map(t=>t.id===stara.id?wynik:t);
+      if(talie.filter(t=>t.id===stara.id).length!==1)throw new Error("Powielony identyfikator talii.");
+    }else{
+      if(typeof id!=="string"||!id||talie.some(t=>t.id===id))throw new Error("Nieprawidłowy identyfikator nowej talii.");
+      const nagrody={nagroda_amunicja:0};
+      for(const pole of polaNagrodTalii){
+        const val=noweNagrody[pole];
+        if(val===undefined||val===null||val==="")continue;
+        if(!/^\d+$/.test(String(val).trim())||!Number.isSafeInteger(Number(val)))throw new Error("Nagroda musi być nieujemną liczbą całkowitą.");
+        nagrody[pole]=Number(val);
+      }
+      wynik={id,numer:n,nazwa:name,karty,...nagrody};
+      next=[...talie,wynik];
+    }
+    tx.update(GANG_DOC,"talie",next);
+    return wynik;
+  });
+}
