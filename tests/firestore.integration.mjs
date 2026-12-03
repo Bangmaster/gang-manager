@@ -394,3 +394,57 @@ test("SMART TALIE: existing same-name OCR requires confirmation and protects col
   assert.deepEqual(await api.zapiszTalieSezonowa(importDeck(t,{potwierdzono:true})),t);
   assert.deepEqual((await read(mainRef)).posiadane,{"1_slot_1_Nowa karta":true});
 });
+
+const eventCards=Array.from({length:9},(_,i)=>({nazwa:"Nowa E "+(i+1),typ:"diamentowa"}));
+const eventSlot=n=>({id:"event_slot_"+n,numer:n,nazwa:"Stara "+n,karty:eventCards.map(c=>({...c,nazwa:"Stara "+c.nazwa})),nagroda_amunicja:100*n,nagroda_amunicja_k2:0,nagroda_amunicja_k3:300*n});
+test("EVENT reset is independent, preserves numbers, IDs, rewards, ordinary season and exchange",async()=>{
+ const talie=Array.from({length:7},(_,i)=>eventSlot(i+1));
+ const m={...main,czlonkowie:[{id:1,nazwa:"Test",krag:5,kragEvent:3}],aktywnaWymiana:{typWymiany:"złote",wymiany:[]}};
+ await setDoc(mainRef,m);
+ await setDoc(eventRef,{talieEvent:talie,posiadaneEvent:{old:true},duplikatyEvent:{old:true},extra:"preserve"});
+ const epoch=await api.resetEventAtomowo("legacy",talie);
+ const after=await read(eventRef);
+ assert.deepEqual(after,{talieEvent:talie.map(t=>({...t,nazwa:"",karty:[]})),posiadaneEvent:{},duplikatyEvent:{},extra:"preserve",eventEpoch:epoch});
+ assert.deepEqual(await read(mainRef),{...m,czlonkowie:[{...m.czlonkowie[0],kragEvent:1}]});
+ await assert.rejects(api.resetEventAtomowo("legacy",talie));
+ await assert.rejects(api.resetEventAtomowo(epoch,after.talieEvent));
+ for(const t of after.talieEvent)await api.zapiszTalieSezonowa({numer:t.numer,nazwa:"Nowa "+t.numer,karty:eventCards,id:"new_e_"+t.numer,oczekiwana:t,eventowy:true,oczekiwanyEvent:epoch,noweNagrody:{nagroda_amunicja:999}});
+ assert.deepEqual((await read(eventRef)).talieEvent,after.talieEvent.map(t=>({...t,nazwa:"Nowa "+t.numer,karty:eventCards})));
+ assert.deepEqual(await read(mainRef),{...m,czlonkowie:[{...m.czlonkowie[0],kragEvent:1}]});
+});
+test("EVENT reset blocks active event exchange, duplicate numbering and stale structure",async()=>{
+ const talie=[eventSlot(1),eventSlot(2)];
+ await setDoc(eventRef,{talieEvent:talie,posiadaneEvent:{a:true},duplikatyEvent:{}});
+ await setDoc(mainRef,{...main,aktywnaWymiana:{typWymiany:"event"}});
+ const before=await read(eventRef);
+ await assert.rejects(api.resetEventAtomowo("legacy",talie));
+ assert.deepEqual(await read(eventRef),before);
+ await setDoc(mainRef,main);
+ await assert.rejects(api.resetEventAtomowo("legacy",[talie[0]]));
+ await setDoc(eventRef,{...before,talieEvent:[talie[0],{...talie[1],numer:1}]});
+ await assert.rejects(api.resetEventAtomowo("legacy",(await read(eventRef)).talieEvent));
+ assert.deepEqual(await read(mainRef),main);
+});
+test("EVENT epoch guards stale imports, old card edits and whole-array saves",async()=>{
+ const talie=[eventSlot(1)];
+ await setDoc(eventRef,{talieEvent:talie,posiadaneEvent:{},duplikatyEvent:{}});
+ const epoch=await api.resetEventAtomowo("legacy",talie),slot=(await read(eventRef)).talieEvent[0];
+ const req={numer:1,nazwa:"Nowa",karty:eventCards,id:"new_e",oczekiwana:slot,eventowy:true,oczekiwanyEvent:epoch};
+ await assert.rejects(api.zapiszTalieSezonowa({...req,oczekiwanyEvent:"legacy"}));
+ await assert.rejects(api.zapiszTalieSezonowa({...req,karty:eventCards.slice(0,8)}));
+ await assert.rejects(api.zapiszTalieSezonowa({...req,karty:eventCards.map(c=>({...c,typ:"złota"}))}));
+ assert.equal(await api.setEventCardField("posiadaneEvent","old",true,"legacy"),false);
+ assert.equal(await api.setEventStructure("talieEvent",talie,"legacy",talie),"konflikt");
+ const manual=await api.zapiszTalieSezonowa({...req,tryb:"recznie",karty:[]});
+ assert.deepEqual(manual,{...slot,nazwa:"Nowa"});
+ assert.equal(await api.setEventStructure("talieEvent",talie,epoch,[slot]),"konflikt");
+ assert.deepEqual((await read(eventRef)).talieEvent,[manual]);
+});
+test("Ordinary season reset still leaves event data and event circles untouched",async()=>{
+ const talie=[eventSlot(1)];
+ const data={talieEvent:talie,posiadaneEvent:{a:true},duplikatyEvent:{b:true},eventEpoch:"e1"};
+ await setDoc(eventRef,data);await setDoc(mainRef,{...main,czlonkowie:[{id:1,nazwa:"Test",krag:4,kragEvent:3}]});
+ await api.resetSezonAtomowo("legacy","tester");
+ assert.deepEqual(await read(eventRef),data);
+ assert.equal((await read(mainRef)).czlonkowie[0].kragEvent,3);
+});

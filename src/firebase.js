@@ -201,9 +201,17 @@ export async function saveEventData(data) {
   }
 }
 
-export async function setEventCardField(typ, key, value) {
+export async function setEventCardField(typ, key, value, oczekiwanyEvent) {
   try {
     const fieldPath = new FieldPath(typ, key);
+    if (oczekiwanyEvent !== undefined) {
+      return await runTransaction(db,async tx=>{
+        const snap=await tx.get(EVENT_DOC);
+        if(!snap.exists()||epokaEventu(snap.data())!==oczekiwanyEvent)return false;
+        tx.update(EVENT_DOC,fieldPath,value===null?deleteField():value);
+        return true;
+      });
+    }
     if (value === null) {
       await updateDoc(EVENT_DOC, fieldPath, deleteField());
     } else {
@@ -216,8 +224,16 @@ export async function setEventCardField(typ, key, value) {
   }
 }
 
-export async function setEventStructure(pole, wartosc) {
+export async function setEventStructure(pole, wartosc, oczekiwanyEvent, przed) {
   try {
+    if(oczekiwanyEvent!==undefined){
+      return await runTransaction(db,async tx=>{
+        const snap=await tx.get(EVENT_DOC),d=snap.data()||{};
+        if(epokaEventu(d)!==oczekiwanyEvent||(przed!==undefined&&rowSignature(d[pole]||[])!==rowSignature(przed)))return "konflikt";
+        tx.set(EVENT_DOC,{[pole]:wartosc},{merge:true});
+        return true;
+      });
+    }
     return await zapiszPoleZRewizja(EVENT_DOC, "event", pole, wartosc);
   } catch(e) {
     console.error("Błąd zapisu struktury eventu:", e);
@@ -1113,16 +1129,18 @@ export function celTaliiSezonowej(talie,numer) {
 // Porównujemy strukturę (nie nagrody). Jeżeli w trakcie zapisu ktoś edytował
 // nagrody, zachowujemy najnowsze wartości z serwera, nie kopię z formularza.
 const strukturaTalii = t => t ? {id:t.id,numer:t.numer,nazwa:t.nazwa,karty:t.karty} : null;
-export async function zapiszTalieSezonowa({numer,nazwa,karty,id,noweNagrody={},oczekiwana=null,tryb="ocr",potwierdzono=false}) {
+export async function zapiszTalieSezonowa({numer,nazwa,karty,id,noweNagrody={},oczekiwana=null,tryb="ocr",potwierdzono=false,eventowy=false,oczekiwanyEvent}) {
   const n=numerTaliiSezonowej(numer), name=typeof nazwa==="string"?nazwa.trim():"";
   if(n===null||!name||!["ocr","recznie"].includes(tryb)||!Array.isArray(karty)||
-    (tryb==="ocr"&&!karty.length)||(tryb==="recznie"&&karty.length)||
-    karty.some(k=>typeof k?.nazwa!=="string"||!k.nazwa.trim()||!["złota","diamentowa"].includes(k.typ))||
+    (tryb==="ocr"&&(!karty.length||(eventowy&&karty.length!==9)))||(tryb==="recznie"&&karty.length)||
+    karty.some(k=>typeof k?.nazwa!=="string"||!k.nazwa.trim()||!["złota","diamentowa"].includes(k.typ)||(eventowy&&k.typ!=="diamentowa"))||
     new Set(karty.map(k=>normNick(k.nazwa).trim())).size!==karty.length) throw new Error("Nieprawidłowy numer, nazwa lub lista kart.");
   return runTransaction(db,async tx=>{
-    const snap=await tx.get(GANG_DOC);
-    if(!snap.exists()||!Array.isArray(snap.data().talie))throw new Error("Brak wiarygodnych danych talii.");
-    const d=snap.data(),talie=d.talie,cel=celTaliiSezonowej(talie,n);
+    const ref=eventowy?EVENT_DOC:GANG_DOC,pole=eventowy?"talieEvent":"talie";
+    const snap=await tx.get(ref),d=snap.data()||{};
+    if(eventowy&&epokaEventu(d)!==oczekiwanyEvent)throw new Error("Event się zmienił. Wczytaj screen ponownie.");
+    if((!eventowy&&!snap.exists())||(snap.exists()&&!Array.isArray(d[pole])))throw new Error("Brak wiarygodnych danych talii.");
+    const talie=d[pole]||[],cel=celTaliiSezonowej(talie,n);
     if(cel.typ==="duplikat")throw new Error("Numer talii jest powielony. Najpierw rozwiąż konflikt.");
     if(rowSignature(strukturaTalii(cel.talia))!==rowSignature(strukturaTalii(oczekiwana)))throw new Error("Talia zmieniła się na innym urządzeniu. Sprawdź dane i spróbuj ponownie.");
     if(talie.some(t=>t.id!==cel.talia?.id&&normNick(t.nazwa).trim()===normNick(name).trim()))throw new Error("Talia o tej nazwie istnieje pod innym numerem.");
@@ -1133,7 +1151,7 @@ export async function zapiszTalieSezonowa({numer,nazwa,karty,id,noweNagrody={},o
         if(tryb!=="ocr"||!potwierdzono||normNick(stara.nazwa).trim()!==normNick(name).trim())throw new Error("Numer zajęty przez istniejącą talię. Nie nadpisano danych.");
         // Zostaw nazwę i identyfikator istniejącej talii. Zmiana kart z zapisanym
         // stanem kolekcji wymaga osobnego, świadomego procesu migracji kart.
-        const maKarty=Object.keys(d.posiadane||{}).concat(Object.keys(d.duplikaty||{})).some(k=>k.includes("_"+stara.id+"_"));
+        const maKarty=Object.keys(d[eventowy?"posiadaneEvent":"posiadane"]||{}).concat(Object.keys(d[eventowy?"duplikatyEvent":"duplikaty"]||{})).some(k=>k.includes("_"+stara.id+"_"));
         if(maKarty&&rowSignature(stara.karty)!==rowSignature(karty))throw new Error("Talia ma już zapisane karty graczy. Nie zastępujemy jej listy przez OCR.");
         wynik={...stara,karty};
       }else{
@@ -1153,7 +1171,30 @@ export async function zapiszTalieSezonowa({numer,nazwa,karty,id,noweNagrody={},o
       wynik={id,numer:n,nazwa:name,karty,...nagrody};
       next=[...talie,wynik];
     }
-    tx.update(GANG_DOC,"talie",next);
+    if(snap.exists())tx.update(ref,pole,next);
+    else tx.set(ref,{talieEvent:next,posiadaneEvent:{},duplikatyEvent:{},eventEpoch:oczekiwanyEvent});
     return wynik;
+  });
+}
+
+// Event ma własny cykl życia, niezależny od zwykłego sezonu.
+// Brak archiwum eventów; przed resetem właściciel pobiera zwykły backup.
+export const epokaEventu=d=>typeof d?.eventEpoch==="string"&&d.eventEpoch?d.eventEpoch:"legacy";
+export async function resetEventAtomowo(oczekiwanyEvent,oczekiwaneTalie){
+  const next=doc(collection(db,"gang")).id;
+  return runTransaction(db,async tx=>{
+    const main=await tx.get(GANG_DOC),event=await tx.get(EVENT_DOC);
+    if(!main.exists()||!event.exists())throw new Error("Brak danych eventu.");
+    const m=main.data(),e=event.data(),talie=e.talieEvent;
+    if(epokaEventu(e)!==oczekiwanyEvent||rowSignature(talie)!==rowSignature(oczekiwaneTalie))throw new Error("Dane eventu zmieniły się. Odśwież i sprawdź ponownie.");
+    if(!Array.isArray(talie)||!talie.length||!Array.isArray(m.czlonkowie))throw new Error("Brak wiarygodnego katalogu eventu.");
+    if(m.aktywnaWymiana?.typWymiany==="event")throw new Error("Najpierw zakończ aktywną wymianę eventową.");
+    const numery=talie.map(t=>numerTaliiSezonowej(t.numer));
+    if(numery.includes(null)||new Set(numery).size!==talie.length||new Set(talie.map(t=>t.id)).size!==talie.length||talie.some(t=>!t.id||!Array.isArray(t.karty)))throw new Error("Konflikt numerów lub identyfikatorów talii eventowych.");
+    if(!talie.some(t=>t.nazwa||t.karty.length)&&!Object.keys(e.posiadaneEvent||{}).length&&!Object.keys(e.duplikatyEvent||{}).length)throw new Error("Event jest już pusty.");
+    tx.update(EVENT_DOC,{talieEvent:talie.map(t=>({...t,nazwa:"",karty:[]})),posiadaneEvent:{},duplikatyEvent:{},eventEpoch:next});
+    // Krąg zwykłego sezonu i wszystkie inne pola pozostają bez zmian.
+    tx.update(GANG_DOC,"czlonkowie",m.czlonkowie.map(c=>Object.prototype.hasOwnProperty.call(c,"kragEvent")?{...c,kragEvent:1}:c));
+    return next;
   });
 }
