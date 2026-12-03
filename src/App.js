@@ -13,7 +13,7 @@ import RaportView from "./RaportView";
 import { analyzeDeckStructure } from "./gemini";
 
 // Static, local header artwork; applied only to the DANE tab.
-export const GAME_MIRROR_HEADER_IMAGE = 'linear-gradient(90deg, #080808 0%, rgba(8,8,8,.85) 38%, rgba(8,8,8,.12) 68%, rgba(8,8,8,.05) 100%), url("/static/game-mirror/header-noir.webp")';
+export const GAME_MIRROR_HEADER_IMAGE = 'url("/static/game-mirror/header-noir.webp")';
 
 // Page Visibility API — zapobiega lagowi przy powrocie do karty
 if (typeof document !== "undefined") {
@@ -1027,8 +1027,8 @@ function App() {
       )}
 
       <div className={zakładka==="dane"?"gm-header":undefined} style={{
-        backgroundColor:"rgba(0,0,0,0.95)",
-        backgroundImage:zakładka==="dane"?GAME_MIRROR_HEADER_IMAGE:undefined,
+        backgroundColor:zakładka==="dane"?"#080808":"rgba(0,0,0,0.95)",
+        "--gm-artwork":zakładka==="dane"?GAME_MIRROR_HEADER_IMAGE:undefined,
         padding:zakładka==="dane"?undefined:"12px 16px",
         borderBottom:"2px solid #b8860b",
         display:"flex",justifyContent:"space-between",alignItems:"center",flexWrap:"wrap",gap:8,

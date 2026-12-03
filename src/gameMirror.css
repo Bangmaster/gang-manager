@@ -32,13 +32,35 @@
 @media (pointer:fine) {.gm-ownership:hover:not([aria-disabled=true]) {background:rgba(255,255,255,.07);}}
 
 /* Static noir finish: no filters, loops, additional fonts or per-card images. */
-.gm-header {box-sizing:border-box;padding:12px 16px;min-height:80px;text-shadow:0 1px 2px #000;background-size:100% 100%,auto 100%;background-position:center,right 220px center;background-repeat:no-repeat;}
+.gm-header {position:relative;isolation:isolate;box-sizing:border-box;padding:12px 16px;min-height:80px;text-shadow:0 1px 2px #000;}
+/* Portrait as a full-height decorative layer. All edges dissolve into the
+   same opaque header color, regardless of the viewport or header height. */
+.gm-header::before {
+  content:"";
+  position:absolute;
+  z-index:-1;
+  pointer-events:none;
+  top:0;
+  bottom:0;
+  right:205px;
+  height:100%;
+  aspect-ratio:3;
+  max-width:55%;
+  background-image:
+    linear-gradient(90deg,#080808 0%,rgba(8,8,8,.92) 12%,rgba(8,8,8,.0) 48%,rgba(8,8,8,.0) 82%,#080808 100%),
+    linear-gradient(180deg,#080808 0%,rgba(8,8,8,0) 16%,rgba(8,8,8,0) 80%,#080808 100%),
+    var(--gm-artwork,none);
+  background-repeat:no-repeat;
+  background-size:100% 100%,100% 100%,cover;
+  background-position:center,center,85% center;
+}
 .gm-header-copy {min-width:0;max-width:calc(100% - 420px);overflow-wrap:anywhere;}
 .gm-app-title {font-size:17px;font-weight:bold;letter-spacing:.65px;line-height:1.2;color:#ffe49a;text-shadow:0 1px 2px #080808;}
 .gm-header-actions {min-width:0;flex-wrap:wrap;}
 @media (max-width:799px) {
   /* Right-hand artwork lane: title, metadata and controls stay to its left. */
-  .gm-header {--gm-art-reserve:clamp(96px,29vw,132px);padding:10px var(--gm-art-reserve) 10px 12px;min-height:100px;background-size:100% 100%,clamp(216px,72vw,310px) auto;background-position:center,right center;}
+  .gm-header {--gm-art-reserve:clamp(96px,29vw,132px);padding:10px var(--gm-art-reserve) 10px 12px;min-height:100px;}
+  .gm-header::before {right:0;width:min(64%,300px);max-width:none;aspect-ratio:auto;background-position:center,center,85% center;}
   .gm-header-copy,.gm-header-actions {flex:1 1 100%;max-width:100%;}
   .gm-app-title {font-size:clamp(14px,3.8vw,16px);letter-spacing:.25px;}
   .gm-header-copy > div:not(.gm-app-title) > span {max-width:100%;}

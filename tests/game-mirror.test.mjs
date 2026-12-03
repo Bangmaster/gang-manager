@@ -26,7 +26,18 @@ test("GAME MIRROR: order, stable controls, filters, roles and responsive grid",a
    await card.waitFor();
    const artwork=await page.evaluate(async()=>{const image=new Image();image.src="/static/game-mirror/header-noir.webp";await image.decode();return [image.naturalWidth,image.naturalHeight];});
    assert.deepEqual(artwork,[480,160]);
-   assert.match(await page.locator(".gm-header").evaluate(e=>getComputedStyle(e).backgroundImage),/header-noir\.webp/);
+   const layers=await page.locator(".gm-header").evaluate(e=>{
+    const layer=getComputedStyle(e,"::before"),parent=getComputedStyle(e);
+    return {image:layer.backgroundImage,position:layer.position,pointerEvents:layer.pointerEvents,backgroundSize:layer.backgroundSize,height:parseFloat(layer.height),headerHeight:e.clientHeight,isolation:parent.isolation,background:parent.backgroundColor};
+   });
+   assert.match(layers.image,/header-noir\.webp/);
+   assert.equal((layers.image.match(/linear-gradient\(/g)||[]).length,2,"soft horizontal and vertical edges");
+   assert.equal(layers.position,"absolute");
+   assert.equal(layers.pointerEvents,"none");
+   assert.equal(layers.isolation,"isolate");
+   assert.equal(layers.background,"rgb(8, 8, 8)");
+   assert.match(layers.backgroundSize,/cover/);
+   assert.ok(Math.abs(layers.height-layers.headerHeight)<=1,"artwork fills header height");
    const header=await page.locator(".gm-header").evaluate(e=>{
     const title=e.querySelector(".gm-app-title"),copy=e.querySelector(".gm-header-copy"),actions=e.querySelector(".gm-header-actions");
     const h=e.getBoundingClientRect(),t=title.getBoundingClientRect(),c=copy.getBoundingClientRect(),a=actions.getBoundingClientRect();

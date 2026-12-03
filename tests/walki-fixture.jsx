@@ -89,7 +89,7 @@ function MirrorFixture(){
   setWrites(n=>n+1);
  };
  return <main style={{padding:8,color:"#ddd","--accent":"#ffd700","--text":"#ddd","--border":"#57451c","--card":"#17171e","--card-solid":"#17171e","--muted":"#aaa"}}>
- <header className="gm-header" style={{backgroundColor:"#080808",backgroundImage:GAME_MIRROR_HEADER_IMAGE,borderBottom:"2px solid #b8860b",display:"flex",justifyContent:"space-between",alignItems:"center",flexWrap:"wrap",gap:8}}>
+ <header className="gm-header" style={{backgroundColor:"#080808","--gm-artwork":GAME_MIRROR_HEADER_IMAGE,borderBottom:"2px solid #b8860b",display:"flex",justifyContent:"space-between",alignItems:"center",flexWrap:"wrap",gap:8}}>
  <div className="gm-header-copy"><div className="gm-app-title">⚔ FAMILY — MENADŻER</div><div style={{fontSize:11,color:"#b5b0a4",display:"flex",flexWrap:"wrap",gap:10,marginTop:2}}><span>admin (admin)</span><span style={{maxWidth:200,overflow:"hidden",whiteSpace:"nowrap",textOverflow:"ellipsis"}}>💡 Tip dnia: Duplikaty to waluta gangu...</span><span>🟢 1 online</span></div></div>
  <div className="gm-header-actions" style={{display:"flex",gap:8,alignItems:"center"}}><button style={{fontSize:12,padding:"6px 12px"}}>⭐ ZŁOTE</button><button style={{padding:"5px 10px"}}>⚙️</button><button style={{fontSize:11,padding:"5px 10px"}}>Wyloguj</button></div></header>
  <output data-testid="writes">{writes}</output>
