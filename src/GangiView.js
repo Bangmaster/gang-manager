@@ -1,5 +1,5 @@
 import { useState, useEffect, useMemo } from "react";
-import { subscribeSezonyGangow, subscribePorownanieSezon, zapiszGangPorownanie, usunGangPorownanie, pobierzKopieGangow, przywrocKopieGangowDoHistorii } from "./firebase";
+import { subscribeSezonyGangow, subscribePorownanieSezon, zapiszGangPorownanie, usunGangPorownanie, pobierzKopieGangow, przywrocKopieGangowDoHistorii, zapiszDecyzjeNickow } from "./firebase";
 import { withProtectedOperation } from "./versionGuard";
 import { wolajGeminiObraz, nastepnyKlucz } from "./WalkiView";
 import * as L from "./gangiLogika";
@@ -222,8 +222,51 @@ function DystansGangow({d,own}){
   </section>;
 }
 
+function WeryfikacjaNickow({gang,odTs,roznica,onDecyzja}){
+ const [busy,setBusy]=useState(false),[info,setInfo]=useState(""),[date,setDate]=useState(""),[old,setOld]=useState(""),[next,setNext]=useState("");
+ const events=useMemo(()=>L.zmianyDoWeryfikacji(gang,odTs),[gang,odTs]);
+ const plan=useMemo(()=>L.planDopasowan(gang),[gang]);
+ const decisions=gang.decyzjeNickow||[];
+ const step=events.find(e=>String(e.do)===date);
+ const submit=async(a,b,typ)=>{
+   if(!onDecyzja||busy)return;
+   setInfo("");
+   try{
+     const proposed=L.zmienDecyzjeNickow(gang,a,b,typ);
+     const before=L.wzrostOrganiczny(gang)?.delta,after=L.wzrostOrganiczny({...gang,decyzjeNickow:proposed})?.delta;
+     const action=typ==="same"?"Ta sama osoba":typ==="different"?"Różni gracze":"Cofnij decyzję";
+     if(!window.confirm(action+": "+a+" ↔ "+b+"? Decyzja dla całego sezonu tego gangu. Przyrost organiczny: "+fmt(before)+" → "+fmt(after)+" lvl. Oryginalne pomiary bez zmian."))return;
+     setBusy(true);await onDecyzja(a,b,typ);setInfo("Decyzja zapisana. Statystyki przeliczone po synchronizacji.");setOld("");setNext("");
+   }catch(e){setInfo("Nie zapisano decyzji: "+e.message);}finally{setBusy(false);}
+ };
+ const actions=(a,b)=><div className="gs-review-actions"><button disabled={busy} onClick={()=>submit(a,b,"same")}>Ta sama osoba</button><button disabled={busy} onClick={()=>submit(a,b,"different")}>Różni gracze</button></div>;
+ const evidence=n=>{const h=L.historiaWariantu(gang,n);return h.length?fmtData(h[0].ts)+" · "+fmt(h[0].l)+" → "+fmtData(h[h.length-1].ts)+" · "+fmt(h[h.length-1].l)+" ("+h.length+" odczytów)":"Brak odczytów";};
+ if(!roznica.niepewne.length&&!decisions.length&&(!onDecyzja||!events.length))return null;
+ return <details className="gs-review" style={{marginBottom:8}}>
+   <summary>⚠ Niepewne dopasowania ({roznica.niepewne.length}){decisions.length?" · decyzje: "+decisions.length:""}</summary>
+   <p>Nie doliczamy wzrostu przez niepotwierdzoną zmianę nicku. Decyzje obowiązują tylko w tym gangu i sezonie. Sprawdź poziomy i historię.</p>
+   {info&&<div role="status">{info}</div>}
+   {roznica.niepewne.map((x,i)=><div className="gs-review-item" key={i}>
+      <strong>{fmtData(x.od)} → {fmtData(x.do)}</strong>
+      <div>{x.a.join(" / ")} → {x.b.join(" / ")} ({x.typ==="kolizja"?"powielony nick":"możliwa literówka"})</div>
+      {x.typ==="nick"&&<><div>Poziomy: {fmt(x.lvlA)} → {fmt(x.lvlB)}</div><small>{x.a[0]}: {evidence(x.a[0])}</small><small>{x.b[0]}: {evidence(x.b[0])}</small>{onDecyzja&&actions(x.a[0],x.b[0])}</>}
+   </div>)}
+   {onDecyzja&&events.length>0&&<div className="gs-review-item">
+      <strong>Ręczny wybór z rotacji</strong><small>Sprawdź pary, których OCR nie rozpoznał jako podobne.</small>
+      <label>Data pomiaru<select aria-label="Data do weryfikacji" value={date} onChange={e=>{setDate(e.target.value);setOld("");setNext("");}} style={pole}><option value="">Wybierz datę</option>{events.map(e=><option key={e.do} value={e.do}>{fmtData(e.od)} → {fmtData(e.do)}</option>)}</select></label>
+      {step&&<><label>Poprzedni nick<select aria-label="Poprzedni nick" value={old} onChange={e=>setOld(e.target.value)} style={pole}><option value="">Wybierz gracza</option>{step.odeszli.map((p,i)=><option key={i} value={i}>{p.n} ({p.l})</option>)}</select></label>
+      <label>Nowy odczyt<select aria-label="Nowy odczyt nicku" value={next} onChange={e=>setNext(e.target.value)} style={pole}><option value="">Wybierz gracza</option>{step.nowi.map((p,i)=><option key={i} value={i}>{p.n} ({p.l})</option>)}</select></label>
+      {old!==""&&next!==""&&step.odeszli[old]&&step.nowi[next]&&<><small>{evidence(step.odeszli[old].n)}</small><small>{evidence(step.nowi[next].n)}</small>{actions(step.odeszli[old].n,step.nowi[next].n)}</>}</>}
+   </div>}
+   {decisions.length>0&&<div className="gs-review-item"><strong>Zapisane decyzje</strong>{decisions.map((d,i)=><div key={i} className="gs-review-decision">
+     <span>{d.nickA} ↔ {d.nickB}: {d.typ==="same"?"ta sama osoba":"różni gracze"}{plan.blokady.includes(d)?" · ⚠ blokada konfliktu":""}</span>
+     {onDecyzja&&<button disabled={busy} onClick={()=>submit(d.nickA,d.nickB,"undo")}>Cofnij decyzję</button>}
+   </div>)}</div>}
+ </details>;
+}
+
 // ---------- szczegóły jednego gangu ----------
-function SzczegolyGangu({ gang, odTs, isAdmin, onUsunSnapshot, onUsunGang, onOznaczNasz }) {
+function SzczegolyGangu({ gang, odTs, isAdmin, onUsunSnapshot, onUsunGang, onOznaczNasz, onDecyzja }) {
   const [tryb, setTryb] = useState("okres");
   const s = L.posortowane(gang);
   const ostatni = s[s.length - 1];
@@ -251,11 +294,7 @@ function SzczegolyGangu({ gang, odTs, isAdmin, onUsunSnapshot, onUsunGang, onOzn
             {roznica.nowi.map((x,i)=><div key={"in"+i} style={{color:"#0c6",overflowWrap:"anywhere"}}>+ {fmtData(x.ts)} · {x.n} ({fmt(x.l)}){x.niepewny?" ?":""}</div>)}
             {roznica.odeszli.map((x,i)=><div key={"out"+i} style={{color:"#f55",overflowWrap:"anywhere"}}>− {fmtData(x.ts)} · {x.n} ({fmt(x.l)}){x.niepewny?" ?":""}</div>)}
           </details>}
-          {roznica.niepewne.length>0&&<details style={{marginBottom:8,color:"#fa0",overflowWrap:"anywhere"}}>
-            <summary style={{cursor:"pointer"}}>⚠ Niepewne dopasowania ({roznica.niepewne.length})</summary>
-            <p style={{fontSize:11}}>Nie doliczamy przyrostu przez niepotwierdzoną zmianę nicku. To sugestie, nie dowód tożsamości.</p>
-            {roznica.niepewne.map((x,i)=><div key={i} style={{fontSize:11,marginBottom:4}}>{fmtData(x.do)} · {x.a.join(" / ")} → {x.b.join(" / ")} ({x.typ==="kolizja"?"powielony nick":"możliwa literówka"})</div>)}
-          </details>}
+          <WeryfikacjaNickow gang={gang} odTs={poprz.ts} roznica={roznica} onDecyzja={onDecyzja}/>
           <table className="gs-player-table" style={{width:"100%",borderCollapse:"collapse",fontSize:11,marginTop:6}}>
             <thead><tr style={{color:"var(--muted)",textAlign:"left"}}><th>Gracz</th><th>Było</th><th>Jest</th><th>Przyrost</th></tr></thead>
             <tbody>{[...aktualni].sort((a,b)=>b.delta-a.delta).map(z=><tr key={z.id}>
@@ -458,11 +497,11 @@ export default function GangiView({ isAdmin, subscriptions=liveSubscriptions }) 
     </details>}
     {blad ? <div role="alert">{blad}</div> : !index ? <div>Ładowanie sezonów…</div> :
       wybrany && !archiwum ? <div style={karta}>Brak zakończonych sezonów lub wybierz sezon z listy.</div> :
-      <GangiSezon key={(archiwum?"archive:":"active:")+sezon} sezon={sezon} archiwalny={!!archiwum} isAdmin={isAdmin&&!archiwum} subscriptions={subscriptions} widokRankingu={widokRankingu} setWidokRankingu={setWidokRankingu}/>}
+      <GangiSezon key={(archiwum?"archive:":"active:")+sezon} sezon={sezon} archiwalny={!!archiwum} isAdmin={isAdmin&&!archiwum} canReview={isAdmin} subscriptions={subscriptions} widokRankingu={widokRankingu} setWidokRankingu={setWidokRankingu}/>}
   </div>;
 }
 
-function GangiSezon({ isAdmin, sezon, archiwalny, subscriptions, widokRankingu, setWidokRankingu }) {
+function GangiSezon({ isAdmin, canReview, sezon, archiwalny, subscriptions, widokRankingu, setWidokRankingu }) {
   const [gangi, setGangi] = useState({});
   const [gotowe, setGotowe] = useState(false);
   const [blad, setBlad] = useState("");
@@ -537,7 +576,7 @@ function GangiSezon({ isAdmin, sezon, archiwalny, subscriptions, widokRankingu, 
     };
     const id = istn ? istn.id : `${L.normNazwa(podglad.nazwa).slice(0, 24) || "gang"}_${Date.now().toString(36)}`;
     const poprzednie = (istn?.snapshoty || []).filter((x) => x.data !== snap.data);
-    const gang = { id, nazwa: podglad.nazwa.trim(), nasz: istn ? !!istn.nasz : !!podglad.nasz, snapshoty: [...poprzednie, snap].sort((a, b) => a.ts - b.ts) };
+    const gang = { ...(istn||{}), id, nazwa: podglad.nazwa.trim(), nasz: istn ? !!istn.nasz : !!podglad.nasz, snapshoty: [...poprzednie, snap].sort((a, b) => a.ts - b.ts) };
     // tylko jeden gang może być "nasz"
     const ok = await withProtectedOperation(()=>zapiszGangPorownanie(gang, sezon, istn || null));
     setZapisuje(false);
@@ -565,6 +604,10 @@ function GangiSezon({ isAdmin, sezon, archiwalny, subscriptions, widokRankingu, 
     if(!ok)alert("Nie zapisano zmiany. Sprawdź aktualne dane.");
   };
 
+  const zapiszDecyzje=(w,a,b,typ)=>{
+    if(!canReview||!gotowe)throw Error("Brak uprawnień lub aktualnych danych.");
+    return withProtectedOperation(()=>(subscriptions.decision||zapiszDecyzjeNickow)(w.g.id,sezon,archiwalny,w.g,a,b,typ));
+  };
   const ustawOkres = (dni) => {
     if (!dni) { setOkresOd(""); return; }
     const t = new Date(najnowszyTs - dni * 86400000);
@@ -576,7 +619,7 @@ function GangiSezon({ isAdmin, sezon, archiwalny, subscriptions, widokRankingu, 
   if(!gotowe)return <div style={karta}>Ładowanie statystyk…</div>;
   return (
     <div>
-      {archiwalny&&<div style={karta}>🔒 Zakończony sezon · tylko odczyt</div>}
+      {archiwalny&&<div style={karta}>🔒 Zakończony sezon · tylko odczyt pomiarów{canReview?" (można zatwierdzać dopasowania nicków)":""}</div>}
       <div style={{ ...karta, background: "rgba(255,215,0,0.05)", border: "1px solid #b8860b55" }}>
         <div style={{ fontSize: 15, fontWeight: "bold", color: "var(--accent)", marginBottom: 4 }}>📈 Porównanie gangów</div>
         <div style={{ fontSize: 11, color: "var(--muted)", lineHeight: 1.6 }}>
@@ -658,7 +701,7 @@ function GangiSezon({ isAdmin, sezon, archiwalny, subscriptions, widokRankingu, 
                   </button>
                   {open&&<div className="gs-quick-detail"><div className="gs-meta"><span>{w.poziomy.liczba} odczytanych poziomów · {w.zdjec} pomiarów</span><span>Ostatni: {w.ostTs?fmtData(w.ostTs):"—"}</span><span>Rotacja: {w.w?"+"+w.w.nowi+" / −"+w.w.odeszli:"—"}</span><span>Przyrost lvl / tydz.: {w.w?fmt(w.w.naTydzien):"—"}</span></div>
                     <DystansGangow d={d} own={w.g.nasz}/>
-                    <SzczegolyGangu gang={w.g} odTs={odTs} isAdmin={isAdmin} onUsunSnapshot={data=>usunSnapshot(w.g,data)} onUsunGang={()=>usunGang(w.g)} onOznaczNasz={()=>oznaczNasz(w.g)}/>
+                    <SzczegolyGangu gang={w.g} odTs={odTs} isAdmin={isAdmin} onDecyzja={canReview?(a,b,typ)=>zapiszDecyzje(w,a,b,typ):undefined} onUsunSnapshot={data=>usunSnapshot(w.g,data)} onUsunGang={()=>usunGang(w.g)} onOznaczNasz={()=>oznaczNasz(w.g)}/>
                   </div>}
                 </div>;
               })}
@@ -677,7 +720,7 @@ function GangiSezon({ isAdmin, sezon, archiwalny, subscriptions, widokRankingu, 
                     <span>Rotacja: {w.w?"+"+w.w.nowi+" / −"+w.w.odeszli:"—"}</span>
                     <span>Przyrost lvl / tydz.: {w.w?fmt(w.w.naTydzien):"—"}</span>
                   </div>
-                  {open&&<><DystansGangow d={dystanse[w.g.id]} own={w.g.nasz}/><SzczegolyGangu gang={w.g} odTs={odTs} isAdmin={isAdmin}
+                  {open&&<><DystansGangow d={dystanse[w.g.id]} own={w.g.nasz}/><SzczegolyGangu gang={w.g} odTs={odTs} isAdmin={isAdmin} onDecyzja={canReview?(a,b,typ)=>zapiszDecyzje(w,a,b,typ):undefined}
                     onUsunSnapshot={data=>usunSnapshot(w.g,data)} onUsunGang={()=>usunGang(w.g)} onOznaczNasz={()=>oznaczNasz(w.g)}/></>}
                 </article>;
               })}

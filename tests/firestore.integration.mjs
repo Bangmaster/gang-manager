@@ -8,7 +8,9 @@ if (process.env.FIRESTORE_EMULATOR_HOST !== "127.0.0.1:8080") throw new Error("L
 const src = await readFile(new URL("../src/firebase.js", import.meta.url), "utf8");
 const configPattern = /const firebaseConfig = \{[\s\S]*?\};/g;
 if ([...src.matchAll(configPattern)].length !== 1 || src.split("export const db = getFirestore(app);").length !== 2) throw new Error("Firebase initialization changed; refusing to run.");
-const isolated = src.replace(configPattern, 'const firebaseConfig = {projectId:"demo-family-scanner",apiKey:"fake-key",appId:"1:123:web:test"};')
+const logicSrc=await readFile(new URL("../src/gangiLogika.js",import.meta.url),"utf8");
+const logicUrl="data:text/javascript;base64,"+Buffer.from(logicSrc).toString("base64");
+const isolated = src.replace('"./gangiLogika.js"',JSON.stringify(logicUrl)).replace(configPattern, 'const firebaseConfig = {projectId:"demo-family-scanner",apiKey:"fake-key",appId:"1:123:web:test"};')
   .replace("export const db = getFirestore(app);", 'export const db = getFirestore(app);\nconnectFirestoreEmulator(db, "127.0.0.1", 8080);');
 if (isolated.includes("gang-wymiana")) throw new Error("Production configuration remains in test module.");
 const temp = new URL("./firebase-isolated.generated.mjs", import.meta.url);
@@ -457,4 +459,20 @@ test("EVENT reset returns committed snapshot for immediate refresh while preserv
  assert.deepEqual(confirmed,await read(eventRef));
  assert.deepEqual(confirmed.talieEvent,talie.map(t=>({...t,nazwa:"",karty:[]})));
  assert.deepEqual(confirmed.posiadaneEvent,{});assert.deepEqual(confirmed.duplikatyEvent,{});
+});
+
+test("GANGI alias review persists metadata only in active/archived season and rejects stale record",async()=>{
+ const ix=doc(db,"gang","porownanie_sezony"),archive=doc(db,"gang","porownanie_sezon_old"),active=doc(db,"gang","porownanie_sezon_live");
+ const g={id:"g",nazwa:"TEST",snapshoty:[{data:"2026-11-01",ts:1793520000000,gracze:[{m:1,n:"MAJSTER",l:100}]},{data:"2026-11-02",ts:1793606400000,gracze:[{m:1,n:"MA⚡STER",l:120}]}]};
+ await setDoc(ix,{aktywny:"live",historia:[{id:"old",zakonczono:1793700000000,gangow:1}]});
+ await setDoc(archive,{gangi:{g},extra:"preserved"});await setDoc(active,{gangi:{g}});
+ assert.equal(await api.zapiszDecyzjeNickow("g","old",true,g,"MAJSTER","MA⚡STER","same"),true);
+ const stored=await read(archive);assert.deepEqual(stored.gangi.g.snapshoty,g.snapshoty);assert.equal(stored.extra,"preserved");
+ assert.equal(stored.gangi.g.decyzjeNickow[0].typ,"same");assert.deepEqual((await read(active)).gangi.g,g);
+ await assert.rejects(api.zapiszDecyzjeNickow("g","old",true,g,"MAJSTER","MA⚡STER","undo"),/zmieniły/);
+ await assert.rejects(api.zapiszDecyzjeNickow("g","old",false,stored.gangi.g,"MAJSTER","MA⚡STER","undo"),/Sezon/);
+ assert.equal(await api.zapiszDecyzjeNickow("g","old",true,stored.gangi.g,"MAJSTER","MA⚡STER","undo"),true);
+ assert.deepEqual((await read(archive)).gangi.g.decyzjeNickow,[]);
+ assert.equal(await api.zapiszDecyzjeNickow("g","live",false,g,"MAJSTER","MA⚡STER","different"),true);
+ const copy=await api.pobierzKopieGangow();assert.equal(copy.aktualny.gangi.g.decyzjeNickow[0].typ,"different");
 });

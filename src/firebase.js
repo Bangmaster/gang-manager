@@ -1,4 +1,5 @@
 import { initializeApp } from "firebase/app";
+import {zmienDecyzjeNickow} from "./gangiLogika.js";
 import { getMessaging, getToken, onMessage } from "firebase/messaging";
 import { getFirestore, doc, setDoc, onSnapshot, getDoc, updateDoc, deleteField, arrayUnion, collection, addDoc, getDocs, query, orderBy, limit as firestoreLimit, deleteDoc, FieldPath, writeBatch, runTransaction, getDocFromServer, serverTimestamp } from "firebase/firestore";
 
@@ -1015,6 +1016,21 @@ async function zmienGangPorownanie(id, nowy, sezon, przed) {
 }
 export const zapiszGangPorownanie = (gang, sezon, przed) => zmienGangPorownanie(gang.id, gang, sezon, przed);
 export const usunGangPorownanie = (id, sezon, przed) => zmienGangPorownanie(id, null, sezon, przed);
+
+// Jawna korekta interpretacji OCR; surowe pomiary archiwalne nadal tylko do odczytu.
+// Sprawdzenie oczekiwanego rekordu chroni przed zmianami z innego urządzenia.
+export async function zapiszDecyzjeNickow(id,sezon,archiwalny,przed,a,b,typ){
+ return runTransaction(db,async tx=>{
+   const index=odczytSezonow(await tx.get(SEZONY_GANGOW_DOC));
+   if(archiwalny?!index.historia.some(s=>s.id===sezon):index.aktywny!==sezon)throw Error("Sezon się zmienił. Odśwież widok.");
+   const ref=archiwalny?sezonRef(sezon):aktywnyRef(sezon),snap=await tx.get(ref);
+   const aktualny=snap.data()?.gangi?.[id];
+   if(!aktualny||rowSignature(aktualny)!==rowSignature(przed))throw Error("Dane gangu się zmieniły. Odśwież widok.");
+   const decyzje=zmienDecyzjeNickow(aktualny,a,b,typ);
+   tx.update(ref,new FieldPath("gangi",id,"decyzjeNickow"),decyzje);
+   return true;
+ });
+}
 
 // Wszystkie dotychczasowe operacje resetu oraz przełączenie GANGI w jednej transakcji.
 // Nie używać stanu React jako źródła archiwum. Identyfikator oczekiwany blokuje ponowienie
