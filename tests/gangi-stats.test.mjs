@@ -52,3 +52,32 @@ test("GANGI falling OCR level and recovery do not double count; one snapshot has
  assert.equal(L.wzrostOrganiczny({snapshoty:g.snapshoty.slice(0,1)}),null);
  assert.equal(L.przyrostyGraczy(g,g.snapshoty.at(-1).ts),null);
 });
+
+test("GANGI actual power includes transfers; organic growth and current roster remain distinct",()=>{
+ const g=gang([[["A",100],["Former",300]],[["A",120],["Former",330]],[["A",150]]]);
+ assert.equal(L.wzrostOrganiczny(g).delta,80);
+ assert.equal(L.zmianaRzeczywista(g).delta,-250);
+ assert.equal(L.zmianaRzeczywista(g).pct,-62.5);
+ const active=L.sledzGraczy(g).wiersze.filter(x=>x.aktywny);
+ assert.equal(active.length,1);assert.equal(active[0].delta,50);
+ assert.equal(L.statystykiPoziomow(g.snapshoty.at(-1)).mediana,150);
+ assert.equal(L.zmianaRzeczywista(g,g.snapshoty.at(-1).ts),null);
+ const bad={snapshoty:[{...snap(0,[["A",100]]),moc:null,liczba:2},snap(1,[["A",120]])]};
+ assert.equal(L.zmianaRzeczywista(bad),null);
+});
+test("GANGI gap uses only common measured dates, handles crossing, one or no common dates",()=>{
+ const f={snapshoty:[snap(0,[["A",100]]),snap(1,[["A",140]]),snap(2,[["A",220]]),snap(4,[["A",400]])]};
+ const r={snapshoty:[snap(0,[["B",180]]),snap(2,[["B",200]]),snap(3,[["B",500]])]};
+ const d=L.dystansDoRywala(f,r);
+ assert.equal(d.poczatkowy,80);assert.equal(d.aktualny,-20);assert.equal(d.poprawa,100);assert.equal(d.liczba,2);
+ assert.equal(d.do,new Date(f.snapshoty[2].ts).toISOString().slice(0,10));
+ const inverse=L.dystansDoRywala(r,f);assert.equal(inverse.poprawa,-100);
+ assert.equal(L.dystansDoRywala(f,r,f.snapshoty[1].ts).poprawa,null);
+ assert.equal(L.dystansDoRywala(f,r,f.snapshoty[3].ts),null);
+ assert.equal(L.dystansDoRywala(f,{snapshoty:[snap(1,[["B",160]])]}).poprawa,null);
+});
+test("GANGI sort by net change in power independent from organic growth",()=>{
+ const a={g:{id:"a"},w:{pctNaTydzien:7},net:{delta:-500}},b={g:{id:"b"},w:{pctNaTydzien:2},net:{delta:600}},c={g:{id:"c"},w:null,net:null};
+ assert.deepEqual(L.sortujStatystykiGangow([c,b,a],"zmianaMocy").map(x=>x.g.id),["b","a","c"]);
+ assert.deepEqual(L.sortujStatystykiGangow([c,b,a],"tempo").map(x=>x.g.id),["a","b","c"]);
+});

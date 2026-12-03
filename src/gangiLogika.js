@@ -352,9 +352,42 @@ export function statystykiPoziomow(snapshot) {
   return {liczba:n,srednia:values.reduce((s,v)=>s+v,0)/n,mediana:n%2?values[(n-1)/2]:(values[n/2-1]+values[n/2])/2};
 }
 export function sortujStatystykiGangow(wiersze,tryb="tempo") {
-  const value=w=>({tempo:w.w?.pctNaTydzien,moc:w.moc,mediana:w.poziomy?.mediana,srednia:w.poziomy?.srednia,przyrost:w.w?.delta}[tryb]);
+  const value=w=>wartoscRankingu(w,tryb);
   return [...wiersze].sort((a,b)=>{
     const x=value(a),y=value(b),okx=Number.isFinite(x),oky=Number.isFinite(y);
     return okx&&oky?y-x||String(a.g.id).localeCompare(String(b.g.id)):okx?-1:oky?1:String(a.g.id).localeCompare(String(b.g.id));
   });
+}
+
+// Rzeczywista moc na zmierzonych końcach okresu (z transferami).
+// Jeżeli nagłówka nie odczytano, używamy sumy wyłącznie pełnego składu.
+function mocDoPorownania(s){
+  if(Number.isFinite(s.moc)&&s.moc>0)return s.moc;
+  const g=s.gracze||[];
+  if(!Number.isInteger(s.liczba)||s.liczba!==g.length||!g.length||g.some(x=>!poprawnyLvl(x)))return null;
+  return g.reduce((sum,x)=>sum+x.l,0);
+}
+export function zmianaRzeczywista(gang,odTs){
+  const s=odKtorego(gang,odTs);if(s.length<2)return null;
+  const a=s[0],b=s[s.length-1],m0=mocDoPorownania(a),m1=mocDoPorownania(b),dni=(b.ts-a.ts)/DZIEN;
+  if(m0===null||m1===null||dni<=0)return null;
+  return {od:a.ts,do:b.ts,m0,m1,delta:m1-m0,pct:(m1-m0)/m0*100,naTydzien:(m1-m0)/dni*7};
+}
+// Dodatni dystans: rywal prowadzi. Ujemny: FAMILY prowadzi.
+// Porównujemy TYLKO wspólne daty, bez interpolacji i ekstrapolacji.
+export function dystansDoRywala(nasz,rywal,odTs){
+  const key=s=>s.data||new Date(s.ts).toISOString().slice(0,10);
+  const a=new Map(odKtorego(nasz,odTs).map(s=>[key(s),s]));
+  const pairs=odKtorego(rywal,odTs).flatMap(b=>{
+    const d=key(b),x=a.get(d);
+    if(!x)return [];
+    const ma=mocDoPorownania(x),mb=mocDoPorownania(b);
+    return ma===null||mb===null?[]:[{data:d,dystans:mb-ma}];
+  }).sort((x,y)=>x.data.localeCompare(y.data));
+  if(!pairs.length)return null;
+  const first=pairs[0],last=pairs[pairs.length-1];
+  return {od:first.data,do:last.data,poczatkowy:first.dystans,aktualny:last.dystans,poprawa:pairs.length>1?first.dystans-last.dystans:null,liczba:pairs.length};
+}
+export function wartoscRankingu(w,tryb){
+  return ({tempo:w.w?.pctNaTydzien,moc:w.moc,mediana:w.poziomy?.mediana,srednia:w.poziomy?.srednia,przyrost:w.w?.delta,zmianaMocy:w.net?.delta})[tryb];
 }
