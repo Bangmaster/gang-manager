@@ -2,6 +2,7 @@ import React, { useState, useEffect, useRef, useMemo, startTransition } from "re
 
 import { createPortal } from "react-dom";
 import "./gangStyles.css";
+import "./gameMirror.css";
 import { withConfirmationWrite, withProtectedOperation } from "./versionGuard";
 import {useEventSnapshot} from "./eventSync";
 import { resetEventAtomowo, epokaEventu, celTaliiSezonowej, polaNagrodTalii, zapiszTalieSezonowa, resetSezonAtomowo, subscribeSezonyGangow, loadGangData, saveGangData, subscribeGangData, setCardField, setStructure, ustawPotwierdzenie, ustawWymianyAktywnej, zapiszRozpiske, logiRozpiski, brakujaceLogiRozpiski, dodajWalkeAtomowo, edytujWalkiAtomowo, setOnline, setOffline, subscribeOnline, zapiszKalendarz, subscribeKalendarz, zapiszLog, subscribeLogi, getFingerprint, pobierzFingerprinty, zapiszFingerprint, zapiszHistorieWymian, pobierzHistorieWymian, subscribeHistoria, obliczLicznikOtrzymanych, zablokujUrządzenie, odblokujUrządzenie, pobierzZablokowane, subscribeZablokowane, zapiszArchiwumWalk, subscribeArchiwumWalk, zapiszWiadomosc, subscribeChat, pobierzPelnyBackup, przywrocPelnyBackup, zapiszAutoBackup, zapiszKartyHurtem, pobierzListeBackupow, przywrocAutoBackup, zapiszPin, sprawdzPin, maPin, resetujPin, pobierzStatusyPinow, registerFCMToken, unregisterFCMToken, onForegroundMessage, loadEventData, setEventCardField, setEventStructure, subscribeEventData } from "./firebase"; // eslint-disable-line no-unused-vars
@@ -1122,7 +1123,7 @@ function App() {
         ))}
       </div>)}
 
-      <div className="gang-main-content" style={{padding:14,maxWidth:900,margin:"0 auto"}}>
+      <div className="gang-main-content" style={{padding:zakładka==="dane"?8:14,maxWidth:zakładka==="dane"?1600:900,margin:"0 auto"}}>
         {zakładka==="wyglad"&&<WygladView wyglad={wyglad} setWyglad={setWyglad} motyw={motyw}/>}
         {zakładka==="dane"&&<DaneView
           talie={typWymiany==="event" ? talieEventSorted : talieSorted}
@@ -1583,7 +1584,7 @@ function WygladView({ wyglad, setWyglad, motyw }) {
   );
 }
 
-function DaneView({talie,czlonkowie,czlonkowieOryg,typWymiany,posiadane,duplikaty,zapiszKarte,zalogowany,zapiszStrukture}) {
+export function DaneView({talie,czlonkowie,czlonkowieOryg,typWymiany,posiadane,duplikaty,zapiszKarte,zalogowany,zapiszStrukture}) {
   const isAdmin = zalogowany.rola==="admin"||zalogowany.rola==="zastepca";
   const swojaOsoba = czlonkowie.find(c=>normalizuj(c.nazwa)===normalizuj(zalogowany.login));
   const startIdx = swojaOsoba && !isAdmin ? czlonkowie.indexOf(swojaOsoba) : 0;
@@ -1611,15 +1612,15 @@ function DaneView({talie,czlonkowie,czlonkowieOryg,typWymiany,posiadane,duplikat
   const mozeEdytowac = isAdmin;
 
   return (
-    <div>
+    <div className="gm-view">
       {/* Filtry typów */}
-      <div style={{display:"flex",gap:6,marginBottom:10}}>
+      <div className="gm-filters">
         {[
           {id:"wszystkie",label:"🃏 Wszystkie"},
           {id:"złote",label:"⭐ Złote"},
           {id:"diamentowe",label:"💎 Diamentowe"},
         ].map(f=>(
-          <button key={f.id} onClick={()=>setFiltrTyp(f.id)} style={{
+          <button key={f.id} aria-pressed={filtrTyp===f.id} onClick={()=>setFiltrTyp(f.id)} style={{
             padding:"5px 12px",borderRadius:6,cursor:"pointer",fontSize:12,
             background:filtrTyp===f.id?"rgba(255,215,0,0.15)":"var(--card)",
             border:filtrTyp===f.id?"1px solid #ffd700":"1px solid var(--border)",
@@ -1630,11 +1631,11 @@ function DaneView({talie,czlonkowie,czlonkowieOryg,typWymiany,posiadane,duplikat
       </div>
 
       {/* Lista członków */}
-      <div style={{display:"flex",flexWrap:"wrap",gap:6,marginBottom:12}}>
+      <div className="gm-members">
         {czlonkowie.map((c,i)=>{
           const swoja = swojaOsoba && c.id===swojaOsoba.id;
           return (
-            <button key={c.id}
+            <button key={c.id} aria-pressed={wybranaOsoba===i}
             onClick={()=>setWybranaOsoba(i)}
             onDoubleClick={()=>setPokazProfil(c.id)}
             title="Kliknij 2x żeby zobaczyć profil"
@@ -1649,12 +1650,13 @@ function DaneView({talie,czlonkowie,czlonkowieOryg,typWymiany,posiadane,duplikat
       </div>
 
       {osoba&&(
-        <div style={{background:"rgba(0,0,0,0.2)",border:"1px solid var(--border)",borderRadius:10,padding:14}}>
+        <div className="gm-person">
           <div style={{fontSize:15,fontWeight:"bold",color:"var(--accent)",marginBottom:8,display:"flex",justifyContent:"space-between",alignItems:"center",flexWrap:"wrap",gap:8}}>
-            <span>✏️ {osoba.nazwa}</span>
+            <span className="gm-person-name">✏️ {osoba.nazwa}</span>
             {!mozeEdytowac && <span style={{fontSize:11,color:"#f55",fontWeight:"normal"}}>🔒 tylko podgląd</span>}
           </div>
           <OsiagnieciaWidget talie={talie} czlonkowie={czlonkowie} posiadane={posiadane} duplikaty={duplikaty} zalogowany={zalogowany}/>
+          <div className="gm-decks">
           {talie.map(talia=>{
             // Filtruj karty wg wybranego typu
             const kartyAll = talia.karty.filter(k=>
@@ -1663,52 +1665,38 @@ function DaneView({talie,czlonkowie,czlonkowieOryg,typWymiany,posiadane,duplikat
             );
             if(!kartyAll.length) return null;
 
-            const kartyZlote = kartyAll.filter(k=>k.typ==="złota");
-            const kartyDia = kartyAll.filter(k=>k.typ==="diamentowa");
             const posC = kartyAll.filter(k=>posiadane[`${osoba.id}_${talia.id}_${k.nazwa}`]).length;
             const dupC = kartyAll.filter(k=>duplikaty[`${osoba.id}_${talia.id}_${k.nazwa}`]).length;
             const brak = kartyAll.length - posC;
             const trudna = TRUDNE_NUMERY.includes(talia.numer);
 
             const renderKarty=(karty)=>(
-              <div style={{display:"flex",flexWrap:"wrap",gap:4}}>
+              <div className="gm-cards">
                 {karty.map(karta=>{
                   const key=`${osoba.id}_${talia.id}_${karta.nazwa}`;
-                  const ma=posiadane[key]; const dup=duplikaty[key];
+                  const ma=Boolean(posiadane[key]); const dup=Boolean(duplikaty[key]);
+                  const diamond=karta.typ==="diamentowa";
+                  const dawcy=ma?[]:czlonkowie.filter(c=>c.id!==osoba.id&&duplikaty[`${c.id}_${talia.id}_${karta.nazwa}`]).map(c=>c.nazwa);
                   return (
-                    <div key={karta.nazwa} style={{display:"flex",flexDirection:"column",alignItems:"center",gap:2}}>
-                      <button
-                        onClick={mozeEdytowac?(e)=>{
+                    <div key={karta.nazwa} className={`gm-card ${diamond?"gm-diamond":"gm-gold"} ${ma?"gm-owned":"gm-missing"} ${dawcy.length?"gm-available":""}`}>
+                      <button type="button" className="gm-ownership" aria-label={`Karta ${karta.nazwa}`} aria-pressed={ma} aria-disabled={!mozeEdytowac}
+                        title={dawcy.length?`Dawcy: ${dawcy.join(", ")}`:undefined}
+                        onClick={mozeEdytowac?()=>{
                           toggleKarta(osoba.id,talia.id,karta.nazwa,"posiadane");
+                          setTooltip(null);
                           if(navigator.vibrate) navigator.vibrate(30);
-                          const btn=e.currentTarget;
-                          btn.style.transform="scale(1.15)";
-                          setTimeout(()=>{btn.style.transform="scale(1)";},150);
                         }:undefined}
-                        onMouseEnter={(e)=>{
-                          if(ma) return;
-                          const dawcy=czlonkowie.filter(c=>c.id!==osoba.id&&duplikaty[`${c.id}_${talia.id}_${karta.nazwa}`]).map(c=>c.nazwa);
-                          setTooltip({kartaNazwa:karta.nazwa,dawcy,x:e.clientX,y:e.clientY});
-                        }}
-                        onMouseMove={(e)=>{
-                          if(!ma) setTooltip(p=>p?{...p,x:e.clientX,y:e.clientY}:null);
-                        }}
-                        onMouseLeave={()=>setTooltip(null)}
-
-                        style={{
-                          padding:"3px 7px",fontSize:10,borderRadius:5,cursor:mozeEdytowac?"pointer":"not-allowed",
-                          maxWidth:90,textAlign:"center",lineHeight:1.2,
-                          transition:"transform 0.15s ease, background 0.15s",
-                          background:ma?(karta.typ==="złota"?"linear-gradient(135deg,#b8860b,#ffd700)":"linear-gradient(135deg,#1a3a8f,#87CEEB)"):"var(--card)",
-                          border:ma?"none":(!ma&&czlonkowie.some(c=>c.id!==osoba.id&&duplikaty[`${c.id}_${talia.id}_${karta.nazwa}`]))?"1px solid #0c633":"1px solid var(--border)",
-                          color:ma?(karta.typ==="złota"?"#000":"#fff"):"#444",
-                          fontWeight:ma?"bold":"normal",opacity:mozeEdytowac?1:0.7,
-                        }}>{karta.nazwa}</button>
-                      {ma&&<button disabled={!mozeEdytowac} onClick={()=>toggleKarta(osoba.id,talia.id,karta.nazwa,"duplikat")} style={{
-                        padding:"1px 6px",fontSize:9,borderRadius:4,cursor:mozeEdytowac?"pointer":"not-allowed",
-                        background:dup?"linear-gradient(135deg,#4169E1,#87CEEB)":"rgba(65,105,225,0.1)",
-                        border:dup?"none":"1px dashed #4169E155",color:dup?"#fff":"#4169E1",opacity:mozeEdytowac?1:0.7,
-                      }}>{dup?"💎dup":"+dup"}</button>}
+                        onMouseEnter={e=>{if(!ma)setTooltip({kartaNazwa:karta.nazwa,dawcy,x:e.clientX,y:e.clientY});}}
+                        onMouseMove={e=>{if(!ma)setTooltip(p=>p?{...p,x:e.clientX,y:e.clientY}:null);}}
+                        onMouseLeave={()=>setTooltip(null)}>
+                        <span className="gm-card-type" aria-hidden="true">{diamond?"💎":"★"} {ma?"✓":"○"}</span>
+                        <span className="gm-card-name">{karta.nazwa}</span>
+                        <span className="gm-card-status">{ma?"Posiadana":dawcy.length?"Dostępna":"Brak"}</span>
+                      </button>
+                      <button type="button" className="gm-dup" aria-label={`Duplikat ${karta.nazwa}`} aria-pressed={dup} disabled={!ma||!mozeEdytowac}
+                        onClick={()=>toggleKarta(osoba.id,talia.id,karta.nazwa,"duplikat")}>
+                        {dup?"✓ DUP":ma?"+ DUP":"—"}
+                      </button>
                     </div>
                   );
                 })}
@@ -1724,12 +1712,12 @@ function DaneView({talie,czlonkowie,czlonkowieOryg,typWymiany,posiadane,duplikat
               : "linear-gradient(135deg,var(--card) 0%,transparent 70%)";
 
             return (
-              <div key={talia.id} className="gang-talia-card" style={{
-                marginBottom:10,borderRadius:10,padding:"10px 12px",
+              <div key={talia.id} className="gang-talia-card gm-deck" style={{
+                marginBottom:0,borderRadius:10,padding:8,
                 background:taliaBgGrad,
                 border:`1px solid ${brak===0?"#0c655":brak<=2?"#fa040":"var(--border)"}`,
                 borderTop:`2px solid ${taliaAkcentKolor}`,
-                boxShadow:`0 2px 12px rgba(0,0,0,0.3), inset 0 0 30px ${brak===0?"rgba(0,200,100,0.03)":brak<=2?"rgba(255,165,0,0.03)":"var(--card)"}`,
+                boxShadow:"0 2px 6px rgba(0,0,0,0.25)",
                 position:"relative",overflow:"hidden",
               }}>
               <div style={{
@@ -1753,7 +1741,7 @@ function DaneView({talie,czlonkowie,czlonkowieOryg,typWymiany,posiadane,duplikat
                     </div>
                     {mozeEdytowac&&(
                       <div style={{display:"flex",gap:4}}>
-                        <button onClick={()=>{
+                        <button className="gm-deck-action" onClick={()=>{
                           if(!window.confirm(`Oznaczyć WSZYSTKIE karty talii "${talia.nazwa}" jako posiadane + duplikaty?`)) return;
                           talia.karty.forEach(k=>{
                             const key=`${osoba.id}_${talia.id}_${k.nazwa}`;
@@ -1765,7 +1753,7 @@ function DaneView({talie,czlonkowie,czlonkowieOryg,typWymiany,posiadane,duplikat
                           background:"rgba(0,200,100,0.12)",border:"1px solid #0c644",
                           color:"#0c6",whiteSpace:"nowrap",
                         }}>⚡ Uzupełnij</button>
-                        <button onClick={()=>{
+                        <button className="gm-deck-action" onClick={()=>{
                           if(!window.confirm(`Usunąć WSZYSTKIE karty talii "${talia.nazwa}"?`)) return;
                           talia.karty.forEach(k=>{
                             const key=`${osoba.id}_${talia.id}_${k.nazwa}`;
@@ -1785,29 +1773,11 @@ function DaneView({talie,czlonkowie,czlonkowieOryg,typWymiany,posiadane,duplikat
                   <div style={{height:"100%",width:`${kartyAll.length?(posC/kartyAll.length)*100:0}%`,background:brak===0?"#0c6":"linear-gradient(90deg,#b8860b,#ffd700)",borderRadius:2}}/>
                 </div>
 
-                {/* Złote karty */}
-                {kartyZlote.length>0&&(
-                  <div style={{marginBottom:kartyDia.length>0?8:0}}>
-                    {filtrTyp==="wszystkie"&&<div style={{fontSize:10,color:"#b8860b",marginBottom:4}}>⭐ Złote</div>}
-                    {renderKarty(kartyZlote)}
-                  </div>
-                )}
-
-                {/* Separator jeśli oba typy */}
-                {kartyZlote.length>0&&kartyDia.length>0&&(
-                  <div style={{borderTop:"1px solid #1a1a2e",marginBottom:8}}/>
-                )}
-
-                {/* Diamentowe karty */}
-                {kartyDia.length>0&&(
-                  <div>
-                    {filtrTyp==="wszystkie"&&<div style={{fontSize:10,color:"#87CEEB",marginBottom:4}}>💎 Diamentowe</div>}
-                    {renderKarty(kartyDia)}
-                  </div>
-                )}
+                {renderKarty(kartyAll)}
               </div>
             );
           })}
+          </div>
         </div>
       )}
       {/* Modal profilu gracza */}

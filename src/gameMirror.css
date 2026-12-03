@@ -1,0 +1,32 @@
+/* GAME MIRROR — scoped to DaneView, no new subscriptions or animations. */
+.gm-view { min-width:0; color:var(--text,#eee); }
+.gm-filters,.gm-members {display:flex;flex-wrap:wrap;gap:6px;margin-bottom:10px;}
+.gm-filters button,.gm-members button,.gm-deck-action {min-height:44px;min-width:44px;max-width:100%;overflow-wrap:anywhere;box-sizing:border-box;}
+.gm-person {min-width:0;background:rgba(0,0,0,.18);border:1px solid var(--border,#54431d);border-radius:10px;padding:6px;}
+.gm-person-name {overflow-wrap:anywhere;}
+.gm-decks {display:grid;grid-template-columns:repeat(auto-fit,minmax(min(100%,360px),1fr));gap:10px;align-items:start;}
+.gm-deck {min-width:0;box-sizing:border-box;contain-intrinsic-size:auto 440px;}
+.gm-deck span {overflow-wrap:anywhere;}
+.gm-cards {display:grid;grid-template-columns:repeat(3,minmax(0,1fr));gap:5px;}
+.gm-card {min-width:0;display:grid;grid-template-rows:minmax(74px,1fr) 44px;border:1px solid #67676b;border-radius:8px;overflow:hidden;background:linear-gradient(145deg,#28282b,#141416);color:#e8e8eb;}
+.gm-card.gm-owned.gm-gold {background:linear-gradient(150deg,#61480e,#241b0a);border-color:#e4b948;color:#fff4d2;}
+.gm-card.gm-owned.gm-diamond {background:linear-gradient(150deg,#17476d,#102136);border-color:#78cfff;color:#e3f7ff;}
+.gm-card.gm-available {border-color:#70a68a;}
+.gm-ownership,.gm-dup {box-sizing:border-box;min-width:0;width:100%;font-family:inherit;border:0;color:inherit;cursor:pointer;}
+.gm-ownership {min-height:74px;padding:4px 3px;display:flex;flex-direction:column;align-items:center;justify-content:center;gap:3px;background:transparent;text-align:center;}
+.gm-card-name {font-size:clamp(11px,1.3vw,15px);font-weight:bold;line-height:1.15;overflow-wrap:anywhere;}
+.gm-card-type {font-size:12px;color:#d4ad46;line-height:1;}
+.gm-diamond .gm-card-type {color:#8ed6ff;}
+.gm-card-status {font-size:10px;line-height:1.15;color:inherit;}
+.gm-available .gm-card-status {color:#9fe0bb;}
+.gm-dup {min-height:44px;padding:3px 1px;border-top:1px solid #666;background:#29292c;font-weight:bold;font-size:12px;}
+.gm-owned.gm-gold .gm-dup {background:linear-gradient(#f4d36d,#c89422);color:#171005;}
+.gm-owned.gm-diamond .gm-dup {background:linear-gradient(#a6e2ff,#4b9ed2);color:#09192b;}
+.gm-dup[aria-pressed=true] {outline:2px solid #e8f7ff;outline-offset:-4px;}
+.gm-dup:disabled {cursor:default;opacity:.65;}
+.gm-ownership[aria-disabled=true] {cursor:default;}
+.gm-view button:focus-visible {outline:2px solid #fff;outline-offset:-3px;}
+@media (min-width:1200px) {.gm-decks {grid-template-columns:repeat(3,minmax(0,1fr));}}
+@media (min-width:760px) and (max-width:1199px) {.gm-decks {grid-template-columns:repeat(2,minmax(0,1fr));}}
+@media (max-width:759px) {.gm-decks {grid-template-columns:minmax(0,1fr);}}
+@media (pointer:fine) {.gm-ownership:hover:not([aria-disabled=true]) {background:rgba(255,255,255,.07);}}

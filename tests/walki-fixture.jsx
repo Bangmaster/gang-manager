@@ -3,7 +3,7 @@ import ReactDOM from "react-dom/client";
 import WalkiView from "./WalkiView";
 import GangiView from "./GangiView";
 import {zmienDecyzjeNickow} from "./gangiLogika";
-import {EdycjaTalii,EdycjaTaliiEvent} from "./App";
+import {EdycjaTalii,EdycjaTaliiEvent,DaneView} from "./App";
 import {useEventSnapshot} from "./eventSync";
 import "./gangStyles.css";
 const raw=[["MarTur",3087,9960000,420],["Krystian",1983,6150000,120],["Ponton",1934,3850000,180],["B4stek",2618,3150000,240],["Trójkąt71",2381,2800000,60],["KaY4k",1721,2330000,420],["Arczi",2802,2330000,180],["Tatuś",2662,2100000,3],["Kasia",1416,1370000,120],["Chupacabra",2014,984940,60],["Sonny",2635,857610,4],["Bangmasta",2474,838190,0],["Zielu",1888,384880,180],["Szumi",2168,214590,480],["BUBU",2396,143800,38],["Krime",1909,66380,540],["CHMARSONN",2541,48560,120],["Joker",1784,41350,1],["Fallven",3072,11490,900]];
@@ -76,5 +76,22 @@ function EventFixture(){
  };
  return <main style={{padding:8,boxSizing:"border-box",color:"#ddd","--accent":"#ffd700","--text":"#ddd","--muted":"#aaa","--card-solid":"#17171e"}}><EdycjaTaliiEvent key={epoch} talieEvent={talie} eventEpoch={epoch} zapisz={setTalie} importer={importer} resetEvent={reset} analizator={async()=>({sukces:true,dane:{talia:"OCR event",karty:eventCards}})}/></main>;
 }
+const mirrorCards=Array.from({length:9},(_,i)=>({nazwa:i===3?"Bardzo długa nazwa karty":`Karta ${i+1}`,typ:i%2?"diamentowa":"złota"}));
+const mirrorDecks=[1,2,3].map(i=>({id:"gm"+i,numer:i,nazwa:"Talia "+i,karty:mirrorCards,nagroda_amunicja:500}));
+function MirrorFixture(){
+ const role=new URLSearchParams(window.location.search).get("role")||"admin";
+ const [posiadane,setPos]=useState({});
+ const [duplikaty,setDup]=useState({"2_gm1_Karta 1":true});
+ const [writes,setWrites]=useState(0);
+ const save=(typ,key,val)=>{
+  if(role==="member")throw Error("Unexpected member write");
+  (typ==="posiadane"?setPos:setDup)(old=>{const next={...old};if(val)next[key]=val;else delete next[key];return next;});
+  setWrites(n=>n+1);
+ };
+ return <main style={{padding:8,color:"#ddd","--accent":"#ffd700","--text":"#ddd","--border":"#57451c","--card":"#17171e","--card-solid":"#17171e","--muted":"#aaa"}}>
+ <output data-testid="writes">{writes}</output>
+ <DaneView talie={mirrorDecks} czlonkowie={roster} czlonkowieOryg={roster} typWymiany="złote" posiadane={posiadane} duplikaty={duplikaty} zalogowany={{rola:role,login:"MarTur"}} zapiszKarte={save}/>
+ </main>;
+}
 const view=new URLSearchParams(window.location.search).get("view");
-ReactDOM.createRoot(document.getElementById("root")).render(view==="gangi"?<GangiFixture/>:view==="talie"?<TalieFixture/>:view==="event"?<EventFixture/>:<Fixture/>);
+ReactDOM.createRoot(document.getElementById("root")).render(view==="mirror"?<MirrorFixture/>:view==="gangi"?<GangiFixture/>:view==="talie"?<TalieFixture/>:view==="event"?<EventFixture/>:<Fixture/>);

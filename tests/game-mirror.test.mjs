@@ -1,0 +1,54 @@
+import test from "node:test";
+import assert from "node:assert/strict";
+import {createServer} from "node:http";
+import {readFile,mkdir} from "node:fs/promises";
+import {resolve,extname} from "node:path";
+import {chromium} from "playwright";
+test("GAME MIRROR: order, stable controls, filters, roles and responsive grid",async()=>{
+ const root=resolve("build"),mime={".html":"text/html",".js":"application/javascript",".css":"text/css",".json":"application/json"};
+ const server=createServer(async(req,res)=>{
+  try{const p=new URL(req.url,"http://localhost").pathname;const f=resolve(root,"."+(p==="/"?"/index.html":p));if(!f.startsWith(root+"/"))throw Error("path");res.writeHead(200,{"Content-Type":mime[extname(f)]||"application/octet-stream"});res.end(await readFile(f));}
+  catch{if(!res.headersSent)res.writeHead(404);res.end();}
+ });
+ await new Promise(r=>server.listen(0,"127.0.0.1",r));let browser;
+ try{
+  browser=await chromium.launch();
+  const base="http://127.0.0.1:"+server.address().port;
+  await mkdir("test-results",{recursive:true});
+  for(const width of [320,360,393,430,900,1440]){
+   const page=await browser.newPage({viewport:{width,height:900},deviceScaleFactor:1,serviceWorkers:"block"});
+   await page.route("**/*",route=>route.request().url().startsWith(base+"/")?route.continue():route.abort());
+   const errors=[];page.on("pageerror",e=>errors.push(e.message));page.on("dialog",d=>d.accept());
+   await page.goto(base+"/?view=mirror");
+   const deck=page.locator(".gm-deck").first();
+   const card=deck.getByRole("button",{name:"Karta Karta 1",exact:true});
+   const dup=deck.getByRole("button",{name:"Duplikat Karta 1",exact:true});
+   await card.waitFor();
+   assert.deepEqual(await deck.locator(".gm-card-name").allTextContents(),["Karta 1","Karta 2","Karta 3","Bardzo długa nazwa karty","Karta 5","Karta 6","Karta 7","Karta 8","Karta 9"]);
+   assert.ok(await page.evaluate(()=>document.documentElement.scrollWidth<=innerWidth+1),width+"px overflow");
+   const columns=await page.locator(".gm-decks").evaluate(e=>getComputedStyle(e).gridTemplateColumns.split(" ").length);
+   assert.equal(columns,width>=1200?3:width>=760?2:1);
+   const size=await dup.boundingBox();assert.ok(size.width>=44&&size.height>=44);
+   assert.equal(await dup.isEnabled(),false);
+   await card.click();assert.equal(await card.getAttribute("aria-pressed"),"true");
+   await dup.click();assert.equal(await dup.getAttribute("aria-pressed"),"true");
+   await card.click();assert.equal(await dup.getAttribute("aria-pressed"),"false");assert.equal(await dup.isEnabled(),false);
+   await page.getByRole("button",{name:"⭐ Złote",exact:true}).click();assert.equal(await deck.locator(".gm-card").count(),5);
+   await page.getByRole("button",{name:"💎 Diamentowe",exact:true}).click();assert.equal(await deck.locator(".gm-card").count(),4);
+   await page.getByRole("button",{name:"🃏 Wszystkie",exact:true}).click();
+   await deck.getByRole("button",{name:"⚡ Uzupełnij",exact:true}).click();assert.equal(await deck.locator(".gm-ownership[aria-pressed=true]").count(),9);
+   await deck.getByRole("button",{name:"🗑 Usuń",exact:true}).click();assert.equal(await deck.locator(".gm-ownership[aria-pressed=true]").count(),0);
+   await page.screenshot({path:"test-results/game-mirror-"+width+".png",fullPage:true});
+   assert.deepEqual(errors,[]);await page.close();
+  }
+  for(const role of ["member","zastepca"]){
+   const page=await browser.newPage({viewport:{width:393,height:800},serviceWorkers:"block"});
+   await page.route("**/*",route=>route.request().url().startsWith(base+"/")?route.continue():route.abort());
+   await page.goto(base+"/?view=mirror&role="+role);
+   const card=page.locator(".gm-ownership").first();await card.waitFor();
+   if(role==="member"){assert.equal(await card.getAttribute("aria-disabled"),"true");assert.equal(await page.locator(".gm-deck-action").count(),0);assert.equal(await page.getByTestId("writes").textContent(),"0");}
+   else{await card.click();assert.equal(await card.getAttribute("aria-pressed"),"true");}
+   await page.close();
+  }
+ }finally{if(browser)await browser.close();await new Promise(r=>server.close(r));}
+});
