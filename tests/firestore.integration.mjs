@@ -329,3 +329,21 @@ test("GANGI backup accepts Unicode gang identifiers produced by name normalizati
   assert.equal(index.aktywny,"legacy");
   assert.deepEqual((await read(sezonGangow(index.historia[0].id))).gangi,{[unicode.id]:unicode});
 });
+
+test("Season reset and full backup preserve all five reward fields, including zero and absent optional values",async()=>{
+  const talie=[
+    {id:"t1",numer:1,nazwa:"Old 1",karty:[{nazwa:"Card"}],nagroda_amunicja:101,nagroda_amunicja_k2:202,nagroda_amunicja_k3:303,nagroda_amunicja_k4:404,nagroda_amunicja_k5:505},
+    {id:"t2",numer:2,nazwa:"Old 2",karty:[{nazwa:"Card2"}],nagroda_amunicja:0,nagroda_amunicja_k2:0,nagroda_amunicja_k3:0,nagroda_amunicja_k4:0,nagroda_amunicja_k5:0},
+    {id:"t3",numer:3,nazwa:"Old 3",karty:[],nagroda_amunicja:700,nagroda_amunicja_k4:900}
+  ];
+  await setDoc(mainRef,{...main,talie});
+  const copy=await api.pobierzPelnyBackup();
+  assert.deepEqual(copy.main.talie,talie);
+  await api.resetSezonAtomowo("legacy","tester");
+  const expected=talie.map(t=>({...t,nazwa:"",karty:[]}));
+  assert.deepEqual((await read(mainRef)).talie,expected);
+  assert.deepEqual((await api.pobierzPelnyBackup()).main.talie,expected);
+  assert.deepEqual(await read(eventRef),event);
+  await api.przywrocPelnyBackup(copy);
+  assert.deepEqual((await read(mainRef)).talie,talie);
+});

@@ -5085,7 +5085,7 @@ To NADPISZE wszystkie obecne dane gangu!`
 
       <div style={{padding:12,background:"rgba(0,0,0,0.2)",border:"1px solid var(--border)",borderRadius:8,fontSize:11,color:"#555",lineHeight:1.7}}>
         <strong style={{color:"#aaa"}}>Co zawiera backup:</strong><br/>
-        • Talie z nagrodami K1/K2 ✓<br/>
+        • Talie z nagrodami K1–K5 ✓<br/>
         • Członkowie i kręgi ✓<br/>
         • Posiadane karty i duplikaty ✓<br/>
         • Walki sezonu ✓<br/>
@@ -5129,7 +5129,7 @@ function ResetSezonu({talie,czlonkowie,kto}) {
     <div style={{textAlign:"center",padding:30}}>
       <div style={{fontSize:40,marginBottom:10}}>🎉</div>
       <div style={{fontSize:16,fontWeight:"bold",color:"#0c6",marginBottom:8}}>Reset sezonu zakończony!</div>
-      <div style={{fontSize:12,color:"var(--muted)",marginBottom:16}}>Reset zakończony. Statystyki GANGI i walki zachowano w historii. Wgraj nowe karty przez OCR w zakładce ⚙️ Talie.</div>
+      <div style={{fontSize:12,color:"var(--muted)",marginBottom:16}}>Reset zakończony. Nagrody za talie K1–K5 zachowane. Statystyki GANGI i walki zachowano w historii. Wgraj nowe karty przez OCR w zakładce ⚙️ Talie.</div>
       <button onClick={()=>setKrok(0)} style={{padding:"8px 16px",background:"rgba(255,215,0,0.15)",border:"1px solid #b8860b",borderRadius:6,color:"var(--accent)",cursor:"pointer",fontSize:12}}>
         ← Wróć
       </button>
@@ -5146,7 +5146,7 @@ function ResetSezonu({talie,czlonkowie,kto}) {
         • Aktywna wymiana (zapis w historii)<br/>
         • Bieżące statystyki GANGI i WALKI (przeniesione do historii)<br/><br/>
         Zostaną zachowane:<br/>
-        • <strong style={{color:"#0c6"}}>Nagrody za talie K1 i K2</strong><br/>
+        • <strong style={{color:"#0c6"}}>Nagrody za talie K1–K5</strong><br/>
         • Członkowie gangu<br/>
         • Historia walk i statystyk GANGI<br/><br/>
         <strong>Tej operacji nie można cofnąć!</strong>
@@ -5177,7 +5177,7 @@ function ResetSezonu({talie,czlonkowie,kto}) {
           • Walki bieżącego sezonu (przeniesione do archiwum)<br/>
           • Statystyki GANGI (przeniesione do historii)<br/><br/>
           <strong style={{color:"#aaa"}}>Co zostanie zachowane:</strong><br/>
-          • <strong style={{color:"#0c6"}}>Nagrody za talie K1 i K2</strong><br/>
+          • <strong style={{color:"#0c6"}}>Nagrody za talie K1–K5</strong><br/>
           • <strong style={{color:"#0c6"}}>Historia walk → zakładka Poprzednie sezony</strong><br/>
           • Członkowie gangu ({czlonkowie.length} osób)<br/>
           • Kalendarz eventów
