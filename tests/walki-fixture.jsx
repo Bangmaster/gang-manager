@@ -19,7 +19,9 @@ const snaps=[{data:"2026-11-25",ts:1795564800000,moc:100,mocZLvl:100,liczba:1,gr
 const family={id:"fam",nazwa:"FAMILY",nasz:true,snapshoty:snaps};
 const other={id:"other",nazwa:"RIVAL",nasz:false,snapshoty:snaps};
 const current={fam:family,other,...Object.fromEntries(Array.from({length:6},(_,i)=>["r"+i,{...other,id:"r"+i,nazwa:i===0?"BardzoDługaNazwaRywalaBezSpacji":"RIVAL "+(i+2)}]))};
-const archive={fam:family,old:{...other,id:"old",nazwa:"OLD RIVAL"}};
+const oldRows=[[["Suker CPT",100],["Departed",80]],[["Suker BOSS",120],["Departed",90],["Newbie",50]],[["Suker",140],["Newbie",70]]];
+const oldSnaps=oldRows.map((rows,i)=>({data:"2026-11-"+(25+i),ts:1795564800000+i*86400000,moc:rows.reduce((s,r)=>s+r[1],0),gracze:rows.map(([n,l],j)=>({m:j+1,n,l}))}));
+const archive={fam:family,old:{...other,id:"old",nazwa:"OLD RIVAL",snapshoty:oldSnaps}};
 function GangiFixture(){
  const [reset,setReset]=useState(false);
  const subscriptions=useMemo(()=>({

@@ -50,6 +50,10 @@ test("GANGI mobile: active season, read-only archive and simulated reset at 320/
    assert.equal(await page.getByRole("button",{name:"☰ Lista"}).getAttribute("aria-pressed"),"true");
    await page.getByRole("button",{name:"Szczegóły gangu OLD RIVAL",exact:true}).click();
    await page.getByText("Historia zdjęć stanu:",{exact:true}).waitFor();
+   const newcomer=page.getByRole("row",{name:/Newbie.*Dołączył/});await newcomer.waitFor();assert.match(await newcomer.innerText(),/\+20/);
+   const departed=page.getByRole("row",{name:/Departed.*Odszedł/});await departed.waitFor();assert.match(await departed.innerText(),/\+10/);
+   const captain=page.getByRole("row",{name:/Suker.*Aktywny/});await captain.waitFor();assert.match(await captain.innerText(),/\+40/);
+   assert.equal(await page.getByText("+70 lvl",{exact:true}).count(),1);
    assert.equal(await page.getByRole("button",{name:/Usuń gang|To nasz gang/}).count(),0);
    assert.equal(await page.getByRole("button",{name:"🗑",exact:true}).count(),0);
    await fit();

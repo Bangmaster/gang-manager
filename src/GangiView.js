@@ -215,7 +215,7 @@ function SzczegolyGangu({ gang, odTs, isAdmin, onUsunSnapshot, onUsunGang, onOzn
   const wOkresie = s.filter((x) => odTs == null || x.ts >= odTs);
   // „okres”: od pierwszego zdjęcia w wybranym okresie do ostatniego; „ostatni”: tylko dwa ostatnie zdjęcia
   const poprz = tryb === "okres" ? (wOkresie.length > 1 ? wOkresie[0] : null) : (s.length > 1 ? s[s.length - 2] : null);
-  const roznica = ostatni && poprz ? L.porownaj(poprz, ostatni) : null;
+  const roznica = ostatni && poprz ? L.sledzGraczy(gang,poprz.ts) : null;
   return (
     <div style={{ background: "rgba(0,0,0,0.2)", borderRadius: 8, padding: 10, marginTop: 8 }}>
           <div style={{ display: "flex", gap: 6, marginBottom: 8 }}>
@@ -227,19 +227,28 @@ function SzczegolyGangu({ gang, odTs, isAdmin, onUsunSnapshot, onUsunGang, onOzn
           <div style={{ marginBottom: 6 }}>
             Zmiana {fmtData(poprz.ts)} → {fmtData(ostatni.ts)}: moc <b style={{ color: kolorDelta(roznica.deltaMoc) }}>{znak(roznica.deltaMoc)}{fmt(Math.abs(roznica.deltaMoc))}</b>
           </div>
-          {roznica.nowi.length > 0 && <div style={{ color: "#0c6", marginBottom: 3 }}>➕ Nowi: {roznica.nowi.map((x) => `${x.n} (${fmt(x.l)})`).join(", ")}</div>}
-          {roznica.odeszli.length > 0 && <div style={{ color: "#f55", marginBottom: 3 }}>➖ Odeszli: {roznica.odeszli.map((x) => `${x.n} (${fmt(x.l)})`).join(", ")}</div>}
-          <table className="gs-player-table" style={{ width: "100%", borderCollapse: "collapse", fontSize: 11, marginTop: 6 }}>
-            <thead><tr style={{ color: "var(--muted)", textAlign: "left" }}><th>Gracz</th><th>Było</th><th>Jest</th><th>Przyrost</th></tr></thead>
-            <tbody>
-              {[...roznica.zmiany].sort((a, b) => b.delta - a.delta).map((z, i) => (
-                <tr key={i}>
-                  <td style={{ padding: "5px 3px",overflowWrap:"anywhere" }}>{z.nick}{!z.pewne && <span title="dopasowanie niepewne (inna pisownia nicku)" style={{ color: "#fa0" }}> ?</span>}</td>
-                  <td>{fmt(z.bylo)}</td><td>{fmt(z.jest)}</td>
-                  <td style={{ color: kolorDelta(z.delta), fontWeight: "bold" }}>{znak(z.delta)}{fmt(Math.abs(z.delta))}</td>
-                </tr>
-              ))}
-            </tbody>
+          <div style={{margin:"8px 0",fontWeight:"bold"}}>Udokumentowany przyrost: <b style={{color:"#0c6"}}>+{fmt(roznica.wiersze.reduce((sum,r)=>sum+r.delta,0))} lvl</b></div>
+          <div style={{fontSize:11,color:"var(--muted)",marginBottom:8}}>Liczymy tylko wzrost między kolejnymi pomiarami podczas członkostwa. Poziomy wniesione przy wejściu lub powrocie nie są przyrostem. „Było” i „Jest” to pierwszy i ostatni odczyt, nie zawsze ich różnica jest równa przyrostowi.</div>
+          {(roznica.nowi.length>0||roznica.odeszli.length>0)&&<details style={{marginBottom:8}}>
+            <summary style={{cursor:"pointer",color:"var(--accent)"}}>Zmiany składu: +{roznica.nowi.length} / −{roznica.odeszli.length} (odczyty)</summary>
+            {roznica.nowi.map((x,i)=><div key={"in"+i} style={{color:"#0c6",overflowWrap:"anywhere"}}>+ {fmtData(x.ts)} · {x.n} ({fmt(x.l)}){x.niepewny?" ?":""}</div>)}
+            {roznica.odeszli.map((x,i)=><div key={"out"+i} style={{color:"#f55",overflowWrap:"anywhere"}}>− {fmtData(x.ts)} · {x.n} ({fmt(x.l)}){x.niepewny?" ?":""}</div>)}
+          </details>}
+          {roznica.niepewne.length>0&&<details style={{marginBottom:8,color:"#fa0",overflowWrap:"anywhere"}}>
+            <summary style={{cursor:"pointer"}}>⚠ Niepewne dopasowania ({roznica.niepewne.length})</summary>
+            <p style={{fontSize:11}}>Nie doliczamy przyrostu przez niepotwierdzoną zmianę nicku. To sugestie, nie dowód tożsamości.</p>
+            {roznica.niepewne.map((x,i)=><div key={i} style={{fontSize:11,marginBottom:4}}>{fmtData(x.do)} · {x.a.join(" / ")} → {x.b.join(" / ")} ({x.typ==="kolizja"?"powielony nick":"możliwa literówka"})</div>)}
+          </details>}
+          <table className="gs-player-table" style={{width:"100%",borderCollapse:"collapse",fontSize:11,marginTop:6}}>
+            <thead><tr style={{color:"var(--muted)",textAlign:"left"}}><th>Gracz</th><th>Było</th><th>Jest</th><th>Przyrost</th></tr></thead>
+            <tbody>{[...roznica.wiersze].sort((a,b)=>b.delta-a.delta||Number(b.aktywny)-Number(a.aktywny)).map(z=><tr key={z.id}>
+              <td style={{padding:"5px 3px",overflowWrap:"anywhere"}}>{z.nick}
+                <small style={{display:"block",fontSize:10,lineHeight:1.35,color:z.aktywny?(z.dolaczyl?"#4db8ff":"#0c6"):"#f55"}}>{z.aktywny?(z.dolaczyl?"Dołączył · "+fmtData(z.od):"Aktywny"):"Odszedł · ostatni "+fmtData(z.do)}{z.powroty?" · powrót ×"+z.powroty:""}</small>
+                {!z.pewne&&<small style={{display:"block",fontSize:10,color:"#fa0"}}>Niepewny odczyt / nick</small>}
+              </td>
+              <td>{z.bylo==null?"—":fmt(z.bylo)}</td><td>{z.jest==null?"—":fmt(z.jest)}</td>
+              <td style={{color:kolorDelta(z.delta),fontWeight:"bold"}}>{z.liczbaKrokow?znak(z.delta)+fmt(z.delta):"—"}</td>
+            </tr>)}</tbody>
           </table>
         </div>
       ) : <div style={{ fontSize: 12, color: "var(--muted)", marginBottom: 8 }}>{tryb==="okres"&&s.length>1?"Za mało pomiarów w wybranym okresie. Wybierz wcześniejszą datę.":"Jedno zdjęcie stanu — po kolejnym wgraniu zobaczysz zmiany."}</div>}
@@ -281,10 +290,9 @@ function Pojedynki({ nasz, rywal, odTs }) {
   const info = (g, pr) => {
     if (!g) return null;
     if (!pr) return { delta: null, ruch: 0, nowy: false, pewne: true };
-    const k = L.normNazwa(g.n);
-    const m = pr.mapa[k];
-    if (m) return { delta: m.delta, ruch: 0, miejsceStart: m.miejsceStart, nowy: false, pewne: m.pewne };
-    return { delta: null, ruch: 0, nowy: pr.nowi.includes(k), pewne: true };
+    const m=pr.mapaPoMiejscu[String(g.m)];
+    if(m)return {delta:m.delta,ruch:0,miejsceStart:m.miejsceStart,nowy:m.nowy,pewne:m.pewne,powroty:m.powroty};
+    return {delta:null,ruch:0,nowy:false,pewne:false};
   };
   const wiersze = [];
   for (let i = 0; i < n; i++) {
@@ -298,9 +306,8 @@ function Pojedynki({ nasz, rywal, odTs }) {
   const przegrane = wiersze.filter((w) => w.x && w.y && w.x.l < w.y.l).length;
   const komorka = (ii) => {
     if (!ii) return null;
-    if (ii.nowy) return <span style={{ color: "#4db8ff" }}>nowy</span>;
-    if (ii.delta == null) return null;
-    return <span style={{ color: kolorDelta(ii.delta) }}>{znak(ii.delta)}{fmt(Math.abs(ii.delta))}{ii.pewne ? "" : " ?"}</span>;
+    if(ii.delta==null)return <span style={{color:"#4db8ff"}}>{ii.nowy?"nowy · brak kolejnego pomiaru":"brak danych"}{ii.pewne?"":" ?"}</span>;
+    return <span style={{color:kolorDelta(ii.delta)}}>{znak(ii.delta)}{fmt(Math.abs(ii.delta))}{ii.nowy?" · nowy":""}{ii.powroty?" · powrót":""}{ii.pewne?"":" ?"}</span>;
   };
   const ruch = (ii) => (ii && ii.ruch > 0 ? <span title={`awans o ${ii.ruch} w rankingu od początku okresu`} style={{ color: "#0c6" }}> ▲{ii.ruch}</span> : ii && ii.ruch < 0 ? <span title={`spadek o ${-ii.ruch} w rankingu od początku okresu`} style={{ color: "#f55" }}> ▼{-ii.ruch}</span> : null);
   const maDane = (prN && prN.od < ostN.ts) || (prR && prR.od < ostR.ts);
@@ -309,7 +316,7 @@ function Pojedynki({ nasz, rywal, odTs }) {
       <div style={{ fontSize: 13, fontWeight: "bold", color: "var(--accent)", marginBottom: 4 }}>⚔️ Pojedynki: miejsce do miejsca</div>
       <div style={{ fontSize: 11, color: "var(--muted)", marginBottom: 8 }}>
         {nasz.nazwa} ({fmtData(ostN.ts)}) vs {rywal.nazwa} ({fmtData(ostR.ts)}). Wyżej u nas: <b style={{ color: "#0c6" }}>{wygrane}</b>, wyżej u nich: <b style={{ color: "#f55" }}>{przegrane}</b>.
-        {maDane ? " „Δ” to przyrost danej osoby od początku okresu (nowi gracze: „nowy”; „?” = niepewne dopasowanie nicku), ▲▼ to zmiana jej miejsca w rankingu." : " Przyrost pojawi się po kolejnym zdjęciu stanu."}
+        {maDane ? " Przyrost to udokumentowany wzrost podczas członkostwa, również dla nowych graczy; „?” oznacza niepewny odczyt. ▲▼ pokazuje zmianę miejsca od początku okresu." : " Przyrost pojawi się po kolejnym zdjęciu stanu."}
       </div>
       <div className="gs-duels">
         {wiersze.map(w=>{
@@ -652,7 +659,7 @@ function GangiSezon({ isAdmin, sezon, archiwalny, subscriptions, widokRankingu, 
             </div>}
             <details className="gs-explain"><summary>Jak czytać statystyki?</summary>
               <p><b>Tempo / tydz.</b> to wzrost procentowy przeliczony na 7 dni; pozwala porównać różne odstępy między pomiarami.</p>
-              <p><b>Wzrost w okresie</b> to skumulowany wzrost organiczny. <b>Przyrost lvl</b> sumuje dodatnie zmiany poziomów pewnie dopasowanych osób między kolejnymi pomiarami. Nowi i odchodzący nie są liczeni jako wzrost; rotacja jest pokazana oddzielnie.</p>
+              <p><b>Wzrost w okresie</b> to skumulowany wzrost organiczny. <b>Przyrost lvl</b> sumuje udokumentowane przyrosty między kolejnymi pomiarami także u nowych i byłych graczy. Poziomy wniesione przy dołączeniu lub powrocie nie są wzrostem. Dopiski BOSS/CPT są pomijane przy identyfikacji, a niepewne zmiany nicku nie zwiększają wyniku. Rotacja oznacza zmiany widoczne w odczytach, nie zawsze rzeczywiste odejścia.</p>
               <p><b>Mediana</b> to środkowy poziom (średnia dwóch środkowych przy parzystej liczbie graczy). <b>Średni lvl</b> to średnia arytmetyczna odczytanych poziomów. Obie dotyczą ostatniego pomiaru, nie całego okresu. Niepełna lista może zniekształcić wynik.</p>
               <p>Ranking obejmuje wyłącznie obserwowane gangi, nie wszystkie gangi w grze. Moc i poziomy pochodzą z ostatnich pomiarów, które mogą mieć różne daty.</p>
             </details>
