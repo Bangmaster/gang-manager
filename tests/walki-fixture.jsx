@@ -2,6 +2,7 @@ import React,{useState,useMemo} from "react";
 import ReactDOM from "react-dom/client";
 import WalkiView from "./WalkiView";
 import GangiView from "./GangiView";
+import {zmienDecyzjeNickow} from "./gangiLogika";
 import {EdycjaTalii,EdycjaTaliiEvent} from "./App";
 import {useEventSnapshot} from "./eventSync";
 import "./gangStyles.css";
@@ -19,16 +20,19 @@ const snaps=[{data:"2026-11-25",ts:1795564800000,moc:100,mocZLvl:100,liczba:1,gr
 const family={id:"fam",nazwa:"FAMILY",nasz:true,snapshoty:snaps};
 const other={id:"other",nazwa:"RIVAL",nasz:false,snapshoty:snaps};
 const current={fam:family,other,...Object.fromEntries(Array.from({length:6},(_,i)=>["r"+i,{...other,id:"r"+i,nazwa:i===0?"BardzoDługaNazwaRywalaBezSpacji":"RIVAL "+(i+2)}]))};
-const oldRows=[[["Suker CPT",100],["Departed",80]],[["Suker BOSS",120],["Departed",90],["Newbie",50]],[["Suker",140],["Newbie",70]]];
+const oldRows=[[["Suker CPT",100],["Departed",80]],[["Sukex BOSS",120],["Departed",90],["Newbie",50]],[["Suker",140],["Newbie",70]]];
 const oldSnaps=oldRows.map((rows,i)=>({data:"2026-11-"+(25+i),ts:1795564800000+i*86400000,moc:rows.reduce((s,r)=>s+r[1],0),gracze:rows.map(([n,l],j)=>({m:j+1,n,l}))}));
 const archive={fam:family,old:{...other,id:"old",nazwa:"OLD RIVAL",snapshoty:oldSnaps}};
 function GangiFixture(){
  const [reset,setReset]=useState(false);
+ const [archiveState,setArchiveState]=useState(archive);
+ const isAdmin=new URLSearchParams(window.location.search).get("role")!=="member";
  const subscriptions=useMemo(()=>({
   seasons:cb=>{cb({aktywny:reset?"next":"live",historia:reset?[{id:"live",zakonczono:1796256000000,gangow:2},{id:"archive",zakonczono:1796083200000,gangow:2}]:[{id:"archive",zakonczono:1796083200000,gangow:2}]});return ()=>{};},
-  season:(id,archived,cb)=>{cb(id==="archive"?archive:id==="live"?current:{});return ()=>{};}
- }),[reset]);
- return <main style={{padding:14,boxSizing:"border-box",color:"#ddd","--accent":"#ffd700"}}><button onClick={()=>setReset(true)}>Symuluj reset (fixture)</button><GangiView isAdmin subscriptions={subscriptions}/></main>;
+  season:(id,archived,cb)=>{cb(id==="archive"?archiveState:id==="live"?current:{});return ()=>{};},
+  decision:async(id,sezon,archived,przed,a,b,typ)=>{if(!isAdmin||sezon!=="archive"||!archived||archiveState[id]!==przed)throw Error("Unexpected review write");const decyzjeNickow=zmienDecyzjeNickow(przed,a,b,typ);setArchiveState(rows=>({...rows,[id]:{...przed,decyzjeNickow}}));return true;}
+ }),[reset,archiveState,isAdmin]);
+ return <main style={{padding:14,boxSizing:"border-box",color:"#ddd","--accent":"#ffd700"}}><button onClick={()=>setReset(true)}>Symuluj reset (fixture)</button><GangiView isAdmin={isAdmin} subscriptions={subscriptions}/></main>;
 }
 const deckSlot=n=>({id:"slot_"+n,numer:n,nazwa:"",karty:[],nagroda_amunicja:100*n,nagroda_amunicja_k2:200*n,nagroda_amunicja_k3:0,nagroda_amunicja_k4:400*n,nagroda_amunicja_k5:500*n});
 const deckCards=[{nazwa:"Nowa karta",typ:"złota"},{nazwa:"Druga karta",typ:"diamentowa"}];

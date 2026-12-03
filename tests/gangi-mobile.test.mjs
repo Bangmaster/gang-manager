@@ -58,6 +58,17 @@ test("GANGI mobile: active season, read-only archive and simulated reset at 320/
    assert.equal(await page.getByRole("button",{name:"☰ Lista"}).getAttribute("aria-pressed"),"true");
    await page.getByRole("button",{name:"Szczegóły gangu OLD RIVAL",exact:true}).click();
    await page.getByText("Historia zdjęć stanu:",{exact:true}).waitFor();
+   page.on("dialog",d=>d.accept());
+   await page.getByText(/Niepewne dopasowania \(2\)/).click();
+   await page.getByRole("button",{name:"Różni gracze",exact:true}).first().click();
+   await page.getByText(/Niepewne dopasowania \(0\).*decyzje: 1/).waitFor();
+   await page.getByRole("button",{name:"Cofnij decyzję",exact:true}).click();
+   await page.getByText(/Niepewne dopasowania \(2\)/).waitFor();
+   await page.getByRole("button",{name:"Ta sama osoba",exact:true}).first().click();
+   await page.getByText(/Niepewne dopasowania \(0\).*decyzje: 1/).waitFor();
+   await page.getByText("+70 lvl",{exact:true}).waitFor();
+   await fit();
+   await page.screenshot({path:"test-results/gangi-review-"+width+".png",fullPage:true});
    const newcomer=page.getByRole("row",{name:/Newbie.*Dołączył/});await newcomer.waitFor();assert.match(await newcomer.innerText(),/\+20/);
    assert.equal(await page.getByRole("row",{name:/Departed/}).count(),0);
    assert.equal(await page.getByText("+60 lvl",{exact:true}).count(),1);
@@ -80,7 +91,15 @@ test("GANGI mobile: active season, read-only archive and simulated reset at 320/
    await select.selectOption("archive");
    await page.getByRole("button",{name:"Szczegóły gangu OLD RIVAL",exact:true}).waitFor();
    await fit();assert.deepEqual(errors,[]);
-   console.log("GANGI active/history mobile PASS: "+width+"px");
+   const member=await browser.newPage({viewport:{width,height:800},deviceScaleFactor:1,isMobile:true,hasTouch:true,serviceWorkers:"block"});
+   await member.route("**/*",route=>route.request().url().startsWith(base+"/")?route.continue():route.abort());
+   await member.goto(base+"/?view=gangi&role=member");
+   await member.getByRole("button",{name:/Historia sezonów/}).click();
+   await member.getByRole("button",{name:"Szczegóły gangu OLD RIVAL",exact:true}).click();
+   await member.getByText(/Niepewne dopasowania \(2\)/).click();
+   assert.equal(await member.getByRole("button",{name:/Ta sama osoba|Różni gracze|Cofnij decyzję/}).count(),0);
+   await member.close();
+   console.log("GANGI active/history/review mobile PASS: "+width+"px");
    await page.close();
   }
  }finally{if(browser)await browser.close();await new Promise(r=>server.close(r));}
