@@ -429,14 +429,18 @@ export function zmienDecyzjeNickow(gang,a,b,typ){
  if(typ==="undo")return rest;
  const s=posortowane(gang);
  // Tylko warianty faktycznie zapisane w tym gangu. Nie wymyślamy nicków.
- const evidence=s.some((sn,i)=>i>0&&((sn.gracze||[]).some(g=>normGracza(g.n)===y)&&(s[i-1].gracze||[]).some(g=>normGracza(g.n)===x)||(sn.gracze||[]).some(g=>normGracza(g.n)===x)&&(s[i-1].gracze||[]).some(g=>normGracza(g.n)===y)));
+ const has=(sn,key)=>(sn.gracze||[]).some(g=>normGracza(g.n)===key);
+ const evidence=s.some((sn,i)=>{
+   if(i===0)return false;
+   return (has(sn,y)&&has(s[i-1],x))||(has(sn,x)&&has(s[i-1],y));
+ });
  if(!evidence)throw Error("Brak dwóch kolejnych pomiarów z tymi wariantami.");
  if(rest.length>=200)throw Error("Limit 200 decyzji w sezonie.");
  const next=[...rest,{a:x,b:y,typ,nickA:String(a),nickB:String(b)}];
  const plan=planDopasowan({...gang,decyzjeNickow:next});
  // Nie zapisujemy nowych sprzecznych powiązań. Istniejące blokady można cofnąć.
  const before=planDopasowan(gang).blokady.map(d=>pairKey(d.a,d.b));
- if(plan.blokady.some(d=>!before.includes(pairKey(d.a,d.b)))||typ==="same"&&plan.blokady.some(d=>pairKey(d.a,d.b)===k))throw Error("Konflikt: warianty współwystępują w pomiarze lub przeczą innej decyzji. Cofnij sprzeczne decyzje.");
+ if(plan.blokady.some(d=>!before.includes(pairKey(d.a,d.b)))||(typ==="same"&&plan.blokady.some(d=>pairKey(d.a,d.b)===k)))throw Error("Konflikt: warianty współwystępują w pomiarze lub przeczą innej decyzji. Cofnij sprzeczne decyzje.");
  return next;
 }
 // Ręczny przegląd nieparowanych odczytów, także dalekich literówek,
