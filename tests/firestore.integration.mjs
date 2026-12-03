@@ -448,3 +448,13 @@ test("Ordinary season reset still leaves event data and event circles untouched"
  assert.deepEqual(await read(eventRef),data);
  assert.equal((await read(mainRef)).czlonkowie[0].kragEvent,3);
 });
+
+test("EVENT reset returns committed snapshot for immediate refresh while preserving existing API",async()=>{
+ const talie=[eventSlot(1),eventSlot(2)];
+ await setDoc(eventRef,{talieEvent:talie,posiadaneEvent:{a:true},duplikatyEvent:{b:true},extra:"preserved"});
+ const confirmed=await api.resetEventAtomowo("legacy",talie,{zwrocDane:true});
+ assert.notEqual(confirmed.eventEpoch,"legacy");
+ assert.deepEqual(confirmed,await read(eventRef));
+ assert.deepEqual(confirmed.talieEvent,talie.map(t=>({...t,nazwa:"",karty:[]})));
+ assert.deepEqual(confirmed.posiadaneEvent,{});assert.deepEqual(confirmed.duplikatyEvent,{});
+});

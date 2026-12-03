@@ -27,6 +27,9 @@ test("EVENT mobile: independent reset confirmation and reward-safe OCR/manual sl
    await page.getByLabel("Mam aktualną kopię zapasową").check();
    await fit();await reset.click();
    await page.getByText("Miejsca na nowy event są przygotowane.",{exact:false}).waitFor();
+   assert.equal(await page.getByRole("button",{name:/Stary event/}).count(),0);
+   assert.equal(await page.getByRole("button",{name:/do uzupełnienia/}).count(),2);
+   assert.equal(await page.getByRole("button",{name:/1\. do uzupełnienia/}).count(),1);
    await page.getByRole("button",{name:/OCR talii eventowej/}).click();
    await page.locator("input[type=file]").setInputFiles({name:"fixture.png",mimeType:"image/png",buffer:Buffer.from([1,2,3])});
    await page.getByText("OCR event",{exact:true}).waitFor();

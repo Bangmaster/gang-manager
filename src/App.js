@@ -3,6 +3,7 @@ import React, { useState, useEffect, useRef, useMemo, startTransition } from "re
 import { createPortal } from "react-dom";
 import "./gangStyles.css";
 import { withConfirmationWrite, withProtectedOperation } from "./versionGuard";
+import {useEventSnapshot} from "./eventSync";
 import { resetEventAtomowo, epokaEventu, celTaliiSezonowej, polaNagrodTalii, zapiszTalieSezonowa, resetSezonAtomowo, subscribeSezonyGangow, loadGangData, saveGangData, subscribeGangData, setCardField, setStructure, ustawPotwierdzenie, ustawWymianyAktywnej, zapiszRozpiske, logiRozpiski, brakujaceLogiRozpiski, dodajWalkeAtomowo, edytujWalkiAtomowo, setOnline, setOffline, subscribeOnline, zapiszKalendarz, subscribeKalendarz, zapiszLog, subscribeLogi, getFingerprint, pobierzFingerprinty, zapiszFingerprint, zapiszHistorieWymian, pobierzHistorieWymian, subscribeHistoria, obliczLicznikOtrzymanych, zablokujUrządzenie, odblokujUrządzenie, pobierzZablokowane, subscribeZablokowane, zapiszArchiwumWalk, subscribeArchiwumWalk, zapiszWiadomosc, subscribeChat, pobierzPelnyBackup, przywrocPelnyBackup, zapiszAutoBackup, zapiszKartyHurtem, pobierzListeBackupow, przywrocAutoBackup, zapiszPin, sprawdzPin, maPin, resetujPin, pobierzStatusyPinow, registerFCMToken, unregisterFCMToken, onForegroundMessage, loadEventData, setEventCardField, setEventStructure, subscribeEventData } from "./firebase"; // eslint-disable-line no-unused-vars
 import OcrView from "./OcrView";
 import WalkiView from "./WalkiView";
@@ -630,22 +631,24 @@ function App() {
   const [historiaWymian, setHistoriaWymian] = useState([]);
 
   // === DANE EVENTOWE ===
-  const [daneEvent, setDaneEvent] = useState(null);
+  const {dane:daneEvent,przyjmijSnapshot:przyjmijEvent,przyjmijReset:przyjmijResetEvent}=useEventSnapshot();
 
   useEffect(() => {
-    let unsub = null;
-    (async () => {
-      try {
-        const start = await loadEventData();
-        if (start) setDaneEvent(start);
-        else setDaneEvent({ talieEvent: [], posiadaneEvent: {}, duplikatyEvent: {} });
-      } catch(e) { setDaneEvent({ talieEvent: [], posiadaneEvent: {}, duplikatyEvent: {} }); }
-      unsub = subscribeEventData((d) => {
-        if (d) startTransition(() => setDaneEvent(d));
-      });
+    let unsub=null,active=true;
+    (async()=>{
+      try{
+        const start=await loadEventData();
+        if(active)przyjmijEvent(start||{talieEvent:[],posiadaneEvent:{},duplikatyEvent:{}});
+      }catch(e){if(active)przyjmijEvent({talieEvent:[],posiadaneEvent:{},duplikatyEvent:{}});}
+      if(active)unsub=subscribeEventData(d=>{if(active&&d)przyjmijEvent(d);});
     })();
-    return () => { if (unsub) unsub(); };
-  }, []);
+    return ()=>{active=false;if(unsub)unsub();};
+  },[przyjmijEvent]);
+  const resetujEventIZsynchronizuj=async(epoka,talie)=>{
+    const potwierdzone=await resetEventAtomowo(epoka,talie,{zwrocDane:true});
+    przyjmijResetEvent(epoka,potwierdzone);
+    return potwierdzone.eventEpoch;
+  };
 
   useEffect(() => {
     const unsub = subscribeHistoria(d => startTransition(() => setHistoriaWymian(d)));
@@ -1193,7 +1196,7 @@ function App() {
           talie={dane.talie} zapisz={(noweTalie)=>zapiszStrukture("talie",noweTalie)}
           talieEvent={daneEvent?.talieEvent||[]} eventEpoch={epokaEventu(daneEvent)}
         />}
-        {zakładka==="edycja_event"&&isAdmin&&<EdycjaTaliiEvent key={epokaEventu(daneEvent)} eventEpoch={epokaEventu(daneEvent)}
+        {zakładka==="edycja_event"&&isAdmin&&<EdycjaTaliiEvent key={epokaEventu(daneEvent)} eventEpoch={epokaEventu(daneEvent)} resetEvent={resetujEventIZsynchronizuj}
           talieEvent={daneEvent?.talieEvent||[]}
           zapisz={(noweTalie)=>zapiszStrukturEvent("talieEvent",noweTalie)}
         />}
@@ -7533,7 +7536,7 @@ export function EdycjaTaliiEvent({ talieEvent, zapisz, eventEpoch="legacy", rese
     if(lock.current||!backup)return;
     if(!window.confirm("Zakończyć bieżący event? Postępy kart eventowych i kręgi eventowe zostaną wyczyszczone. Bez historii eventów."))return;
     lock.current=true;setBusy(true);setKomunikat("");
-    try{await withProtectedOperation(()=>resetEvent(eventEpoch,talieEvent));setResetPanel(false);setBackup(false);setOcr(false);setNowyModal(false);setWybranaIdx(0);setKomunikat("Event przygotowany. Wybierz pustą talię i wgraj nowe karty.");}
+    try{await withProtectedOperation(()=>resetEvent(eventEpoch,talieEvent));setResetPanel(false);setBackup(false);setOcr(false);setNowyModal(false);setWybranaIdx(0);setKomunikat("");}
     catch(e){setKomunikat("Nie wykonano resetu: "+e.message);}
     finally{lock.current=false;setBusy(false);}
   };
@@ -7615,6 +7618,7 @@ export function EdycjaTaliiEvent({ talieEvent, zapisz, eventEpoch="legacy", rese
       </div>}
       {!resetPanel&&talieEvent.length>0&&talieEvent.every(t=>!t.nazwa&&!t.karty?.length)&&<div role="status" style={{padding:10,border:"1px solid #00e67655",borderRadius:8,marginBottom:10,color:"#00e676",fontSize:12}}>Miejsca na nowy event są przygotowane. Numery i nagrody zachowane.</div>}
       {ocr&&<EdycjaTalii talie={[]} zapisz={()=>{}} talieEvent={talieEvent} eventEpoch={eventEpoch} tylkoOcrEvent importer={importer} analizator={analizator}/>}
+      <fieldset disabled={busy} style={{border:0,padding:0,margin:0,minWidth:0}}>
       {/* Lista talii */}
       <div style={{ display: "flex", flexWrap: "wrap", gap: 6, marginBottom: 16 }}>
         {sorted.map((t, i) => (
@@ -7723,6 +7727,7 @@ export function EdycjaTaliiEvent({ talieEvent, zapisz, eventEpoch="legacy", rese
         </div>
       )}
 
+      </fieldset>
       {talieEvent.length === 0 && !nowyModal && (
         <div style={{ textAlign: "center", padding: 40, color: "#555", fontSize: 13 }}>
           Brak talii eventowych. Dodaj pierwszą talię przyciskiem powyżej.

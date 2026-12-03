@@ -1180,7 +1180,7 @@ export async function zapiszTalieSezonowa({numer,nazwa,karty,id,noweNagrody={},o
 // Event ma własny cykl życia, niezależny od zwykłego sezonu.
 // Brak archiwum eventów; przed resetem właściciel pobiera zwykły backup.
 export const epokaEventu=d=>typeof d?.eventEpoch==="string"&&d.eventEpoch?d.eventEpoch:"legacy";
-export async function resetEventAtomowo(oczekiwanyEvent,oczekiwaneTalie){
+export async function resetEventAtomowo(oczekiwanyEvent,oczekiwaneTalie,{zwrocDane=false}={}){
   const next=doc(collection(db,"gang")).id;
   return runTransaction(db,async tx=>{
     const main=await tx.get(GANG_DOC),event=await tx.get(EVENT_DOC);
@@ -1192,9 +1192,10 @@ export async function resetEventAtomowo(oczekiwanyEvent,oczekiwaneTalie){
     const numery=talie.map(t=>numerTaliiSezonowej(t.numer));
     if(numery.includes(null)||new Set(numery).size!==talie.length||new Set(talie.map(t=>t.id)).size!==talie.length||talie.some(t=>!t.id||!Array.isArray(t.karty)))throw new Error("Konflikt numerów lub identyfikatorów talii eventowych.");
     if(!talie.some(t=>t.nazwa||t.karty.length)&&!Object.keys(e.posiadaneEvent||{}).length&&!Object.keys(e.duplikatyEvent||{}).length)throw new Error("Event jest już pusty.");
-    tx.update(EVENT_DOC,{talieEvent:talie.map(t=>({...t,nazwa:"",karty:[]})),posiadaneEvent:{},duplikatyEvent:{},eventEpoch:next});
+    const fields={talieEvent:talie.map(t=>({...t,nazwa:"",karty:[]})),posiadaneEvent:{},duplikatyEvent:{},eventEpoch:next};
+    tx.update(EVENT_DOC,fields);
     // Krąg zwykłego sezonu i wszystkie inne pola pozostają bez zmian.
     tx.update(GANG_DOC,"czlonkowie",m.czlonkowie.map(c=>Object.prototype.hasOwnProperty.call(c,"kragEvent")?{...c,kragEvent:1}:c));
-    return next;
+    return zwrocDane?{...e,...fields}:next;
   });
 }
