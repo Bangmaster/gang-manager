@@ -26,4 +26,4 @@ function GangiFixture(){
  }),[reset]);
  return <main style={{padding:14,boxSizing:"border-box",color:"#ddd","--accent":"#ffd700"}}><button onClick={()=>setReset(true)}>Symuluj reset (fixture)</button><GangiView isAdmin subscriptions={subscriptions}/></main>;
 }
-ReactDOM.createRoot(document.getElementById("root")).render(new URLSearchParams(location.search).get("view")==="gangi"?<GangiFixture/>:<Fixture/>);
+ReactDOM.createRoot(document.getElementById("root")).render(new URLSearchParams(window.location.search).get("view")==="gangi"?<GangiFixture/>:<Fixture/>);
