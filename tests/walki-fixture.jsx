@@ -17,7 +17,7 @@ function Fixture(){
 const snaps=[{data:"2026-11-25",ts:1795564800000,moc:100,mocZLvl:100,liczba:1,gracze:[{m:1,n:"Tester",l:100}]},{data:"2026-12-01",ts:1796083200000,moc:110,mocZLvl:110,liczba:1,gracze:[{m:1,n:"Tester",l:110}]}];
 const family={id:"fam",nazwa:"FAMILY",nasz:true,snapshoty:snaps};
 const other={id:"other",nazwa:"RIVAL",nasz:false,snapshoty:snaps};
-const current={fam:family,other};
+const current={fam:family,other,...Object.fromEntries(Array.from({length:6},(_,i)=>["r"+i,{...other,id:"r"+i,nazwa:i===0?"BardzoDługaNazwaRywalaBezSpacji":"RIVAL "+(i+2)}]))};
 const archive={fam:family,old:{...other,id:"old",nazwa:"OLD RIVAL"}};
 function GangiFixture(){
  const [reset,setReset]=useState(false);

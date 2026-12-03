@@ -381,6 +381,7 @@ export default function GangiView({ isAdmin, subscriptions=liveSubscriptions }) 
   const [index, setIndex] = useState(null);
   const [wybrany, setWybrany] = useState("");
   const [blad, setBlad] = useState("");
+  const [widokRankingu,setWidokRankingu]=useState("lista");
   const [kopiaBusy,setKopiaBusy] = useState(false);
   const [kopiaInfo,setKopiaInfo] = useState("");
   useEffect(()=>subscriptions.seasons(x=>{setIndex(x);setBlad("");},e=>{setIndex(null);setBlad(e.message);}),[subscriptions]);
@@ -433,11 +434,11 @@ export default function GangiView({ isAdmin, subscriptions=liveSubscriptions }) 
     </details>}
     {blad ? <div role="alert">{blad}</div> : !index ? <div>Ładowanie sezonów…</div> :
       wybrany && !archiwum ? <div style={karta}>Brak zakończonych sezonów lub wybierz sezon z listy.</div> :
-      <GangiSezon key={(archiwum?"archive:":"active:")+sezon} sezon={sezon} archiwalny={!!archiwum} isAdmin={isAdmin&&!archiwum} subscriptions={subscriptions}/>}
+      <GangiSezon key={(archiwum?"archive:":"active:")+sezon} sezon={sezon} archiwalny={!!archiwum} isAdmin={isAdmin&&!archiwum} subscriptions={subscriptions} widokRankingu={widokRankingu} setWidokRankingu={setWidokRankingu}/>}
   </div>;
 }
 
-function GangiSezon({ isAdmin, sezon, archiwalny, subscriptions }) {
+function GangiSezon({ isAdmin, sezon, archiwalny, subscriptions, widokRankingu, setWidokRankingu }) {
   const [gangi, setGangi] = useState({});
   const [gotowe, setGotowe] = useState(false);
   const [blad, setBlad] = useState("");
@@ -472,6 +473,7 @@ function GangiSezon({ isAdmin, sezon, archiwalny, subscriptions }) {
   const ranking=L.sortujStatystykiGangow(wiersze.filter(w=>w.w),"tempo");
   const miejsceTempa=nasz?.w?ranking.findIndex(w=>w.g.nasz)+1:null;
   const posortowane=L.sortujStatystykiGangow(wiersze,sortowanie);
+  const miejsce=(w,i)=>Number.isFinite(({tempo:w.w?.pctNaTydzien,moc:w.moc,mediana:w.poziomy.mediana,srednia:w.poziomy.srednia,przyrost:w.w?.delta})[sortowanie])?"#"+(i+1):"—";
 
   const analizuj = async () => {
     if (!isAdmin || !gotowe || !pliki.length) return;
@@ -606,13 +608,36 @@ function GangiSezon({ isAdmin, sezon, archiwalny, subscriptions }) {
                 </select>
               </label>
             </div>
-            <div className="gs-ranking">
+            <div className="gs-view-switch" role="group" aria-label="Widok rankingu">
+              <button type="button" aria-pressed={widokRankingu==="lista"} onClick={()=>setWidokRankingu("lista")}>☰ Lista</button>
+              <button type="button" aria-pressed={widokRankingu==="karty"} onClick={()=>setWidokRankingu("karty")}>▦ Karty</button>
+            </div>
+            {widokRankingu==="lista"?<div className="gs-quick" aria-label="Szybkie porównanie gangów">
+              <div className="gs-quick-head gs-quick-grid" aria-hidden="true">
+                <span>Gang</span><span>Tempo / tydz.<br/>Wzrost %</span><span>Moc<br/>Przyrost lvl</span><span>Mediana<br/>Średnia lvl</span>
+              </div>
+              {posortowane.map((w,i)=>{
+                const open=otwarty===w.g.id;
+                return <div key={w.g.id} className={"gs-quick-item"+(w.g.nasz?" gs-quick-own":"")}>
+                  <button type="button" className="gs-quick-grid gs-quick-row" aria-expanded={open} aria-label={"Szczegóły gangu "+w.g.nazwa} onClick={()=>setOtwarty(open?null:w.g.id)}>
+                    <span className="gs-quick-name"><small>{miejsce(w,i)} <span className="gs-dot" style={{background:w.kolor}}/></small><strong>{w.g.nasz?"⭐ ":""}{w.g.nazwa}</strong></span>
+                    <span className="gs-quick-values"><b aria-label="Tempo tygodniowe" style={{color:kolorDelta(w.w?.pctNaTydzien)}}>{fmtPct(w.w?.pctNaTydzien)}</b><span aria-label="Wzrost w okresie" style={{color:kolorDelta(w.w?.pct)}}>{fmtPct(w.w?.pct)}</span></span>
+                    <span className="gs-quick-values"><b aria-label="Aktualna moc">{fmt(w.moc)}</b><span aria-label="Przyrost poziomów" style={{color:kolorDelta(w.w?.delta)}}>{w.w?znak(w.w.delta)+fmt(Math.abs(w.w.delta)):"—"}</span></span>
+                    <span className="gs-quick-values"><b aria-label="Mediana poziomów">{fmtLvl(w.poziomy.mediana)}</b><span aria-label="Średni poziom">{fmtLvl(w.poziomy.srednia)}</span></span>
+                  </button>
+                  {open&&<div className="gs-quick-detail"><div className="gs-meta"><span>{w.poziomy.liczba} odczytanych poziomów · {w.zdjec} pomiarów</span><span>Ostatni: {w.ostTs?fmtData(w.ostTs):"—"}</span><span>Rotacja: {w.w?"+"+w.w.nowi+" / −"+w.w.odeszli:"—"}</span><span>Przyrost lvl / tydz.: {w.w?fmt(w.w.naTydzien):"—"}</span></div>
+                    <SzczegolyGangu gang={w.g} odTs={odTs} isAdmin={isAdmin} onUsunSnapshot={data=>usunSnapshot(w.g,data)} onUsunGang={()=>usunGang(w.g)} onOznaczNasz={()=>oznaczNasz(w.g)}/>
+                  </div>}
+                </div>;
+              })}
+              <div className="gs-quick-note">Kliknij gang, aby rozwinąć szczegóły. Górna i dolna wartość odpowiadają dwóm etykietom w nagłówku.</div>
+            </div>:<div className="gs-ranking">
               {posortowane.map((w,i)=>{
                 const open=otwarty===w.g.id;
                 const metric=[{label:"Tempo / tydz.",value:fmtPct(w.w?.pctNaTydzien),color:kolorDelta(w.w?.pctNaTydzien)},{label:"Wzrost w okresie",value:fmtPct(w.w?.pct),color:kolorDelta(w.w?.pct)},{label:"Aktualna moc",value:fmt(w.moc)},{label:"Przyrost lvl",value:w.w?znak(w.w.delta)+fmt(Math.abs(w.w.delta)):"—",color:kolorDelta(w.w?.delta)},{label:"Mediana lvl",value:fmtLvl(w.poziomy.mediana)},{label:"Średni lvl",value:fmtLvl(w.poziomy.srednia)}];
                 return <article key={w.g.id} className={"gs-gang"+(w.g.nasz?" gs-own":"")}>
                   <button type="button" className="gs-gang-toggle" aria-expanded={open} aria-label={"Szczegóły gangu "+w.g.nazwa} onClick={()=>setOtwarty(open?null:w.g.id)}>
-                    <span className="gs-rank">{Number.isFinite(({tempo:w.w?.pctNaTydzien,moc:w.moc,mediana:w.poziomy.mediana,srednia:w.poziomy.srednia,przyrost:w.w?.delta})[sortowanie])?"#"+(i+1):"—"}</span><span className="gs-dot" style={{background:w.kolor}}/><strong>{w.g.nasz?"⭐ ":""}{w.g.nazwa}</strong><span aria-hidden="true">{open?"−":"+"}</span>
+                    <span className="gs-rank">{miejsce(w,i)}</span><span className="gs-dot" style={{background:w.kolor}}/><strong>{w.g.nasz?"⭐ ":""}{w.g.nazwa}</strong><span aria-hidden="true">{open?"−":"+"}</span>
                   </button>
                   <div className="gs-metrics">{metric.map(m=><div key={m.label}><small>{m.label}</small><strong style={{color:m.color}}>{m.value}</strong></div>)}</div>
                   <div className="gs-meta">
@@ -624,7 +649,7 @@ function GangiSezon({ isAdmin, sezon, archiwalny, subscriptions }) {
                     onUsunSnapshot={data=>usunSnapshot(w.g,data)} onUsunGang={()=>usunGang(w.g)} onOznaczNasz={()=>oznaczNasz(w.g)}/>}
                 </article>;
               })}
-            </div>
+            </div>}
             <details className="gs-explain"><summary>Jak czytać statystyki?</summary>
               <p><b>Tempo / tydz.</b> to wzrost procentowy przeliczony na 7 dni; pozwala porównać różne odstępy między pomiarami.</p>
               <p><b>Wzrost w okresie</b> to skumulowany wzrost organiczny. <b>Przyrost lvl</b> sumuje dodatnie zmiany poziomów pewnie dopasowanych osób między kolejnymi pomiarami. Nowi i odchodzący nie są liczeni jako wzrost; rotacja jest pokazana oddzielnie.</p>
