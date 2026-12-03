@@ -1023,6 +1023,7 @@ function HistoriaWalk({ walki, usunWalke, isAdmin, zapiszWalki }) {
   const [aiLadowanie, setAiLadowanie] = useState({}); // {walkaId: true}
 
   const otworzyjedycjeLvl = (walka) => {
+    if (!isAdmin) return;
     const init = {};
     walka.gracze.forEach(g => { const zrodlo=g.poziomAkt!=null?"aktywnosc":"ranking";init[g.nazwa]={zrodlo,wartosc:String((zrodlo==="aktywnosc"?g.poziomAkt:g.poziom)||""),potwierdzony:false}; });
     setEdytowaneLvl(init);
@@ -1031,6 +1032,7 @@ function HistoriaWalk({ walki, usunWalke, isAdmin, zapiszWalki }) {
   };
 
   const zapiszLvl = async (walkaId) => {
+    if (!isAdmin) return;
     const noweWalki = walki.map(w => {
       if (w.id !== walkaId) return w;
       return {
@@ -1045,11 +1047,13 @@ function HistoriaWalk({ walki, usunWalke, isAdmin, zapiszWalki }) {
   };
 
   const toggleWazna = async (walkaId) => {
+    if (!isAdmin) return;
     const noweWalki = walki.map(w => w.id === walkaId ? { ...w, wazna: !w.wazna } : w);
     await zapiszWalki(noweWalki);
   };
 
   const toggleObecnosc = async (walkaId, graczNazwa) => {
+    if (!isAdmin) return;
     const noweWalki = walki.map(w => {
       if (w.id !== walkaId) return w;
       return {
@@ -1258,11 +1262,7 @@ Napisz tylko komentarz, bez żadnego wstępu.`;
                     background: trybEdycji === w.id ? "rgba(100,150,255,0.12)" : "rgba(255,255,255,0.04)",
                     border: `1px solid ${trybEdycji === w.id ? "#6496ff44" : "#333"}`, color: trybEdycji === w.id ? "#6496ff" : "#999",
                   }}>👥 Obecność</button>
-                  <button onClick={() => setRozwiniete(rozwiniete === w.id ? null : w.id)} style={{
-                    padding: "5px 10px", borderRadius: 6, fontSize: 10, cursor: "pointer",
-                    background: "rgba(255,255,255,0.04)", border: "1px solid #333", color: "#999",
-                  }}>{rozwiniete === w.id ? "🔼 Zwiń" : "🔽 Pokaż szczegóły"}</button>
-                  <button onClick={() => usunWalke(w.id)} style={{
+                  <button aria-label="Usuń walkę" onClick={() => usunWalke(w.id)} style={{
                     padding: "5px 10px", borderRadius: 6, fontSize: 10, cursor: "pointer",
                     background: "rgba(255,50,50,0.06)", border: "1px solid #f5544433", color: "#f55", marginLeft: "auto",
                   }}>🗑</button>
@@ -1270,7 +1270,7 @@ Napisz tylko komentarz, bez żadnego wstępu.`;
               )}
 
             {/* Edycja lvl */}
-            {trybEdycjiLvl === w.id && (
+            {isAdmin && trybEdycjiLvl === w.id && (
               <div style={{ marginTop: 10, padding: 10, background: "rgba(100,200,255,0.06)", border: "1px solid #64c8ff22", borderRadius: 6 }}>
                 <div style={{ fontSize: 11, color: "#64c8ff", marginBottom: 8, fontWeight: "bold" }}>
                   ⚡ Edycja poziomów — zapisywane są tylko zaznaczone, sprawdzone wartości
@@ -1308,7 +1308,7 @@ Napisz tylko komentarz, bez żadnego wstępu.`;
             )}
 
             {/* Edycja obecności */}
-            {trybEdycji === w.id && (
+            {isAdmin && trybEdycji === w.id && (
               <div style={{ marginTop: 10, padding: 10, background: "rgba(100,150,255,0.06)", border: "1px solid #6496ff22", borderRadius: 6 }}>
                 <div style={{ fontSize: 11, color: "#6496ff", marginBottom: 8, fontWeight: "bold" }}>
                   👥 Edycja obecności — kliknij gracza żeby zmienić status
@@ -1339,8 +1339,12 @@ Napisz tylko komentarz, bez żadnego wstępu.`;
               </div>
             )}
 
+            <button type="button" className="family-battle-details-toggle" aria-expanded={rozwiniete === w.id} onClick={() => setRozwiniete(current => current === w.id ? null : w.id)}>
+              <span>{rozwiniete === w.id ? "Zwiń szczegóły walki" : "Pokaż szczegóły walki"}</span>
+              <span aria-hidden="true">{rozwiniete === w.id ? "▴" : "▾"}</span>
+            </button>
             {rozwiniete === w.id && (
-              <div style={{ marginTop: 12 }}>
+              <div className="family-battle-details" style={{ marginTop: 12 }}>
                 {w.wersjaAktywnosci===2&&<div className="family-battle-legend">Aktywność czasowa: zielona — w progu, czerwona — poza progiem, szara — brak danych. {w.opoznienieAktywnosci!=null?`Próg ${30+w.opoznienieAktywnosci} min.`:""} Ręczna obecność jest oznaczona osobno.</div>}
                 <RankingTabela gracze={w.gracze} edytowalne={false} />
               </div>

@@ -4,7 +4,7 @@ import {createServer} from "node:http";
 import {readFile,mkdir} from "node:fs/promises";
 import {resolve,extname} from "node:path";
 import {chromium} from "playwright";
-test("WALKI mobile cards, ranking and level editor fit 320, 360, 393 and 430px",async()=>{
+test("WALKI mobile cards, ranking and admin/member permissions fit 320, 360, 393 and 430px",async()=>{
  const root=resolve("build"),mime={".html":"text/html",".js":"application/javascript",".css":"text/css",".json":"application/json",".webp":"image/webp"};
  const server=createServer(async(req,res)=>{
   try{const p=new URL(req.url,"http://localhost").pathname;const f=resolve(root,"."+(p==="/"?"/index.html":p));if(!f.startsWith(root+"/"))throw Error("path");const bytes=await readFile(f);res.writeHead(200,{"Content-Type":mime[extname(f)]||"application/octet-stream"});res.end(bytes);}
@@ -48,14 +48,18 @@ test("WALKI mobile cards, ranking and level editor fit 320, 360, 393 and 430px",
     if(document.documentElement.scrollWidth>innerWidth+1)problems.push("document overflow");
     for(const card of document.querySelectorAll(".family-battle")){
      const b=card.getBoundingClientRect();
-     for(const e of card.querySelectorAll(".family-battle-header,.family-battle-duel,.family-battle-art,.family-battle-result,.family-battle-number,.family-battle-opponent,.family-battle-damage,.family-battle-medal,.family-battle-podium-name,.family-battle-actions button,.family-battle-level-row,.family-battle-level-row input,.family-battle-level-row select,.family-battle-ranking-row,.family-battle-player")){
+     for(const e of card.querySelectorAll(".family-battle-header,.family-battle-duel,.family-battle-art,.family-battle-result,.family-battle-number,.family-battle-opponent,.family-battle-damage,.family-battle-medal,.family-battle-podium-name,.family-battle-actions button,.family-battle-details-toggle,.family-battle-level-row,.family-battle-level-row input,.family-battle-level-row select,.family-battle-ranking-row,.family-battle-player")){
       const r=e.getBoundingClientRect();
       if(r.left<b.left-1||r.right>b.right+1||e.scrollWidth>e.clientWidth+2)problems.push(e.className||e.tagName);
      }
     }return problems;
    });assert.deepEqual(overflow,[],width+"px overflow");};
    await fit();
-   await win.getByRole("button",{name:/Pokaż szczegóły/}).click();
+   const toggle=win.getByRole("button",{name:"Pokaż szczegóły walki"});
+   assert.equal(await toggle.getAttribute("aria-expanded"),"false");
+   assert.ok(await toggle.evaluate(e=>e.getBoundingClientRect().height)>=44);
+   await toggle.click();
+   assert.equal(await toggle.getAttribute("aria-expanded"),"true");
    const row=win.locator(".family-battle-ranking-row").first();
    assert.match(await row.innerText(),/MarTur\s+L3087/);
    assert.ok(!(await row.innerText()).includes("→"));
@@ -72,7 +76,44 @@ test("WALKI mobile cards, ranking and level editor fit 320, 360, 393 and 430px",
    await win.getByRole("button",{name:"Anuluj"}).click();
    assert.equal(await win.locator(".family-battle-level-row").count(),0);
    assert.deepEqual(errors,[]);
-   console.log("WALKI mobile layout PASS: "+width+"px");
+   console.log("WALKI admin mobile layout PASS: "+width+"px");
+   // Same real component and fixtures, but a regular member. All traffic stays local.
+   await page.goto(base+"/?role=member");
+   await page.getByRole("button",{name:/Historia \(2\)/}).click();
+   await win.waitFor();await loss.waitFor();
+   assert.equal(await page.getByRole("button",{name:/Wgraj walkę/}).count(),0);
+   assert.equal(await page.locator(".family-battle-actions,.family-battle-star").count(),0);
+   assert.equal(await page.getByRole("button",{name:"Usuń walkę"}).count(),0);
+   for(const card of [win,loss]){
+    const details=card.locator(".family-battle-details-toggle");
+    assert.equal(await details.innerText().then(s=>s.includes("Pokaż szczegóły walki")),true);
+    assert.equal(await details.getAttribute("aria-expanded"),"false");
+    assert.ok(await details.evaluate(e=>e.getBoundingClientRect().height)>=44);
+    assert.ok(await details.evaluate(e=>Math.abs(e.getBoundingClientRect().width-e.parentElement.clientWidth+28)<=2));
+    await details.click();
+    assert.equal(await details.getAttribute("aria-expanded"),"true");
+    assert.equal(await card.locator(".family-battle-ranking-row").count(),19);
+    assert.match(await card.locator(".family-battle-ranking-row").first().innerText(),/MarTur\s+L3087/);
+    assert.match(await card.locator(".family-battle-ranking-row").first().innerText(),/9,96M/);
+    assert.equal(await card.locator(".family-battle-details button,.family-battle-details input,.family-battle-details select").count(),0);
+    assert.equal(await card.locator(".family-battle-level-row").count(),0);
+    await fit();
+    if(card===win){
+     const first=card.locator(".family-battle-ranking-row").first();
+     assert.equal(await first.getByRole("img",{name:"Poza progiem aktywności (420 min)"}).count(),1);
+     assert.equal(await first.getByRole("img",{name:"Był na walce"}).count(),1);
+    }
+    await details.click();
+    assert.equal(await details.getAttribute("aria-expanded"),"false");
+    assert.equal(await card.locator(".family-battle-ranking-row").count(),0);
+   }
+   await win.locator(".family-battle-details-toggle").click();
+   await loss.locator(".family-battle-details-toggle").click();
+   assert.equal(await win.locator(".family-battle-ranking-row").count(),0);
+   assert.equal(await loss.locator(".family-battle-ranking-row").count(),19);
+   await page.screenshot({path:"test-results/walki-member-"+width+".png",fullPage:true});
+   assert.deepEqual(errors,[]);
+   console.log("WALKI member mobile read-only PASS: "+width+"px");
    await page.close();
   }
  }finally{if(browser)await browser.close();await new Promise(r=>server.close(r));}

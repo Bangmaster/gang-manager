@@ -81,3 +81,9 @@
 @media (max-width:360px){.family-battle-medal{padding:6px 4px!important}.family-battle-duel{gap:4px}}
 @media (prefers-reduced-motion:no-preference){.family-battle-star,.family-battle-actions button{transition:background-color .15s ease,border-color .15s ease,color .15s ease}}
 @media (hover:hover) and (prefers-reduced-motion:no-preference){.family-battle-star:hover{background:#d5ad581c;border-radius:6px}}
+
+/* Read-only battle details are available to every member. */
+.family-battle-details-toggle{display:flex;align-items:center;justify-content:center;gap:10px;width:100%;min-height:44px;box-sizing:border-box;padding:10px 12px;border:1px solid #907642;border-radius:8px;background:linear-gradient(180deg,#30281c,#211b14);color:#e4c27d;font:inherit;font-size:13px;font-weight:700;cursor:pointer;line-height:1.35;text-align:center;overflow-wrap:anywhere}
+.family-battle-details-toggle[aria-expanded="true"]{border-color:#d5ad58;background:#30281c}
+.family-battle-details-toggle:focus-visible{outline:2px solid #f1d99f;outline-offset:2px}
+@media (hover:hover) and (prefers-reduced-motion:no-preference){.family-battle-details-toggle:hover{background:#3b3020}}
