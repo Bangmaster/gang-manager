@@ -3,6 +3,7 @@ import { subscribeSezonyGangow, subscribePorownanieSezon, zapiszGangPorownanie, 
 import { withProtectedOperation } from "./versionGuard";
 import { wolajGeminiObraz, nastepnyKlucz } from "./WalkiView";
 import * as L from "./gangiLogika";
+import "./gangiStats.css";
 
 // ============================================================
 // PORÓWNANIE GANGÓW
@@ -80,6 +81,8 @@ const fmt = (n) => (n == null || Number.isNaN(n) ? "—" : Math.round(n).toLocal
 const fmtData = (ts) => new Date(ts).toLocaleDateString("pl-PL", { day: "2-digit", month: "2-digit", year: "2-digit" });
 const znak = (n) => (n > 0 ? "+" : n < 0 ? "−" : "");
 const kolorDelta = (n) => (n > 0 ? "#0c6" : n < 0 ? "#f55" : "#888");
+const fmtPct=n=>Number.isFinite(n)?znak(n)+Math.abs(n).toLocaleString("pl-PL",{minimumFractionDigits:2,maximumFractionDigits:2})+"%":"—";
+const fmtLvl=n=>Number.isFinite(n)?n.toLocaleString("pl-PL",{maximumFractionDigits:1}):"—";
 
 const karta = { background: "rgba(0,0,0,0.25)", border: "1px solid var(--border)", borderRadius: 10, padding: 14, marginBottom: 14 };
 const przycisk = (kolor, wyl) => ({ padding: "8px 14px", background: `rgba(${kolor},0.14)`, border: `1px solid rgba(${kolor},0.6)`, borderRadius: 8, color: `rgb(${kolor})`, fontWeight: "bold", cursor: wyl ? "default" : "pointer", fontSize: 12, opacity: wyl ? 0.5 : 1 });
@@ -87,7 +90,7 @@ const pole = { padding: "6px 8px", background: "var(--card-solid)", border: "1px
 
 // ---------- wykres liniowy (SVG, bez bibliotek) ----------
 function Wykres({ serie, wzgledne }) {
-  const W = 640, H = 300, L_ = 56, R_ = 14, T_ = 14, B_ = 34;
+  const W = 520, H = 300, L_ = 70, R_ = 20, T_ = 18, B_ = 36;
   const punkty = serie.flatMap((s) => s.punkty);
   if (punkty.length < 2) return <div style={{ fontSize: 12, color: "var(--muted)", padding: 20, textAlign: "center" }}>Za mało danych na wykres — potrzeba co najmniej dwóch zdjęć stanu.</div>;
   let x0 = Math.min(...punkty.map((p) => p.ts)), x1 = Math.max(...punkty.map((p) => p.ts));
@@ -106,12 +109,12 @@ function Wykres({ serie, wzgledne }) {
       {siatka.map((v, i) => (
         <g key={i}>
           <line x1={L_} x2={W - R_} y1={sy(v)} y2={sy(v)} stroke="#2a2a3a" strokeWidth="1" />
-          <text x={L_ - 6} y={sy(v) + 4} fill="#888" fontSize="10" textAnchor="end">{fmtY(v)}</text>
+          <text x={L_ - 6} y={sy(v) + 4} fill="#aaa" fontSize="14" textAnchor="end">{fmtY(v)}</text>
         </g>
       ))}
       {wzgledne && y0 < 0 && y1 > 0 && <line x1={L_} x2={W - R_} y1={sy(0)} y2={sy(0)} stroke="#555" strokeWidth="1.5" strokeDasharray="4 3" />}
       {[x0, (x0 + x1) / 2, x1].map((t, i) => (
-        <text key={i} x={sx(t)} y={H - 10} fill="#888" fontSize="10" textAnchor={i === 0 ? "start" : i === 2 ? "end" : "middle"}>{fmtData(t)}</text>
+        <text key={i} x={sx(t)} y={H - 10} fill="#aaa" fontSize="14" textAnchor={i === 0 ? "start" : i === 2 ? "end" : "middle"}>{fmtData(t)}</text>
       ))}
       {serie.map((s) => (
         <g key={s.id}>
@@ -211,27 +214,27 @@ function SzczegolyGangu({ gang, odTs, isAdmin, onUsunSnapshot, onUsunGang, onOzn
   const ostatni = s[s.length - 1];
   const wOkresie = s.filter((x) => odTs == null || x.ts >= odTs);
   // „okres”: od pierwszego zdjęcia w wybranym okresie do ostatniego; „ostatni”: tylko dwa ostatnie zdjęcia
-  const poprz = tryb === "okres" && wOkresie.length > 1 ? wOkresie[0] : s.length > 1 ? s[s.length - 2] : null;
+  const poprz = tryb === "okres" ? (wOkresie.length > 1 ? wOkresie[0] : null) : (s.length > 1 ? s[s.length - 2] : null);
   const roznica = ostatni && poprz ? L.porownaj(poprz, ostatni) : null;
   return (
     <div style={{ background: "rgba(0,0,0,0.2)", borderRadius: 8, padding: 10, marginTop: 8 }}>
-      {roznica ? (
-        <div style={{ fontSize: 12, marginBottom: 10 }}>
           <div style={{ display: "flex", gap: 6, marginBottom: 8 }}>
             <button onClick={() => setTryb("okres")} style={{ ...przycisk("150,150,150"), padding: "4px 10px", opacity: tryb === "okres" ? 1 : 0.5 }}>cały okres</button>
             <button onClick={() => setTryb("ostatni")} style={{ ...przycisk("150,150,150"), padding: "4px 10px", opacity: tryb === "ostatni" ? 1 : 0.5 }}>ostatni krok</button>
           </div>
+      {roznica ? (
+        <div style={{ fontSize: 12, marginBottom: 10 }}>
           <div style={{ marginBottom: 6 }}>
             Zmiana {fmtData(poprz.ts)} → {fmtData(ostatni.ts)}: moc <b style={{ color: kolorDelta(roznica.deltaMoc) }}>{znak(roznica.deltaMoc)}{fmt(Math.abs(roznica.deltaMoc))}</b>
           </div>
           {roznica.nowi.length > 0 && <div style={{ color: "#0c6", marginBottom: 3 }}>➕ Nowi: {roznica.nowi.map((x) => `${x.n} (${fmt(x.l)})`).join(", ")}</div>}
           {roznica.odeszli.length > 0 && <div style={{ color: "#f55", marginBottom: 3 }}>➖ Odeszli: {roznica.odeszli.map((x) => `${x.n} (${fmt(x.l)})`).join(", ")}</div>}
-          <table style={{ width: "100%", borderCollapse: "collapse", fontSize: 11, marginTop: 6 }}>
+          <table className="gs-player-table" style={{ width: "100%", borderCollapse: "collapse", fontSize: 11, marginTop: 6 }}>
             <thead><tr style={{ color: "var(--muted)", textAlign: "left" }}><th>Gracz</th><th>Było</th><th>Jest</th><th>Przyrost</th></tr></thead>
             <tbody>
               {[...roznica.zmiany].sort((a, b) => b.delta - a.delta).map((z, i) => (
                 <tr key={i}>
-                  <td style={{ padding: "2px 0" }}>{z.nick}{!z.pewne && <span title="dopasowanie niepewne (inna pisownia nicku)" style={{ color: "#fa0" }}> ?</span>}</td>
+                  <td style={{ padding: "5px 3px",overflowWrap:"anywhere" }}>{z.nick}{!z.pewne && <span title="dopasowanie niepewne (inna pisownia nicku)" style={{ color: "#fa0" }}> ?</span>}</td>
                   <td>{fmt(z.bylo)}</td><td>{fmt(z.jest)}</td>
                   <td style={{ color: kolorDelta(z.delta), fontWeight: "bold" }}>{znak(z.delta)}{fmt(Math.abs(z.delta))}</td>
                 </tr>
@@ -239,16 +242,16 @@ function SzczegolyGangu({ gang, odTs, isAdmin, onUsunSnapshot, onUsunGang, onOzn
             </tbody>
           </table>
         </div>
-      ) : <div style={{ fontSize: 12, color: "var(--muted)", marginBottom: 8 }}>Jedno zdjęcie stanu — po kolejnym wgraniu zobaczysz zmiany.</div>}
+      ) : <div style={{ fontSize: 12, color: "var(--muted)", marginBottom: 8 }}>{tryb==="okres"&&s.length>1?"Za mało pomiarów w wybranym okresie. Wybierz wcześniejszą datę.":"Jedno zdjęcie stanu — po kolejnym wgraniu zobaczysz zmiany."}</div>}
       <div style={{ fontSize: 11, color: "var(--muted)", marginBottom: 4 }}>Historia zdjęć stanu:</div>
       {[...s].reverse().map((x, i, arr) => {
         const nastepny = arr[i + 1];
         const d = nastepny ? L.mocSnapshotu(x) - L.mocSnapshotu(nastepny) : null;
         return (
-          <div key={x.data} style={{ display: "flex", gap: 10, fontSize: 12, padding: "2px 0", alignItems: "center" }}>
-            <span style={{ width: 70 }}>{fmtData(x.ts)}</span>
-            <span style={{ width: 80 }}>{fmt(L.mocSnapshotu(x))}</span>
-            <span style={{ width: 70, color: d == null ? "#555" : kolorDelta(d) }}>{d == null ? "" : `${znak(d)}${fmt(Math.abs(d))}`}</span>
+          <div key={x.data} className="gs-history-row">
+            <span>{fmtData(x.ts)}</span>
+            <span>{fmt(L.mocSnapshotu(x))}</span>
+            <span style={{ color: d == null ? "#555" : kolorDelta(d) }}>{d == null ? "" : `${znak(d)}${fmt(Math.abs(d))}`}</span>
             <span style={{ color: "#555", fontSize: 10 }}>{(x.gracze || []).length} graczy</span>
             {isAdmin && <button onClick={() => onUsunSnapshot(x.data)} style={{ marginLeft: "auto", background: "none", border: "none", color: "#f5544488", cursor: "pointer" }}>🗑</button>}
           </div>
@@ -308,25 +311,20 @@ function Pojedynki({ nasz, rywal, odTs }) {
         {nasz.nazwa} ({fmtData(ostN.ts)}) vs {rywal.nazwa} ({fmtData(ostR.ts)}). Wyżej u nas: <b style={{ color: "#0c6" }}>{wygrane}</b>, wyżej u nich: <b style={{ color: "#f55" }}>{przegrane}</b>.
         {maDane ? " „Δ” to przyrost danej osoby od początku okresu (nowi gracze: „nowy”; „?” = niepewne dopasowanie nicku), ▲▼ to zmiana jej miejsca w rankingu." : " Przyrost pojawi się po kolejnym zdjęciu stanu."}
       </div>
-      <div style={{ overflowX: "auto" }}>
-        <table style={{ width: "100%", borderCollapse: "collapse", fontSize: 11 }}>
-          <thead><tr style={{ color: "var(--muted)", textAlign: "left" }}><th>#</th><th>My</th><th>Lvl</th><th>Δ</th><th>Oni</th><th>Lvl</th><th>Δ</th><th>Różnica</th></tr></thead>
-          <tbody>
-            {wiersze.map((w) => {
-              const r = w.x && w.y ? w.x.l - w.y.l : null;
-              return (
-                <tr key={w.i} style={{ borderTop: "1px solid #12122a" }}>
-                  <td style={{ padding: "3px 0", color: "#888" }}>{w.i}</td>
-                  <td>{w.x ? w.x.n : "—"}{ruch(w.ix)}</td><td>{w.x ? fmt(w.x.l) : ""}</td>
-                  <td>{komorka(w.ix)}</td>
-                  <td>{w.y ? w.y.n : "—"}{ruch(w.iy)}</td><td>{w.y ? fmt(w.y.l) : ""}</td>
-                  <td>{komorka(w.iy)}</td>
-                  <td style={{ color: r == null ? "#555" : kolorDelta(r), fontWeight: "bold" }}>{r == null ? "" : znak(r) + fmt(Math.abs(r))}</td>
-                </tr>
-              );
-            })}
-          </tbody>
-        </table>
+      <div className="gs-duels">
+        {wiersze.map(w=>{
+          const r=w.x&&w.y?w.x.l-w.y.l:null;
+          return <article key={w.i} className="gs-duel-card">
+            <div className="gs-duel-header"><b>Miejsce #{w.i}</b><span style={{color:r==null?"var(--muted)":kolorDelta(r)}}>{r==null?"Brak porównania":"Różnica: "+znak(r)+fmt(Math.abs(r))+" lvl"}</span></div>
+            <div className="gs-duel-pair">
+              {[[w.x,w.ix,"FAMILY"],[w.y,w.iy,"Rywal"]].map(([player,inf,label])=><div key={label} className="gs-duel-player">
+                <small>{label}</small><b>{player?.n||"—"}{ruch(inf)}</b>
+                <strong>{player?fmt(player.l)+" lvl":"—"}</strong>
+                {inf&&(inf.delta!=null||inf.nowy)&&<span>Przyrost: {komorka(inf)}</span>}
+              </div>)}
+            </div>
+          </article>;
+        })}
       </div>
     </div>
   );
@@ -452,6 +450,7 @@ function GangiSezon({ isAdmin, sezon, archiwalny, subscriptions }) {
   const [wzgledne, setWzgledne] = useState(true);
   const [otwarty, setOtwarty] = useState(null);
   const [rywalId, setRywalId] = useState("");
+  const [sortowanie,setSortowanie]=useState("tempo");
 
   useEffect(() => subscriptions.season(sezon, archiwalny, x=>{setGangi(x);setGotowe(true);setBlad("");}, e=>{setGotowe(false);setBlad(e.message);}), [sezon,archiwalny,subscriptions]);
 
@@ -462,7 +461,7 @@ function GangiSezon({ isAdmin, sezon, archiwalny, subscriptions }) {
   const wiersze = useMemo(() => lista.map((g, i) => {
     const s = L.posortowane(g);
     const ost = s[s.length - 1];
-    return { g, kolor: g.nasz ? NASZ_KOLOR : KOLORY[i % KOLORY.length], moc: ost ? L.mocSnapshotu(ost) : null, ostTs: ost?.ts, zdjec: s.length, w: L.wzrostOrganiczny(g, odTs), czlonkow: ost ? (ost.gracze || []).length : 0 };
+    return { g, kolor: g.nasz ? NASZ_KOLOR : KOLORY[i % KOLORY.length], moc: ost ? L.mocSnapshotu(ost) : null, ostTs: ost?.ts, zdjec: s.length, w: L.wzrostOrganiczny(g, odTs), czlonkow: ost ? (ost.gracze || []).length : 0, poziomy:L.statystykiPoziomow(ost) };
   }).sort((a, b) => (b.moc || 0) - (a.moc || 0)), [lista, odTs]);
 
   const serie = useMemo(() => wiersze.map((w) => ({ id: w.g.id, nasz: w.g.nasz, kolor: w.kolor, nazwa: w.g.nazwa, punkty: wzgledne ? L.serieOrganiczna(w.g, odTs) : L.serieDoWykresu(w.g, odTs, false) })).filter((s) => s.punkty.length > 0), [wiersze, odTs, wzgledne]);
@@ -470,8 +469,9 @@ function GangiSezon({ isAdmin, sezon, archiwalny, subscriptions }) {
   const nasz = wiersze.find((w) => w.g.nasz);
   const rywale = wiersze.filter((w) => !w.g.nasz && w.w);
   const sredniaRywali = rywale.length ? rywale.reduce((s, w) => s + w.w.pctNaTydzien, 0) / rywale.length : null;
-  const ranking = nasz?.w ? [...wiersze].filter((w) => w.w).sort((a, b) => b.w.pctNaTydzien - a.w.pctNaTydzien) : [];
-  const miejsceTempa = nasz?.w ? ranking.findIndex((w) => w.g.nasz) + 1 : null;
+  const ranking=L.sortujStatystykiGangow(wiersze.filter(w=>w.w),"tempo");
+  const miejsceTempa=nasz?.w?ranking.findIndex(w=>w.g.nasz)+1:null;
+  const posortowane=L.sortujStatystykiGangow(wiersze,sortowanie);
 
   const analizuj = async () => {
     if (!isAdmin || !gotowe || !pliki.length) return;
@@ -584,44 +584,60 @@ function GangiSezon({ isAdmin, sezon, archiwalny, subscriptions }) {
                 <button key={d} onClick={() => ustawOkres(d)} style={{ ...przycisk("150,150,150"), padding: "4px 10px" }}>{t}</button>
               ))}
             </div>
-            {nasz?.w && (
-              <div style={{ fontSize: 12, lineHeight: 1.7, marginBottom: 10, padding: 10, background: "rgba(255,215,0,0.07)", borderRadius: 8 }}>
-                ⭐ <b>My:</b> {znak(nasz.w.delta)}{fmt(Math.abs(nasz.w.delta))} lvl od graczy, którzy są w gangu cały czas ({znak(nasz.w.pct)}{Math.abs(nasz.w.pct).toFixed(2)}%), ok. {fmt(nasz.w.naTydzien)} na tydzień ({nasz.w.pctNaTydzien.toFixed(2)}% / tydz.)
-                {sredniaRywali != null && <> · średnia rywali: {sredniaRywali.toFixed(2)}% / tydz. ({nasz.w.pctNaTydzien >= sredniaRywali ? "rośniemy szybciej o " : "rośniemy wolniej o "}<b style={{ color: nasz.w.pctNaTydzien >= sredniaRywali ? "#0c6" : "#f55" }}>{Math.abs(nasz.w.pctNaTydzien - sredniaRywali).toFixed(2)} p.p. tygodniowo</b>)</>}
-                {miejsceTempa ? <> · tempo wzrostu: miejsce <b>{miejsceTempa}</b> z {ranking.length}</> : null}
+            {nasz&&<section className="gs-summary" aria-label="Podsumowanie FAMILY">
+              <div className="gs-title">⭐ {nasz.g.nazwa}</div>
+              <div className="gs-metrics">
+                <div><small>Tempo wzrostu / tydz.</small><strong style={{color:"#ffd700"}}>{fmtPct(nasz.w?.pctNaTydzien)}</strong><small>{miejsceTempa?miejsceTempa+". z "+ranking.length+" gangów":"Potrzeba kolejnego pomiaru"}</small></div>
+                <div><small>Wzrost w okresie</small><strong style={{color:kolorDelta(nasz.w?.pct)}}>{fmtPct(nasz.w?.pct)}</strong><small>{nasz.w?znak(nasz.w.delta)+fmt(Math.abs(nasz.w.delta))+" lvl":"—"}</small></div>
+                <div><small>Aktualna moc</small><strong>{fmt(nasz.moc)}</strong><small>{wiersze.findIndex(w=>w.g.nasz)+1}. wg mocy</small></div>
+                <div><small>Mediana / średnia lvl</small><strong>{fmtLvl(nasz.poziomy.mediana)}</strong><small>Średnia: {fmtLvl(nasz.poziomy.srednia)}</small></div>
               </div>
-            )}
-            <div style={{ overflowX: "auto" }}>
-              <table style={{ width: "100%", borderCollapse: "collapse", fontSize: 12 }}>
-                <thead>
-                  <tr style={{ color: "var(--muted)", textAlign: "left", fontSize: 11 }}>
-                    <th style={{ padding: "4px 0" }}>Gang</th><th>Moc</th><th>Przyrost</th><th>%</th><th>/ tydz.</th><th>Rotacja</th><th>Zdjęć</th><th>Ostatnie</th>
-                  </tr>
-                </thead>
-                <tbody>
-                  {wiersze.map((w) => (
-                    <tr key={w.g.id} onClick={() => setOtwarty(otwarty === w.g.id ? null : w.g.id)} style={{ cursor: "pointer", background: w.g.nasz ? "rgba(255,215,0,0.07)" : "transparent", borderTop: "1px solid #12122a" }}>
-                      <td style={{ padding: "6px 0" }}><span style={{ display: "inline-block", width: 10, height: 10, borderRadius: 5, background: w.kolor, marginRight: 6 }} />{w.g.nasz ? "⭐ " : ""}{w.g.nazwa}</td>
-                      <td>{fmt(w.moc)}</td>
-                      <td style={{ color: w.w ? kolorDelta(w.w.delta) : "#555" }}>{w.w ? `${znak(w.w.delta)}${fmt(Math.abs(w.w.delta))}` : "—"}</td>
-                      <td style={{ color: w.w ? kolorDelta(w.w.pct) : "#555" }}>{w.w ? `${znak(w.w.pct)}${Math.abs(w.w.pct).toFixed(2)}%` : "—"}</td>
-                      <td>{w.w ? fmt(w.w.naTydzien) : "—"}</td>
-                      <td title={w.w ? `Nowi: ${w.w.nowi} (łącznie ${fmt(w.w.mocNowych)} lvl), odeszli: ${w.w.odeszli} (${fmt(w.w.mocOdeszlych)} lvl). Zmiana całkowitej mocy: ${znak(w.w.deltaMoc)}${fmt(Math.abs(w.w.deltaMoc))}` : ""} style={{ color: "#888" }}>{w.w ? (w.w.nowi || w.w.odeszli ? `+${w.w.nowi}/−${w.w.odeszli}` : "—") : "—"}</td>
-                      <td>{w.zdjec}</td>
-                      <td style={{ color: "#888" }}>{w.ostTs ? fmtData(w.ostTs) : ""}</td>
-                    </tr>
-                  ))}
-                </tbody>
-              </table>
+              {nasz.w&&sredniaRywali!=null&&<div className="gs-benchmark">Średnie tempo rywali: <b>{fmtPct(sredniaRywali)} / tydz.</b><br/>FAMILY {nasz.w.pctNaTydzien>=sredniaRywali?"szybciej":"wolniej"} o <b style={{color:kolorDelta(nasz.w.pctNaTydzien-sredniaRywali)}}>{Math.abs(nasz.w.pctNaTydzien-sredniaRywali).toLocaleString("pl-PL",{minimumFractionDigits:2,maximumFractionDigits:2})} p.p. tygodniowo</b></div>}
+            </section>}
+            <div className="gs-ranking-head">
+              <div className="gs-title">🏆 Ranking obserwowanych gangów</div>
+              <label>Sortuj według
+                <select aria-label="Sortuj gangi" value={sortowanie} onChange={e=>setSortowanie(e.target.value)} style={pole}>
+                  <option value="tempo">Tempa wzrostu (% / tydz.)</option>
+                  <option value="moc">Aktualnej mocy</option>
+                  <option value="mediana">Mediany poziomów</option>
+                  <option value="srednia">Średniego poziomu</option>
+                  <option value="przyrost">Przyrostu poziomów w okresie</option>
+                </select>
+              </label>
             </div>
-            <div style={{ fontSize: 10, color: "#555", marginTop: 6 }}>Przyrost to suma wzrostu poziomów graczy, których aplikacja pewnie rozpoznaje między kolejnymi zdjęciami (po nicku) — nowi i odchodzący gracze NIE są liczeni jako wzrost, widać ich w kolumnie „Rotacja” (najedź/kliknij, by zobaczyć szczegóły). Okres liczy się od pierwszego zdjęcia z wybranej daty. „/ tydz.” przelicza różne odstępy między zdjęciami na wspólną skalę, a porównanie z rywalami używa % tygodniowo.</div>
+            <div className="gs-ranking">
+              {posortowane.map((w,i)=>{
+                const open=otwarty===w.g.id;
+                const metric=[{label:"Tempo / tydz.",value:fmtPct(w.w?.pctNaTydzien),color:kolorDelta(w.w?.pctNaTydzien)},{label:"Wzrost w okresie",value:fmtPct(w.w?.pct),color:kolorDelta(w.w?.pct)},{label:"Aktualna moc",value:fmt(w.moc)},{label:"Przyrost lvl",value:w.w?znak(w.w.delta)+fmt(Math.abs(w.w.delta)):"—",color:kolorDelta(w.w?.delta)},{label:"Mediana lvl",value:fmtLvl(w.poziomy.mediana)},{label:"Średni lvl",value:fmtLvl(w.poziomy.srednia)}];
+                return <article key={w.g.id} className={"gs-gang"+(w.g.nasz?" gs-own":"")}>
+                  <button type="button" className="gs-gang-toggle" aria-expanded={open} aria-label={"Szczegóły gangu "+w.g.nazwa} onClick={()=>setOtwarty(open?null:w.g.id)}>
+                    <span className="gs-rank">{Number.isFinite(({tempo:w.w?.pctNaTydzien,moc:w.moc,mediana:w.poziomy.mediana,srednia:w.poziomy.srednia,przyrost:w.w?.delta})[sortowanie])?"#"+(i+1):"—"}</span><span className="gs-dot" style={{background:w.kolor}}/><strong>{w.g.nasz?"⭐ ":""}{w.g.nazwa}</strong><span aria-hidden="true">{open?"−":"+"}</span>
+                  </button>
+                  <div className="gs-metrics">{metric.map(m=><div key={m.label}><small>{m.label}</small><strong style={{color:m.color}}>{m.value}</strong></div>)}</div>
+                  <div className="gs-meta">
+                    <span>{w.poziomy.liczba} odczytanych poziomów · {w.zdjec} pomiarów</span><span>Ostatni: {w.ostTs?fmtData(w.ostTs):"—"}</span>
+                    <span>Rotacja: {w.w?"+"+w.w.nowi+" / −"+w.w.odeszli:"—"}</span>
+                    <span>Przyrost lvl / tydz.: {w.w?fmt(w.w.naTydzien):"—"}</span>
+                  </div>
+                  {open&&<SzczegolyGangu gang={w.g} odTs={odTs} isAdmin={isAdmin}
+                    onUsunSnapshot={data=>usunSnapshot(w.g,data)} onUsunGang={()=>usunGang(w.g)} onOznaczNasz={()=>oznaczNasz(w.g)}/>}
+                </article>;
+              })}
+            </div>
+            <details className="gs-explain"><summary>Jak czytać statystyki?</summary>
+              <p><b>Tempo / tydz.</b> to wzrost procentowy przeliczony na 7 dni; pozwala porównać różne odstępy między pomiarami.</p>
+              <p><b>Wzrost w okresie</b> to skumulowany wzrost organiczny. <b>Przyrost lvl</b> sumuje dodatnie zmiany poziomów pewnie dopasowanych osób między kolejnymi pomiarami. Nowi i odchodzący nie są liczeni jako wzrost; rotacja jest pokazana oddzielnie.</p>
+              <p><b>Mediana</b> to środkowy poziom (średnia dwóch środkowych przy parzystej liczbie graczy). <b>Średni lvl</b> to średnia arytmetyczna odczytanych poziomów. Obie dotyczą ostatniego pomiaru, nie całego okresu. Niepełna lista może zniekształcić wynik.</p>
+              <p>Ranking obejmuje wyłącznie obserwowane gangi, nie wszystkie gangi w grze. Moc i poziomy pochodzą z ostatnich pomiarów, które mogą mieć różne daty.</p>
+            </details>
           </div>
 
           <div style={karta}>
             <div style={{ display: "flex", justifyContent: "space-between", alignItems: "center", marginBottom: 8, flexWrap: "wrap", gap: 6 }}>
-              <div style={{ fontSize: 13, fontWeight: "bold", color: "var(--accent)" }}>Siła gangów w czasie</div>
+              <div style={{ fontSize: 13, fontWeight: "bold", color: "var(--accent)" }}>Wzrost i moc w czasie</div>
               <div style={{ display: "flex", gap: 6 }}>
-                <button onClick={() => setWzgledne(true)} style={{ ...przycisk("150,150,150", false), padding: "4px 10px", opacity: wzgledne ? 1 : 0.5 }}>wzrost %</button>
+                <button onClick={() => setWzgledne(true)} style={{ ...przycisk("150,150,150", false), padding: "4px 10px", opacity: wzgledne ? 1 : 0.5 }}>Wzrost organiczny %</button>
                 <button onClick={() => setWzgledne(false)} style={{ ...przycisk("150,150,150", false), padding: "4px 10px", opacity: wzgledne ? 0.5 : 1 }}>moc</button>
               </div>
             </div>
@@ -636,7 +652,7 @@ function GangiSezon({ isAdmin, sezon, archiwalny, subscriptions }) {
             <>
               <div style={{ ...karta, marginBottom: 8 }}>
                 <span style={{ fontSize: 12, color: "var(--muted)" }}>Porównaj nasz gang 1:1 z: </span>
-                <select value={rywalId} onChange={(e) => setRywalId(e.target.value)} style={{...pole,maxWidth:"100%"}}>
+                <select aria-label="Porównaj nasz gang 1:1" value={rywalId} onChange={(e) => setRywalId(e.target.value)} style={{...pole,maxWidth:"100%"}}>
                   <option value="">— wybierz gang —</option>
                   {lista.filter((g) => !g.nasz).map((g) => <option key={g.id} value={g.id}>{g.nazwa}</option>)}
                 </select>
@@ -646,16 +662,6 @@ function GangiSezon({ isAdmin, sezon, archiwalny, subscriptions }) {
           )}
           {nasz && <KrzywaDzwonowa gang={nasz.g} />}
 
-          {otwarty && gangi[otwarty] && (
-            <div style={karta}>
-              <div style={{ fontSize: 13, fontWeight: "bold", color: "var(--accent)" }}>{gangi[otwarty].nasz ? "⭐ " : ""}{gangi[otwarty].nazwa}</div>
-              <SzczegolyGangu gang={gangi[otwarty]} odTs={odTs} isAdmin={isAdmin}
-                onUsunSnapshot={(data) => usunSnapshot(gangi[otwarty], data)}
-                onUsunGang={() => usunGang(gangi[otwarty])}
-                onOznaczNasz={() => oznaczNasz(gangi[otwarty])} />
-            </div>
-          )}
-          {!otwarty && <div style={{ fontSize: 11, color: "#555", textAlign: "center" }}>Kliknij gang w tabeli, żeby zobaczyć zmiany graczy i historię.</div>}
         </>
       )}
     </div>
