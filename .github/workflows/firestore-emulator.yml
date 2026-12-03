@@ -1,7 +1,7 @@
 name: Firestore integration (emulator only)
 on:
   push:
-    branches: ['fix/backup-scanner-safety','fix/scanner-run-import','fix/exchange-confirmation-audit','fix/confirmation-idempotency','fix/walki-2-quality','fix/walki-2-1','fix/walki-2-2-update-guard','fix/version-build-id','fix/walki-2-3-ui','feature/walki-2-4-gang-edition','feature/gangi-2-season-edition','fix/reset-rewards-k1-k5','feature/talie-smart-season-import','feature/event-2-smart-import','feature/gangi-2-1-mobile-stats','feature/event-2-gangi-2-1','feature/gangi-2-2-event-refresh','main']
+    branches: ['fix/backup-scanner-safety','fix/scanner-run-import','fix/exchange-confirmation-audit','fix/confirmation-idempotency','fix/walki-2-quality','fix/walki-2-1','fix/walki-2-2-update-guard','fix/version-build-id','fix/walki-2-3-ui','feature/walki-2-4-gang-edition','feature/gangi-2-season-edition','fix/reset-rewards-k1-k5','feature/talie-smart-season-import','feature/event-2-smart-import','feature/gangi-2-1-mobile-stats','feature/event-2-gangi-2-1','feature/gangi-2-2-event-refresh','feature/gangi-2-4-smart-matching','main']
     paths: ['src/**','public/static/walki-2-4/**','scripts/**','package.json','vercel.json','tests/**','.github/workflows/firestore-emulator.yml']
   workflow_dispatch:
 permissions:

@@ -125,17 +125,20 @@ export function sprawdzSnapshot(sn, poprzedni = null) {
 // Funkcje są osobnym, końcowym tokenem interfejsu gry, nie częścią nicku.
 // Nie zmieniamy normNazwa używanej do nazw gangów ani oryginalnego tekstu OCR.
 export function normGracza(nick) {
-  const raw=String(nick||"").normalize("NFKC").trim();
+  const raw=String(nick||"").replace(/[\u{1F130}-\u{1F149}\u{1F150}-\u{1F169}\u{1F170}-\u{1F189}]/gu,c=>{
+    const n=c.codePointAt(0),start=n>=0x1F170?0x1F170:n>=0x1F150?0x1F150:0x1F130;
+    return String.fromCharCode(65+n-start);
+  }).normalize("NFKC").trim();
   return normNazwa(raw.replace(/[\s\p{P}\p{S}]+(?:CPT|BOSS)[\s\p{P}\p{S}]*$/iu,""));
 }
 const poprawnyLvl=g=>typeof g?.l==="number"&&Number.isFinite(g.l)&&g.l>0;
-const grupyGraczy=rows=>{
+const grupyGraczy=(rows,keyOf=normGracza)=>{
   const map=new Map();
-  rows.forEach((g,i)=>{const k=normGracza(g.n);if(k){if(!map.has(k))map.set(k,[]);map.get(k).push(i);}});
+  rows.forEach((g,i)=>{const k=keyOf(g.n);if(k){if(!map.has(k))map.set(k,[]);map.get(k).push(i);}});
   return map;
 };
-export function porownaj(stare, nowe) {
-  const A=stare.gracze||[],B=nowe.gracze||[],ga=grupyGraczy(A),gb=grupyGraczy(B);
+export function porownaj(stare, nowe, plan=planDopasowan({})) {
+  const A=stare.gracze||[],B=nowe.gracze||[],ga=grupyGraczy(A,plan.klucz),gb=grupyGraczy(B,plan.klucz);
   const ua=new Set(),ub=new Set(),zmiany=[],niepewne=[];
   for(const [key,ai] of ga){
     const bi=gb.get(key);
@@ -153,12 +156,13 @@ export function porownaj(stare, nowe) {
   const cand=[];
   A.forEach((a,i)=>{if(ua.has(i)||!poprawnyLvl(a))return;
     B.forEach((b,j)=>{if(ub.has(j)||!poprawnyLvl(b)||b.l<a.l)return;
-      const x=normGracza(a.n),y=normGracza(b.n);
-      if(Math.min(x.length,y.length)>=5&&ga.get(x)?.length===1&&gb.get(y)?.length===1&&odlegloscEdycyjna(x,y)===1)cand.push({i,j});
+      const x=plan.klucz(a.n),y=plan.klucz(b.n),dl=Math.min(x.length,y.length);
+      const distance=odlegloscEdycyjna(x,y);
+      if(!plan.rozne(a.n,b.n)&&dl>=5&&ga.get(x)?.length===1&&gb.get(y)?.length===1&&distance>0&&distance<=(dl>=8?2:1)&&distance/Math.max(x.length,y.length)<=0.25)cand.push({i,j});
     });
   });
   for(const {i,j} of cand){
-    if(cand.filter(c=>c.i===i).length===1&&cand.filter(c=>c.j===j).length===1)niepewne.push({typ:"nick",a:[A[i].n],b:[B[j].n],ai:[i],bi:[j]});
+    if(cand.filter(c=>c.i===i).length===1&&cand.filter(c=>c.j===j).length===1)niepewne.push({typ:"nick",a:[A[i].n],b:[B[j].n],ai:[i],bi:[j],lvlA:A[i].l,lvlB:B[j].l});
   }
   const nowi=B.flatMap((b,i)=>ub.has(i)?[]:[{...b,i}]);
   const odeszli=A.flatMap((a,i)=>ua.has(i)?[]:[{...a,i}]);
@@ -236,9 +240,10 @@ function odKtorego(gang, odTs) {
 export function sledzGraczy(gang,odTs){
   const s=odKtorego(gang,odTs),wiersze=[],kroki=[],nowi=[],odeszli=[],niepewne=[];
   if(!s.length)return {wiersze,kroki,nowi,odeszli,niepewne,deltaMoc:0};
+  const plan=planDopasowan(gang);
   const known=new Map();let active=new Map();
   const start=(g,sn,first,collision)=>{
-    const key=normGracza(g.n);
+    const key=plan.klucz(g.n);
     let r=!collision&&key?known.get(key):null;
     if(r&&r.aktywny)r=null;
     if(!r){
@@ -251,10 +256,10 @@ export function sledzGraczy(gang,odTs){
     if(collision){r.pewne=false;if(key)known.delete(key);}
     return r;
   };
-  const initial=s[0].gracze||[],g0=grupyGraczy(initial);
-  initial.forEach((g,i)=>active.set(i,start(g,s[0],true,(g0.get(normGracza(g.n))||[]).length!==1)));
+  const initial=s[0].gracze||[],g0=grupyGraczy(initial,plan.klucz);
+  initial.forEach((g,i)=>active.set(i,start(g,s[0],true,(g0.get(plan.klucz(g.n))||[]).length!==1)));
   for(let i=1;i<s.length;i++){
-    const prev=s[i-1],next=s[i],B=next.gracze||[],groups=grupyGraczy(B),p=porownaj(prev,next),current=new Map();
+    const prev=s[i-1],next=s[i],B=next.gracze||[],groups=grupyGraczy(B,plan.klucz),p=porownaj(prev,next,plan),current=new Map();
     const flagsA=new Set(p.niepewne.flatMap(x=>x.ai)),flagsB=new Set(p.niepewne.flatMap(x=>x.bi));
     p.niepewne.forEach(x=>niepewne.push({...x,od:prev.ts,do:next.ts}));
     let org=0;
@@ -278,9 +283,9 @@ export function sledzGraczy(gang,odTs){
       odeszli.push({...g,ts:next.ts,niepewny:flagsA.has(g.i)});
     }
     // Kolizja w poprzednim lub aktualnym pomiarze nie może scalić dwóch ścieżek.
-    for(const hint of p.niepewne)if(hint.typ==="kolizja")for(const name of [...hint.a,...hint.b])known.delete(normGracza(name));
+    for(const hint of p.niepewne)if(hint.typ==="kolizja")for(const name of [...hint.a,...hint.b])known.delete(plan.klucz(name));
     for(const g of p.nowi){
-      const key=normGracza(g.n),collision=(groups.get(key)||[]).length!==1;
+      const key=plan.klucz(g.n),collision=(groups.get(key)||[]).length!==1;
       const r=start(g,next,false,collision);
       if(flagsB.has(g.i))r.pewne=false;
       current.set(g.i,r);nowi.push({...g,ts:next.ts,niepewny:flagsB.has(g.i)});
@@ -390,4 +395,60 @@ export function dystansDoRywala(nasz,rywal,odTs){
 }
 export function wartoscRankingu(w,tryb){
   return ({tempo:w.w?.pctNaTydzien,moc:w.moc,mediana:w.poziomy?.mediana,srednia:w.poziomy?.srednia,przyrost:w.w?.delta,zmianaMocy:w.net?.delta})[tryb];
+}
+
+// Decyzje są metadanymi jednego rekordu gangu w jednym sezonie.
+// Nie zmieniają snapshotów. Każdy komponent aliasów jest weryfikowany
+// na CAŁEJ historii, również poza wybranym filtrem dat.
+const pairKey=(a,b)=>JSON.stringify([a,b].sort());
+export function planDopasowan(gang){
+ const all=posortowane(gang),parent=new Map(),bad=new Set(),dec=Array.isArray(gang.decyzjeNickow)?gang.decyzjeNickow:[],seen=new Set();
+ const root=x=>{let k=x;while(parent.has(k)&&parent.get(k)!==k)k=parent.get(k);return k;};
+ for(const d of dec){
+   if(!d||typeof d.a!=="string"||typeof d.b!=="string"||!d.a||!d.b||d.a===d.b||!["same","different"].includes(d.typ))continue;
+   if(d.typ==="same"){const a=root(d.a),b=root(d.b);if(a!==b){const [x,y]=[a,b].sort();parent.set(y,x);}}
+ }
+ for(const s of all){
+   const keys=(s.gracze||[]).map(g=>normGracza(g.n)).filter(Boolean);
+   keys.forEach(k=>seen.add(k));
+   const counts=new Map();
+   for(const k of keys){const r=root(k);counts.set(r,(counts.get(r)||0)+1);}
+   for(const [k,n] of counts)if(n>1)bad.add(k);
+ }
+ for(const d of dec)if(d?.typ==="different"&&root(d.a)===root(d.b))bad.add(root(d.a));
+ for(const d of dec)if(d?.typ==="same"&&(!seen.has(d.a)||!seen.has(d.b)))bad.add(root(d.a));
+ const canonical=k=>bad.has(root(k))?k:root(k);
+ const denied=new Set(dec.filter(d=>d?.typ==="different"&&typeof d.a==="string"&&typeof d.b==="string").map(d=>pairKey(canonical(d.a),canonical(d.b))));
+ return {klucz:n=>canonical(normGracza(n)),rozne:(a,b)=>denied.has(pairKey(canonical(normGracza(a)),canonical(normGracza(b)))),blokady:dec.filter(d=>d?.typ==="same"&&bad.has(root(d.a)))};
+}
+export function zmienDecyzjeNickow(gang,a,b,typ){
+ const x=normGracza(a),y=normGracza(b),k=pairKey(x,y);
+ if(!x||!y||x===y||!["same","different","undo"].includes(typ))throw Error("Wybierz dwa różne warianty nicku.");
+ const old=Array.isArray(gang.decyzjeNickow)?gang.decyzjeNickow:[];
+ const rest=old.filter(d=>pairKey(d.a,d.b)!==k);
+ if(typ==="undo")return rest;
+ const s=posortowane(gang);
+ // Tylko warianty faktycznie zapisane w tym gangu. Nie wymyślamy nicków.
+ const evidence=s.some((sn,i)=>i>0&&((sn.gracze||[]).some(g=>normGracza(g.n)===y)&&(s[i-1].gracze||[]).some(g=>normGracza(g.n)===x)||(sn.gracze||[]).some(g=>normGracza(g.n)===x)&&(s[i-1].gracze||[]).some(g=>normGracza(g.n)===y)));
+ if(!evidence)throw Error("Brak dwóch kolejnych pomiarów z tymi wariantami.");
+ if(rest.length>=200)throw Error("Limit 200 decyzji w sezonie.");
+ const next=[...rest,{a:x,b:y,typ,nickA:String(a),nickB:String(b)}];
+ const plan=planDopasowan({...gang,decyzjeNickow:next});
+ // Nie zapisujemy nowych sprzecznych powiązań. Istniejące blokady można cofnąć.
+ const before=planDopasowan(gang).blokady.map(d=>pairKey(d.a,d.b));
+ if(plan.blokady.some(d=>!before.includes(pairKey(d.a,d.b)))||typ==="same"&&plan.blokady.some(d=>pairKey(d.a,d.b)===k))throw Error("Konflikt: warianty współwystępują w pomiarze lub przeczą innej decyzji. Cofnij sprzeczne decyzje.");
+ return next;
+}
+// Ręczny przegląd nieparowanych odczytów, także dalekich literówek,
+// które nie znalazły się na krótkiej liście sugestii.
+export function zmianyDoWeryfikacji(gang,odTs){
+ const s=odKtorego(gang,odTs),plan=planDopasowan(gang);
+ return s.slice(1).flatMap((b,i)=>{
+   const a=s[i],p=porownaj(a,b,plan);
+   return p.nowi.length&&p.odeszli.length?[{od:a.ts,do:b.ts,nowi:p.nowi,odeszli:p.odeszli}]:[];
+ });
+}
+export function historiaWariantu(gang,nick){
+ const key=normGracza(nick);
+ return posortowane(gang).flatMap(s=>(s.gracze||[]).filter(g=>normGracza(g.n)===key).map(g=>({ts:s.ts,n:g.n,l:g.l})));
 }

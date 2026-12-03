@@ -81,3 +81,36 @@ test("GANGI sort by net change in power independent from organic growth",()=>{
  assert.deepEqual(L.sortujStatystykiGangow([c,b,a],"zmianaMocy").map(x=>x.g.id),["b","a","c"]);
  assert.deepEqual(L.sortujStatystykiGangow([c,b,a],"tempo").map(x=>x.g.id),["a","b","c"]);
 });
+
+test("SMART MATCHING role and enclosed letter normalization preserves display name",()=>{
+ assert.equal(L.normGracza("GR 🅹🆄🅽🅸🅾🆁 CPT"),"grjunior");
+ assert.equal(L.normGracza("GR ⒿⓊⓃⒾⓄⓇ"),"grjunior");
+ assert.equal(L.normNazwa("GR 🅹🆄🅽🅸🅾🆁"),"gr");
+});
+test("SMART MATCHING confirmed variants restore recurring OCR gain across full season; undo and different",()=>{
+ const g=gang([[["GR MAJSTER",100]],[["GR MA⚡STER",120]],[["GR MAJSTER",140]],[["GR MA▪STER",160]],[["GR MAJSTER",180]]]);
+ assert.equal(L.wzrostOrganiczny(g).delta,0);
+ const d=L.zmienDecyzjeNickow(g,"GR MAJSTER","GR MA⚡STER","same"),fixed={...g,decyzjeNickow:d};
+ assert.equal(L.wzrostOrganiczny(fixed).delta,80);assert.equal(L.sledzGraczy(fixed).nowi.length,0);
+ assert.equal(L.przyrostyGraczy(fixed).mapaPoMiejscu[1].delta,80);
+ assert.equal(L.wzrostOrganiczny(fixed,g.snapshoty[2].ts).delta,40);
+ assert.equal(L.serieOrganiczna(fixed).at(-1).wartosc,L.wzrostOrganiczny(fixed).pct);
+ assert.equal(L.historiaWariantu(g,"GR MA⚡STER").length,2);
+ const undo=L.zmienDecyzjeNickow(fixed,"GR MAJSTER","GR MA⚡STER","undo");assert.deepEqual(undo,[]);
+ const diff={...g,decyzjeNickow:L.zmienDecyzjeNickow(g,"GR MAJSTER","GR MA⚡STER","different")};
+ assert.equal(L.sledzGraczy(diff).niepewne.length,0);assert.equal(L.wzrostOrganiczny(diff).delta,0);
+ assert.equal(L.zmianyDoWeryfikacji(g).length,4);
+ assert.equal(g.decyzjeNickow,undefined);
+});
+test("SMART MATCHING conflicts and transitive negative decisions cannot invent growth",()=>{
+ const g=gang([[["Alpha",100]],[["Alphx",120]],[["Alphy",140]],[["Alpha",160]]]);
+ const one={...g,decyzjeNickow:L.zmienDecyzjeNickow(g,"Alpha","Alphx","same")};
+ const two={...one,decyzjeNickow:L.zmienDecyzjeNickow(one,"Alphx","Alphy","same")};
+ assert.equal(L.wzrostOrganiczny(two).delta,60);
+ assert.throws(()=>L.zmienDecyzjeNickow(two,"Alpha","Alphy","different"),/Konflikt/);
+ const collision={...two,snapshoty:[...g.snapshoty,snap(4,[["Alpha",180],["Alphx",170]])]};
+ assert.equal(L.planDopasowan(collision).blokady.length,2);
+ assert.equal(L.wzrostOrganiczny(collision).delta,20);
+ assert.throws(()=>L.zmienDecyzjeNickow({...g,snapshoty:collision.snapshoty},"Alpha","Alphx","same"),/Konflikt/);
+ assert.throws(()=>L.zmienDecyzjeNickow(g,"Alpha","Unknown","same"),/Brak/);
+});
