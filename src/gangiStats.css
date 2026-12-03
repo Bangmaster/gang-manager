@@ -61,3 +61,5 @@
 .gs-quick-note{font-size:11px;color:var(--muted);margin-top:8px;line-height:1.4}
 @media(min-width:700px){.gs-quick-grid{grid-template-columns:minmax(0,1.7fr) repeat(3,minmax(0,1fr));gap:12px;padding:8px}.gs-quick-values,.gs-quick-values b,.gs-quick-name strong{font-size:14px}.gs-quick-head{font-size:12px}}
 @media(max-width:359px){.gs-quick-grid{gap:3px;padding-inline:2px}.gs-quick-values,.gs-quick-values b,.gs-quick-name strong{font-size:11px}.gs-quick-head{font-size:9px}}
+
+.gs-gap-box{padding:9px;margin:8px 0;border:1px solid rgba(255,215,0,.2);border-radius:8px;font-size:12px;line-height:1.55;overflow-wrap:anywhere}.gs-gap-box>strong{color:var(--accent)}.gs-gap-box>div{color:var(--muted)}.gs-gap-box b{color:var(--text)}.gs-metric-switch{margin-top:-4px}.gs-metric-switch button{font-size:12px}

@@ -83,6 +83,8 @@ const znak = (n) => (n > 0 ? "+" : n < 0 ? "−" : "");
 const kolorDelta = (n) => (n > 0 ? "#0c6" : n < 0 ? "#f55" : "#888");
 const fmtPct=n=>Number.isFinite(n)?znak(n)+Math.abs(n).toLocaleString("pl-PL",{minimumFractionDigits:2,maximumFractionDigits:2})+"%":"—";
 const fmtLvl=n=>Number.isFinite(n)?n.toLocaleString("pl-PL",{maximumFractionDigits:1}):"—";
+const fmtZmiana=n=>Number.isFinite(n)?znak(n)+fmt(Math.abs(n)):"—";
+const opisDystansu=n=>!Number.isFinite(n)?"Brak wspólnego pomiaru":n===0?"Remis":n>0?fmt(n)+" lvl straty":fmt(-n)+" lvl przewagi";
 
 const karta = { background: "rgba(0,0,0,0.25)", border: "1px solid var(--border)", borderRadius: 10, padding: 14, marginBottom: 14 };
 const przycisk = (kolor, wyl) => ({ padding: "8px 14px", background: `rgba(${kolor},0.14)`, border: `1px solid rgba(${kolor},0.6)`, borderRadius: 8, color: `rgb(${kolor})`, fontWeight: "bold", cursor: wyl ? "default" : "pointer", fontSize: 12, opacity: wyl ? 0.5 : 1 });
@@ -207,6 +209,19 @@ function PodgladStanu({ podglad, setPodglad, gangi, onZapisz, onAnuluj, zapisuje
   );
 }
 
+function DystansGangow({d,own}){
+  if(own)return null;
+  return <section className="gs-gap-box" aria-label="Dystans FAMILY do rywala">
+    <strong>Dystans FAMILY do rywala</strong>
+    {!d?<div>Brak wspólnych pomiarów w tym okresie.</div>:<>
+      <div>{d.od} — {d.do} · {d.liczba} wspólnych pomiarów</div>
+      <div>Na początku: <b>{opisDystansu(d.poczatkowy)}</b></div>
+      <div>Ostatni wspólny: <b>{opisDystansu(d.aktualny)}</b></div>
+      <div>Zmiana na korzyść FAMILY: <b style={{color:kolorDelta(d.poprawa)}}>{fmtZmiana(d.poprawa)}{d.poprawa==null?" (potrzeba kolejnego pomiaru)":" lvl"}</b></div>
+    </>}
+  </section>;
+}
+
 // ---------- szczegóły jednego gangu ----------
 function SzczegolyGangu({ gang, odTs, isAdmin, onUsunSnapshot, onUsunGang, onOznaczNasz }) {
   const [tryb, setTryb] = useState("okres");
@@ -216,6 +231,7 @@ function SzczegolyGangu({ gang, odTs, isAdmin, onUsunSnapshot, onUsunGang, onOzn
   // „okres”: od pierwszego zdjęcia w wybranym okresie do ostatniego; „ostatni”: tylko dwa ostatnie zdjęcia
   const poprz = tryb === "okres" ? (wOkresie.length > 1 ? wOkresie[0] : null) : (s.length > 1 ? s[s.length - 2] : null);
   const roznica = ostatni && poprz ? L.sledzGraczy(gang,poprz.ts) : null;
+  const aktualni=roznica?.wiersze.filter(r=>r.aktywny)||[];
   return (
     <div style={{ background: "rgba(0,0,0,0.2)", borderRadius: 8, padding: 10, marginTop: 8 }}>
           <div style={{ display: "flex", gap: 6, marginBottom: 8 }}>
@@ -227,8 +243,9 @@ function SzczegolyGangu({ gang, odTs, isAdmin, onUsunSnapshot, onUsunGang, onOzn
           <div style={{ marginBottom: 6 }}>
             Zmiana {fmtData(poprz.ts)} → {fmtData(ostatni.ts)}: moc <b style={{ color: kolorDelta(roznica.deltaMoc) }}>{znak(roznica.deltaMoc)}{fmt(Math.abs(roznica.deltaMoc))}</b>
           </div>
-          <div style={{margin:"8px 0",fontWeight:"bold"}}>Udokumentowany przyrost: <b style={{color:"#0c6"}}>+{fmt(roznica.wiersze.reduce((sum,r)=>sum+r.delta,0))} lvl</b></div>
-          <div style={{fontSize:11,color:"var(--muted)",marginBottom:8}}>Liczymy tylko wzrost między kolejnymi pomiarami podczas członkostwa. Poziomy wniesione przy wejściu lub powrocie nie są przyrostem. „Było” i „Jest” to pierwszy i ostatni odczyt, nie zawsze ich różnica jest równa przyrostowi.</div>
+          <div style={{margin:"8px 0",fontWeight:"bold"}}>Przyrost całego gangu: <b style={{color:"#0c6"}}>+{fmt(roznica.wiersze.reduce((sum,r)=>sum+r.delta,0))} lvl</b></div>
+          <div style={{fontSize:12,marginBottom:8}}>Wkład obecnego składu: <b>+{fmt(aktualni.reduce((sum,r)=>sum+r.delta,0))} lvl</b></div>
+          <div style={{fontSize:11,color:"var(--muted)",marginBottom:8}}>Tabela pokazuje tylko obecny skład z ostatniego pomiaru. Wcześniejszy wkład byłych członków pozostaje w historycznym wzroście gangu. Poziomy wniesione przy wejściu lub powrocie nie są przyrostem. „Było” i „Jest” to pierwszy i ostatni odczyt, nie zawsze ich różnica jest równa przyrostowi.</div>
           {(roznica.nowi.length>0||roznica.odeszli.length>0)&&<details style={{marginBottom:8}}>
             <summary style={{cursor:"pointer",color:"var(--accent)"}}>Zmiany składu: +{roznica.nowi.length} / −{roznica.odeszli.length} (odczyty)</summary>
             {roznica.nowi.map((x,i)=><div key={"in"+i} style={{color:"#0c6",overflowWrap:"anywhere"}}>+ {fmtData(x.ts)} · {x.n} ({fmt(x.l)}){x.niepewny?" ?":""}</div>)}
@@ -241,9 +258,9 @@ function SzczegolyGangu({ gang, odTs, isAdmin, onUsunSnapshot, onUsunGang, onOzn
           </details>}
           <table className="gs-player-table" style={{width:"100%",borderCollapse:"collapse",fontSize:11,marginTop:6}}>
             <thead><tr style={{color:"var(--muted)",textAlign:"left"}}><th>Gracz</th><th>Było</th><th>Jest</th><th>Przyrost</th></tr></thead>
-            <tbody>{[...roznica.wiersze].sort((a,b)=>b.delta-a.delta||Number(b.aktywny)-Number(a.aktywny)).map(z=><tr key={z.id}>
+            <tbody>{[...aktualni].sort((a,b)=>b.delta-a.delta).map(z=><tr key={z.id}>
               <td style={{padding:"5px 3px",overflowWrap:"anywhere"}}>{z.nick}
-                <small style={{display:"block",fontSize:10,lineHeight:1.35,color:z.aktywny?(z.dolaczyl?"#4db8ff":"#0c6"):"#f55"}}>{z.aktywny?(z.dolaczyl?"Dołączył · "+fmtData(z.od):"Aktywny"):"Odszedł · ostatni "+fmtData(z.do)}{z.powroty?" · powrót ×"+z.powroty:""}</small>
+                <small style={{display:"block",fontSize:10,lineHeight:1.35,color:z.dolaczyl?"#4db8ff":"#0c6"}}>{z.dolaczyl?"Dołączył · "+fmtData(z.od):"Aktywny"}{z.powroty?" · powrót ×"+z.powroty:""}</small>
                 {!z.pewne&&<small style={{display:"block",fontSize:10,color:"#fa0"}}>Niepewny odczyt / nick</small>}
               </td>
               <td>{z.bylo==null?"—":fmt(z.bylo)}</td><td>{z.jest==null?"—":fmt(z.jest)}</td>
@@ -459,6 +476,7 @@ function GangiSezon({ isAdmin, sezon, archiwalny, subscriptions, widokRankingu, 
   const [otwarty, setOtwarty] = useState(null);
   const [rywalId, setRywalId] = useState("");
   const [sortowanie,setSortowanie]=useState("tempo");
+  const [metrykiListy,setMetrykiListy]=useState("rozwoj");
 
   useEffect(() => subscriptions.season(sezon, archiwalny, x=>{setGangi(x);setGotowe(true);setBlad("");}, e=>{setGotowe(false);setBlad(e.message);}), [sezon,archiwalny,subscriptions]);
 
@@ -469,7 +487,7 @@ function GangiSezon({ isAdmin, sezon, archiwalny, subscriptions, widokRankingu, 
   const wiersze = useMemo(() => lista.map((g, i) => {
     const s = L.posortowane(g);
     const ost = s[s.length - 1];
-    return { g, kolor: g.nasz ? NASZ_KOLOR : KOLORY[i % KOLORY.length], moc: ost ? L.mocSnapshotu(ost) : null, ostTs: ost?.ts, zdjec: s.length, w: L.wzrostOrganiczny(g, odTs), czlonkow: ost ? (ost.gracze || []).length : 0, poziomy:L.statystykiPoziomow(ost) };
+    return { g, kolor: g.nasz ? NASZ_KOLOR : KOLORY[i % KOLORY.length], moc: ost ? L.mocSnapshotu(ost) : null, ostTs: ost?.ts, zdjec: s.length, w: L.wzrostOrganiczny(g, odTs), net:L.zmianaRzeczywista(g,odTs), czlonkow: ost ? (ost.gracze || []).length : 0, poziomy:L.statystykiPoziomow(ost) };
   }).sort((a, b) => (b.moc || 0) - (a.moc || 0)), [lista, odTs]);
 
   const serie = useMemo(() => wiersze.map((w) => ({ id: w.g.id, nasz: w.g.nasz, kolor: w.kolor, nazwa: w.g.nazwa, punkty: wzgledne ? L.serieOrganiczna(w.g, odTs) : L.serieDoWykresu(w.g, odTs, false) })).filter((s) => s.punkty.length > 0), [wiersze, odTs, wzgledne]);
@@ -480,7 +498,8 @@ function GangiSezon({ isAdmin, sezon, archiwalny, subscriptions, widokRankingu, 
   const ranking=L.sortujStatystykiGangow(wiersze.filter(w=>w.w),"tempo");
   const miejsceTempa=nasz?.w?ranking.findIndex(w=>w.g.nasz)+1:null;
   const posortowane=L.sortujStatystykiGangow(wiersze,sortowanie);
-  const miejsce=(w,i)=>Number.isFinite(({tempo:w.w?.pctNaTydzien,moc:w.moc,mediana:w.poziomy.mediana,srednia:w.poziomy.srednia,przyrost:w.w?.delta})[sortowanie])?"#"+(i+1):"—";
+  const miejsce=(w,i)=>Number.isFinite(L.wartoscRankingu(w,sortowanie))?"#"+(i+1):"—";
+  const dystanse=useMemo(()=>Object.fromEntries(wiersze.filter(w=>nasz&&!w.g.nasz).map(w=>[w.g.id,L.dystansDoRywala(nasz.g,w.g,odTs)])),[wiersze,nasz,odTs]);
 
   const analizuj = async () => {
     if (!isAdmin || !gotowe || !pliki.length) return;
@@ -600,6 +619,7 @@ function GangiSezon({ isAdmin, sezon, archiwalny, subscriptions, widokRankingu, 
                 <div><small>Wzrost w okresie</small><strong style={{color:kolorDelta(nasz.w?.pct)}}>{fmtPct(nasz.w?.pct)}</strong><small>{nasz.w?znak(nasz.w.delta)+fmt(Math.abs(nasz.w.delta))+" lvl":"—"}</small></div>
                 <div><small>Aktualna moc</small><strong>{fmt(nasz.moc)}</strong><small>{wiersze.findIndex(w=>w.g.nasz)+1}. wg mocy</small></div>
                 <div><small>Mediana / średnia lvl</small><strong>{fmtLvl(nasz.poziomy.mediana)}</strong><small>Średnia: {fmtLvl(nasz.poziomy.srednia)}</small></div>
+                <div><small>Rzeczywista zmiana mocy</small><strong style={{color:kolorDelta(nasz.net?.delta)}}>{fmtZmiana(nasz.net?.delta)}</strong><small>{fmtPct(nasz.net?.pct)} · z rotacją</small></div>
               </div>
               {nasz.w&&sredniaRywali!=null&&<div className="gs-benchmark">Średnie tempo rywali: <b>{fmtPct(sredniaRywali)} / tydz.</b><br/>FAMILY {nasz.w.pctNaTydzien>=sredniaRywali?"szybciej":"wolniej"} o <b style={{color:kolorDelta(nasz.w.pctNaTydzien-sredniaRywali)}}>{Math.abs(nasz.w.pctNaTydzien-sredniaRywali).toLocaleString("pl-PL",{minimumFractionDigits:2,maximumFractionDigits:2})} p.p. tygodniowo</b></div>}
             </section>}
@@ -611,7 +631,8 @@ function GangiSezon({ isAdmin, sezon, archiwalny, subscriptions, widokRankingu, 
                   <option value="moc">Aktualnej mocy</option>
                   <option value="mediana">Mediany poziomów</option>
                   <option value="srednia">Średniego poziomu</option>
-                  <option value="przyrost">Przyrostu poziomów w okresie</option>
+                  <option value="przyrost">Przyrostu organicznego lvl</option>
+                  <option value="zmianaMocy">Rzeczywistej zmiany mocy</option>
                 </select>
               </label>
             </div>
@@ -619,29 +640,33 @@ function GangiSezon({ isAdmin, sezon, archiwalny, subscriptions, widokRankingu, 
               <button type="button" aria-pressed={widokRankingu==="lista"} onClick={()=>setWidokRankingu("lista")}>☰ Lista</button>
               <button type="button" aria-pressed={widokRankingu==="karty"} onClick={()=>setWidokRankingu("karty")}>▦ Karty</button>
             </div>
-            {widokRankingu==="lista"?<div className="gs-quick" aria-label="Szybkie porównanie gangów">
+            {widokRankingu==="lista"?<><div className="gs-view-switch gs-metric-switch" role="group" aria-label="Metryki listy">
+              <button type="button" aria-pressed={metrykiListy==="rozwoj"} onClick={()=>setMetrykiListy("rozwoj")}>Rozwój</button>
+              <button type="button" aria-pressed={metrykiListy==="moc"} onClick={()=>setMetrykiListy("moc")}>Moc i dystans</button>
+            </div><div className="gs-quick" aria-label="Szybkie porównanie gangów">
               <div className="gs-quick-head gs-quick-grid" aria-hidden="true">
-                <span>Gang</span><span>Tempo / tydz.<br/>Wzrost %</span><span>Moc<br/>Przyrost lvl</span><span>Mediana<br/>Średnia lvl</span>
+                <span>Gang</span>{metrykiListy==="rozwoj"?<><span>Tempo / tydz.<br/>Wzrost %</span><span>Moc<br/>Przyrost org.</span><span>Mediana<br/>Średnia lvl</span></>:<><span>Tempo / tydz.<br/>Przyrost org.</span><span>Moc<br/>Zmiana mocy</span><span>Strata FAMILY*<br/>Zysk dystansu</span></>}
               </div>
               {posortowane.map((w,i)=>{
-                const open=otwarty===w.g.id;
+                const open=otwarty===w.g.id,d=dystanse[w.g.id];
                 return <div key={w.g.id} className={"gs-quick-item"+(w.g.nasz?" gs-quick-own":"")}>
                   <button type="button" className="gs-quick-grid gs-quick-row" aria-expanded={open} aria-label={"Szczegóły gangu "+w.g.nazwa} onClick={()=>setOtwarty(open?null:w.g.id)}>
                     <span className="gs-quick-name"><small>{miejsce(w,i)} <span className="gs-dot" style={{background:w.kolor}}/></small><strong>{w.g.nasz?"⭐ ":""}{w.g.nazwa}</strong></span>
-                    <span className="gs-quick-values"><b aria-label="Tempo tygodniowe" style={{color:kolorDelta(w.w?.pctNaTydzien)}}>{fmtPct(w.w?.pctNaTydzien)}</b><span aria-label="Wzrost w okresie" style={{color:kolorDelta(w.w?.pct)}}>{fmtPct(w.w?.pct)}</span></span>
-                    <span className="gs-quick-values"><b aria-label="Aktualna moc">{fmt(w.moc)}</b><span aria-label="Przyrost poziomów" style={{color:kolorDelta(w.w?.delta)}}>{w.w?znak(w.w.delta)+fmt(Math.abs(w.w.delta)):"—"}</span></span>
-                    <span className="gs-quick-values"><b aria-label="Mediana poziomów">{fmtLvl(w.poziomy.mediana)}</b><span aria-label="Średni poziom">{fmtLvl(w.poziomy.srednia)}</span></span>
+                    <span className="gs-quick-values"><b aria-label="Tempo tygodniowe" style={{color:kolorDelta(w.w?.pctNaTydzien)}}>{fmtPct(w.w?.pctNaTydzien)}</b><span aria-label={metrykiListy==="rozwoj"?"Wzrost w okresie":"Przyrost organiczny"} style={{color:kolorDelta(metrykiListy==="rozwoj"?w.w?.pct:w.w?.delta)}}>{metrykiListy==="rozwoj"?fmtPct(w.w?.pct):fmtZmiana(w.w?.delta)}</span></span>
+                    <span className="gs-quick-values"><b aria-label="Aktualna moc">{fmt(w.moc)}</b><span aria-label={metrykiListy==="rozwoj"?"Przyrost poziomów":"Rzeczywista zmiana mocy"} style={{color:kolorDelta(metrykiListy==="rozwoj"?w.w?.delta:w.net?.delta)}}>{fmtZmiana(metrykiListy==="rozwoj"?w.w?.delta:w.net?.delta)}</span></span>
+                    {metrykiListy==="rozwoj"?<span className="gs-quick-values"><b aria-label="Mediana poziomów">{fmtLvl(w.poziomy.mediana)}</b><span aria-label="Średni poziom">{fmtLvl(w.poziomy.srednia)}</span></span>:<span className="gs-quick-values" title={d?d.od+" → "+d.do:"Brak wspólnych dat"}><b aria-label="Strata FAMILY do rywala">{w.g.nasz?"—":fmtZmiana(d?.aktualny)}</b><span aria-label="Zmiana dystansu na korzyść FAMILY" style={{color:kolorDelta(d?.poprawa)}}>{fmtZmiana(d?.poprawa)}</span></span>}
                   </button>
                   {open&&<div className="gs-quick-detail"><div className="gs-meta"><span>{w.poziomy.liczba} odczytanych poziomów · {w.zdjec} pomiarów</span><span>Ostatni: {w.ostTs?fmtData(w.ostTs):"—"}</span><span>Rotacja: {w.w?"+"+w.w.nowi+" / −"+w.w.odeszli:"—"}</span><span>Przyrost lvl / tydz.: {w.w?fmt(w.w.naTydzien):"—"}</span></div>
+                    <DystansGangow d={d} own={w.g.nasz}/>
                     <SzczegolyGangu gang={w.g} odTs={odTs} isAdmin={isAdmin} onUsunSnapshot={data=>usunSnapshot(w.g,data)} onUsunGang={()=>usunGang(w.g)} onOznaczNasz={()=>oznaczNasz(w.g)}/>
                   </div>}
                 </div>;
               })}
-              <div className="gs-quick-note">Kliknij gang, aby rozwinąć szczegóły. Górna i dolna wartość odpowiadają dwóm etykietom w nagłówku.</div>
-            </div>:<div className="gs-ranking">
+              <div className="gs-quick-note">Kliknij gang, aby rozwinąć szczegóły. Górna i dolna wartość odpowiadają etykietom w nagłówku.{metrykiListy==="moc"?" * Dodatnia strata = rywal prowadzi, ujemna = FAMILY prowadzi. Dystans tylko ze wspólnych dat pomiaru; dodatni zysk oznacza poprawę pozycji FAMILY. Daty w szczegółach.":""}</div>
+            </div></>:<div className="gs-ranking">
               {posortowane.map((w,i)=>{
                 const open=otwarty===w.g.id;
-                const metric=[{label:"Tempo / tydz.",value:fmtPct(w.w?.pctNaTydzien),color:kolorDelta(w.w?.pctNaTydzien)},{label:"Wzrost w okresie",value:fmtPct(w.w?.pct),color:kolorDelta(w.w?.pct)},{label:"Aktualna moc",value:fmt(w.moc)},{label:"Przyrost lvl",value:w.w?znak(w.w.delta)+fmt(Math.abs(w.w.delta)):"—",color:kolorDelta(w.w?.delta)},{label:"Mediana lvl",value:fmtLvl(w.poziomy.mediana)},{label:"Średni lvl",value:fmtLvl(w.poziomy.srednia)}];
+                const metric=[{label:"Tempo / tydz.",value:fmtPct(w.w?.pctNaTydzien),color:kolorDelta(w.w?.pctNaTydzien)},{label:"Wzrost w okresie",value:fmtPct(w.w?.pct),color:kolorDelta(w.w?.pct)},{label:"Aktualna moc",value:fmt(w.moc)},{label:"Przyrost lvl",value:w.w?znak(w.w.delta)+fmt(Math.abs(w.w.delta)):"—",color:kolorDelta(w.w?.delta)},{label:"Mediana lvl",value:fmtLvl(w.poziomy.mediana)},{label:"Średni lvl",value:fmtLvl(w.poziomy.srednia)},{label:"Zmiana mocy",value:fmtZmiana(w.net?.delta),color:kolorDelta(w.net?.delta)}];
                 return <article key={w.g.id} className={"gs-gang"+(w.g.nasz?" gs-own":"")}>
                   <button type="button" className="gs-gang-toggle" aria-expanded={open} aria-label={"Szczegóły gangu "+w.g.nazwa} onClick={()=>setOtwarty(open?null:w.g.id)}>
                     <span className="gs-rank">{miejsce(w,i)}</span><span className="gs-dot" style={{background:w.kolor}}/><strong>{w.g.nasz?"⭐ ":""}{w.g.nazwa}</strong><span aria-hidden="true">{open?"−":"+"}</span>
@@ -652,14 +677,15 @@ function GangiSezon({ isAdmin, sezon, archiwalny, subscriptions, widokRankingu, 
                     <span>Rotacja: {w.w?"+"+w.w.nowi+" / −"+w.w.odeszli:"—"}</span>
                     <span>Przyrost lvl / tydz.: {w.w?fmt(w.w.naTydzien):"—"}</span>
                   </div>
-                  {open&&<SzczegolyGangu gang={w.g} odTs={odTs} isAdmin={isAdmin}
-                    onUsunSnapshot={data=>usunSnapshot(w.g,data)} onUsunGang={()=>usunGang(w.g)} onOznaczNasz={()=>oznaczNasz(w.g)}/>}
+                  {open&&<><DystansGangow d={dystanse[w.g.id]} own={w.g.nasz}/><SzczegolyGangu gang={w.g} odTs={odTs} isAdmin={isAdmin}
+                    onUsunSnapshot={data=>usunSnapshot(w.g,data)} onUsunGang={()=>usunGang(w.g)} onOznaczNasz={()=>oznaczNasz(w.g)}/></>}
                 </article>;
               })}
             </div>}
             <details className="gs-explain"><summary>Jak czytać statystyki?</summary>
               <p><b>Tempo / tydz.</b> to wzrost procentowy przeliczony na 7 dni; pozwala porównać różne odstępy między pomiarami.</p>
               <p><b>Wzrost w okresie</b> to skumulowany wzrost organiczny. <b>Przyrost lvl</b> sumuje udokumentowane przyrosty między kolejnymi pomiarami także u nowych i byłych graczy. Poziomy wniesione przy dołączeniu lub powrocie nie są wzrostem. Dopiski BOSS/CPT są pomijane przy identyfikacji, a niepewne zmiany nicku nie zwiększają wyniku. Rotacja oznacza zmiany widoczne w odczytach, nie zawsze rzeczywiste odejścia.</p>
+              <p><b>Rzeczywista zmiana mocy</b> to różnica między pierwszą i ostatnią zmierzoną mocą w wybranym okresie, razem z transferami. <b>Dystans</b> porównuje moce FAMILY i rywala tylko w dniach wspólnych pomiarów, bez szacowania brakujących dni. Wyniki mogą dotyczyć krótszego okresu niż ranking.</p>
               <p><b>Mediana</b> to środkowy poziom (średnia dwóch środkowych przy parzystej liczbie graczy). <b>Średni lvl</b> to średnia arytmetyczna odczytanych poziomów. Obie dotyczą ostatniego pomiaru, nie całego okresu. Niepełna lista może zniekształcić wynik.</p>
               <p>Ranking obejmuje wyłącznie obserwowane gangi, nie wszystkie gangi w grze. Moc i poziomy pochodzą z ostatnich pomiarów, które mogą mieć różne daty.</p>
             </details>

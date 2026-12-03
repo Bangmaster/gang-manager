@@ -39,6 +39,14 @@ test("GANGI mobile: active season, read-only archive and simulated reset at 320/
    assert.ok(compactHeight<cardHeight*0.6,"Quick list must substantially reduce height");
    await page.getByRole("button",{name:"☰ Lista"}).click();
    assert.equal(await quick.locator(".gs-quick-row").count(),8);
+   await page.getByRole("button",{name:"Moc i dystans",exact:true}).click();
+   assert.equal(await quick.locator("[aria-label=\"Rzeczywista zmiana mocy\"]").count(),8);
+   await page.getByLabel("Sortuj gangi").selectOption("zmianaMocy");
+   await page.getByRole("button",{name:"Szczegóły gangu RIVAL",exact:true}).click();
+   await page.getByRole("region",{name:"Dystans FAMILY do rywala"}).waitFor();
+   await fit();
+   await page.getByRole("button",{name:"Szczegóły gangu RIVAL",exact:true}).click();
+   await page.getByRole("button",{name:"Rozwój",exact:true}).click();
    await page.getByLabel("Sortuj gangi").selectOption("mediana");
    await page.getByLabel("Porównaj nasz gang 1:1").selectOption("other");
    await page.getByText("Miejsce #1",{exact:true}).waitFor();
@@ -51,7 +59,8 @@ test("GANGI mobile: active season, read-only archive and simulated reset at 320/
    await page.getByRole("button",{name:"Szczegóły gangu OLD RIVAL",exact:true}).click();
    await page.getByText("Historia zdjęć stanu:",{exact:true}).waitFor();
    const newcomer=page.getByRole("row",{name:/Newbie.*Dołączył/});await newcomer.waitFor();assert.match(await newcomer.innerText(),/\+20/);
-   const departed=page.getByRole("row",{name:/Departed.*Odszedł/});await departed.waitFor();assert.match(await departed.innerText(),/\+10/);
+   assert.equal(await page.getByRole("row",{name:/Departed/}).count(),0);
+   assert.equal(await page.getByText("+60 lvl",{exact:true}).count(),1);
    const captain=page.getByRole("row",{name:/Suker.*Aktywny/});await captain.waitFor();assert.match(await captain.innerText(),/\+40/);
    assert.equal(await page.getByText("+70 lvl",{exact:true}).count(),1);
    assert.equal(await page.getByRole("button",{name:/Usuń gang|To nasz gang/}).count(),0);
