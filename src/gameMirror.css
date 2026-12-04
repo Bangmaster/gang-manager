@@ -7,24 +7,34 @@
 .gm-decks {display:grid;grid-template-columns:repeat(auto-fit,minmax(min(100%,360px),1fr));gap:10px;align-items:start;}
 .gm-deck {min-width:0;box-sizing:border-box;contain-intrinsic-size:auto 440px;}
 .gm-deck span {overflow-wrap:anywhere;}
-.gm-cards {display:grid;grid-template-columns:repeat(3,minmax(0,1fr));gap:5px;}
-.gm-card {min-width:0;display:grid;grid-template-rows:minmax(74px,1fr) 44px;border:1px solid #67676b;border-radius:8px;overflow:hidden;background:linear-gradient(145deg,#28282b,#141416);color:#e8e8eb;}
-.gm-card.gm-owned.gm-gold {background:linear-gradient(150deg,#61480e,#241b0a);border-color:#e4b948;color:#fff4d2;}
-.gm-card.gm-owned.gm-diamond {background:linear-gradient(150deg,#17476d,#102136);border-color:#78cfff;color:#e3f7ff;}
-.gm-card.gm-available {border-color:#70a68a;}
+.gm-cards {display:grid;grid-template-columns:repeat(3,minmax(0,1fr));grid-auto-rows:1fr;gap:6px;}
+.gm-card {--gm-metal:#70634d;--gm-ink:#dad4c9;--gm-face:#161618;min-width:0;display:grid;grid-template-rows:minmax(64px,1fr) 44px;border:1px solid var(--gm-metal);border-radius:8px;overflow:hidden;background:linear-gradient(145deg,#222124,#101012);color:var(--gm-ink);box-shadow:inset 0 0 0 1px rgba(255,255,255,.04),inset 0 1px 0 rgba(255,255,255,.12);}
+.gm-card.gm-diamond {--gm-metal:#4d6576;}
+.gm-card.gm-owned.gm-gold {--gm-metal:#edc55d;--gm-ink:#fff1cd;--gm-face:#35240d;background:radial-gradient(ellipse at 50% 0%,#624619 0%,#2d210d 65%,#1a140b 100%);box-shadow:inset 0 0 0 1px #b58b3e,inset 0 2px 0 #fbe0a0,0 1px 5px rgba(235,179,54,.16);}
+.gm-card.gm-owned.gm-diamond {--gm-metal:#83d6ff;--gm-ink:#e7f8ff;--gm-face:#102a40;background:radial-gradient(ellipse at 50% 0%,#23567b 0%,#142f48 65%,#101b2c 100%);box-shadow:inset 0 0 0 1px #487da5,inset 0 2px 0 #c0ebff,0 1px 5px rgba(90,180,245,.14);}
+.gm-card.gm-available {border-color:#75a98b;}
 .gm-ownership,.gm-dup {box-sizing:border-box;min-width:0;width:100%;font-family:inherit;border:0;color:inherit;cursor:pointer;}
-.gm-ownership {min-height:74px;padding:4px 3px;display:flex;flex-direction:column;align-items:center;justify-content:center;gap:3px;background:transparent;text-align:center;}
-.gm-card-name {font-size:clamp(11px,1.3vw,15px);font-weight:bold;line-height:1.15;overflow-wrap:anywhere;}
-.gm-card-type {font-size:12px;color:#d4ad46;line-height:1;}
+.gm-ownership {min-height:64px;padding:5px 5px 4px;display:grid;grid-template-rows:15px minmax(26px,1fr) 14px;align-items:center;gap:2px;background:transparent;text-align:center;position:relative;}
+.gm-card-name {position:relative;font-size:clamp(11px,1.3vw,15px);font-weight:bold;line-height:1.16;overflow-wrap:anywhere;z-index:1;}
+.gm-card-type {display:flex;justify-content:space-between;align-items:center;font-size:13px;color:#d9b45e;line-height:1;position:relative;z-index:1;}
+.gm-card-state {font-family:system-ui,sans-serif;font-size:12px;color:#a8a39b;}
 .gm-diamond .gm-card-type {color:#8ed6ff;}
-.gm-card-status {font-size:10px;line-height:1.15;color:inherit;}
+.gm-owned .gm-card-state {color:var(--gm-metal);font-weight:bold;}
+.gm-card-detail {display:flex;align-items:center;justify-content:center;position:relative;min-width:0;z-index:1;}
+.gm-card-status {font-size:10px;line-height:1.1;color:inherit;}
 .gm-available .gm-card-status {color:#9fe0bb;}
-.gm-dup {min-height:44px;padding:3px 1px;border-top:1px solid #666;background:#29292c;font-weight:bold;font-size:12px;}
-.gm-owned.gm-gold .gm-dup {background:linear-gradient(#f4d36d,#c89422);color:#171005;}
-.gm-owned.gm-diamond .gm-dup {background:linear-gradient(#a6e2ff,#4b9ed2);color:#09192b;}
-.gm-dup[aria-pressed=true] {outline:2px solid #e8f7ff;outline-offset:-4px;}
-.gm-dup:disabled {cursor:default;opacity:.65;}
+.gm-dup-label {font-weight:bold;color:var(--gm-metal);}
+.gm-ornament {display:flex;align-items:center;gap:4px;color:var(--gm-metal);font-size:7px;line-height:1;width:70%;opacity:.8;}
+.gm-ornament::before,.gm-ornament::after {content:"";height:1px;flex:1;background:currentColor;}
+.gm-dup {min-height:44px;padding:3px 1px;border-top:1px solid #625541;background:#181719;font-weight:bold;font-size:12px;}
+.gm-owned.gm-gold .gm-dup {background:linear-gradient(180deg,#f9df97 0%,#edc35c 45%,#c48c29 52%,#efc762 100%);color:#171005;border-top-color:#ffe6a5;}
+.gm-owned.gm-diamond .gm-dup {background:linear-gradient(180deg,#c5edff 0%,#85c9f0 45%,#4597c9 52%,#90d4f7 100%);color:#09192b;border-top-color:#bfeaff;}
+.gm-dup[aria-pressed=true] {outline:2px solid #fff4d2;outline-offset:-4px;}
+.gm-dup:disabled {cursor:default;color:#756b5a;background:linear-gradient(#1b1a1b,#131315);font-size:9px;}
 .gm-ownership[aria-disabled=true] {cursor:default;}
+.gm-readonly .gm-card {grid-template-rows:minmax(82px,1fr);}
+.gm-readonly .gm-ownership {min-height:82px;padding:6px 5px;grid-template-rows:15px minmax(32px,1fr) 14px;}
+.gm-readonly .gm-deck {contain-intrinsic-size:auto 320px;}
 .gm-view button:focus-visible {outline:2px solid #fff;outline-offset:-3px;}
 @media (min-width:1200px) {.gm-decks {grid-template-columns:repeat(3,minmax(0,1fr));}}
 @media (min-width:760px) and (max-width:1199px) {.gm-decks {grid-template-columns:repeat(2,minmax(0,1fr));}}
@@ -69,9 +79,11 @@
 .gm-person-name {display:inline-flex;align-items:center;gap:8px;color:#edce82;}
 .gm-family-mark {display:inline-grid;place-items:center;flex:none;width:24px;height:26px;border:1px solid #c9a14c;border-radius:4px 4px 9px 9px;background:linear-gradient(145deg,#392d13,#12100b);color:#e5c46e;font-family:Georgia,serif;font-size:15px;line-height:1;text-shadow:0 1px 2px #000;}
 .gm-deck-name {color:#f3e8cd;}
-.gm-card {background-image:repeating-linear-gradient(130deg,rgba(255,255,255,.018) 0px,rgba(255,255,255,.018) 1px,transparent 1px,transparent 5px),linear-gradient(145deg,#303034,#161619);box-shadow:inset 0 1px 0 rgba(255,255,255,.15);}
-.gm-card.gm-owned.gm-gold {background-image:repeating-linear-gradient(130deg,rgba(255,221,124,.035) 0px,rgba(255,221,124,.035) 1px,transparent 1px,transparent 5px),radial-gradient(ellipse at 50% 0%,#76521c,#21170a 82%);box-shadow:inset 0 0 0 1px rgba(255,220,129,.23),inset 0 1px 0 #f7d57a;}
-.gm-card.gm-owned.gm-diamond {background-image:repeating-linear-gradient(130deg,rgba(167,228,255,.04) 0px,rgba(167,228,255,.04) 1px,transparent 1px,transparent 5px),radial-gradient(ellipse at 50% 0%,#225a83,#101f32 82%);box-shadow:inset 0 0 0 1px rgba(156,221,255,.2),inset 0 1px 0 #a6e2ff;}
-.gm-owned .gm-card-type {letter-spacing:.08em;}
-.gm-owned.gm-gold .gm-dup {background:linear-gradient(180deg,#f6da8a 0%,#d1a13d 48%,#b7892b 52%,#e0b34e 100%);border-top-color:#f1d387;}
-.gm-owned.gm-diamond .gm-dup {background:linear-gradient(180deg,#b7eaff 0%,#6ab4e4 48%,#4997c8 52%,#8bcff1 100%);border-top-color:#a6e2ff;}
+
+/* GOLD EDITION: small static laurel motif, behind the name, never interactive. */
+@supports (mask-image: url("data:image/svg+xml,%3Csvg/%3E")) {
+  .gm-owned .gm-ownership::before {
+    content:"";position:absolute;inset:17px 3px 12px;pointer-events:none;opacity:.27;background:var(--gm-metal);
+    mask: url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 100 48'%3E%3Cg fill='black'%3E%3Cg id='l'%3E%3Cpath d='M28 45C9 35 6 19 13 3' fill='none' stroke='black' stroke-width='1.5'/%3E%3Cpath d='M12 12Q3 6 6 0Q15 4 12 12M10 19Q1 15 1 7Q11 10 10 19M12 27Q2 25 0 17Q10 19 12 27M17 35Q6 35 3 27Q14 27 17 35M24 42Q12 44 8 36Q19 35 24 42M12 19Q20 11 22 17Q19 24 12 19M15 28Q24 20 25 26Q24 33 15 28M21 37Q30 28 31 35Q29 42 21 37'/%3E%3C/g%3E%3Cuse href='%23l' transform='translate(100 0) scale(-1 1)'/%3E%3C/g%3E%3C/svg%3E") center/100% 100% no-repeat;
+  }
+}

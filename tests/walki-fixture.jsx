@@ -80,11 +80,12 @@ const mirrorCards=Array.from({length:9},(_,i)=>({nazwa:i===3?"Bardzo długa nazw
 const mirrorDecks=[1,2,3].map(i=>({id:"gm"+i,numer:i,nazwa:"Talia "+i,karty:mirrorCards,nagroda_amunicja:500}));
 function MirrorFixture(){
  const role=new URLSearchParams(window.location.search).get("role")||"admin";
- const [posiadane,setPos]=useState({});
- const [duplikaty,setDup]=useState({"2_gm1_Karta 1":true});
+ const readOnly=role!=="admin"&&role!=="zastepca";
+ const [posiadane,setPos]=useState(readOnly?{"1_gm1_Karta 1":true,"1_gm1_Karta 2":true}:{});
+ const [duplikaty,setDup]=useState(readOnly?{"1_gm1_Karta 1":true,"2_gm1_Karta 3":true}:{"2_gm1_Karta 1":true});
  const [writes,setWrites]=useState(0);
  const save=(typ,key,val)=>{
-  if(role==="member")throw Error("Unexpected member write");
+  if(readOnly)throw Error("Unexpected member write");
   (typ==="posiadane"?setPos:setDup)(old=>{const next={...old};if(val)next[key]=val;else delete next[key];return next;});
   setWrites(n=>n+1);
  };

@@ -68,12 +68,27 @@ test("GAME MIRROR: order, stable controls, filters, roles and responsive grid",a
    await page.screenshot({path:"test-results/game-mirror-"+width+".png",fullPage:true});
    assert.deepEqual(errors,[]);await page.close();
   }
-  for(const role of ["member","zastepca"]){
-   const page=await browser.newPage({viewport:{width:393,height:800},serviceWorkers:"block"});
+  for(const [role,width] of [["czlonek",320],["czlonek",393],["czlonek",1440],["zastepca",393]]){
+   const page=await browser.newPage({viewport:{width,height:800},serviceWorkers:"block"});
    await page.route("**/*",route=>route.request().url().startsWith(base+"/")?route.continue():route.abort());
    await page.goto(base+"/?view=mirror&role="+role);
    const card=page.locator(".gm-ownership").first();await card.waitFor();
-   if(role==="member"){assert.equal(await card.getAttribute("aria-disabled"),"true");assert.equal(await page.locator(".gm-deck-action").count(),0);assert.equal(await page.getByTestId("writes").textContent(),"0");}
+   if(role==="czlonek"){
+    assert.equal(await card.getAttribute("aria-disabled"),"true");
+    assert.equal(await page.locator(".gm-deck-action,.gm-dup").count(),0);
+    const deck=page.locator(".gm-deck").first();
+    assert.equal(await deck.locator(".gm-owned.gm-gold").count(),1);
+    assert.equal(await deck.locator(".gm-owned.gm-diamond").count(),1);
+    assert.equal(await deck.locator(".gm-dup-label").textContent(),"✓ DUP");
+    assert.equal(await deck.locator(".gm-available .gm-card-status").textContent(),"Dostępna");
+    const dimensions=await deck.locator(".gm-card").first().evaluate(e=>({height:e.getBoundingClientRect().height,rows:getComputedStyle(e).gridTemplateRows.split(" ").length}));
+    assert.equal(dimensions.rows,1,"no empty duplicate row for members");
+    assert.ok(dimensions.height<120,width+"px compact member cards");
+    await card.dispatchEvent("click");
+    assert.equal(await page.getByTestId("writes").textContent(),"0");
+    assert.ok(await page.evaluate(()=>document.documentElement.scrollWidth<=innerWidth+1),width+"px member overflow");
+    await page.screenshot({path:"test-results/game-mirror-member-"+width+".png",fullPage:true});
+   }
    else{await card.click();assert.equal(await card.getAttribute("aria-pressed"),"true");}
    await page.close();
   }
