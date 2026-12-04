@@ -187,7 +187,7 @@ function PodgladStanu({ podglad, setPodglad, gangi, onZapisz, onAnuluj, zapisuje
               <tr key={i} style={{ background: kontrola.podejrzane.has(g.m) ? "rgba(255,170,0,0.12)" : "transparent" }}>
                 <td style={{ padding: 3, color: "#888" }}>{g.m}</td>
                 <td><input aria-label={"Nick gracza "+g.m} aria-invalid={!g.n.trim()} placeholder="Uzupełnij nick" value={g.n} onChange={(e) => ustawGracza(i, { n: e.target.value })} style={{ ...pole, width: "100%", minWidth: 130, ...(!g.n.trim()?{border:"2px solid #f55"}:{}) }} /></td>
-                <td><input type="number" value={g.l} onChange={(e) => ustawGracza(i, { l: parseInt(e.target.value) || 0 })} style={{ ...pole, width: 80 }} /></td>
+                <td><input type="number" min={1} step={1} aria-label={"Poziom gracza "+g.m} aria-invalid={!Number.isSafeInteger(g.l)||g.l<=0} value={g.l} onChange={(e) => ustawGracza(i, { l: Number(e.target.value) || 0 })} style={{ ...pole, width: 80, ...(!Number.isSafeInteger(g.l)||g.l<=0?{border:"2px solid #f55"}:{}) }} /></td>
                 <td><button onClick={() => ustaw({ gracze: podglad.gracze.filter((_, k) => k !== i) })} style={{ background: "none", border: "none", color: "#f5544488", cursor: "pointer" }}>🗑</button></td>
               </tr>
             ))}

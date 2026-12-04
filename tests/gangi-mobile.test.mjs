@@ -129,3 +129,50 @@ test("GANGI mobile: active season, read-only archive and simulated reset at 320/
   }
  }finally{if(browser)await browser.close();await new Promise(r=>server.close(r));}
 });
+
+test("GANGI OCR: failed screen retried alone, blank nick and invalid level block save even with matching power",async()=>{
+ const root=resolve("build"),mime={".html":"text/html",".js":"application/javascript",".css":"text/css",".json":"application/json"};
+ const server=createServer(async(req,res)=>{try{const p=new URL(req.url,"http://localhost").pathname;const f=resolve(root,"."+(p==="/"?"/index.html":p));if(!f.startsWith(root+"/"))throw Error("path");res.writeHead(200,{"Content-Type":mime[extname(f)]||"application/octet-stream"});res.end(await readFile(f));}catch{res.writeHead(404);res.end();}});
+ await new Promise(r=>server.listen(0,"127.0.0.1",r));let browser;
+ try{
+  browser=await chromium.launch();const base="http://127.0.0.1:"+server.address().port;
+  const png=Buffer.from("iVBORw0KGgoAAAANSUhEUgAAAAEAAAABCAQAAAC1HAwCAAAAC0lEQVR42mP8/x8AAwMCAO+jR1sAAAAASUVORK5CYII=","base64");
+  for(const width of [320,360,393,430]){
+   const page=await browser.newPage({viewport:{width,height:800},deviceScaleFactor:1,isMobile:true,hasTouch:true,serviceWorkers:"block"}),calls=[],errors=[];
+   const header={nazwa:"OCR TEST",dywizja:1,moc:75653,czlonkow:2,max:20};
+   const data=players=>JSON.stringify({gang:header,gracze:players});
+   const first=data([{miejsce:1,nazwa:"Gracz A",poziom:71817}]),second=data([{miejsce:2,nazwa:null,poziom:3836}]);
+   page.on("pageerror",e=>errors.push(e.message));
+   await page.route("**/*",async route=>{
+    const url=route.request().url();
+    if(!url.startsWith(base+"/"))return route.abort();
+    if(url===base+"/api/gemini"){
+     const body=route.request().postDataJSON();calls.push(body.tryb);
+     if(calls.length===2)return route.fulfill({status:400,contentType:"application/json",body:JSON.stringify({error:"synthetic invalid request"})});
+     const raw=calls.length===1?first:second;
+     return route.fulfill({contentType:"application/json",body:JSON.stringify({candidates:[{finishReason:"STOP",content:{parts:[{thought:true,text:"ignored"},{text:raw.slice(0,57)},{text:raw.slice(57)}]}}]})});
+    }
+    return route.continue();
+   });
+   await page.goto(base+"/?view=gangi");
+   await page.getByText(/Nowe zdjęcie stanu gangu/).waitFor();
+   await page.locator('input[type=file][accept="image/*"]').setInputFiles([{name:"first.png",mimeType:"image/png",buffer:png},{name:"second.png",mimeType:"image/png",buffer:png}]);
+   await page.getByRole("button",{name:/Odczytaj 2 screeny/}).click();
+   await page.getByText(/Zachowano 1 z 2 odczytów/).waitFor();
+   assert.equal(await page.getByText(/Sprawdź odczyt przed zapisem/).count(),0);
+   await page.getByRole("button",{name:/Ponów nieudane odczyty/}).click();
+   await page.getByText(/Sprawdź odczyt przed zapisem/).waitFor();
+   assert.deepEqual(calls,["gangi-ocr","gangi-ocr","gangi-ocr"]);
+   const save=page.getByRole("button",{name:/Zapisz zdjęcie stanu/}),nick=page.getByRole("textbox",{name:"Nick gracza 2"}),lvl=page.getByRole("spinbutton",{name:"Poziom gracza 2"});
+   assert.equal(await nick.inputValue(),"");assert.equal(await nick.getAttribute("aria-invalid"),"true");
+   assert.equal(await save.isDisabled(),true);assert.equal(await page.getByText(/Brak nicku na miejscu 2/).count(),1);
+   await page.getByText(/zgadza się/).waitFor();
+   assert.equal(await page.getByText(/Zapisz mimo błędów/).count(),0);
+   await nick.fill("Zweryfikowany nick");assert.equal(await save.isEnabled(),true);
+   await lvl.fill("0");assert.equal(await save.isDisabled(),true);await lvl.fill("3836.5");assert.equal(await save.isDisabled(),true);
+   await lvl.fill("3836");assert.equal(await save.isEnabled(),true);
+   // Deliberately never click save: this browser test is local and does not write Firebase.
+   assert.deepEqual(errors,[]);await page.close();console.log("GANGI OCR partial batch and validation PASS: "+width+"px");
+  }
+ }finally{if(browser)await browser.close();await new Promise(r=>server.close(r));}
+});
