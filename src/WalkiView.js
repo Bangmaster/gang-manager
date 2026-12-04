@@ -2443,22 +2443,19 @@ Pisz konkretnie, z nickami, bez lania wody. Styl rzeczowy ale może być z lekki
               ) : (
                 // Tryb widoku
                 <>
-                  <div style={{ display: "flex", alignItems: "center", gap: 8, marginBottom: 4, flexWrap: "wrap" }}>
-                    <span style={{ fontSize: 13, color: kolor, fontWeight: "bold", width: 26 }}>{rank===null?"—":rank+"."}</span>
-                    <span style={{ flex: 1, fontSize: 12, color: "#ddd", fontWeight: i < 3 ? "bold" : "normal" }}>{g.nazwa}</span>
-                    <span style={{ fontSize: 11, color: "#666" }}>{g.uczestnictwa}/{lacznaWalka} wpisów</span>
+                  <div className={"war-rank-head"+(mozeEdytowac?" war-rank-head-admin":"")}>
+                    <span className="war-rank-place" style={{color:kolor}}>{rank===null?"—":rank+"."}</span>
+                    <span className="war-rank-name">{g.nazwa}</span>
+                    <span className="war-rank-entries">{g.uczestnictwa}/{lacznaWalka} wpisów</span>
                     {mozeEdytowac && <button aria-label={"Zmień nick "+g.nazwa} onClick={() => { setEdycjaGracza(g.nazwa); setNowyNick(g.nazwa); }} className="war-edit">✏️</button>}
                   </div>
-                  <div className="war-rank-value">{WAR_RANK_CRITERIA.find(([id])=>id===criterion)?.[1]}: <strong>{value===null?"—":criterion==="attendance"?value.toLocaleString("pl-PL",{maximumFractionDigits:1})+"%":criterion==="level"?(value>0?"+":"")+value:criterion==="shields"?value:formatWarDamage(value)}</strong>{criterion==="attendance"&&<small> ({(g.obecnosciLacznie||0)+(g.nieobecnosciLacznie||0)} znanych statusów)</small>}</div>
-                  <div style={{ display: "flex", gap: 12, fontSize: 11, color: "#aaa", flexWrap: "wrap", paddingLeft: 34 }}>
-                    <span>🔫 łącznie: <strong style={{ color: "#ffd700" }}>{formatLiczby(g.obrazeniaLacznie)}</strong></span>
-                    <span>średnio: {formatLiczby(sredniaObr)}</span>
-                    {forma&&<span>ostatnie 5 wpisów: {formatLiczby(Math.round(forma.srednia))}{forma.procent!==null?" ("+(forma.procent>=0?"+":"")+forma.procent.toFixed(1)+"%)":""}</span>}
-                    <span>🛡️ tarcz: <strong style={{ color: "#87CEEB" }}>{g.tarczeLacznie}</strong></span>
-                    <span>śr. {sredniaTarcz}</span>
-                    {lvlEnd && <span style={{ color: "#6496ff" }}>
-                      L{lvlEnd}{lvlEnd - lvlStart > 0 ? <strong style={{color:"#0c6"}}> +{lvlEnd - lvlStart}</strong> : ""}
-                    </span>}
+                  <div className="war-rank-value"><span>{WAR_RANK_CRITERIA.find(([id])=>id===criterion)?.[1]}</span><strong>{value===null?"—":criterion==="attendance"?value.toLocaleString("pl-PL",{maximumFractionDigits:1})+"%":criterion==="level"?(value>0?"+":"")+value:criterion==="shields"?value:formatWarDamage(value)}</strong>{criterion==="attendance"&&<small>{(g.obecnosciLacznie||0)+(g.nieobecnosciLacznie||0)} znanych statusów</small>}</div>
+                  <div className="war-rank-grid">
+                    <div className="war-rank-stat"><span>Łącznie</span><strong>{formatWarDamage(g.obrazeniaLacznie)}</strong></div>
+                    <div className="war-rank-stat"><span>Średnio na wpis</span><strong>{formatWarDamage(sredniaObr)}</strong></div>
+                    <div className="war-rank-stat"><span>Ostatnie 5 wpisów</span><strong>{forma?formatWarDamage(Math.round(forma.srednia)):"—"}</strong><small className={forma?.procent!=null?(forma.procent>=0?"war-positive":"war-negative"):""}>{forma?.procent!=null?(forma.procent>=0?"+":"")+forma.procent.toFixed(1)+"%":"—"}</small></div>
+                    <div className="war-rank-stat"><span>Zdjęte tarcze</span><strong>{g.tarczeLacznie}</strong><small>Śr. {sredniaTarcz}</small></div>
+                    <div className="war-rank-stat war-rank-level"><span>Poziom / progres</span><strong>{lvlEnd!=null?"L"+lvlEnd:"—"} {lvlStart!=null&&lvlEnd!=null&&histLvlRank.length>=2&&<em className={lvlEnd>=lvlStart?"war-positive":"war-negative"}>{lvlEnd>=lvlStart?"+":""}{lvlEnd-lvlStart}</em>}</strong></div>
                   </div>
                 </>
               )}

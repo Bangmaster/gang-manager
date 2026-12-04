@@ -56,7 +56,16 @@ test("WAR ROOM current and archived season role controls and mobile layout",asyn
   assert.equal(await war.getByRole("button",{name:/Zmień nick/}).count(),role==="admin"?19:0);
   assert.equal(await war.locator(".war-command").count(),role==="admin"?1:0);
   const criterion=war.getByRole("combobox",{name:"Kryterium rankingu"});assert.equal(await criterion.locator("option").count(),6);
-  for(const id of ["average","priority","attendance","level","shields","damage"]){await criterion.selectOption(id);assert.equal(await war.locator(".war-ranked-player").count(),19);await fit();}
+  const aligned=async()=>{
+   const geometry=await war.locator(".war-ranked-player").evaluateAll(cards=>cards.map(card=>{
+    const grid=card.querySelector(".war-rank-grid"),box=grid.getBoundingClientRect(),cells=[...grid.children].map(e=>{const r=e.getBoundingClientRect();return {x:r.x-box.x,y:r.y-box.y,w:r.width,h:r.height};});
+    return {display:getComputedStyle(grid).display,cells,overflow:grid.scrollWidth>grid.clientWidth+1};
+   }));
+   for(const g of geometry){assert.equal(g.display,"grid");assert.equal(g.cells.length,5);assert.equal(g.overflow,false);const [a,b,c,d,e]=g.cells;assert.ok(b.x>a.x&&Math.abs(a.y-b.y)<1);assert.ok(Math.abs(c.x-a.x)<1&&Math.abs(d.x-b.x)<1&&Math.abs(c.y-d.y)<1);assert.ok(Math.abs(e.x-a.x)<1&&e.w>a.w);assert.ok(Math.abs(a.w-b.w)<1);for(let i=0;i<5;i++){assert.ok(Math.abs(g.cells[i].x-geometry[0].cells[i].x)<1);assert.ok(Math.abs(g.cells[i].y-geometry[0].cells[i].y)<1);}}
+  };
+  for(const id of ["average","priority","attendance","level","shields","damage"]){await criterion.selectOption(id);assert.equal(await war.locator(".war-ranked-player").count(),19);await fit();await aligned();}
+  await war.locator(".war-ranked-player").first().scrollIntoViewIfNeeded();
+  await page.screenshot({path:"test-results/war-room-ranking-"+role+"-"+width+"-"+cssMode+".png"});
   await war.locator(".war-comparison summary").click();assert.equal(await war.locator(".war-comparison-row").count(),4);await fit();
   assert.equal(await war.locator("summary").filter({hasText:"Raport wywiadu AI"}).count(),role==="admin"?1:0);
   await page.getByRole("button",{name:/Poprzednie sezony/}).click();await war.waitFor();await styled();
