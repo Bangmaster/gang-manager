@@ -43,6 +43,15 @@ jobs:
           CI: 'false'
       - run: node --test tests/walki-mobile.test.mjs tests/walki-season-mobile.test.mjs tests/gangi-mobile.test.mjs tests/talie-mobile.test.mjs tests/event-mobile.test.mjs tests/game-mirror.test.mjs
 
+      - name: Save WAR ROOM screenshots (isolated fixture)
+        if: success()
+        uses: actions/upload-artifact@v4
+        with:
+          name: war-room-screenshots
+          path: test-results/war-room-*.png
+          retention-days: 3
+          if-no-files-found: error
+
       - name: Save GAME MIRROR screenshots (isolated fixture)
         if: success()
         uses: actions/upload-artifact@v4

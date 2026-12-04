@@ -1,7 +1,13 @@
+// Static trusted stylesheet, delivered with the same JS as the WAR ROOM markup.
+// Scoped to this view; independent of the external CRA CSS asset and no user content.
+export const WAR_ROOM_STYLES = `
 .family-war-room{color:#e2ddd0;display:grid;gap:12px;min-width:0;max-width:100%;overflow-wrap:anywhere}
 .family-war-room *{box-sizing:border-box}
 .war-hero{background:linear-gradient(180deg,#0b0b0bc9,#17120eef),var(--war-art) center/cover;border:1px solid #a68b4c;border-radius:12px;text-align:center;padding:20px 10px 16px;box-shadow:inset 0 0 25px #0008}
-.war-hero .family-battle-art{width:88px;max-width:88px}
+.family-war-room .family-battle-art{display:inline-grid;place-items:center;aspect-ratio:1;width:42px;max-width:100%;min-width:0;vertical-align:middle}
+.family-war-room .family-battle-art img{display:block;width:100%;height:auto;max-height:100%;object-fit:contain}
+.family-war-room .family-battle-art-fallback{color:#e2c47d;font-size:30px;line-height:1}
+.family-war-room .war-hero .family-battle-art{width:88px;max-width:88px}
 .war-hero h2{color:#e9c779;font-size:clamp(21px,5.5vw,32px);letter-spacing:1.6px;margin:6px 0}
 .war-hero p,.war-note{font-size:12px;color:#c5bdac;line-height:1.5;margin:4px 0}
 .war-eyebrow{font-size:10px;font-weight:bold;letter-spacing:2px;color:#c7ac75;margin-top:8px}
@@ -25,7 +31,7 @@
 .war-podium-card{display:flex;flex-direction:column;align-items:center;justify-content:center;text-align:center;gap:3px;padding:9px 3px;background:#1c1a17;border:1px solid #8a7959;border-radius:8px;min-height:115px;min-width:0}
 .war-podium-card b{font-size:12px;max-width:100%}.war-podium-card strong{color:#e9cd8c}.war-podium-card span{font-size:12px}
 .war-podium-card[data-rank="1"]{min-height:142px;border-color:#d6af57;background:linear-gradient(#32291a,#191713)}
-.war-podium-card[data-rank="1"] .family-battle-art{width:58px}.war-podium-card[data-rank="3"]{border-color:#966e4e}
+.family-war-room .war-podium-card[data-rank="1"] .family-battle-art{width:58px}.war-podium-card[data-rank="3"]{border-color:#966e4e}
 .war-podium-3 [data-rank="1"]{grid-column:2;grid-row:1}.war-podium-3 [data-rank="2"]{grid-column:1;grid-row:1}.war-podium-3 [data-rank="3"]{grid-column:3;grid-row:1}
 .war-trend-row,.war-priority-row{display:grid;grid-template-columns:minmax(0,1fr) auto;gap:5px;padding:10px 0;border-bottom:1px solid #403725;font-size:13px}
 .war-trend-row>b,.war-priority-row>strong{color:#e6c77e}
@@ -40,3 +46,4 @@
 .war-content .war-attendance>div:nth-child(-n+6){color:#c5bdac!important}
 .war-content button:not(.war-edit){min-height:44px}
 .war-content .war-report-toggle{background:#1b1916}
+`;

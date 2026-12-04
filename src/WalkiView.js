@@ -5,7 +5,7 @@ import { zapiszAutoBackup } from "./firebase";
 import { naglowekWalki, etykietaPoziomu, wskaznikWalki, herbPrzeciwnika, tloWalki, GANG_ART_PATH } from "./walkiPresentation";
 import "./walkiPresentation.css";
 import { uporzadkujWalki, statystykiWarRoom, pozycjeWspolnychWalk } from "./walkiSeason";
-import "./walkiSeason.css";
+import { WAR_ROOM_STYLES } from "./walkiSeasonStyles";
 
 // Decorative art must never obscure or replace actual battle information.
 function BattleArtwork({ file, fallback, kind = "crest" }) {
@@ -2262,6 +2262,7 @@ Pisz konkretnie, z nickami, bez lania wody. Styl rzeczowy ale może być z lekki
 
   return (
     <div className="family-war-room">
+      <style data-family-war-room-styles>{WAR_ROOM_STYLES}</style>
       <header className="war-hero" style={{"--war-art":`url("${GANG_ART_PATH}bg-important.webp")`}}>
         <BattleArtwork file="family.webp" fallback="🛡️"/>
         <div className="war-eyebrow">{readonly?"ARCHIWUM OPERACYJNE":"RAPORT OPERACYJNY SEZONU"}</div>
