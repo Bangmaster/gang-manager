@@ -23,15 +23,18 @@ const current={fam:family,other,...Object.fromEntries(Array.from({length:6},(_,i
 const oldRows=[[["Suker CPT",100],["Departed",80]],[["Sukex BOSS",120],["Departed",90],["Newbie",50]],[["Suker",140],["Newbie",70]]];
 const oldSnaps=oldRows.map((rows,i)=>({data:"2026-11-"+(25+i),ts:1795564800000+i*86400000,moc:rows.reduce((s,r)=>s+r[1],0),gracze:rows.map(([n,l],j)=>({m:j+1,n,l}))}));
 const archive={fam:family,old:{...other,id:"old",nazwa:"OLD RIVAL",snapshoty:oldSnaps}};
+const singleGang={id:"single",nazwa:"FIRST ROSTER",nasz:true,snapshoty:[{data:"2026-12-04",ts:1796342400000,moc:7392,mocZLvl:7404,liczba:2,gracze:[{m:1,n:"Rafix",l:4268},{m:2,n:"BardzoDługiNickBezSpacjiDoTestuTelefonu",l:3124},{m:3,n:"Mob",l:12}]}]};
+const singleSeason={single:singleGang};
 function GangiFixture(){
  const [reset,setReset]=useState(false);
  const [archiveState,setArchiveState]=useState(archive);
+ const single=new URLSearchParams(window.location.search).has("single");
  const isAdmin=new URLSearchParams(window.location.search).get("role")!=="member";
  const subscriptions=useMemo(()=>({
   seasons:cb=>{cb({aktywny:reset?"next":"live",historia:reset?[{id:"live",zakonczono:1796256000000,gangow:2},{id:"archive",zakonczono:1796083200000,gangow:2}]:[{id:"archive",zakonczono:1796083200000,gangow:2}]});return ()=>{};},
-  season:(id,archived,cb)=>{cb(id==="archive"?archiveState:id==="live"?current:{});return ()=>{};},
+  season:(id,archived,cb)=>{cb(id==="archive"?(single?singleSeason:archiveState):id==="live"?(single?singleSeason:current):{});return ()=>{};},
   decision:async(id,sezon,archived,przed,a,b,typ)=>{if(!isAdmin||sezon!=="archive"||!archived||archiveState[id]!==przed)throw Error("Unexpected review write");const decyzjeNickow=zmienDecyzjeNickow(przed,a,b,typ);setArchiveState(rows=>({...rows,[id]:{...przed,decyzjeNickow}}));return true;}
- }),[reset,archiveState,isAdmin]);
+ }),[reset,archiveState,isAdmin,single]);
  return <main style={{padding:14,boxSizing:"border-box",color:"#ddd","--accent":"#ffd700"}}><button onClick={()=>setReset(true)}>Symuluj reset (fixture)</button><GangiView isAdmin={isAdmin} subscriptions={subscriptions}/></main>;
 }
 const deckSlot=n=>({id:"slot_"+n,numer:n,nazwa:"",karty:[],nagroda_amunicja:100*n,nagroda_amunicja_k2:200*n,nagroda_amunicja_k3:0,nagroda_amunicja_k4:400*n,nagroda_amunicja_k5:500*n});

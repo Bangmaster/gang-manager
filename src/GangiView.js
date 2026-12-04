@@ -287,7 +287,18 @@ function SzczegolyGangu({ gang, odTs, isAdmin, onUsunSnapshot, onUsunGang, onOzn
             </tr>)}</tbody>
           </table>
         </div>
-      ) : <div style={{ fontSize: 12, color: "var(--muted)", marginBottom: 8 }}>{tryb==="okres"&&s.length>1?"Za mało pomiarów w wybranym okresie. Wybierz wcześniejszą datę.":"Jedno zdjęcie stanu — po kolejnym wgraniu zobaczysz zmiany."}</div>}
+      ) : <>
+        <div style={{ fontSize: 12, color: "var(--muted)", marginBottom: 8 }}>{tryb==="okres"&&s.length>1?"Za mało pomiarów w wybranym okresie. Wybierz wcześniejszą datę.":"Jedno zdjęcie stanu — po kolejnym wgraniu zobaczysz zmiany."}</div>
+        {ostatni&&(ostatni.gracze||[]).length>0&&<div style={{marginBottom:10}}>
+          <div style={{fontSize:12,fontWeight:"bold",marginBottom:4}}>Skład z ostatniego pomiaru · {fmtData(ostatni.ts)} · {ostatni.gracze.length} graczy</div>
+          <table aria-label="Skład z ostatniego pomiaru" className="gs-player-table" style={{width:"100%",borderCollapse:"collapse",fontSize:11,marginTop:6,tableLayout:"fixed"}}>
+            <thead><tr style={{color:"var(--muted)",textAlign:"left"}}><th style={{width:28}}>#</th><th>Gracz</th><th style={{width:64,textAlign:"right"}}>Poziom</th></tr></thead>
+            <tbody>{[...ostatni.gracze].sort((a,b)=>a.m-b.m).map((z,i)=><tr key={i}>
+              <td>{z.m}</td><td style={{padding:"5px 3px",overflowWrap:"anywhere"}}>{z.n||"Brak nicku"}</td><td style={{textAlign:"right"}}>{Number.isFinite(z.l)&&z.l>0?fmt(z.l):"—"}</td>
+            </tr>)}</tbody>
+          </table>
+        </div>}
+      </>}
       <div style={{ fontSize: 11, color: "var(--muted)", marginBottom: 4 }}>Historia zdjęć stanu:</div>
       {[...s].reverse().map((x, i, arr) => {
         const nastepny = arr[i + 1];

@@ -124,6 +124,24 @@ test("GANGI mobile: active season, read-only archive and simulated reset at 320/
    await member.getByText(/Niepewne dopasowania \(2\)/).click();
    assert.equal(await member.getByRole("button",{name:/Ta sama osoba|Różni gracze|Cofnij decyzję/}).count(),0);
    await member.close();
+   const first=await browser.newPage({viewport:{width,height:800},deviceScaleFactor:1,isMobile:true,hasTouch:true,serviceWorkers:"block"});
+   await first.route("**/*",route=>!route.request().url().startsWith(base+"/")||(cssMode==="blocked"&&route.request().resourceType()==="stylesheet")?route.abort():route.continue());
+   await first.goto(base+"/?view=gangi&single=1");
+   const checkRoster=async()=>{
+    await first.getByRole("button",{name:"Szczegóły gangu FIRST ROSTER",exact:true}).click();
+    const roster=first.getByRole("table",{name:"Skład z ostatniego pomiaru"});await roster.waitFor();
+    assert.equal(await roster.locator("tbody tr").count(),2);assert.match(await roster.innerText(),/Rafix/);assert.match(await roster.innerText(),/4\s?268/);assert.equal(await roster.getByText("Mob",{exact:true}).count(),0);
+    assert.equal(await roster.getByText("Przyrost",{exact:true}).count(),0);
+    assert.ok(await first.evaluate(()=>document.documentElement.scrollWidth<=innerWidth+1),context+" first roster overflow");
+    await first.getByRole("button",{name:"ostatni krok",exact:true}).click();assert.equal(await roster.locator("tbody tr").count(),2);
+   };
+   await checkRoster();
+   await first.getByRole("button",{name:"▦ Karty"}).click();
+   const open=first.getByRole("button",{name:"Szczegóły gangu FIRST ROSTER",exact:true});if(await open.getAttribute("aria-expanded")==="true")await open.click();
+   await checkRoster();
+   await first.getByRole("button",{name:/Historia sezonów/}).click();await first.getByText(/Zakończony sezon · tylko odczyt/).waitFor();
+   await checkRoster();await first.close();
+   console.log("GANGI first roster active/cards/archive PASS: "+context);
    console.log("GANGI active/history/review mobile PASS: "+context);
    await page.close();
   }
