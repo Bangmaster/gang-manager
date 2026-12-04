@@ -23,3 +23,19 @@ test("Season aggregate uses actual chronological levels and record holder",async
  assert.deepEqual(s.wszyscy[0].historiaPoziomow.map(x=>x.poziom),[100,102]);
  assert.match(s.ciekawostki.find(x=>x.tytul==="Absolutny psychopata walki").opis,/Record/);
 });
+
+test("Premium formatting, comparison and unknown values",async()=>{
+ const {formatWarDamage,compareWarSeasons,smartWarRanking,warCommandCenter,recentWarTrend,archiveChronology}=await import("data:text/javascript;base64,"+Buffer.from(code).toString("base64"));
+ assert.equal(formatWarDamage(3801220000),"3,80 mld");assert.equal(formatWarDamage(null),"—");
+ const comparison=compareWarSeasons(rows,[rows[1]]);assert.equal(comparison.average,0);assert.equal(comparison.wins,-50);assert.equal(comparison.attendance,-50);
+ assert.equal(compareWarSeasons([],rows).damage,null);
+ assert.deepEqual(archiveChronology([{data:1},{data:2}]).map(x=>x.data),[2,1]);
+ const players=[{nazwa:"A",obrazeniaLacznie:60,uczestnictwa:3,obecnosciLacznie:1,nieobecnosciLacznie:1,tarczeLacznie:0},{nazwa:"B",obrazeniaLacznie:40,uczestnictwa:1,tarczeLacznie:2},{nazwa:"C",obrazeniaLacznie:40,uczestnictwa:1,tarczeLacznie:0}];
+ assert.deepEqual(smartWarRanking(players,"average").map(x=>[x.g.nazwa,x.rank]),[["B",1],["C",1],["A",3]]);
+ assert.deepEqual(smartWarRanking(players,"attendance").map(x=>x.value),[50,null,null]);
+ assert.deepEqual(smartWarRanking(players,"priority",[{nazwa:"B",wpisy:1,obrazenia:0}]).map(x=>x.value),[0,null,null]);
+ const command=warCommandCenter(players,[{nazwa:"A"},{nazwa:"B"},{nazwa:"New"}],rows);
+ assert.deepEqual(command.absences,[{nazwa:"A",value:1}]);
+ assert.ok(command.missing.some(x=>x.nazwa==="New"&&x.noEntries));assert.ok(!command.absences.some(x=>x.nazwa==="B"));
+ assert.equal(recentWarTrend({historiaObr:Array.from({length:6},(_,i)=>({data:i,obr:i<3?10:20}))}),100);
+});

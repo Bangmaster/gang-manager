@@ -38,3 +38,79 @@ export function pozycjeWspolnychWalk(g){
  if(Number.isFinite(first.pozycja)&&Number.isFinite(last.pozycja))return first.pozycja-last.pozycja;
  return null;
 }
+
+export const WAR_RANK_CRITERIA = Object.freeze([["damage","Łączne obrażenia"],["average","Średnie obrażenia"],["priority","Ważne walki"],["attendance","Frekwencja"],["level","Progres poziomu"],["shields","Zdjęte tarcze"]]);
+export function formatWarDamage(n){
+ if(!Number.isFinite(n))return "—";
+ const [d,u]=n>=1e9?[1e9," mld"]:n>=1e6?[1e6,"M"]:n>=1e3?[1e3,"k"]:[1,""];
+ return (n/d).toLocaleString("pl-PL",{minimumFractionDigits:d===1?0:2,maximumFractionDigits:d===1?0:2,useGrouping:false})+u;
+}
+export function archiveChronology(archive=[]){return [...archive].sort((a,b)=>(Number(b.data)||0)-(Number(a.data)||0));}
+export function seasonMetrics(walki){
+ const rows=uporzadkujWalki(walki),war=statystykiWarRoom(rows);
+ let byl=0,nieByl=0,usp=0,brak=0;
+ for(const w of rows)for(const g of w.gracze){
+  if(g.bylNaWalce===true)byl++;else if(g.bylNaWalce===false)nieByl++;else if(g.bylNaWalce==="U")usp++;else brak++;
+ }
+ return {...war,srednia:war.walki?war.obrazenia/war.walki:null,frekwencja:byl+nieByl?100*byl/(byl+nieByl):null,byl,nieByl,usp,brak};
+}
+export function compareWarSeasons(current,previous){
+ const now=seasonMetrics(current),old=seasonMetrics(previous);
+ const pct=(x,y)=>Number.isFinite(x)&&Number.isFinite(y)&&y>0?100*(x/y-1):null;
+ const pp=(x,y)=>Number.isFinite(x)&&Number.isFinite(y)?x-y:null;
+ return {now,old,damage:now.walki&&old.walki?pct(now.obrazenia,old.obrazenia):null,average:pct(now.srednia,old.srednia),wins:pp(now.skutecznosc,old.skutecznosc),attendance:pp(now.frekwencja,old.frekwencja)};
+}
+export function warLevelProgress(g){
+ const h=g.historiaPoziomow||[];
+ if(h.length<2)return null;
+ const first=Number(h[0].poziom),last=Number(h[h.length-1].poziom);
+ return Number.isFinite(first)&&Number.isFinite(last)&&first>0&&last>0?last-first:null;
+}
+export function smartWarRanking(players,criterion,priority=[]){
+ const map=new Map(priority.map(g=>[g.nazwa,g]));
+ const value=g=>{
+  const p=map.get(g.nazwa),known=(g.obecnosciLacznie||0)+(g.nieobecnosciLacznie||0);
+  switch(criterion){
+   case "average":return g.uczestnictwa?g.obrazeniaLacznie/g.uczestnictwa:null;
+   case "priority":return p?.wpisy?p.obrazenia:null;
+   case "attendance":return known?100*(g.obecnosciLacznie||0)/known:null;
+   case "level":return warLevelProgress(g);
+   case "shields":return g.tarczeLacznie;
+   default:return g.obrazeniaLacznie;
+  }
+ };
+ const rows=players.map((g,i)=>({g,value:value(g),i})).sort((a,b)=>(b.value??-Infinity)-(a.value??-Infinity)||a.i-b.i);
+ let rank=0,prior;
+ return rows.map((r,i)=>{
+  if(r.value===null)return {...r,rank:null};
+  if(i===0||r.value!==prior)rank=i+1;
+  prior=r.value;return {...r,rank};
+ });
+}
+export function recentWarTrend(g){
+ const h=[...(g.historiaObr||[])].sort((a,b)=>new Date(a.data)-new Date(b.data));
+ if(h.length<6)return null;
+ const avg=rows=>rows.reduce((s,x)=>s+x.obr,0)/rows.length;
+ const before=avg(h.slice(-6,-3)),after=avg(h.slice(-3));
+ return before>0?100*(after/before-1):null;
+}
+export function warCommandCenter(players,roster,walki){
+ const rows=uporzadkujWalki(walki),byName=new Map(players.map(g=>[g.nazwa,g]));
+ const result={absences:[],falling:[],rising:[],missing:[]};
+ for(const n of new Set((roster||[]).map(g=>g.nazwa).filter(Boolean))){
+  const g=byName.get(n),first=rows.findIndex(w=>w.gracze.some(x=>x.nazwa===n));
+  let absence=0,missing=0;
+  for(const w of first<0?[]:rows.slice(first)){
+   const status=w.gracze.find(x=>x.nazwa===n)?.bylNaWalce;
+   if(w.wazna===true&&status===false)absence++;
+   if(status!==true&&status!==false&&status!=="U")missing++;
+  }
+  if(absence)result.absences.push({nazwa:n,value:absence});
+  if(missing||first<0&&rows.length)result.missing.push({nazwa:n,value:missing,noEntries:first<0});
+  const trend=g?recentWarTrend(g):null;
+  if(trend!==null&&trend<=-25)result.falling.push({nazwa:n,value:trend});
+  if(trend!==null&&trend>=25)result.rising.push({nazwa:n,value:trend});
+ }
+ result.absences.sort((a,b)=>b.value-a.value);result.falling.sort((a,b)=>a.value-b.value);result.rising.sort((a,b)=>b.value-a.value);result.missing.sort((a,b)=>b.value-a.value);
+ return result;
+}

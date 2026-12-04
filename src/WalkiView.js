@@ -4,7 +4,8 @@ import { dopasujNick, sugestiaNicku, normNick, poziomLiczba, liczbaNieujemna, ko
 import { zapiszAutoBackup } from "./firebase";
 import { naglowekWalki, etykietaPoziomu, wskaznikWalki, herbPrzeciwnika, tloWalki, GANG_ART_PATH } from "./walkiPresentation";
 import "./walkiPresentation.css";
-import { uporzadkujWalki, statystykiWarRoom, pozycjeWspolnychWalk } from "./walkiSeason";
+import { uporzadkujWalki, statystykiWarRoom, pozycjeWspolnychWalk, WAR_RANK_CRITERIA, formatWarDamage, archiveChronology, smartWarRanking, warCommandCenter } from "./walkiSeason";
+import { WarComparison, WarCommand } from "./WarRoomPremium";
 import { WAR_ROOM_STYLES } from "./walkiSeasonStyles";
 
 // Decorative art must never obscure or replace actual battle information.
@@ -619,7 +620,7 @@ export default function WalkiView({ czlonkowie, walki, zapiszWalki, isAdmin, arc
 
       {podglad === "sezon" && (
         <PodsumowanieSezonu podsumowanie={podsumowanieSezonu} zapiszWalki={zapiszWalki} walki={walki || []}
-          isAdmin={isAdmin} czlonkowie={czlonkowie || []} talie={talie} posiadane={posiadane} duplikaty={duplikaty} />
+          isAdmin={isAdmin} czlonkowie={czlonkowie || []} talie={talie} posiadane={posiadane} duplikaty={duplikaty} previousSeason={archiveChronology(archiwumWalk)[0]} />
       )}
 
       {podglad === "liga" && (
@@ -1361,18 +1362,12 @@ Napisz tylko komentarz, bez żadnego wstępu.`;
 // Liczy statystyki sezonu z wszystkich walk
 function ArchiwumSezonow({ archiwum, czlonkowie }) {
   const [wybranyIdx, setWybranyIdx] = useState(0);
-  const [podsumowanie, setPodsumowanie] = useState(null);
-
-  const sezon = archiwum[wybranyIdx];
-
-  useEffect(() => {
-    if (sezon) setPodsumowanie(obliczPodsumowanieSezonu(sezon.walki || [], czlonkowie));
-  }, [wybranyIdx, sezon, czlonkowie]);
+  const posortowane = archiveChronology(archiwum);
+  const sezon = posortowane[wybranyIdx] || posortowane[0];
+  const podsumowanie = useMemo(() => sezon ? obliczPodsumowanieSezonu(sezon.walki || [], czlonkowie) : null,[sezon,czlonkowie]);
 
   if (!archiwum.length) return null;
 
-  // Sortuj od najnowszego
-  const posortowane = [...archiwum].sort((a, b) => (b.data || 0) - (a.data || 0));
 
   return (
     <div>
@@ -1383,12 +1378,12 @@ function ArchiwumSezonow({ archiwum, czlonkowie }) {
       {/* Wybór sezonu */}
       <div style={{ display: "flex", flexWrap: "wrap", gap: 6, marginBottom: 14 }}>
         {posortowane.map((s, i) => (
-          <button key={i} onClick={() => setWybranyIdx(archiwum.indexOf(s))} style={{
+          <button key={i} onClick={() => setWybranyIdx(i)} style={{
             padding: "6px 12px", borderRadius: 8, cursor: "pointer", fontSize: 12,
-            background: wybranyIdx === archiwum.indexOf(s) ? "linear-gradient(135deg,#b8860b,#ffd700)" : "rgba(255,255,255,0.05)",
-            border: wybranyIdx === archiwum.indexOf(s) ? "none" : "1px solid #2a2a3a",
-            color: wybranyIdx === archiwum.indexOf(s) ? "#000" : "#888",
-            fontWeight: wybranyIdx === archiwum.indexOf(s) ? "bold" : "normal",
+            background: wybranyIdx === i ? "linear-gradient(135deg,#b8860b,#ffd700)" : "rgba(255,255,255,0.05)",
+            border: wybranyIdx === i ? "none" : "1px solid #2a2a3a",
+            color: wybranyIdx === i ? "#000" : "#888",
+            fontWeight: wybranyIdx === i ? "bold" : "normal",
           }}>
             📅 {s.sezon} ({(s.walki || []).length} walk)
           </button>
@@ -1406,6 +1401,7 @@ function ArchiwumSezonow({ archiwum, czlonkowie }) {
             zapiszWalki={null}
             walki={sezon?.walki || []}
             readonly={true}
+            previousSeason={posortowane[posortowane.indexOf(sezon)+1]}
           />
         </div>
       )}
@@ -2167,7 +2163,8 @@ function obliczDaneKartowe(czlonkowie, talie, posiadane, duplikaty) {
   return wynik;
 }
 
-function PodsumowanieSezonu({ podsumowanie, zapiszWalki, walki, readonly=false, isAdmin=false, czlonkowie=[], talie=[], posiadane={}, duplikaty={} }) {
+function PodsumowanieSezonu({ podsumowanie, zapiszWalki, walki, readonly=false, isAdmin=false, czlonkowie=[], talie=[], posiadane={}, duplikaty={}, previousSeason }) {
+  const [criterion,setCriterion]=useState("damage");
   const [edycjaGracza, setEdycjaGracza] = useState(null);
   const [nowyNick, setNowyNick] = useState("");
   const [analizaAI, setAnalizaAI] = useState("");
@@ -2177,6 +2174,7 @@ function PodsumowanieSezonu({ podsumowanie, zapiszWalki, walki, readonly=false, 
   const odznakiSezonu = obliczOdznaki(wszyscy, walki, lacznaWalka);
   const mozeEdytowac = isAdmin && !readonly && typeof zapiszWalki === "function";
   const war = statystykiWarRoom(walki, wszyscy);
+  const ranking = smartWarRanking(wszyscy,criterion,war.priorytet);
 
   // Scal wszystkie wystąpienia starego nicku na nowy we wszystkich walkach
   const scalajNick = (staryNick, nowyNickVal) => withProtectedOperation(async () => {
@@ -2270,8 +2268,14 @@ Pisz konkretnie, z nickami, bez lania wody. Styl rzeczowy ale może być z lekki
         <p>{readonly?"Sezon archiwalny":"Aktualny sezon"} · {lacznaWalka} walk</p>
       </header>
       <div className="war-kpis">
-        {[[war.walki,"Rozegrane walki"],[war.wygrane+" / "+war.przegrane,"Wygrane / przegrane"],[war.skutecznosc===null?"—":war.skutecznosc+"%","Skuteczność ("+war.rozstrzygniete+" rozstrz.)"],[formatLiczby(war.obrazenia),"Łączne obrażenia"]].map(([value,label])=><div key={label} className="war-kpi"><strong>{value}</strong><span>{label}</span></div>)}
+        <div className="war-kpi"><strong>{war.walki}</strong><span>Rozegrane walki</span></div>
+        <div className="war-kpi"><strong><em className="war-positive">{war.wygrane}</em> / <em className="war-negative">{war.przegrane}</em></strong><span>Wygrane / przegrane</span></div>
+        <div className="war-kpi"><strong>{war.skutecznosc===null?"—":war.skutecznosc.toLocaleString("pl-PL")+"%"}</strong><span>Skuteczność ({war.rozstrzygniete} rozstrz.)</span></div>
+        <div className="war-kpi"><strong>{formatWarDamage(war.obrazenia)}</strong><span>Łączne obrażenia</span></div>
       </div>
+      {war.rozstrzygniete>0&&<div className="war-balance" role="img" aria-label={"Bilans: "+war.wygrane+" wygranych, "+war.przegrane+" przegranych"}><i style={{flex:war.wygrane}}/><i style={{flex:war.przegrane}}/></div>}
+      <WarComparison walki={walki} previous={previousSeason} readonly={readonly}/>
+      {isAdmin&&!readonly&&<WarCommand report={warCommandCenter(wszyscy,czlonkowie,walki)}/>}
       {war.nieznane>0&&<p className="war-note">Nieznany wynik: {war.nieznane} walk. Nie wliczamy ich do skuteczności.</p>}
       {!lacznaWalka&&<div className="war-section war-empty"><h3>Nowy rozdział FAMILY</h3><p className="war-note">Brak zapisanych walk. Statystyki i podium pojawią się po dodaniu pierwszej walki.</p></div>}
       {lacznaWalka>0&&<>
@@ -2394,7 +2398,9 @@ Pisz konkretnie, z nickami, bez lania wody. Styl rzeczowy ale może być z lekki
 
       {/* Pełny ranking z edycją */}
       <details className="war-section"><summary>⚔️ Ranking sezonu</summary><div className="war-content">
-        {wszyscy.map((g, i) => {
+        <label className="war-rank-label">Kryterium rankingu<select aria-label="Kryterium rankingu" value={criterion} onChange={e=>{setCriterion(e.target.value);setEdycjaGracza(null);}}>{WAR_RANK_CRITERIA.map(([id,label])=><option key={id} value={id}>{label}</option>)}</select></label>
+        <p className="war-note">Remisy mają wspólne miejsce; brak danych nie jest zerem. Frekwencja wyłącznie w rozstrzygniętych statusach.</p>
+        {ranking.map(({g,value,rank}, i) => {
           const kolor = i === 0 ? "#ffd700" : i === 1 ? "#c0c0c0" : i === 2 ? "#cd7f32" : "#888";
           const sredniaObr = Math.round(g.obrazeniaLacznie / g.uczestnictwa);
           const sredniaTarcz = (g.tarczeLacznie / g.uczestnictwa).toFixed(1);
@@ -2405,7 +2411,7 @@ Pisz konkretnie, z nickami, bez lania wody. Styl rzeczowy ale może być z lekki
           const lvlEnd = histLvlRank.length > 0 ? histLvlRank[histLvlRank.length-1].poziom : null;
 
           return (
-            <div key={i} style={{
+            <div key={g.nazwa} className="war-ranked-player" data-player={g.nazwa} style={{
               background: edytuje ? "rgba(255,215,0,0.08)" : i < 3 ? `linear-gradient(90deg, ${kolor}15, transparent)` : "rgba(255,255,255,0.02)",
               border: edytuje ? `1px solid ${kolor}88` : "1px solid #2a2a3a",
               borderLeft: `3px solid ${kolor}`,
@@ -2436,11 +2442,12 @@ Pisz konkretnie, z nickami, bez lania wody. Styl rzeczowy ale może być z lekki
                 // Tryb widoku
                 <>
                   <div style={{ display: "flex", alignItems: "center", gap: 8, marginBottom: 4, flexWrap: "wrap" }}>
-                    <span style={{ fontSize: 13, color: kolor, fontWeight: "bold", width: 26 }}>{i + 1}.</span>
+                    <span style={{ fontSize: 13, color: kolor, fontWeight: "bold", width: 26 }}>{rank===null?"—":rank+"."}</span>
                     <span style={{ flex: 1, fontSize: 12, color: "#ddd", fontWeight: i < 3 ? "bold" : "normal" }}>{g.nazwa}</span>
                     <span style={{ fontSize: 11, color: "#666" }}>{g.uczestnictwa}/{lacznaWalka} wpisów</span>
                     {mozeEdytowac && <button aria-label={"Zmień nick "+g.nazwa} onClick={() => { setEdycjaGracza(g.nazwa); setNowyNick(g.nazwa); }} className="war-edit">✏️</button>}
                   </div>
+                  <div className="war-rank-value">{WAR_RANK_CRITERIA.find(([id])=>id===criterion)?.[1]}: <strong>{value===null?"—":criterion==="attendance"?value.toLocaleString("pl-PL",{maximumFractionDigits:1})+"%":criterion==="level"?(value>0?"+":"")+value:criterion==="shields"?value:formatWarDamage(value)}</strong>{criterion==="attendance"&&<small> ({(g.obecnosciLacznie||0)+(g.nieobecnosciLacznie||0)} znanych statusów)</small>}</div>
                   <div style={{ display: "flex", gap: 12, fontSize: 11, color: "#aaa", flexWrap: "wrap", paddingLeft: 34 }}>
                     <span>🔫 łącznie: <strong style={{ color: "#ffd700" }}>{formatLiczby(g.obrazeniaLacznie)}</strong></span>
                     <span>średnio: {formatLiczby(sredniaObr)}</span>

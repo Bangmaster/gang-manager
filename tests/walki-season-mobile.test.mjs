@@ -45,7 +45,7 @@ test("WAR ROOM current and archived season role controls and mobile layout",asyn
     assert.ok(two.x<one.x&&one.x<three.x,context);
     assert.ok(one.height>two.height&&one.height>three.height,context);
     assert.ok(Math.abs(one.bottom-two.bottom)<2&&Math.abs(one.bottom-three.bottom)<2,context);
-    for(const card of actual.podium){assert.equal(card.display,"flex",context);assert.ok(card.image>0&&card.image<=59,context);}
+    for(const card of actual.podium){assert.equal(card.display,"flex",context);assert.ok(card.image>0&&card.image<=69,context);}
    }
   };
   if(cssMode==="blocked")assert.ok(blockedStyles>0,"A real CSS request must be blocked");
@@ -53,10 +53,15 @@ test("WAR ROOM current and archived season role controls and mobile layout",asyn
   for(const name of ["Walki priorytetowe","Frekwencja na walkach","Wyróżnienia sezonu","Odznaki sezonu","Akta członków","Ranking sezonu"]){const summary=war.locator("summary").filter({hasText:name});if(await summary.count()){await summary.click();await fit();await summary.click();}}
   await war.locator("summary").filter({hasText:"Ranking sezonu"}).click();
   assert.equal(await war.getByRole("button",{name:/Zmień nick/}).count(),role==="admin"?19:0);
+  assert.equal(await war.locator(".war-command").count(),role==="admin"?1:0);
+  const criterion=war.getByRole("combobox",{name:"Kryterium rankingu"});assert.equal(await criterion.locator("option").count(),6);
+  for(const id of ["average","priority","attendance","level","shields","damage"]){await criterion.selectOption(id);assert.equal(await war.locator(".war-ranked-player").count(),19);await fit();}
+  await war.locator(".war-comparison summary").click();assert.equal(await war.locator(".war-comparison-row").count(),4);await fit();
   assert.equal(await war.locator("summary").filter({hasText:"Raport wywiadu AI"}).count(),role==="admin"?1:0);
   await page.getByRole("button",{name:/Poprzednie sezony/}).click();await war.waitFor();await styled();
   await war.locator("summary").filter({hasText:"Ranking sezonu"}).click();
   assert.equal(await war.getByRole("button",{name:/Zmień nick/}).count(),0);
+  assert.equal(await war.locator(".war-command").count(),0);
   assert.equal(await war.locator("summary").filter({hasText:"Raport wywiadu AI"}).count(),0);await fit();
   await page.goto(base+"/?role="+role+"&empty=1");await page.getByRole("button",{name:/Podsumowanie sezonu/}).click();await war.waitFor();assert.equal(await war.locator(".war-kpi").count(),4);assert.equal(await war.locator(".war-podium-card").count(),0);assert.match(await war.locator(".war-empty").innerText(),/Brak zapisanych walk/);await fit();await styled(true);assert.deepEqual(errors,[]);await page.close();console.log("WAR ROOM "+role+" "+width+"px CSS "+cssMode+" PASS");
  }

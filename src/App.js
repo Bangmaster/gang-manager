@@ -1027,7 +1027,7 @@ function App() {
       )}
 
       <div className={zakładka==="dane"?"gm-header":undefined} style={{
-        backgroundColor:zakładka==="dane"?"#080808":"rgba(0,0,0,0.95)",
+        backgroundColor:zakładka==="dane"||zakładka==="walki"?"#080808":"rgba(0,0,0,0.95)",
         "--gm-artwork":zakładka==="dane"?GAME_MIRROR_HEADER_IMAGE:undefined,
         padding:zakładka==="dane"?undefined:"12px 16px",
         borderBottom:"2px solid #b8860b",
@@ -1046,7 +1046,7 @@ function App() {
             <span><span style={{color:"var(--accent)"}}>{zalogowany.login}</span> <span style={{color:"var(--muted)"}}>({zalogowany.rola})</span></span>
             {statusZapisu && <span style={{color:statusZapisu.includes("✓")?"#0c6":statusZapisu.includes("❌")?"#f55":"#fa0"}}>{statusZapisu}</span>}
             {/* Tip dnia */}
-            <span style={{fontSize:10,color:zakładka==="dane"?"#b5b0a4":"#444",fontStyle:"italic",maxWidth:200,overflow:"hidden",textOverflow:"ellipsis",whiteSpace:"nowrap"}}
+            <span style={{fontSize:10,color:zakładka==="dane"||zakładka==="walki"?"#b5b0a4":"#444",fontStyle:"italic",maxWidth:200,overflow:"hidden",textOverflow:"ellipsis",whiteSpace:"nowrap"}}
               title={TIPY[Math.floor(Date.now()/43200000)%TIPY.length]}>
               {TIPY[Math.floor(Date.now()/43200000)%TIPY.length]}
             </span>
