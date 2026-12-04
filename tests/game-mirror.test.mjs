@@ -57,8 +57,34 @@ test("GAME MIRROR: order, stable controls, filters, roles and responsive grid",a
    const size=await dup.boundingBox();assert.ok(size.width>=44&&size.height>=44);
    assert.equal(await dup.isEnabled(),false);
    await card.click();assert.equal(await card.getAttribute("aria-pressed"),"true");
-   await dup.click();assert.equal(await dup.getAttribute("aria-pressed"),"true");
+   const goldTile=deck.locator(".gm-card").first();
+   const diamondTile=deck.locator(".gm-card").nth(1);
+   const diamondCard=diamondTile.locator(".gm-ownership");
+   const diamondDup=diamondTile.locator(".gm-dup");
+   await diamondCard.click();
+   for(const [tile,control] of [[goldTile,dup],[diamondTile,diamondDup]]){
+    const read=()=>control.evaluate(e=>{const s=getComputedStyle(e),b=e.getBoundingClientRect();return {bg:s.backgroundColor,fg:s.color,width:b.width,height:b.height};});
+    const inactive=await read();
+    assert.equal(inactive.bg,"rgb(23, 25, 28)");
+    assert.equal(await control.getAttribute("aria-pressed"),"false");
+    assert.equal(await tile.locator(".gm-dup-mark").count(),0);
+    await control.click();
+    assert.equal(await control.getAttribute("aria-pressed"),"true");
+    const active=await read();
+    assert.equal(active.bg,"rgb(19, 117, 74)");
+    assert.equal(active.fg,"rgb(255, 255, 255)");
+    assert.equal(active.width,inactive.width);assert.equal(active.height,inactive.height);
+    assert.ok(active.width>=44&&active.height>=44);
+    assert.equal(await tile.locator(".gm-dup-mark").textContent(),"✓ DUP");
+    await control.click();
+    assert.equal(await control.getAttribute("aria-pressed"),"false");
+    assert.equal((await read()).bg,inactive.bg);
+    assert.equal(await tile.locator(".gm-dup-mark").count(),0);
+   }
+   await dup.click();
    await card.click();assert.equal(await dup.getAttribute("aria-pressed"),"false");assert.equal(await dup.isEnabled(),false);
+   assert.equal(await goldTile.locator(".gm-dup-mark").count(),0);
+   await diamondCard.click();
    await page.getByRole("button",{name:"⭐ Złote",exact:true}).click();assert.equal(await deck.locator(".gm-card").count(),5);
    await page.getByRole("button",{name:"💎 Diamentowe",exact:true}).click();assert.equal(await deck.locator(".gm-card").count(),4);
    await page.getByRole("button",{name:"🃏 Wszystkie",exact:true}).click();
@@ -80,6 +106,8 @@ test("GAME MIRROR: order, stable controls, filters, roles and responsive grid",a
     assert.equal(await deck.locator(".gm-owned.gm-gold").count(),1);
     assert.equal(await deck.locator(".gm-owned.gm-diamond").count(),1);
     assert.equal(await deck.locator(".gm-dup-label").textContent(),"✓ DUP");
+    assert.equal(await deck.locator(".gm-dup-mark").textContent(),"✓ DUP");
+    assert.equal(await deck.locator(".gm-dup-mark").evaluate(e=>getComputedStyle(e).backgroundColor),"rgb(19, 117, 74)");
     assert.equal(await deck.locator(".gm-available .gm-card-status").textContent(),"Dostępna");
     const dimensions=await deck.locator(".gm-card").first().evaluate(e=>({height:e.getBoundingClientRect().height,rows:getComputedStyle(e).gridTemplateRows.split(" ").length}));
     assert.equal(dimensions.rows,1,"no empty duplicate row for members");

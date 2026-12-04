@@ -1683,7 +1683,7 @@ export function DaneView({talie,czlonkowie,czlonkowieOryg,typWymiany,posiadane,d
                   const dawcy=ma?[]:czlonkowie.filter(c=>c.id!==osoba.id&&duplikaty[`${c.id}_${talia.id}_${karta.nazwa}`]).map(c=>c.nazwa);
                   return (
                     <div key={karta.nazwa} className={`gm-card ${diamond?"gm-diamond":"gm-gold"} ${ma?"gm-owned":"gm-missing"} ${dawcy.length?"gm-available":""}`}>
-                      <button type="button" className="gm-ownership" aria-label={`Karta ${karta.nazwa}`} aria-pressed={ma} aria-disabled={!mozeEdytowac}
+                      <button type="button" className="gm-ownership" aria-label={`Karta ${karta.nazwa}`} aria-description={ma&&dup?"Posiadana, ma duplikat":undefined} aria-pressed={ma} aria-disabled={!mozeEdytowac}
                         title={dawcy.length?`Dawcy: ${dawcy.join(", ")}`:undefined}
                         onClick={mozeEdytowac?()=>{
                           toggleKarta(osoba.id,talia.id,karta.nazwa,"posiadane");
@@ -1693,7 +1693,7 @@ export function DaneView({talie,czlonkowie,czlonkowieOryg,typWymiany,posiadane,d
                         onMouseEnter={e=>{if(!ma)setTooltip({kartaNazwa:karta.nazwa,dawcy,x:e.clientX,y:e.clientY});}}
                         onMouseMove={e=>{if(!ma)setTooltip(p=>p?{...p,x:e.clientX,y:e.clientY}:null);}}
                         onMouseLeave={()=>setTooltip(null)}>
-                        <span className="gm-card-type" aria-hidden="true"><span>{diamond?"💎":"★"}</span><span className="gm-card-state">{ma?"✓":"○"}</span></span>
+                        <span className="gm-card-type" aria-hidden="true"><span>{diamond?"💎":"★"}</span><span className={ma&&dup?"gm-card-state gm-dup-mark":"gm-card-state"}>{ma&&dup?"✓ DUP":ma?"✓":"○"}</span></span>
                         <span className="gm-card-name">{karta.nazwa}</span>
                         <span className="gm-card-detail">
                           {dawcy.length>0?<span className="gm-card-status">Dostępna</span>:(!mozeEdytowac&&dup)?<span className="gm-card-status gm-dup-label">✓ DUP</span>:<span className="gm-ornament" aria-hidden="true">◆</span>}
