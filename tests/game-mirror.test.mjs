@@ -76,6 +76,8 @@ test("GAME MIRROR: order, stable controls, filters, roles and responsive grid",a
     assert.equal(active.width,inactive.width);assert.equal(active.height,inactive.height);
     assert.ok(active.width>=44&&active.height>=44);
     assert.equal(await tile.locator(".gm-dup-mark").textContent(),"✓ DUP");
+    const description=await tile.locator(".gm-ownership").evaluate(e=>document.getElementById(e.getAttribute("aria-describedby"))?.textContent);
+    assert.equal(description,"✓ DUP");
     await control.click();
     assert.equal(await control.getAttribute("aria-pressed"),"false");
     assert.equal((await read()).bg,inactive.bg);
