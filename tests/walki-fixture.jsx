@@ -11,7 +11,7 @@ const players=raw.map(([nazwa,poziom,obrazenia,minutTemu],i)=>({nazwa,poziom,poz
 const roster=players.map((g,i)=>({id:i+1,nazwa:g.nazwa}));
 const battles=[{id:"29",nazwa:"H_T - Walka 29",data:"2026-12-02T18:00:00Z",wygrana:true,wersjaAktywnosci:2,opoznienieAktywnosci:188,gracze:players},{id:"28",nazwa:"BardzoDługaNazwaPrzeciwnika - Walka 28",data:"2026-12-01T18:00:00Z",wygrana:false,wazna:true,gracze:players.map((g,i)=>({...g,statusAktywnosci:undefined,bylNaWalce:i===0?"U":i%2===0}))}];
 function Fixture(){
- const [walki,setWalki]=useState(battles);
+ const [walki,setWalki]=useState(new URLSearchParams(window.location.search).has("empty")?[]:battles);
  // Test fixture only: never use URL parameters as authorization in production.
  const isAdmin=new URLSearchParams(window.location.search).get("role")!=="member";
  return <main style={{padding:14,boxSizing:"border-box",fontFamily:"Georgia,serif",color:"#ddd","--accent":"#ffd700"}}><style>{'input,select,button{font-family:Georgia,serif} input,select{font-size:14px!important}'}</style><WalkiView czlonkowie={roster} walki={walki} archiwumWalk={[{sezon:"Testowy sezon",data:1796083200000,walki:battles}]} isAdmin={isAdmin} zapiszWalki={async rows=>{if(!isAdmin)throw Error("Unexpected member write");setWalki(rows);return true;}} dodajWalke={async()=>{throw Error("Unexpected write");}}/></main>;

@@ -8,3 +8,18 @@ test("Chronological order, de-duplication, no mutation",()=>{const before=JSON.s
 test("Unknown result excluded, priority attendance and ranking entries independent",()=>{const s=statystykiWarRoom(rows,[{nazwa:"A"},{nazwa:"B"}]);assert.equal(s.obrazenia,60);assert.equal(s.skutecznosc,50);assert.equal(s.nieznane,1);assert.deepEqual(s.priorytet,[{nazwa:"A",obrazenia:40,wpisy:2,byl:0,nieByl:1,usp:1,brak:0},{nazwa:"B",obrazenia:0,wpisy:1,byl:0,nieByl:0,usp:0,brak:2}]);});
 test("Empty season and unknown outcomes have no percentage",()=>{assert.equal(statystykiWarRoom([]).skutecznosc,null);assert.equal(statystykiWarRoom([rows[0]]).skutecznosc,null);});
 test("Actual rank changes use the player's recorded battle ranks",()=>{assert.equal(pozycjeWspolnychWalk({historiaPozyc:[{walkaId:"a",pozycja:4},{walkaId:"b",pozycja:1}]}),3);assert.equal(pozycjeWspolnychWalk({historiaPozyc:[{walkaId:"a",pozycja:4}]}),null);});
+
+test("Season aggregate uses actual chronological levels and record holder",async()=>{
+ const source=await readFile(new URL("../src/WalkiView.js",import.meta.url),"utf8");
+ const quality=await readFile(new URL("../src/walkiQuality.js",import.meta.url),"utf8");
+ const qualityModule=await import("data:text/javascript;base64,"+Buffer.from(quality).toString("base64"));
+ const start=source.indexOf("function obliczPodsumowanieSezonu("),end=source.indexOf("function GraczRaport(",start);
+ assert.ok(start>=0&&end>start);
+ const summary=new Function("uporzadkujWalki","frekwencjaDane",source.slice(start,end)+";return obliczPodsumowanieSezonu;")(uporzadkujWalki,qualityModule.frekwencjaDane);
+ const player=(nazwa,obrazenia,poziom)=>({nazwa,obrazenia,poziom,tarcze:0});
+ const rows=[{id:"2",data:"2026-12-02",gracze:[player("Leader",800000,102),player("Record",1000000,201)]},{id:"1",data:"2026-12-01",gracze:[player("Leader",800000,100)]}];
+ const s=summary(rows,[]);
+ assert.equal(s.wszyscy[0].nazwa,"Leader");
+ assert.deepEqual(s.wszyscy[0].historiaPoziomow.map(x=>x.poziom),[100,102]);
+ assert.match(s.ciekawostki.find(x=>x.tytul==="Absolutny psychopata walki").opis,/Record/);
+});

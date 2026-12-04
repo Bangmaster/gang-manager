@@ -29,7 +29,7 @@ export function statystykiWarRoom(walki,wszyscy=[]){
  }).sort((a,b)=>b.obrazenia-a.obrazenia||a.nazwa.localeCompare(b.nazwa));
  return {walki:rows.length,wygrane,przegrane,rozstrzygniete,nieznane:rows.length-rozstrzygniete,skutecznosc:rozstrzygniete?Math.round(1000*wygrane/rozstrzygniete)/10:null,obrazenia:totals.reduce((s,w)=>s+w.obrazenia,0),ostatnie:totals.slice(-5),wazne,priorytet};
 }
-export function pozycjeWspolnychWalk(g,wszyscy){
+export function pozycjeWspolnychWalk(g){
  const h=g.historiaPozyc||[];
  if(h.length<2)return null;
  const first=h[0],last=h[h.length-1];

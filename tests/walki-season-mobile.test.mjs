@@ -27,7 +27,7 @@ test("WAR ROOM current and archived season role controls and mobile layout",asyn
   await war.locator("summary").filter({hasText:"Ranking sezonu"}).click();
   assert.equal(await war.getByRole("button",{name:/Zmień nick/}).count(),0);
   assert.equal(await war.locator("summary").filter({hasText:"Raport wywiadu AI"}).count(),0);await fit();
-  assert.deepEqual(errors,[]);await page.close();console.log("WAR ROOM "+role+" "+width+"px PASS");
+  await page.goto(base+"/?role="+role+"&empty=1");await page.getByRole("button",{name:/Podsumowanie sezonu/}).click();await war.waitFor();assert.equal(await war.locator(".war-kpi").count(),4);assert.equal(await war.locator(".war-podium-card").count(),0);assert.match(await war.locator(".war-empty").innerText(),/Brak zapisanych walk/);await fit();assert.deepEqual(errors,[]);await page.close();console.log("WAR ROOM "+role+" "+width+"px PASS");
  }
  }finally{if(browser)await browser.close();await new Promise(r=>server.close(r));}
 });

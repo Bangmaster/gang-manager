@@ -221,7 +221,7 @@ export default function WalkiView({ czlonkowie, walki, zapiszWalki, isAdmin, arc
   const [wynikWalki, setWynikWalki] = useState(null); // null=nieokreślony, true=wygrana, false=przegrana
   const [waznaWalka, setWaznaWalka] = useState(false);
   const [podglad, setPodglad] = useState("ranking");
-  const podsumowanieSezonu = useMemo(() => obliczPodsumowanieSezonu(walki || [], czlonkowie), [walki, czlonkowie]);
+  const podsumowanieSezonu = useMemo(() => podglad==="sezon"?obliczPodsumowanieSezonu(walki || [], czlonkowie):null, [walki, czlonkowie, podglad]);
   const [edytowanyGracz, setEdytowanyGracz] = useState(null);
   const [aktywnyScreen, setAktywnyScreen] = useState(0);
   const [zoomScreen,setZoomScreen]=useState(null);
@@ -1972,7 +1972,7 @@ function GraczRaport({ g, i, linie, kolor, total, odznaki }) {
             </span>
           )}
           <span style={{ fontSize: 10, color: "#555", marginLeft: 8 }}>
-            #{g.pozycjaSezonu} · {formatLiczby(g.obrazeniaLacznie)} obrażeń · {g.uczestnictwa} walk
+            #{g.pozycjaSezonu} · {formatLiczby(g.obrazeniaLacznie)} obrażeń · {g.uczestnictwa} wpisów
           </span>
         </div>
         <div style={{ fontSize: 11, color: "#aaa" }}>{rozwiniety ? "▲" : "▼"}</div>
@@ -2003,7 +2003,7 @@ function generujOsobistePodsuamowanie(g, wszyscy, lacznaWalka) {
   const minWalka = g.historiaObr.length > 0 ? Math.min(...g.historiaObr.map(h=>h.obr)) : 0;
   const rozpitosc = maxWalka > 0 ? Math.round(maxWalka / Math.max(minWalka, 1)) : 1;
 
-  const zmianaPoz = pozycjeWspolnychWalk(g, wszyscy);
+  const zmianaPoz = pozycjeWspolnychWalk(g);
 
   // Trend — porównaj pierwszą i drugą połowę walk
   let trend = "stały";
@@ -2173,16 +2173,7 @@ function PodsumowanieSezonu({ podsumowanie, zapiszWalki, walki, readonly=false, 
   const [analizaAI, setAnalizaAI] = useState("");
   const [analizaLadowanie, setAnalizaLadowanie] = useState(false);
 
-  if (!podsumowanie) {
-    return (
-      <div style={{ textAlign: "center", padding: 40, color: "#666" }}>
-        <div style={{ fontSize: 32, marginBottom: 8 }}>🏆</div>
-        <div style={{ fontSize: 13 }}>Brak walk do analizy</div>
-      </div>
-    );
-  }
-
-  const { wszyscy, ciekawostki, lacznaWalka } = podsumowanie;
+  const { wszyscy, ciekawostki, lacznaWalka } = podsumowanie || {wszyscy:[],ciekawostki:[],lacznaWalka:0};
   const odznakiSezonu = obliczOdznaki(wszyscy, walki, lacznaWalka);
   const mozeEdytowac = isAdmin && !readonly && typeof zapiszWalki === "function";
   const war = statystykiWarRoom(walki, wszyscy);
@@ -2210,7 +2201,8 @@ function PodsumowanieSezonu({ podsumowanie, zapiszWalki, walki, readonly=false, 
       const daneKartowe = obliczDaneKartowe(czlonkowie, talie, posiadane, duplikaty);
       const waznaWalki = uporzadkujWalki(walki).filter(w => w.wazna);
       const totalObr = wszyscy.reduce((s, g) => s + g.obrazeniaLacznie, 0);
-      const obrWazne = (nazwa) => waznaWalki.reduce((s, w) => s + (w.gracze.find(gr => gr.nazwa === nazwa)?.obrazenia || 0), 0);
+      const priorytet = new Map(war.priorytet.map(g=>[g.nazwa,g]));
+      const obrWazne = (nazwa) => priorytet.get(nazwa)?.obrazenia||0;
       const totalObrWazne = wszyscy.reduce((s, g) => s + obrWazne(g.nazwa), 0);
 
       const tabela = wszyscy.map(g => {
@@ -2227,9 +2219,9 @@ function PodsumowanieSezonu({ podsumowanie, zapiszWalki, walki, readonly=false, 
           : "brak danych o kartach";
         const ow = obrWazne(g.nazwa);
         const wazneObrTxt = waznaWalki.length > 0
-          ? `, obrażenia w ważnych walkach: ${ow} (${totalObrWazne > 0 ? ((ow / totalObrWazne) * 100).toFixed(1) : "0"}% wkładu drużyny w ważnych${war.priorytet.find(p=>p.nazwa===g.nazwa)?.wpisy ? `, śr. ${Math.round(ow / war.priorytet.find(p=>p.nazwa===g.nazwa).wpisy)} na wpis` : ""})`
+          ? `, obrażenia w ważnych walkach: ${ow} (${totalObrWazne > 0 ? ((ow / totalObrWazne) * 100).toFixed(1) : "0"}% wkładu drużyny w ważnych${priorytet.get(g.nazwa)?.wpisy ? `, śr. ${Math.round(ow / priorytet.get(g.nazwa).wpisy)} na wpis` : ""})`
           : "";
-        return `- ${g.nazwa}: wpisy w rankingu ${g.uczestnictwa}/${lacznaWalka}, śr. obrażenia ${Math.round(g.obrazeniaLacznie / g.uczestnictwa)}, łączne obrażenia ${g.obrazeniaLacznie} (${procWklad}% wkładu drużyny)${waznaWalki.length > 0 ? `, ważne walki: był na ${obecnoscWazne}/${waznaWalki.length}, nieobecny na ${nieobecnoscWazne}/${waznaWalki.length}` : ""}${wazneObrTxt}, potwierdzone udziały ${g.obecnosciLacznie||0}, nieobecności ${g.nieobecnosciLacznie||0}, usprawiedliwienia ${g.usprawiedliwieniaLacznie||0}, brak danych ${frekwencjaDane(g,lacznaWalka).brak}, ${kartyTxt}`;
+        return `- ${g.nazwa}: wpisy w rankingu ${g.uczestnictwa}/${lacznaWalka}, śr. obrażenia ${Math.round(g.obrazeniaLacznie / g.uczestnictwa)}, łączne obrażenia ${g.obrazeniaLacznie} (${procWklad}% wkładu drużyny)${waznaWalki.length > 0 ? `, ważne walki: był na ${obecnoscWazne}/${waznaWalki.length}, nieobecny na ${nieobecnoscWazne}/${waznaWalki.length}, usprawiedliwiony ${priorytet.get(g.nazwa)?.usp||0}, brak danych ${priorytet.get(g.nazwa)?.brak||0}` : ""}${wazneObrTxt}, potwierdzone udziały ${g.obecnosciLacznie||0}, nieobecności ${g.nieobecnosciLacznie||0}, usprawiedliwienia ${g.usprawiedliwieniaLacznie||0}, brak danych ${frekwencjaDane(g,lacznaWalka).brak}, ${kartyTxt}`;
       }).join("\n");
 
       const prompt = `Jesteś analitykiem gangu ™FAM™ w grze mobilnej The Gang. Masz pełne statystyki sezonu dla wszystkich członków gangu. Zrób dogłębną, rzeczową analizę po polsku.
@@ -2270,7 +2262,7 @@ Pisz konkretnie, z nickami, bez lania wody. Styl rzeczowy ale może być z lekki
 
   return (
     <div className="family-war-room">
-      <header className="war-hero">
+      <header className="war-hero" style={{"--war-art":`url("${GANG_ART_PATH}bg-important.webp")`}}>
         <BattleArtwork file="family.webp" fallback="🛡️"/>
         <div className="war-eyebrow">{readonly?"ARCHIWUM OPERACYJNE":"RAPORT OPERACYJNY SEZONU"}</div>
         <h2>FAMILY WAR ROOM</h2>
@@ -2280,6 +2272,8 @@ Pisz konkretnie, z nickami, bez lania wody. Styl rzeczowy ale może być z lekki
         {[[war.walki,"Rozegrane walki"],[war.wygrane+" / "+war.przegrane,"Wygrane / przegrane"],[war.skutecznosc===null?"—":war.skutecznosc+"%","Skuteczność ("+war.rozstrzygniete+" rozstrz.)"],[formatLiczby(war.obrazenia),"Łączne obrażenia"]].map(([value,label])=><div key={label} className="war-kpi"><strong>{value}</strong><span>{label}</span></div>)}
       </div>
       {war.nieznane>0&&<p className="war-note">Nieznany wynik: {war.nieznane} walk. Nie wliczamy ich do skuteczności.</p>}
+      {!lacznaWalka&&<div className="war-section war-empty"><h3>Nowy rozdział FAMILY</h3><p className="war-note">Brak zapisanych walk. Statystyki i podium pojawią się po dodaniu pierwszej walki.</p></div>}
+      {lacznaWalka>0&&<>
       {wszyscy.length>0&&<section className="war-section">
         <h3>ELITA FAMILY · TOP 3</h3>
         <div className={"war-podium war-podium-"+Math.min(3,wszyscy.length)}>
@@ -2327,7 +2321,7 @@ Pisz konkretnie, z nickami, bez lania wody. Styl rzeczowy ale może być z lekki
       {/* Tabela obecności wszystkich członków */}
       {wszyscy.length>0 && (
         <details className="war-section"><summary>📊 Frekwencja na walkach</summary><div className="war-content"><div style={{fontSize:11,color:"#888",marginBottom:8}}>Obecność oddzielona od aktywności czasowej. Starsze zapisane statusy nie są automatycznie zmieniane.</div><div style={{marginBottom:8,fontSize:11}}>{wszyscy.filter(g=>g.aktywnoscWProgu||g.aktywnoscPozaProgiem).map(g=><div key={g.nazwa}>{g.nazwa}: <span style={{color:"#0c6"}}>{g.aktywnoscWProgu||0} w progu</span> · <span style={{color:"#f55"}}>{g.aktywnoscPozaProgiem||0} poza progiem</span></div>)}</div>
-          <div style={{ display: "grid", gridTemplateColumns: "1fr auto auto auto auto auto", gap: "4px 6px", alignItems: "center" }}>
+          <div className="war-attendance" style={{ display: "grid", gridTemplateColumns: "1fr auto auto auto auto auto", gap: "4px 6px", alignItems: "center" }}>
             <div style={{ fontSize: 10, color: "#555", paddingBottom: 4, borderBottom: "1px solid #2a2a3a" }}>Gracz</div>
             <div style={{ fontSize: 10, color: "#555", textAlign: "center", paddingBottom: 4, borderBottom: "1px solid #2a2a3a" }}>Był</div>
             <div style={{ fontSize: 10, color: "#555", textAlign: "center", paddingBottom: 4, borderBottom: "1px solid #2a2a3a" }}>Nie był</div>
@@ -2443,7 +2437,7 @@ Pisz konkretnie, z nickami, bez lania wody. Styl rzeczowy ale może być z lekki
                   <div style={{ display: "flex", alignItems: "center", gap: 8, marginBottom: 4, flexWrap: "wrap" }}>
                     <span style={{ fontSize: 13, color: kolor, fontWeight: "bold", width: 26 }}>{i + 1}.</span>
                     <span style={{ flex: 1, fontSize: 12, color: "#ddd", fontWeight: i < 3 ? "bold" : "normal" }}>{g.nazwa}</span>
-                    <span style={{ fontSize: 11, color: "#666" }}>{g.uczestnictwa}/{lacznaWalka} walk</span>
+                    <span style={{ fontSize: 11, color: "#666" }}>{g.uczestnictwa}/{lacznaWalka} wpisów</span>
                     {mozeEdytowac && <button aria-label={"Zmień nick "+g.nazwa} onClick={() => { setEdycjaGracza(g.nazwa); setNowyNick(g.nazwa); }} className="war-edit">✏️</button>}
                   </div>
                   <div style={{ display: "flex", gap: 12, fontSize: 11, color: "#aaa", flexWrap: "wrap", paddingLeft: 34 }}>
@@ -2489,7 +2483,7 @@ Pisz konkretnie, z nickami, bez lania wody. Styl rzeczowy ale może być z lekki
           )}
         </div></details>
       )}
-
+      </>}
     </div>
   );
 }
