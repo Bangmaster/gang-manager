@@ -106,7 +106,7 @@ export function warCommandCenter(players,roster,walki){
    if(status!==true&&status!==false&&status!=="U")missing++;
   }
   if(absence)result.absences.push({nazwa:n,value:absence});
-  if(missing||first<0&&rows.length)result.missing.push({nazwa:n,value:missing,noEntries:first<0});
+  if(missing||(first<0&&rows.length))result.missing.push({nazwa:n,value:missing,noEntries:first<0});
   const trend=g?recentWarTrend(g):null;
   if(trend!==null&&trend<=-25)result.falling.push({nazwa:n,value:trend});
   if(trend!==null&&trend>=25)result.rising.push({nazwa:n,value:trend});
