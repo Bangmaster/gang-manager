@@ -14,7 +14,7 @@ function Fixture(){
  const [walki,setWalki]=useState(battles);
  // Test fixture only: never use URL parameters as authorization in production.
  const isAdmin=new URLSearchParams(window.location.search).get("role")!=="member";
- return <main style={{padding:14,boxSizing:"border-box",fontFamily:"Georgia,serif",color:"#ddd","--accent":"#ffd700"}}><style>{'input,select,button{font-family:Georgia,serif} input,select{font-size:14px!important}'}</style><WalkiView czlonkowie={roster} walki={walki} isAdmin={isAdmin} zapiszWalki={async rows=>{if(!isAdmin)throw Error("Unexpected member write");setWalki(rows);return true;}} dodajWalke={async()=>{throw Error("Unexpected write");}}/></main>;
+ return <main style={{padding:14,boxSizing:"border-box",fontFamily:"Georgia,serif",color:"#ddd","--accent":"#ffd700"}}><style>{'input,select,button{font-family:Georgia,serif} input,select{font-size:14px!important}'}</style><WalkiView czlonkowie={roster} walki={walki} archiwumWalk={[{sezon:"Testowy sezon",data:1796083200000,walki:battles}]} isAdmin={isAdmin} zapiszWalki={async rows=>{if(!isAdmin)throw Error("Unexpected member write");setWalki(rows);return true;}} dodajWalke={async()=>{throw Error("Unexpected write");}}/></main>;
 }
 const snaps=[{data:"2026-11-25",ts:1795564800000,moc:100,mocZLvl:100,liczba:1,gracze:[{m:1,n:"Tester",l:100}]},{data:"2026-12-01",ts:1796083200000,moc:110,mocZLvl:110,liczba:1,gracze:[{m:1,n:"Tester",l:110}]}];
 const family={id:"fam",nazwa:"FAMILY",nasz:true,snapshoty:snaps};

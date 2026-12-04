@@ -1,9 +1,11 @@
-import { useState, useEffect, useRef, useLayoutEffect } from "react";
+import { useState, useEffect, useRef, useLayoutEffect, useMemo } from "react";
 import { withProtectedOperation, setBattleDraft } from "./versionGuard";
 import { dopasujNick, sugestiaNicku, normNick, poziomLiczba, liczbaNieujemna, kontrolaPoziomu, dopasujDrugiOdczyt, opisPoziomu, obszarPoziomow, scalGraczy, scalAktywnosc, statusAktywnosci, dolaczAktywnosc, kontrolaWalki, udzialProcent, formaPieciu, poprawPoziomHistoryczny, frekwencjaDane, przygotujGraczaDoZapisu, aktywnoscDane } from "./walkiQuality";
 import { zapiszAutoBackup } from "./firebase";
 import { naglowekWalki, etykietaPoziomu, wskaznikWalki, herbPrzeciwnika, tloWalki, GANG_ART_PATH } from "./walkiPresentation";
 import "./walkiPresentation.css";
+import { uporzadkujWalki, statystykiWarRoom, pozycjeWspolnychWalk } from "./walkiSeason";
+import "./walkiSeason.css";
 
 // Decorative art must never obscure or replace actual battle information.
 function BattleArtwork({ file, fallback, kind = "crest" }) {
@@ -219,7 +221,7 @@ export default function WalkiView({ czlonkowie, walki, zapiszWalki, isAdmin, arc
   const [wynikWalki, setWynikWalki] = useState(null); // null=nieokreślony, true=wygrana, false=przegrana
   const [waznaWalka, setWaznaWalka] = useState(false);
   const [podglad, setPodglad] = useState("ranking");
-  const [podsumowanieSezonu, setPodsumowanieSezonu] = useState(null);
+  const podsumowanieSezonu = useMemo(() => obliczPodsumowanieSezonu(walki || [], czlonkowie), [walki, czlonkowie]);
   const [edytowanyGracz, setEdytowanyGracz] = useState(null);
   const [aktywnyScreen, setAktywnyScreen] = useState(0);
   const [zoomScreen,setZoomScreen]=useState(null);
@@ -365,7 +367,6 @@ export default function WalkiView({ czlonkowie, walki, zapiszWalki, isAdmin, arc
   };
 
   const generujPodsumowanie = () => {
-    setPodsumowanieSezonu(obliczPodsumowanieSezonu(walki || [], czlonkowie));
     setPodglad("sezon");
   };
 
@@ -1414,13 +1415,14 @@ function ArchiwumSezonow({ archiwum, czlonkowie }) {
 
 function obliczOdznaki(wszyscy, walki, lacznaWalka) {
   if (!wszyscy || wszyscy.length === 0) return {};
-  const odznaki = {}; // {nazwa: [{ikona, tytul, opis}]}
+  const odznaki = Object.create(null); // {nazwa: [{ikona, tytul, opis}]}
 
   const dodaj = (nazwa, ikona, tytul, opis) => {
     if (!odznaki[nazwa]) odznaki[nazwa] = [];
     odznaki[nazwa].push({ ikona, tytul, opis });
   };
 
+  walki = uporzadkujWalki(walki);
   const sortObr = [...wszyscy].sort((a, b) => b.obrazeniaLacznie - a.obrazeniaLacznie);
   const srednia = wszyscy.reduce((s, g) => s + g.obrazeniaLacznie, 0) / Math.max(wszyscy.length, 1);
 
@@ -1455,14 +1457,14 @@ function obliczOdznaki(wszyscy, walki, lacznaWalka) {
         .filter(l=>l>0).sort((a,b)=>a-b);
       const median = medianLvl[Math.floor(medianLvl.length/2)] || 0;
       const lvlAkt = histLvl[histLvl.length-1].poziom;
-      if (przyrost >= 10 && g.obrazeniaLacznie < srednia * 0.4 && lvlAkt > median)
-        dodaj(g.nazwa, "🪱", "Pasożyt eventu", `+${przyrost} lvl w sezonie, ale tylko ${Math.round(g.obrazeniaLacznie/1000)}k obrażeń. Aktywny gracz. Dla siebie.`);
+      if (g.uczestnictwa>=Math.max(4,Math.ceil(lacznaWalka*.6)) && przyrost >= 10 && g.obrazeniaLacznie < srednia * 0.4 && lvlAkt > median)
+        dodaj(g.nazwa, "🪱", "Pasożyt eventu", `+${przyrost} lvl w sezonie, ale tylko ${Math.round(g.obrazeniaLacznie/1000)}k obrażeń. Niski wkład względem przyrostu poziomu; nie dowodzi motywacji.`);
     }
 
     // 🧊 Zimna krew — najmniej obrażeń wśród aktywnych
     const aktywni = wszyscy.filter(x => x.uczestnictwa > 0);
     const minObr = Math.min(...aktywni.map(x => x.obrazeniaLacznie));
-    if (g.obrazeniaLacznie === minObr && g.uczestnictwa > 0 && aktywni.length > 1)
+    if (g.obrazeniaLacznie === minObr && g.uczestnictwa >= Math.max(3,Math.ceil(lacznaWalka*.6)) && aktywni.length > 1)
       dodaj(g.nazwa, "🧊", "Zimna krew", `${Math.round(g.obrazeniaLacznie/1000)}k obrażeń — najmniej w gangu. Może oszczędzał amunicję. Na pewno.`);
 
     // 💥 Berserker — rekord obrażeń w jednej walce
@@ -1524,19 +1526,21 @@ function obliczOdznaki(wszyscy, walki, lacznaWalka) {
 }
 
 function obliczPodsumowanieSezonu(walki, czlonkowie) {
+  walki = uporzadkujWalki(walki);
   if (walki.length === 0) return null;
 
-  const statystyki = {};
+  const statystyki = Object.create(null);
   walki.forEach(w => {
     // Deduplikuj graczy w ramach jednej walki (mogą być na 2 screenach)
-    const graczeWWalce = {};
+    const graczeWWalce = Object.create(null);
     w.gracze.forEach(g => {
       if (!graczeWWalce[g.nazwa] || g.obrazenia > graczeWWalce[g.nazwa].obrazenia) {
         graczeWWalce[g.nazwa] = g;
       }
     });
 
-    Object.values(graczeWWalce).forEach(g => {
+    const rankingWalki = Object.values(graczeWWalce).sort((a,b)=>b.obrazenia-a.obrazenia);
+    rankingWalki.forEach(g => {
       if (!statystyki[g.nazwa]) {
         statystyki[g.nazwa] = {
           nazwa: g.nazwa,
@@ -1554,7 +1558,7 @@ function obliczPodsumowanieSezonu(walki, czlonkowie) {
       s.uczestnictwa++;
       s.miejsca.push(g.miejsce || 99);
       s.historiaObr.push({ data: w.data, obr: g.obrazenia, walkaId: w.id });
-      s.historiaPozyc.push({ data: w.data, walkaId: w.id, obrazenia: g.obrazenia });
+      s.historiaPozyc.push({ data: w.data, walkaId: w.id, obrazenia: g.obrazenia, pozycja: 1+rankingWalki.filter(x=>x.obrazenia>g.obrazenia).length });
       // Zapisz poziom jeśli dostępny (z danych aktywności)
       const poziomGracza = (!g.poziomAktNiepewny&&g.poziomAkt)||(!g.poziomNiepewny&&g.poziom)||null;
       if (poziomGracza) {
@@ -1716,7 +1720,7 @@ function obliczPodsumowanieSezonu(walki, czlonkowie) {
   }
 
   // 7. Mało zaangażowani
-  const malo = wszyscy.filter(g => g.obrazeniaLacznie < 500000 && g.uczestnictwa >= 2);
+  const malo = wszyscy.filter(g => g.obrazeniaLacznie < 500000 && g.uczestnictwa >= Math.max(3,Math.ceil(lacznaWalka*.6)));
   if (malo.length > 0) {
     ciekawostki.push({ ikona: "💤", tytul: "Mało zaangażowani", opis: `${malo.map(g => `${g.nazwa} (${formatLiczby(g.obrazeniaLacznie)})`).slice(0, 3).join(", ")}` });
   }
@@ -1724,7 +1728,7 @@ function obliczPodsumowanieSezonu(walki, czlonkowie) {
   // Pasożyt eventu — stosunek obrażeń do zdobytych lvl
   const graczeZLvl = wszyscy.filter(g => {
     const hist = g.historiaPoziomow || [];
-    return hist.length >= 2 && g.uczestnictwa >= 2 && (hist[hist.length-1].poziom - hist[0].poziom) > 0;
+    return hist.length >= 2 && g.uczestnictwa >= Math.max(4,Math.ceil(lacznaWalka*.6)) && (hist[hist.length-1].poziom - hist[0].poziom) > 0;
   });
 
   if (graczeZLvl.length >= 2) {
@@ -1751,7 +1755,7 @@ function obliczPodsumowanieSezonu(walki, czlonkowie) {
       ciekawostki.push({
         ikona: "🪱",
         tytul: "Pasożyt eventu",
-        opis: `${lista}. Zdobywają lvl ale nie w walkach gangowych. Aktywnie grają — tylko nie dla gangu.`
+        opis: `${lista}. Niski stosunek obrażeń do przyrostu poziomu. Wskaźnik pomocniczy, nie dowód braku zaangażowania.`
       });
     }
 
@@ -1825,10 +1829,8 @@ function obliczPodsumowanieSezonu(walki, czlonkowie) {
     const zawszeTop3 = wszyscy.filter(g =>
       g.uczestnictwa >= Math.ceil(lacznaWalka * 0.7) &&
       g.historiaObr.filter(h => {
-        const walka = walki.find(w => w.gracze.some(gr => gr.nazwa === g.nazwa && gr.obrazenia === h.obr));
-        if (!walka) return false;
-        const ranking = [...walka.gracze].sort((a,b) => b.obrazenia - a.obrazenia);
-        return ranking.findIndex(gr => gr.nazwa === g.nazwa) <= 2;
+        const wpis = g.historiaPozyc.find(p => p.walkaId === h.walkaId);
+        return !!wpis && wpis.pozycja <= 3;
       }).length >= Math.ceil(g.uczestnictwa * 0.6)
     );
     if (zawszeTop3.length > 0) {
@@ -1889,7 +1891,7 @@ function obliczPodsumowanieSezonu(walki, czlonkowie) {
   }
 
   // Poniżej średniej
-  const ponizejSredniej = wszyscy.filter(g => g.uczestnictwa >= 3 && g.obrazeniaLacznie < srednieObr * 0.5);
+  const ponizejSredniej = wszyscy.filter(g => g.uczestnictwa >= Math.max(3,Math.ceil(lacznaWalka*.6)) && g.obrazeniaLacznie < srednieObr * 0.5);
   if (ponizejSredniej.length > 0) {
     const druzyna = ponizejSredniej.map(g=>g.nazwa).join(", ");
     const lajtOpisy = [
@@ -1902,7 +1904,7 @@ function obliczPodsumowanieSezonu(walki, czlonkowie) {
 
   // Rekord absolutny
   if (lacznaWalka >= 2) {
-    const rekordzista = wszyscy[0];
+    const rekordzista = [...wszyscy].sort((a,b)=>Math.max(0,...b.historiaObr.map(h=>h.obr))-Math.max(0,...a.historiaObr.map(h=>h.obr)))[0];
     const maxWalka = rekordzista?.historiaObr.reduce((max,h)=>h.obr>max?h.obr:max, 0) || 0;
     if (maxWalka > 100000) {
       ciekawostki.push({ ikona: "💥", tytul: "Absolutny psychopata walki", opis: `${rekordzista.nazwa} zadał ${formatLiczby(maxWalka)} obrażeń w jednej walce. Nielegalne? Prawdopodobnie. Imponujące? Bezspornie.` });
@@ -1910,9 +1912,9 @@ function obliczPodsumowanieSezonu(walki, czlonkowie) {
   }
 
   // Maruder — gra najrzadziej
-  const maruder = [...wszyscy].sort((a,b)=>a.uczestnictwa-b.uczestnictwa)[0];
-  if (maruder && maruder.uczestnictwa < lacznaWalka * 0.5 && lacznaWalka >= 4) {
-    ciekawostki.push({ ikona: "🏖️", tytul: "Urlopowicz sezonu", opis: `${maruder.nazwa} był na ${maruder.uczestnictwa} z ${lacznaWalka} walk. Odpoczynek jest ważny. Ale chyba nie AŻ TAK ważny.` });
+  const maruder = [...wszyscy].map(g=>({g,fr:frekwencjaDane(g,lacznaWalka)})).filter(({fr})=>fr.znane>=4&&fr.nieByl>fr.byl).sort((a,b)=>b.fr.nieByl-a.fr.nieByl)[0];
+  if (maruder) {
+    ciekawostki.push({ ikona: "🏖️", tytul: "Urlopowicz sezonu", opis: `${maruder.g.nazwa}: ${maruder.fr.nieByl} potwierdzonych nieobecności, ${maruder.fr.byl} obecności. Brak danych i usprawiedliwienia nie są liczone jako nieobecność.` });
   }
 
   // Ktoś pogorszył się spektakularnie
@@ -1952,13 +1954,13 @@ function GraczRaport({ g, i, linie, kolor, total, odznaki }) {
   const mojeOdznaki = odznaki?.[g.nazwa] || [];
   return (
     <div style={{ marginBottom: 8, borderRadius: 8, overflow: "hidden", border: `1px solid ${kolor}33`, background: "rgba(0,0,0,0.2)" }}>
-      <div onClick={() => setRozwiniety(p=>!p)} style={{
+      <button type="button" className="war-report-toggle" aria-expanded={rozwiniety} onClick={() => setRozwiniety(p=>!p)} style={{
         display: "flex", alignItems: "center", gap: 10,
         padding: "10px 12px", cursor: "pointer",
         background: rozwiniety ? `${kolor}11` : "transparent",
       }}>
         <div style={{ fontSize: 16, width: 24, textAlign: "center", flexShrink: 0 }}>
-          {i===0?"👑":i===1?"🥈":i===2?"🥉":i>=19?"🥄":"👤"}
+          {i===0?"👑":i===1?"🥈":i===2?"🥉":"👤"}
         </div>
         <div style={{ flex: 1 }}>
           <span style={{ fontSize: 13, fontWeight: "bold", color: kolor }}>{g.nazwa}</span>
@@ -1973,8 +1975,8 @@ function GraczRaport({ g, i, linie, kolor, total, odznaki }) {
             #{g.pozycjaSezonu} · {formatLiczby(g.obrazeniaLacznie)} obrażeń · {g.uczestnictwa} walk
           </span>
         </div>
-        <div style={{ fontSize: 11, color: "#555" }}>{rozwiniety ? "▲" : "▼"}</div>
-      </div>
+        <div style={{ fontSize: 11, color: "#aaa" }}>{rozwiniety ? "▲" : "▼"}</div>
+      </button>
       {rozwiniety && (
         <div style={{ padding: "0 12px 12px", borderTop: `1px solid ${kolor}22` }}>
           {linie.map((l, li) => (
@@ -2001,26 +2003,7 @@ function generujOsobistePodsuamowanie(g, wszyscy, lacznaWalka) {
   const minWalka = g.historiaObr.length > 0 ? Math.min(...g.historiaObr.map(h=>h.obr)) : 0;
   const rozpitosc = maxWalka > 0 ? Math.round(maxWalka / Math.max(minWalka, 1)) : 1;
 
-  // Pozycja vs poprzedni sezon (pierwsza vs ostatnia walka)
-  const histPoz = g.historiaPozyc || [];
-  let zmianaPoz = null;
-  if (histPoz.length >= 2) {
-
-    // Oszacuj pozycję przez porównanie z innymi
-    const rankPierwsza = [...wszyscy]
-      .sort((a, b) => (b.historiaPozyc[0]?.obrazenia||0) - (a.historiaPozyc[0]?.obrazenia||0))
-      .findIndex(x => x.nazwa === g.nazwa) + 1;
-    const rankOstatnia = [...wszyscy]
-      .sort((a, b) => {
-        const ao = a.historiaPozyc[a.historiaPozyc.length-1]?.obrazenia||0;
-        const bo = b.historiaPozyc[b.historiaPozyc.length-1]?.obrazenia||0;
-        return bo - ao;
-      })
-      .findIndex(x => x.nazwa === g.nazwa) + 1;
-    if (rankPierwsza > 0 && rankOstatnia > 0) {
-      zmianaPoz = rankPierwsza - rankOstatnia; // dodatnia = awans
-    }
-  }
+  const zmianaPoz = pozycjeWspolnychWalk(g, wszyscy);
 
   // Trend — porównaj pierwszą i drugą połowę walk
   let trend = "stały";
@@ -2113,9 +2096,9 @@ function generujOsobistePodsuamowanie(g, wszyscy, lacznaWalka) {
   // Zmiana pozycji
   if (zmianaPoz !== null && Math.abs(zmianaPoz) >= 1 && g.uczestnictwa >= 2) {
     if (zmianaPoz > 0) {
-      linie.push(`Awans o ${zmianaPoz} ${zmianaPoz===1?"miejsce":zmianaPoz<5?"miejsca":"miejsc"} w rankingu między pierwszą a ostatnią walką sezonu. Forma wzrostowa. Odnotowane.`);
+      linie.push(`Awans o ${zmianaPoz} ${zmianaPoz===1?"miejsce":zmianaPoz<5?"miejsca":"miejsc"} w rankingu między pierwszym a ostatnim zapisanym występem. Forma wzrostowa. Odnotowane.`);
     } else if (zmianaPoz < 0) {
-      linie.push(`Spadek o ${Math.abs(zmianaPoz)} ${Math.abs(zmianaPoz)===1?"miejsce":Math.abs(zmianaPoz)<5?"miejsca":"miejsc"} w rankingu między pierwszą a ostatnią walką. Forma się nie poprawia. Dane też tego nie ukrywają.`);
+      linie.push(`Spadek o ${Math.abs(zmianaPoz)} ${Math.abs(zmianaPoz)===1?"miejsce":Math.abs(zmianaPoz)<5?"miejsca":"miejsc"} w rankingu między pierwszym a ostatnim zapisanym występem. Forma się nie poprawia. Dane też tego nie ukrywają.`);
     }
   }
 
@@ -2136,7 +2119,7 @@ function generujOsobistePodsuamowanie(g, wszyscy, lacznaWalka) {
       const procMediany = medGangu > 0 ? Math.round(obrNaLvl/medGangu*100) : null;
 
       if (procMediany !== null && procMediany < 25) {
-        linie.push(`${formatLiczby(obrNaLvl)} obr/lvl (+${przyrostLvl} lvl, L${lvlStart2}→L${lvlEnd2}). Tylko ${procMediany}% mediany gangu — zdobywa lvl gdzie indziej, nie w walkach. Klasyczny pasożyt eventu.`);
+        linie.push(`${formatLiczby(obrNaLvl)} obr/lvl (+${przyrostLvl} lvl, L${lvlStart2}→L${lvlEnd2}). Tylko ${procMediany}% mediany gangu — zdobywa lvl gdzie indziej, nie w walkach. Wskaźnik do sprawdzenia, nie dowód gry poza gangiem.`);
       } else if (procMediany !== null && procMediany >= 150) {
         linie.push(`${formatLiczby(obrNaLvl)} obr/lvl (+${przyrostLvl} lvl, L${lvlStart2}→L${lvlEnd2}). ${procMediany}% mediany gangu — walczy i walczy dobrze.`);
       } else {
@@ -2201,9 +2184,12 @@ function PodsumowanieSezonu({ podsumowanie, zapiszWalki, walki, readonly=false, 
 
   const { wszyscy, ciekawostki, lacznaWalka } = podsumowanie;
   const odznakiSezonu = obliczOdznaki(wszyscy, walki, lacznaWalka);
+  const mozeEdytowac = isAdmin && !readonly && typeof zapiszWalki === "function";
+  const war = statystykiWarRoom(walki, wszyscy);
 
   // Scal wszystkie wystąpienia starego nicku na nowy we wszystkich walkach
-  const scalajNick = async (staryNick, nowyNickVal) => {
+  const scalajNick = (staryNick, nowyNickVal) => withProtectedOperation(async () => {
+    if(!mozeEdytowac)return;
     if (!nowyNickVal.trim() || staryNick === nowyNickVal.trim()) {
       setEdycjaGracza(null);
       return;
@@ -2215,14 +2201,14 @@ function PodsumowanieSezonu({ podsumowanie, zapiszWalki, walki, readonly=false, 
     try{await zapiszWalki(zaktualizowane);}catch(e){return;}
     setEdycjaGracza(null);
     alert(`✓ Zmieniono "${staryNick}" → "${nowyNickVal.trim()}" we wszystkich walkach`);
-  };
+  });
 
   const generujAnalizeAI = async () => {
-    if (analizaLadowanie) return;
+    if (!isAdmin || readonly || analizaLadowanie) return;
     setAnalizaLadowanie(true);
     try {
       const daneKartowe = obliczDaneKartowe(czlonkowie, talie, posiadane, duplikaty);
-      const waznaWalki = walki.filter(w => w.wazna);
+      const waznaWalki = uporzadkujWalki(walki).filter(w => w.wazna);
       const totalObr = wszyscy.reduce((s, g) => s + g.obrazeniaLacznie, 0);
       const obrWazne = (nazwa) => waznaWalki.reduce((s, w) => s + (w.gracze.find(gr => gr.nazwa === nazwa)?.obrazenia || 0), 0);
       const totalObrWazne = wszyscy.reduce((s, g) => s + obrWazne(g.nazwa), 0);
@@ -2241,7 +2227,7 @@ function PodsumowanieSezonu({ podsumowanie, zapiszWalki, walki, readonly=false, 
           : "brak danych o kartach";
         const ow = obrWazne(g.nazwa);
         const wazneObrTxt = waznaWalki.length > 0
-          ? `, obrażenia w ważnych walkach: ${ow} (${totalObrWazne > 0 ? ((ow / totalObrWazne) * 100).toFixed(1) : "0"}% wkładu drużyny w ważnych${obecnoscWazne > 0 ? `, śr. ${Math.round(ow / obecnoscWazne)} na walkę` : ""})`
+          ? `, obrażenia w ważnych walkach: ${ow} (${totalObrWazne > 0 ? ((ow / totalObrWazne) * 100).toFixed(1) : "0"}% wkładu drużyny w ważnych${war.priorytet.find(p=>p.nazwa===g.nazwa)?.wpisy ? `, śr. ${Math.round(ow / war.priorytet.find(p=>p.nazwa===g.nazwa).wpisy)} na wpis` : ""})`
           : "";
         return `- ${g.nazwa}: wpisy w rankingu ${g.uczestnictwa}/${lacznaWalka}, śr. obrażenia ${Math.round(g.obrazeniaLacznie / g.uczestnictwa)}, łączne obrażenia ${g.obrazeniaLacznie} (${procWklad}% wkładu drużyny)${waznaWalki.length > 0 ? `, ważne walki: był na ${obecnoscWazne}/${waznaWalki.length}, nieobecny na ${nieobecnoscWazne}/${waznaWalki.length}` : ""}${wazneObrTxt}, potwierdzone udziały ${g.obecnosciLacznie||0}, nieobecności ${g.nieobecnosciLacznie||0}, usprawiedliwienia ${g.usprawiedliwieniaLacznie||0}, brak danych ${frekwencjaDane(g,lacznaWalka).brak}, ${kartyTxt}`;
       }).join("\n");
@@ -2254,7 +2240,7 @@ Dane graczy:
 ${tabela}
 
 WAŻNE zasady oceny:
-- Brak danych o obecności nie jest nieobecnością. Usprawiedliwienia nie są nieobecnościami nieusprawiedliwionymi. Nie wyciągaj negatywnych wniosków z nieznanych statusów ani z samego wpisu w rankingu.
+- Nie znamy dat dołączenia wszystkich członków; nie oceniaj za brak wpisów przed pierwszym odnotowanym występem. Niski wynik nie dowodzi motywacji. Brak danych o obecności nie jest nieobecnością. Usprawiedliwienia nie są nieobecnościami nieusprawiedliwionymi. Nie wyciągaj negatywnych wniosków z nieznanych statusów ani z samego wpisu w rankingu.
 - Karty: po zamknięciu kręgu gracz zaczyna zbierać od nowa, więc niski postęp w obecnym kręgu u kogoś, kto ma zamknięte kręgi, NIE jest słabością. Oceniaj zaangażowanie w karty łącznie: zamknięte kręgi + postęp w obecnym.
 - Obrażenia zadane w ważnych walkach liczą się najbardziej (obok obecności). Ktoś obecny na ważnej walce, ale z bardzo niskimi obrażeniami tam, jest słaby mimo obecności.
 
@@ -2283,20 +2269,35 @@ Pisz konkretnie, z nickami, bez lania wody. Styl rzeczowy ale może być z lekki
   };
 
   return (
-    <div>
-      <div style={{ background: "linear-gradient(135deg, rgba(255,215,0,0.1), rgba(184,134,11,0.1))", border: "1px solid #b8860b", borderRadius: 10, padding: 14, marginBottom: 14, textAlign: "center" }}>
-        <div style={{ fontSize: 18, fontWeight: "bold", color: "#ffd700", marginBottom: 4 }}>🏆 Podsumowanie sezonu</div>
-        <div style={{ fontSize: 12, color: "#aaa" }}>Analiza z {lacznaWalka} walk gangu</div>
+    <div className="family-war-room">
+      <header className="war-hero">
+        <BattleArtwork file="family.webp" fallback="🛡️"/>
+        <div className="war-eyebrow">{readonly?"ARCHIWUM OPERACYJNE":"RAPORT OPERACYJNY SEZONU"}</div>
+        <h2>FAMILY WAR ROOM</h2>
+        <p>{readonly?"Sezon archiwalny":"Aktualny sezon"} · {lacznaWalka} walk</p>
+      </header>
+      <div className="war-kpis">
+        {[[war.walki,"Rozegrane walki"],[war.wygrane+" / "+war.przegrane,"Wygrane / przegrane"],[war.skutecznosc===null?"—":war.skutecznosc+"%","Skuteczność ("+war.rozstrzygniete+" rozstrz.)"],[formatLiczby(war.obrazenia),"Łączne obrażenia"]].map(([value,label])=><div key={label} className="war-kpi"><strong>{value}</strong><span>{label}</span></div>)}
       </div>
-
-      {/* Info o edycji nicków */}
-      <div style={{ background: "rgba(255,165,0,0.06)", border: "1px solid #fa055", borderRadius: 8, padding: "8px 12px", marginBottom: 12, fontSize: 11, color: "#fa0" }}>
-        ✏️ <strong>Kliknij gracza</strong> żeby zmienić nick — jeśli AI zapisała kogoś pod różnymi nazwami, zmień na jedną i statystyki się scalą automatycznie.
-      </div>
+      {war.nieznane>0&&<p className="war-note">Nieznany wynik: {war.nieznane} walk. Nie wliczamy ich do skuteczności.</p>}
+      {wszyscy.length>0&&<section className="war-section">
+        <h3>ELITA FAMILY · TOP 3</h3>
+        <div className={"war-podium war-podium-"+Math.min(3,wszyscy.length)}>
+          {wszyscy.slice(0,3).map((g,i)=><div key={g.nazwa} data-rank={i+1} className="war-podium-card"><BattleArtwork file={"medal-"+(i+1)+".webp"} fallback={["🥇","🥈","🥉"][i]} kind="medal"/><strong>#{i+1}</strong><b>{g.nazwa}</b><span>{formatLiczby(g.obrazeniaLacznie)}</span></div>)}
+        </div>
+      </section>}
+      <details className="war-section" open><summary>📈 Forma gangu <small>Ostatnie zapisane walki</small></summary>
+        <div className="war-content"><p className="war-note">Obrażenia drużyny w ostatnich pięciu walkach (chronologicznie).</p>
+          {war.ostatnie.map(w=><div className="war-trend-row" key={w.id}><span>{w.nazwa||w.id}</span><b>{formatLiczby(w.obrazenia)}</b><div className="war-bar"><i style={{width:100*w.obrazenia/Math.max(1,...war.ostatnie.map(x=>x.obrazenia))+"%"}}/></div><small>{w.wynik===true?"WYGRANA":w.wynik===false?"PRZEGRANA":"NIEZNANY WYNIK"}</small></div>)}
+        </div>
+      </details>
+      <details className="war-section"><summary>⭐ Walki priorytetowe <small>{war.wazne.length} ważnych walk</small></summary><div className="war-content">
+        {!war.wazne.length?<p className="war-note">Nie oznaczono jeszcze ważnych walk.</p>:<><p className="war-note">Potwierdzona obecność jest oddzielona od wpisów w rankingu. Brak danych nie jest nieobecnością.</p><div className="war-priority-list">{war.priorytet.map(g=><div key={g.nazwa} className="war-priority-row"><b>{g.nazwa}</b><strong>{formatLiczby(g.obrazenia)}</strong><small>Śr. {g.wpisy?formatLiczby(Math.round(g.obrazenia/g.wpisy)):"—"} · {g.wpisy} wpisów</small><small>Był {g.byl} · Nie był {g.nieByl} · Usp. {g.usp} · Brak {g.brak}</small></div>)}</div></>}
+      </div></details>
+      {mozeEdytowac&&<p className="war-note">Administrator: użyj przycisku edycji w rankingu, aby scalić błędny nick.</p>}
 
       {/* Ciekawostki */}
-      <div style={{ marginBottom: 16 }}>
-        <div style={{ fontSize: 13, fontWeight: "bold", color: "#ffd700", marginBottom: 10 }}>🎭 Wyróżnienia sezonu</div>
+      <details className="war-section"><summary>🎭 Wyróżnienia sezonu</summary><div className="war-content">
         {ciekawostki.map((c, i) => {
           // Kolory zależne od charakteru nagrody
           const ikonyZlote = ["👑","💥","🦁","🤖","📈","🎯","🛡️","🎮"];
@@ -2321,12 +2322,11 @@ Pisz konkretnie, z nickami, bez lania wody. Styl rzeczowy ale może być z lekki
             </div>
           );
         })}
-      </div>
+      </div></details>
 
       {/* Tabela obecności wszystkich członków */}
       {wszyscy.length>0 && (
-        <div style={{ marginBottom: 16 }}>
-          <div style={{ fontSize: 13, fontWeight: "bold", color: "#ffd700", marginBottom: 10 }}>📊 Frekwencja na walkach</div><div style={{fontSize:11,color:"#888",marginBottom:8}}>Obecność oddzielona od aktywności czasowej. Starsze zapisane statusy nie są automatycznie zmieniane.</div><div style={{marginBottom:8,fontSize:11}}>{wszyscy.filter(g=>g.aktywnoscWProgu||g.aktywnoscPozaProgiem).map(g=><div key={g.nazwa}>{g.nazwa}: <span style={{color:"#0c6"}}>{g.aktywnoscWProgu||0} w progu</span> · <span style={{color:"#f55"}}>{g.aktywnoscPozaProgiem||0} poza progiem</span></div>)}</div>
+        <details className="war-section"><summary>📊 Frekwencja na walkach</summary><div className="war-content"><div style={{fontSize:11,color:"#888",marginBottom:8}}>Obecność oddzielona od aktywności czasowej. Starsze zapisane statusy nie są automatycznie zmieniane.</div><div style={{marginBottom:8,fontSize:11}}>{wszyscy.filter(g=>g.aktywnoscWProgu||g.aktywnoscPozaProgiem).map(g=><div key={g.nazwa}>{g.nazwa}: <span style={{color:"#0c6"}}>{g.aktywnoscWProgu||0} w progu</span> · <span style={{color:"#f55"}}>{g.aktywnoscPozaProgiem||0} poza progiem</span></div>)}</div>
           <div style={{ display: "grid", gridTemplateColumns: "1fr auto auto auto auto auto", gap: "4px 6px", alignItems: "center" }}>
             <div style={{ fontSize: 10, color: "#555", paddingBottom: 4, borderBottom: "1px solid #2a2a3a" }}>Gracz</div>
             <div style={{ fontSize: 10, color: "#555", textAlign: "center", paddingBottom: 4, borderBottom: "1px solid #2a2a3a" }}>Był</div>
@@ -2354,13 +2354,12 @@ Pisz konkretnie, z nickami, bez lania wody. Styl rzeczowy ale może być z lekki
               ];
             })}
           </div>
-        </div>
+        </div></details>
       )}
 
       {/* Odznaki sezonu */}
       {Object.keys(odznakiSezonu).length > 0 && (
-        <div style={{ marginBottom: 16 }}>
-          <div style={{ fontSize: 13, fontWeight: "bold", color: "#ffd700", marginBottom: 10 }}>🏅 Odznaki sezonu</div>
+        <details className="war-section"><summary>🏅 Odznaki sezonu</summary><div className="war-content">
           <div style={{ display: "flex", flexDirection: "column", gap: 8 }}>
             {wszyscy.map(g => {
               const odzn = odznakiSezonu[g.nazwa] || [];
@@ -2385,29 +2384,27 @@ Pisz konkretnie, z nickami, bez lania wody. Styl rzeczowy ale może być z lekki
               );
             }).filter(Boolean)}
           </div>
-        </div>
+        </div></details>
       )}
 
       {/* Osobiste podsumowania */}
-      <div style={{ marginBottom: 16 }}>
-        <div style={{ fontSize: 13, fontWeight: "bold", color: "#ffd700", marginBottom: 10 }}>📋 Raporty osobiste</div>
+      <details className="war-section"><summary>📋 Akta członków</summary><div className="war-content">
         <div style={{ fontSize: 10, color: "#555", marginBottom: 10 }}>Indywidualna ocena każdego gracza na podstawie statystyk sezonu.</div>
         {wszyscy.map((g, i) => {
           const linie = generujOsobistePodsuamowanie(g, wszyscy, lacznaWalka);
           const kolor = i===0?"#ffd700":i===1?"#c0c0c0":i===2?"#cd7f32":i>=wszyscy.length-2?"#f55":"#888";
           return <GraczRaport key={g.nazwa} g={g} i={i} linie={linie} kolor={kolor} odznaki={odznakiSezonu} />;
         })}
-      </div>
+      </div></details>
 
       {/* Pełny ranking z edycją */}
-      <div>
-        <div style={{ fontSize: 13, fontWeight: "bold", color: "#ffd700", marginBottom: 8 }}>⚔️ Końcowy ranking sezonu</div>
+      <details className="war-section"><summary>⚔️ Ranking sezonu</summary><div className="war-content">
         {wszyscy.map((g, i) => {
           const kolor = i === 0 ? "#ffd700" : i === 1 ? "#c0c0c0" : i === 2 ? "#cd7f32" : "#888";
           const sredniaObr = Math.round(g.obrazeniaLacznie / g.uczestnictwa);
           const sredniaTarcz = (g.tarczeLacznie / g.uczestnictwa).toFixed(1);
           const forma=formaPieciu(g.historiaObr);
-          const edytuje = edycjaGracza === g.nazwa;
+          const edytuje = mozeEdytowac && edycjaGracza === g.nazwa;
           const histLvlRank = g.historiaPoziomow || [];
           const lvlStart = histLvlRank.length > 0 ? histLvlRank[0].poziom : null;
           const lvlEnd = histLvlRank.length > 0 ? histLvlRank[histLvlRank.length-1].poziom : null;
@@ -2447,8 +2444,7 @@ Pisz konkretnie, z nickami, bez lania wody. Styl rzeczowy ale może być z lekki
                     <span style={{ fontSize: 13, color: kolor, fontWeight: "bold", width: 26 }}>{i + 1}.</span>
                     <span style={{ flex: 1, fontSize: 12, color: "#ddd", fontWeight: i < 3 ? "bold" : "normal" }}>{g.nazwa}</span>
                     <span style={{ fontSize: 11, color: "#666" }}>{g.uczestnictwa}/{lacznaWalka} walk</span>
-                    <button onClick={() => { setEdycjaGracza(g.nazwa); setNowyNick(g.nazwa); }}
-                      style={{ padding: "2px 7px", background: "rgba(255,215,0,0.1)", border: "none", borderRadius: 3, color: "#b8860b", cursor: "pointer", fontSize: 10 }}>✏️</button>
+                    {mozeEdytowac && <button aria-label={"Zmień nick "+g.nazwa} onClick={() => { setEdycjaGracza(g.nazwa); setNowyNick(g.nazwa); }} className="war-edit">✏️</button>}
                   </div>
                   <div style={{ display: "flex", gap: 12, fontSize: 11, color: "#aaa", flexWrap: "wrap", paddingLeft: 34 }}>
                     <span>🔫 łącznie: <strong style={{ color: "#ffd700" }}>{formatLiczby(g.obrazeniaLacznie)}</strong></span>
@@ -2465,12 +2461,11 @@ Pisz konkretnie, z nickami, bez lania wody. Styl rzeczowy ale może być z lekki
             </div>
           );
         })}
-      </div>
+      </div></details>
 
       {/* Głęboka analiza AI — tylko admin */}
       {isAdmin && !readonly && (
-        <div style={{ marginTop: 18, paddingTop: 16, borderTop: "1px solid #2a2a3a" }}>
-          <div style={{ fontSize: 13, fontWeight: "bold", color: "#c084fc", marginBottom: 6 }}>🔎 Głęboka analiza AI</div>
+        <details className="war-section"><summary>🔎 Raport wywiadu AI <small>Administracja</small></summary><div className="war-content">
           <div style={{ fontSize: 10, color: "#666", marginBottom: 10, lineHeight: 1.5 }}>
             Analiza na podstawie statystyk walk (z naciskiem na ⭐ ważne walki), kart posiadanych/duplikatów i zamkniętych talii. Wytypuje osoby najbardziej odstające od reszty i oceni kto gra dla drużyny.
           </div>
@@ -2492,7 +2487,7 @@ Pisz konkretnie, z nickami, bez lania wody. Styl rzeczowy ale może być z lekki
               }}>↺ Wygeneruj ponownie</button>
             </div>
           )}
-        </div>
+        </div></details>
       )}
 
     </div>

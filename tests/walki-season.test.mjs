@@ -1,0 +1,10 @@
+import test from "node:test";
+import assert from "node:assert/strict";
+import {readFile} from "node:fs/promises";
+const code=await readFile(new URL("../src/walkiSeason.js",import.meta.url),"utf8");
+const {uporzadkujWalki,statystykiWarRoom,pozycjeWspolnychWalk}=await import("data:text/javascript;base64,"+Buffer.from(code).toString("base64"));
+const rows=[{id:"b",data:"2026-12-02",wygrana:null,wazna:true,gracze:[{nazwa:"A",obrazenia:10,bylNaWalce:"U"},{nazwa:"A",obrazenia:3},{nazwa:"B",obrazenia:0}]},{id:"a",data:"2026-12-01",wygrana:true,gracze:[{nazwa:"A",obrazenia:20,bylNaWalce:true}]},{id:"c",data:"2026-12-03",wygrana:false,wazna:true,gracze:[{nazwa:"A",obrazenia:30,bylNaWalce:false}]}];
+test("Chronological order, de-duplication, no mutation",()=>{const before=JSON.stringify(rows);const result=uporzadkujWalki(rows);assert.deepEqual(result.map(w=>w.id),["a","b","c"]);assert.equal(result[1].gracze.length,2);assert.equal(JSON.stringify(rows),before)});
+test("Unknown result excluded, priority attendance and ranking entries independent",()=>{const s=statystykiWarRoom(rows,[{nazwa:"A"},{nazwa:"B"}]);assert.equal(s.obrazenia,60);assert.equal(s.skutecznosc,50);assert.equal(s.nieznane,1);assert.deepEqual(s.priorytet,[{nazwa:"A",obrazenia:40,wpisy:2,byl:0,nieByl:1,usp:1,brak:0},{nazwa:"B",obrazenia:0,wpisy:1,byl:0,nieByl:0,usp:0,brak:2}]);});
+test("Empty season and unknown outcomes have no percentage",()=>{assert.equal(statystykiWarRoom([]).skutecznosc,null);assert.equal(statystykiWarRoom([rows[0]]).skutecznosc,null);});
+test("Actual rank changes use the player's recorded battle ranks",()=>{assert.equal(pozycjeWspolnychWalk({historiaPozyc:[{walkaId:"a",pozycja:4},{walkaId:"b",pozycja:1}]}),3);assert.equal(pozycjeWspolnychWalk({historiaPozyc:[{walkaId:"a",pozycja:4}]}),null);});
