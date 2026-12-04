@@ -46,6 +46,24 @@ function podobienstwo(a, b) {
   return odlegloscEdycyjna(x, y) / dl;     // 0 = identyczne, 1 = zupełnie różne
 }
 
+// "Mob" is a reserved vacant-slot label in the game, not a real gang member.
+// Do not match nicknames containing Mob, prefixes or suffixes.
+export const czyMob=g=>typeof g?.n==="string"&&g.n.trim().toLowerCase()==="mob";
+const graczeBezMobow=sn=>(sn?.gracze||[]).filter(g=>!czyMob(g));
+function bezMobow(sn){
+ const gracze=graczeBezMobow(sn);
+ if(gracze.length===(sn.gracze||[]).length)return sn;
+ // Historical records remain untouched; only derive a clean analytical view.
+ return {...sn,gracze,mocZLvl:gracze.reduce((s,g)=>s+(Number(g.l)||0),0)};
+}
+function potwierdzoneMoby(gracze,liczba,moc){
+ if(!Number.isSafeInteger(liczba)||liczba<1||liczba>=20||!Number.isSafeInteger(moc)||moc<=0)return false;
+ const real=gracze.filter(g=>!czyMob(g)),moby=gracze.filter(czyMob);
+ return moby.length>0&&real.length===liczba&&real.every((g,i)=>g.m===i+1&&Number.isSafeInteger(g.l)&&g.l>0)
+  &&moby.every(g=>g.m>liczba&&g.m<=20)
+  &&real.reduce((s,g)=>s+g.l,0)===moc;
+}
+
 // ---------- scalanie odczytów z kilku screenów ----------
 // Wejście: tablica odczytów { gang:{nazwa,dywizja,moc,czlonkow,max}, gracze:[{miejsce,nazwa,poziom}] }
 export function scalOdczyty(odczyty) {
@@ -69,13 +87,20 @@ export function scalOdczyty(odczyty) {
       uwagi.push(`Miejsce ${m} odczytano różnie na dwóch screenach (${stary.n} ${stary.l} / ${wiersz.n} ${wiersz.l}). Wybrano pierwszy odczyt.`);
     }
   }));
-  const gracze = [...poMiejscu.values()].sort((a, b) => a.m - b.m);
+  let gracze = [...poMiejscu.values()].sort((a, b) => a.m - b.m);
   const g0 = naglowki.find((g) => g.nazwa) || {};
+  const liczby=[...new Set(naglowki.map(h=>Number(h.czlonkow)).filter(n=>Number.isSafeInteger(n)&&n>0))];
+  const liczba=liczby.length===1?liczby[0]:Number(g0.czlonkow)||null;
+  if(liczby.length===1&&new Set(mocs).size===1&&potwierdzoneMoby(gracze,liczba,mocPopularna)){
+    const ile=gracze.filter(czyMob).length;
+    gracze=gracze.filter(g=>!czyMob(g));
+    uwagi.push("Pominięto puste miejsca Mob: "+ile+". Liczba członków i suma poziomów są zgodne.");
+  }
   return {
     nazwa: nazwy[0] || "",
     dywizja: Number(g0.dywizja) || null,
     moc: mocPopularna,
-    liczba: Number(g0.czlonkow) || null,
+    liczba,
     max: Number(g0.max) || null,
     gracze, uwagi,
   };
@@ -121,6 +146,7 @@ export function sprawdzSnapshot(sn, poprzedni = null) {
   }
   const blokady=[];
   for(const x of g){
+    if(czyMob(x)){blokady.push("Mob na miejscu "+x.m+" to puste miejsce. Zweryfikuj nagłówek i usuń ten wiersz przed zapisem.");podejrzane.add(x.m);}
     if(typeof x.n!=="string"||!x.n.trim()){blokady.push("Brak nicku na miejscu "+x.m+". Uzupełnij go ze screena.");podejrzane.add(x.m);}
     if(!Number.isSafeInteger(x.l)||x.l<=0){blokady.push("Brak poprawnego poziomu na miejscu "+x.m+".");podejrzane.add(x.m);}
   }
@@ -145,7 +171,7 @@ const grupyGraczy=(rows,keyOf=normGracza)=>{
   return map;
 };
 export function porownaj(stare, nowe, plan=planDopasowan({})) {
-  const A=stare.gracze||[],B=nowe.gracze||[],ga=grupyGraczy(A,plan.klucz),gb=grupyGraczy(B,plan.klucz);
+  const A=graczeBezMobow(stare),B=graczeBezMobow(nowe),ga=grupyGraczy(A,plan.klucz),gb=grupyGraczy(B,plan.klucz);
   const ua=new Set(),ub=new Set(),zmiany=[],niepewne=[];
   for(const [key,ai] of ga){
     const bi=gb.get(key);
@@ -178,11 +204,12 @@ export function porownaj(stare, nowe, plan=planDopasowan({})) {
 
 // ---------- seria czasowa i wzrost w okresie ----------
 export function mocSnapshotu(sn) {
-  return sn.moc || sn.mocZLvl || (sn.gracze || []).reduce((t, x) => t + x.l, 0);
+  const s=bezMobow(sn);
+  return s.moc || s.mocZLvl || (s.gracze || []).reduce((t, x) => t + x.l, 0);
 }
 
 export function posortowane(gang) {
-  return [...(gang.snapshoty || [])].map((s) => ({ ...s, ts: s.ts || dataNaTs(s.data) })).filter((s) => s.ts).sort((a, b) => a.ts - b.ts);
+  return [...(gang.snapshoty || [])].map((s) => ({ ...bezMobow(s), ts: s.ts || dataNaTs(s.data) })).filter((s) => s.ts).sort((a, b) => a.ts - b.ts);
 }
 
 // moc w danym momencie (interpolacja liniowa); poza zakresem zwraca null
@@ -358,7 +385,7 @@ export function znajdzGang(gangi, nazwa) {
 // Statystyki poziomów z konkretnego pomiaru, nie z sumy mocy raportowanej w grze.
 // Nie imputujemy brakujących graczy; liczba poprawnych odczytów jest jawna.
 export function statystykiPoziomow(snapshot) {
-  const values=(snapshot?.gracze||[]).map(g=>g.l).filter(v=>typeof v==="number"&&Number.isFinite(v)&&v>0).sort((a,b)=>a-b);
+  const values=graczeBezMobow(snapshot).map(g=>g.l).filter(v=>typeof v==="number"&&Number.isFinite(v)&&v>0).sort((a,b)=>a-b);
   const n=values.length;
   if(!n)return {liczba:0,srednia:null,mediana:null};
   return {liczba:n,srednia:values.reduce((s,v)=>s+v,0)/n,mediana:n%2?values[(n-1)/2]:(values[n/2-1]+values[n/2])/2};
@@ -375,7 +402,7 @@ export function sortujStatystykiGangow(wiersze,tryb="tempo") {
 // Jeżeli nagłówka nie odczytano, używamy sumy wyłącznie pełnego składu.
 function mocDoPorownania(s){
   if(Number.isFinite(s.moc)&&s.moc>0)return s.moc;
-  const g=s.gracze||[];
+  const g=graczeBezMobow(s);
   if(!Number.isInteger(s.liczba)||s.liczba!==g.length||!g.length||g.some(x=>!poprawnyLvl(x)))return null;
   return g.reduce((sum,x)=>sum+x.l,0);
 }

@@ -4,7 +4,7 @@ import { withProtectedOperation } from "./versionGuard";
 import { wolajGeminiObraz, nastepnyKlucz } from "./WalkiView";
 import * as L from "./gangiLogika";
 import { GANGI_STYLES } from "./gangiStatsStyles";
-import {odczytJsonGangu,odczytajPartieGangow} from "./gangiOcr";
+import {odczytajZPonowieniami,odczytajPartieGangow} from "./gangiOcr";
 
 // ============================================================
 // PORÓWNANIE GANGÓW
@@ -29,7 +29,7 @@ LISTA CZŁONKÓW — każdy wiersz zawiera:
 - nazwa gracza (skopiuj DOKŁADNIE, łącznie z prefiksem gangu i znakami specjalnymi, np. "THC☆Mr☆Burza"); jeśli czcionka jest ozdobna, zapisz najlepiej jak potrafisz
 Ignoruj flagi, napisy BOSS / CPT, czas ostatniej aktywności i grafiki postaci.
 
-Jeśli na screenie widać tylko fragment listy, zwróć tylko widocznych graczy. Nie wymyślaj brakujących nicków, poziomów ani nagłówków: dla nieczytelnej lub niewidocznej wartości zwróć null. Zachowaj widoczny numer miejsca nawet gdy nick jest nieczytelny.
+Jeśli na screenie widać tylko fragment listy, zwróć tylko widocznych graczy. Nie wymyślaj brakujących nicków, poziomów ani nagłówków: dla nieczytelnej lub niewidocznej wartości zwróć null. Zachowaj widoczny numer miejsca nawet gdy nick jest nieczytelny. Mob oznacza puste miejsce: przepisz widoczny napis Mob i poziom bez zgadywania. Aplikacja sama sprawdzi, czy należy go pominąć.
 
 Zwróć WYŁĄCZNIE JSON (bez markdown), liczby bez spacji:
 {"gang":{"nazwa":"Happy☆Trip Cartel","dywizja":1,"moc":25266,"czlonkow":20,"max":20},"gracze":[{"miejsce":1,"nazwa":"SH2 giermek","poziom":2084}]}`;
@@ -53,26 +53,7 @@ async function plikDoBase64(plik) {
 async function odczytajScreen(plik, onProgress) {
   let base64;
   try{base64=await plikDoBase64(plik);}catch{throw Error("Nie można otworzyć obrazu. Wybierz poprawny screen.");}
-  let blad;
-  for(let proba=0;proba<3;proba++){
-    let retry=true;
-    try{
-      const odp=await wolajGeminiObraz(PROMPT_GANG,base64,"gangi-ocr");
-      if(!odp.ok){
-        retry=odp.status===429||odp.status===408||odp.status>=500;
-        throw Error(odp.status===429?"Limit odczytów Gemini.":"Usługa OCR zwróciła błąd HTTP "+odp.status+".");
-      }
-      let dane;
-      try{dane=await odp.json();}catch{throw Error("Nie udało się odczytać odpowiedzi serwera.");}
-      return odczytJsonGangu(dane);
-    }catch(e){
-      blad=e;
-      if(!retry||proba===2)break;
-      onProgress?.(e.message+" Ponawiam za 8 s ("+(proba+2)+"/3).");
-      await czekaj(8000);
-    }finally{nastepnyKlucz();}
-  }
-  throw blad||Error("Nie udało się odczytać screena.");
+  return odczytajZPonowieniami(()=>wolajGeminiObraz(PROMPT_GANG,base64,"gangi-ocr"),nastepnyKlucz,czekaj,onProgress);
 }
 
 const fmt = (n) => (n == null || Number.isNaN(n) ? "—" : Math.round(n).toLocaleString("pl-PL"));

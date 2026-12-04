@@ -34,3 +34,28 @@ export async function odczytajPartieGangow(pliki,poprzednie,odczytaj,onProgress)
  }
  return {odczyty,bledy};
 }
+
+// Classic request configuration lives on the proxy. The parser still validates every result.
+// Retry temporary failures only; rotate keys before the next request, not after sleep.
+export async function odczytajZPonowieniami(request,rotate,sleep,onProgress){
+ let last;
+ for(let attempt=0;attempt<3;attempt++){
+  let retry=true,delay=8000;
+  try{
+   const r=await request();
+   if(!r.ok){
+    retry=r.status===429||r.status===408||r.status>=500;
+    if(r.status===503||r.status===429)delay=8000*(attempt+1);
+    throw Error(r.status===503?"Usługa OCR chwilowo niedostępna (503).":r.status===429?"Limit odczytów Gemini (429).":"Usługa OCR zwróciła błąd HTTP "+r.status+".");
+   }
+   let data;
+   try{data=await r.json();}catch{throw Error("Nie udało się odczytać odpowiedzi serwera.");}
+   return odczytJsonGangu(data);
+  }catch(e){last=e;}
+  finally{rotate();}
+  if(!retry||attempt===2)break;
+  onProgress?.(last.message+" Ponawiam za "+delay/1000+" s ("+(attempt+2)+"/3).");
+  await sleep(delay);
+ }
+ throw last||Error("Nie udało się odczytać screena.");
+}

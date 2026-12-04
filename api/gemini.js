@@ -2,17 +2,6 @@
 // Klucze API są TYLKO tutaj na serwerze, niewidoczne dla przeglądarki
 
 const GEMINI_MODEL = "gemini-2.5-flash";
-// Fixed server-side schema only for GANGI image OCR; all other callers unchanged.
-const GANGI_SCHEMA={
- type:"OBJECT",required:["gang","gracze"],properties:{
-  gang:{type:"OBJECT",required:["nazwa","dywizja","moc","czlonkow","max"],properties:{
-   nazwa:{type:"STRING",nullable:true},dywizja:{type:"INTEGER",nullable:true},moc:{type:"INTEGER",nullable:true},czlonkow:{type:"INTEGER",nullable:true},max:{type:"INTEGER",nullable:true}
-  }},
-  gracze:{type:"ARRAY",items:{type:"OBJECT",required:["miejsce","nazwa","poziom"],properties:{
-   miejsce:{type:"INTEGER"},nazwa:{type:"STRING",nullable:true},poziom:{type:"INTEGER",nullable:true}
-  }}}
- }
-};
 
 // Zwiększ limit body do 50MB dla obsługi wideo
 export const config = {
@@ -87,20 +76,26 @@ export default async function handler(req, res) {
         contents: [{
           parts
         }],
-        generationConfig: { temperature: 0, maxOutputTokens: 8192, ...(tryb==="gangi-ocr"&&base64&&!fileUri?{responseMimeType:"application/json",responseSchema:GANGI_SCHEMA}:{}) }
+        generationConfig: { temperature: 0, maxOutputTokens: 8192 }
       })
     });
 
     if (!response.ok) {
       const err = await response.text();
+      // Do not log prompts, images, nicknames, API keys or upstream response bodies.
+      if(tryb==="gangi-ocr")console.warn("GANGI OCR upstream HTTP "+response.status);
       // Przekaż status błędu żeby frontend mógł obsłużyć rate limit
-      return res.status(response.status).json({ error: err });
+      return res.status(response.status).json({ error: err, ...(tryb==="gangi-ocr"?{source:"gemini"}:{}) });
     }
 
     const data = await response.json();
     return res.status(200).json(data);
 
   } catch (e) {
+    if(req.body?.tryb==="gangi-ocr"){
+      console.warn("GANGI OCR proxy exception");
+      return res.status(500).json({error:"Błąd komunikacji OCR",source:"proxy"});
+    }
     return res.status(500).json({ error: e.message });
   }
 }
