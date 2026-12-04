@@ -39,3 +39,17 @@ test("Premium formatting, comparison and unknown values",async()=>{
  assert.ok(command.missing.some(x=>x.nazwa==="New"&&x.noEntries));assert.ok(!command.absences.some(x=>x.nazwa==="B"));
  assert.equal(recentWarTrend({historiaObr:Array.from({length:6},(_,i)=>({data:i,obr:i<3?10:20}))}),100);
 });
+
+test("Twenty unique badges and data-driven awards; no award from missing data",async()=>{
+ const source=await readFile(new URL("../src/walkiSeasonBadges.js",import.meta.url),"utf8");
+ const {WAR_BADGES}=await import("data:text/javascript;base64,"+Buffer.from(source).toString("base64"));
+ const {premiumWarAwards}=await import("data:text/javascript;base64,"+Buffer.from(code).toString("base64"));
+ assert.equal(Object.keys(WAR_BADGES).length,20);assert.equal(new Set(Object.values(WAR_BADGES).map(x=>x[2])).size,20);
+ const a={nazwa:"A",uczestnictwa:3,obrazeniaLacznie:60,obecnosciLacznie:2,historiaPoziomow:[{poziom:100},{poziom:103}],historiaPozyc:[{pozycja:1},{pozycja:2},{pozycja:1}]};
+ const b={nazwa:"B",uczestnictwa:1,obrazeniaLacznie:1000,historiaPoziomow:[]};
+ const awards=premiumWarAwards([a,b],{walki:3,wazne:[{},{}],priorytet:[{nazwa:"A",obrazenia:25,byl:2}]});
+ assert.ok(awards.some(x=>x.tytul==="Gwardia FAMILY"&&x.nazwa==="A"));
+ assert.ok(awards.some(x=>x.tytul==="Snajper sezonu"&&x.nazwa==="A"));
+ assert.ok(awards.every(x=>WAR_BADGES[x.tytul]));
+ assert.equal(premiumWarAwards([b],{walki:1,wazne:[],priorytet:[]}).length,0);
+});

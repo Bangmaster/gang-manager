@@ -51,6 +51,7 @@ test("WAR ROOM current and archived season role controls and mobile layout",asyn
   if(cssMode==="blocked")assert.ok(blockedStyles>0,"A real CSS request must be blocked");
   await fit();await styled();await page.screenshot({path:"test-results/war-room-"+role+"-"+width+"-"+cssMode+".png",fullPage:true});
   for(const name of ["Walki priorytetowe","Frekwencja na walkach","Wyróżnienia sezonu","Odznaki sezonu","Akta członków","Ranking sezonu"]){const summary=war.locator("summary").filter({hasText:name});if(await summary.count()){await summary.click();await fit();await summary.click();}}
+  await war.locator(".war-badge-gallery summary").click();assert.equal(await war.locator(".war-badge-card svg").count(),20);assert.equal(new Set(await war.locator(".war-badge-card svg").evaluateAll(els=>els.map(e=>e.dataset.badge))).size,20);await fit();await war.locator(".war-badge-gallery summary").click();
   await war.locator("summary").filter({hasText:"Ranking sezonu"}).click();
   assert.equal(await war.getByRole("button",{name:/Zmień nick/}).count(),role==="admin"?19:0);
   assert.equal(await war.locator(".war-command").count(),role==="admin"?1:0);

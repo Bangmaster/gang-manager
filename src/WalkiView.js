@@ -4,8 +4,8 @@ import { dopasujNick, sugestiaNicku, normNick, poziomLiczba, liczbaNieujemna, ko
 import { zapiszAutoBackup } from "./firebase";
 import { naglowekWalki, etykietaPoziomu, wskaznikWalki, herbPrzeciwnika, tloWalki, GANG_ART_PATH } from "./walkiPresentation";
 import "./walkiPresentation.css";
-import { uporzadkujWalki, statystykiWarRoom, pozycjeWspolnychWalk, WAR_RANK_CRITERIA, formatWarDamage, archiveChronology, smartWarRanking, warCommandCenter } from "./walkiSeason";
-import { WarComparison, WarCommand } from "./WarRoomPremium";
+import { uporzadkujWalki, statystykiWarRoom, pozycjeWspolnychWalk, WAR_RANK_CRITERIA, formatWarDamage, archiveChronology, smartWarRanking, warCommandCenter, premiumWarAwards } from "./walkiSeason";
+import { WarComparison, WarCommand, WarBadge, WarBadgeGallery } from "./WarRoomPremium";
 import { WAR_ROOM_STYLES } from "./walkiSeasonStyles";
 
 // Decorative art must never obscure or replace actual battle information.
@@ -1963,7 +1963,7 @@ function GraczRaport({ g, i, linie, kolor, total, odznaki }) {
           {mojeOdznaki.length > 0 && (
             <span style={{ marginLeft: 6 }}>
               {mojeOdznaki.map((o,idx) => (
-                <span key={idx} style={{ fontSize: 14 }}>{o.ikona}</span>
+                <span key={idx} title={o.tytul}><WarBadge title={o.tytul} fallback={o.ikona} small/></span>
               ))}
             </span>
           )}
@@ -2171,9 +2171,10 @@ function PodsumowanieSezonu({ podsumowanie, zapiszWalki, walki, readonly=false, 
   const [analizaLadowanie, setAnalizaLadowanie] = useState(false);
 
   const { wszyscy, ciekawostki, lacznaWalka } = podsumowanie || {wszyscy:[],ciekawostki:[],lacznaWalka:0};
-  const odznakiSezonu = obliczOdznaki(wszyscy, walki, lacznaWalka);
+  const odznakiSezonu = Object.assign(Object.create(null),obliczOdznaki(wszyscy, walki, lacznaWalka));
   const mozeEdytowac = isAdmin && !readonly && typeof zapiszWalki === "function";
   const war = statystykiWarRoom(walki, wszyscy);
+  for(const {nazwa,...award} of premiumWarAwards(wszyscy,war)){(odznakiSezonu[nazwa] ||= []).push(award);}
   const ranking = smartWarRanking(wszyscy,criterion,war.priorytet);
 
   // Scal wszystkie wystąpienia starego nicku na nowy we wszystkich walkach
@@ -2356,6 +2357,7 @@ Pisz konkretnie, z nickami, bez lania wody. Styl rzeczowy ale może być z lekki
         </div></details>
       )}
 
+      <WarBadgeGallery awards={odznakiSezonu}/>
       {/* Odznaki sezonu */}
       {Object.keys(odznakiSezonu).length > 0 && (
         <details className="war-section"><summary>🏅 Odznaki sezonu</summary><div className="war-content">
@@ -2371,7 +2373,7 @@ Pisz konkretnie, z nickami, bez lania wody. Styl rzeczowy ale może być z lekki
                   <div style={{ display: "flex", flexDirection: "column", gap: 5 }}>
                     {odzn.map((o, i) => (
                       <div key={i} style={{ display: "flex", alignItems: "flex-start", gap: 8 }}>
-                        <span style={{ fontSize: 18, flexShrink: 0 }}>{o.ikona}</span>
+                        <WarBadge title={o.tytul} fallback={o.ikona}/>
                         <div>
                           <div style={{ fontSize: 11, color: "#ddd", fontWeight: "bold" }}>{o.tytul}</div>
                           <div style={{ fontSize: 10, color: "#777", lineHeight: 1.4 }}>{o.opis}</div>

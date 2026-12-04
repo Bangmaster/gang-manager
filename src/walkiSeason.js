@@ -114,3 +114,21 @@ export function warCommandCenter(players,roster,walki){
  result.absences.sort((a,b)=>b.value-a.value);result.falling.sort((a,b)=>a.value-b.value);result.rising.sort((a,b)=>b.value-a.value);result.missing.sort((a,b)=>b.value-a.value);
  return result;
 }
+
+export function premiumWarAwards(players,war){
+ const awards=[];
+ const best=(title,icon,score,eligible,description)=>{
+  const candidates=players.filter(eligible).map(g=>({g,value:score(g)})).filter(x=>Number.isFinite(x.value)&&x.value>0).sort((a,b)=>b.value-a.value);
+  if(!candidates.length)return;
+  for(const x of candidates.filter(x=>x.value===candidates[0].value))awards.push({nazwa:x.g.nazwa,tytul:title,ikona:icon,opis:description(x.value)});
+ };
+ const p=new Map(war.priorytet.map(x=>[x.nazwa,x]));
+ best("Mistrz ważnych walk","⭐",g=>p.get(g.nazwa)?.obrazenia,()=>war.wazne.length>0,n=>formatWarDamage(n)+" obrażeń w ważnych walkach.");
+ best("Największy progres","⬆️",warLevelProgress,()=>true,n=>"+"+n+" poziomów między potwierdzonymi odczytami.");
+ best("Snajper sezonu","🎯",g=>g.obrazeniaLacznie/g.uczestnictwa,g=>g.uczestnictwa>=3,n=>formatWarDamage(n)+" średnio na wpis (min. 3).");
+ best("Elitarny żołnierz","🦁",g=>(g.historiaPozyc||[]).filter(h=>h.pozycja<=3).length,g=>g.uczestnictwa>=3,n=>n+" zapisanych miejsc w TOP 3.");
+ best("Rakieta formy","⚡",recentWarTrend,g=>g.uczestnictwa>=6,n=>"+"+n.toFixed(1)+"% średnich obrażeń (ostatnie 3 vs poprzednie 3 wpisy).");
+ best("Weteran walk","🎖️",g=>g.obecnosciLacznie||0,()=>war.walki>=3,n=>n+" potwierdzonych obecności.");
+ for(const g of players){const x=p.get(g.nazwa);if(war.wazne.length>=2&&x?.byl===war.wazne.length)awards.push({nazwa:g.nazwa,tytul:"Gwardia FAMILY",ikona:"🛡️",opis:"Potwierdzona obecność na wszystkich "+war.wazne.length+" ważnych walkach."});}
+ return awards;
+}
