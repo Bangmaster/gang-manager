@@ -5,6 +5,7 @@ import { zapiszAutoBackup } from "./firebase";
 import { naglowekWalki, etykietaPoziomu, wskaznikWalki, herbPrzeciwnika, tloWalki, GANG_ART_PATH } from "./walkiPresentation";
 import "./walkiPresentation.css";
 import { uporzadkujWalki, statystykiWarRoom, pozycjeWspolnychWalk, WAR_RANK_CRITERIA, formatWarDamage, archiveChronology, smartWarRanking, warCommandCenter, premiumWarAwards } from "./walkiSeason";
+import WarSocialReport from "./WarSocialReport";
 import { WarComparison, WarCommand, WarBadge, WarBadgeGallery } from "./WarRoomPremium";
 import { WAR_ROOM_STYLES } from "./walkiSeasonStyles";
 
@@ -1402,6 +1403,7 @@ function ArchiwumSezonow({ archiwum, czlonkowie }) {
             walki={sezon?.walki || []}
             readonly={true}
             previousSeason={posortowane[posortowane.indexOf(sezon)+1]}
+            seasonCaption={sezon.sezon}
           />
         </div>
       )}
@@ -2163,7 +2165,7 @@ function obliczDaneKartowe(czlonkowie, talie, posiadane, duplikaty) {
   return wynik;
 }
 
-function PodsumowanieSezonu({ podsumowanie, zapiszWalki, walki, readonly=false, isAdmin=false, czlonkowie=[], talie=[], posiadane={}, duplikaty={}, previousSeason }) {
+function PodsumowanieSezonu({ podsumowanie, zapiszWalki, walki, readonly=false, isAdmin=false, czlonkowie=[], talie=[], posiadane={}, duplikaty={}, previousSeason, seasonCaption }) {
   const [criterion,setCriterion]=useState("damage");
   const [edycjaGracza, setEdycjaGracza] = useState(null);
   const [nowyNick, setNowyNick] = useState("");
@@ -2280,6 +2282,7 @@ Pisz konkretnie, z nickami, bez lania wody. Styl rzeczowy ale może być z lekki
       {war.nieznane>0&&<p className="war-note">Nieznany wynik: {war.nieznane} walk. Nie wliczamy ich do skuteczności.</p>}
       {!lacznaWalka&&<div className="war-section war-empty"><h3>Nowy rozdział FAMILY</h3><p className="war-note">Brak zapisanych walk. Statystyki i podium pojawią się po dodaniu pierwszej walki.</p></div>}
       {lacznaWalka>0&&<>
+      <WarSocialReport players={wszyscy} war={war} caption={seasonCaption||"Aktualny sezon"}/>
       {wszyscy.length>0&&<section className="war-section">
         <h3>ELITA FAMILY · TOP 3</h3>
         <div className={"war-podium war-podium-"+Math.min(3,wszyscy.length)}>

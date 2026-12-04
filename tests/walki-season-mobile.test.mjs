@@ -51,6 +51,12 @@ test("WAR ROOM current and archived season role controls and mobile layout",asyn
   if(cssMode==="blocked")assert.ok(blockedStyles>0,"A real CSS request must be blocked");
   await fit();await styled();await page.screenshot({path:"test-results/war-room-"+role+"-"+width+"-"+cssMode+".png",fullPage:true});
   for(const name of ["Walki priorytetowe","Frekwencja na walkach","Wyróżnienia sezonu","Odznaki sezonu","Akta członków","Ranking sezonu"]){const summary=war.locator("summary").filter({hasText:name});if(await summary.count()){await summary.click();await fit();await summary.click();}}
+  await war.locator(".war-social summary").click();
+  const social=war.locator(".war-social");assert.equal(await social.locator("tbody tr").count(),12);
+  await social.getByRole("button",{name:"Pełny · wszyscy"}).click();assert.equal(await social.locator("tbody tr").count(),19);
+  for(const mode of ["damage","priority","attendance","level","general"]){await social.getByRole("combobox",{name:"Rodzaj raportu"}).selectOption(mode);await fit();assert.equal(await social.locator("tbody tr").count(),19);}
+  if(width===393&&role==="admin"&&cssMode==="normal"){const downloadPromise=page.waitForEvent("download");await social.getByRole("button",{name:"Zapisz raport PNG"}).click();const download=await downloadPromise;const png=await readFile(await download.path());assert.equal(png.subarray(1,4).toString(),"PNG");assert.equal(png.readUInt32BE(16),1080);assert.equal(png.readUInt32BE(20),266+19*58+96);}
+  await social.getByRole("button",{name:"Kompakt · TOP 12"}).click();await page.screenshot({path:"test-results/war-room-social-"+role+"-"+width+"-"+cssMode+".png"});await social.locator("summary").click();
   await war.locator(".war-badge-gallery summary").click();assert.equal(await war.locator(".war-badge-card svg").count(),20);assert.equal(new Set(await war.locator(".war-badge-card svg").evaluateAll(els=>els.map(e=>e.dataset.badge))).size,20);await fit();await war.locator(".war-badge-gallery summary").click();
   await war.locator("summary").filter({hasText:"Ranking sezonu"}).click();
   assert.equal(await war.getByRole("button",{name:/Zmień nick/}).count(),role==="admin"?19:0);
