@@ -3,7 +3,7 @@ import { subscribeSezonyGangow, subscribePorownanieSezon, zapiszGangPorownanie, 
 import { withProtectedOperation } from "./versionGuard";
 import { wolajGeminiObraz, nastepnyKlucz } from "./WalkiView";
 import * as L from "./gangiLogika";
-import "./gangiStats.css";
+import { GANGI_STYLES } from "./gangiStatsStyles";
 
 // ============================================================
 // PORÓWNANIE GANGÓW
@@ -476,7 +476,8 @@ export default function GangiView({ isAdmin, subscriptions=liveSubscriptions }) 
     } catch(e){setKopiaInfo("Nie przywrócono kopii: "+e.message);}
     finally{setKopiaBusy(false);}
   };
-  return <div>
+  return <div className="family-gangi-view">
+    <style data-family-gangi-styles>{GANGI_STYLES}</style>
     <div style={{...karta,display:"flex",gap:8,flexWrap:"wrap"}}>
       <button aria-pressed={!wybrany} style={{...przycisk("255,215,0"),minHeight:44}} onClick={()=>setWybrany("")}>⚔️ Aktualny sezon</button>
       <button aria-pressed={!!wybrany} style={{...przycisk("255,215,0"),minHeight:44}} onClick={()=>setWybrany(index?.historia[0]?.id || "historia")}>📚 Historia sezonów</button>
