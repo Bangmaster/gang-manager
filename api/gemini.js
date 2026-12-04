@@ -2,6 +2,17 @@
 // Klucze API są TYLKO tutaj na serwerze, niewidoczne dla przeglądarki
 
 const GEMINI_MODEL = "gemini-2.5-flash";
+// Fixed server-side schema only for GANGI image OCR; all other callers unchanged.
+const GANGI_SCHEMA={
+ type:"OBJECT",required:["gang","gracze"],properties:{
+  gang:{type:"OBJECT",required:["nazwa","dywizja","moc","czlonkow","max"],properties:{
+   nazwa:{type:"STRING",nullable:true},dywizja:{type:"INTEGER",nullable:true},moc:{type:"INTEGER",nullable:true},czlonkow:{type:"INTEGER",nullable:true},max:{type:"INTEGER",nullable:true}
+  }},
+  gracze:{type:"ARRAY",items:{type:"OBJECT",required:["miejsce","nazwa","poziom"],properties:{
+   miejsce:{type:"INTEGER"},nazwa:{type:"STRING",nullable:true},poziom:{type:"INTEGER",nullable:true}
+  }}}
+ }
+};
 
 // Zwiększ limit body do 50MB dla obsługi wideo
 export const config = {
@@ -43,7 +54,7 @@ export default async function handler(req, res) {
   }
 
   try {
-    const { prompt, base64, mimeType, fileUri, kluczIdx = 0 } = req.body;
+    const { prompt, base64, mimeType, fileUri, kluczIdx = 0, tryb } = req.body;
 
     if (!prompt) {
       return res.status(400).json({ error: "Brak wymaganych pól: prompt" });
@@ -76,7 +87,7 @@ export default async function handler(req, res) {
         contents: [{
           parts
         }],
-        generationConfig: { temperature: 0, maxOutputTokens: 8192 }
+        generationConfig: { temperature: 0, maxOutputTokens: 8192, ...(tryb==="gangi-ocr"&&base64&&!fileUri?{responseMimeType:"application/json",responseSchema:GANGI_SCHEMA}:{}) }
       })
     });
 

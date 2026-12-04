@@ -63,6 +63,8 @@ export function scalOdczyty(odczyty) {
     const wiersz = { m, n: String(g.nazwa || "").trim(), l: Math.round(Number(g.poziom)) || 0 };
     const stary = poMiejscu.get(m);
     if (!stary) poMiejscu.set(m, wiersz);
+    else if(stary.l===wiersz.l&&!stary.n&&wiersz.n)poMiejscu.set(m,wiersz);
+    else if(stary.l===wiersz.l&&stary.n&&!wiersz.n){/* Zachowaj czytelny nick z nakładającego się screena. */}
     else if (stary.l !== wiersz.l || normNazwa(stary.n) !== normNazwa(wiersz.n)) {
       uwagi.push(`Miejsce ${m} odczytano różnie na dwóch screenach (${stary.n} ${stary.l} / ${wiersz.n} ${wiersz.l}). Wybrano pierwszy odczyt.`);
     }
@@ -117,7 +119,12 @@ export function sprawdzSnapshot(sn, poprzedni = null) {
       if (z.delta < 0) { podejrzane.add(z.m); ostrzezenia.push(`${z.nick}: poziom spadł z ${z.bylo} do ${z.jest} — prawdopodobnie błędny odczyt.`); }
     });
   }
-  return { bledy, ostrzezenia, podejrzane, sumaLvl, zgodnaSuma };
+  const blokady=[];
+  for(const x of g){
+    if(typeof x.n!=="string"||!x.n.trim()){blokady.push("Brak nicku na miejscu "+x.m+". Uzupełnij go ze screena.");podejrzane.add(x.m);}
+    if(!Number.isSafeInteger(x.l)||x.l<=0){blokady.push("Brak poprawnego poziomu na miejscu "+x.m+".");podejrzane.add(x.m);}
+  }
+  return { bledy, ostrzezenia, blokady, podejrzane, sumaLvl, zgodnaSuma };
 }
 
 // ---------- porównanie dwóch zdjęć stanu tego samego gangu ----------

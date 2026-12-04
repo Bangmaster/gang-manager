@@ -4,6 +4,7 @@ import { withProtectedOperation } from "./versionGuard";
 import { wolajGeminiObraz, nastepnyKlucz } from "./WalkiView";
 import * as L from "./gangiLogika";
 import { GANGI_STYLES } from "./gangiStatsStyles";
+import {odczytJsonGangu,odczytajPartieGangow} from "./gangiOcr";
 
 // ============================================================
 // PORÓWNANIE GANGÓW
@@ -28,7 +29,7 @@ LISTA CZŁONKÓW — każdy wiersz zawiera:
 - nazwa gracza (skopiuj DOKŁADNIE, łącznie z prefiksem gangu i znakami specjalnymi, np. "THC☆Mr☆Burza"); jeśli czcionka jest ozdobna, zapisz najlepiej jak potrafisz
 Ignoruj flagi, napisy BOSS / CPT, czas ostatniej aktywności i grafiki postaci.
 
-Jeśli na screenie widać tylko fragment listy, zwróć tylko widocznych graczy.
+Jeśli na screenie widać tylko fragment listy, zwróć tylko widocznych graczy. Nie wymyślaj brakujących nicków, poziomów ani nagłówków: dla nieczytelnej lub niewidocznej wartości zwróć null. Zachowaj widoczny numer miejsca nawet gdy nick jest nieczytelny.
 
 Zwróć WYŁĄCZNIE JSON (bez markdown), liczby bez spacji:
 {"gang":{"nazwa":"Happy☆Trip Cartel","dywizja":1,"moc":25266,"czlonkow":20,"max":20},"gracze":[{"miejsce":1,"nazwa":"SH2 giermek","poziom":2084}]}`;
@@ -50,31 +51,28 @@ async function plikDoBase64(plik) {
 }
 
 async function odczytajScreen(plik, onProgress) {
-  const base64 = await plikDoBase64(plik);
-  let blad = "";
-  for (let proba = 0; proba < 3; proba++) {
-    try {
-      const odp = await wolajGeminiObraz(PROMPT_GANG, base64);
-      if (!odp.ok) {
-        const t = await odp.text();
-        blad = `Błąd ${odp.status}: ${String(t).slice(0, 120)}`;
-        nastepnyKlucz();
-        if (proba < 2) { onProgress?.(`${blad} — ponawiam za 8 s...`); await czekaj(8000); }
-        continue;
+  let base64;
+  try{base64=await plikDoBase64(plik);}catch{throw Error("Nie można otworzyć obrazu. Wybierz poprawny screen.");}
+  let blad;
+  for(let proba=0;proba<3;proba++){
+    let retry=true;
+    try{
+      const odp=await wolajGeminiObraz(PROMPT_GANG,base64,"gangi-ocr");
+      if(!odp.ok){
+        retry=odp.status===429||odp.status===408||odp.status>=500;
+        throw Error(odp.status===429?"Limit odczytów Gemini.":"Usługa OCR zwróciła błąd HTTP "+odp.status+".");
       }
-      const dane = await odp.json();
-      let tekst = (dane.candidates?.[0]?.content?.parts?.[0]?.text || "").trim();
-      tekst = tekst.replace(/^```json/i, "").replace(/^```/, "").replace(/```$/, "").trim();
-      const wynik = JSON.parse(tekst);
-      nastepnyKlucz();
-      return wynik;
-    } catch (e) {
-      blad = e.message;
-      nastepnyKlucz();
-      if (proba < 2) { onProgress?.(`Błąd odczytu (${blad}) — ponawiam za 8 s...`); await czekaj(8000); }
-    }
+      let dane;
+      try{dane=await odp.json();}catch{throw Error("Nie udało się odczytać odpowiedzi serwera.");}
+      return odczytJsonGangu(dane);
+    }catch(e){
+      blad=e;
+      if(!retry||proba===2)break;
+      onProgress?.(e.message+" Ponawiam za 8 s ("+(proba+2)+"/3).");
+      await czekaj(8000);
+    }finally{nastepnyKlucz();}
   }
-  throw new Error(blad || "Nie udało się odczytać screena");
+  throw blad||Error("Nie udało się odczytać screena.");
 }
 
 const fmt = (n) => (n == null || Number.isNaN(n) ? "—" : Math.round(n).toLocaleString("pl-PL"));
@@ -141,7 +139,7 @@ function PodgladStanu({ podglad, setPodglad, gangi, onZapisz, onAnuluj, zapisuje
   const kontrola = useMemo(() => L.sprawdzSnapshot({ moc: Number(podglad.moc) || null, liczba: Number(podglad.liczba) || null, gracze: podglad.gracze }, poprzedni), [podglad.moc, podglad.liczba, podglad.gracze, poprzedni]);
   const ustaw = (zmiany) => setPodglad((p) => ({ ...p, ...zmiany }));
   const ustawGracza = (idx, zmiany) => ustaw({ gracze: podglad.gracze.map((g, i) => (i === idx ? { ...g, ...zmiany } : g)) });
-  const mozeZapisac = podglad.nazwa.trim() && L.dataNaTs(podglad.data) && podglad.gracze.length > 0 && (kontrola.bledy.length === 0 || mimoBledow);
+  const mozeZapisac = podglad.nazwa.trim() && L.dataNaTs(podglad.data) && podglad.gracze.length > 0 && kontrola.blokady.length===0 && (kontrola.bledy.length === 0 || mimoBledow);
 
   return (
     <div style={{ ...karta, border: "1px solid #4db8ff66" }}>
@@ -178,6 +176,7 @@ function PodgladStanu({ podglad, setPodglad, gangi, onZapisz, onAnuluj, zapisuje
       <div style={{ fontSize: 12, margin: "6px 0", color: kontrola.zgodnaSuma === true ? "#0c6" : kontrola.zgodnaSuma === false ? "#f55" : "#fa0" }}>
         Suma poziomów graczy: <b>{fmt(kontrola.sumaLvl)}</b>{podglad.moc ? <> · moc w nagłówku: <b>{fmt(Number(podglad.moc))}</b> {kontrola.zgodnaSuma ? "✅ zgadza się" : "❌ różnica " + znak(kontrola.sumaLvl - Number(podglad.moc)) + fmt(Math.abs(kontrola.sumaLvl - Number(podglad.moc)))}</> : null}
       </div>
+      {kontrola.blokady.map((b,i)=><div role="alert" key={"block"+i} style={{fontSize:12,color:"#ff7777",marginBottom:4}}>⛔ {b}</div>)}
       {kontrola.bledy.map((b, i) => <div key={i} style={{ fontSize: 11, color: "#f55", marginBottom: 3 }}>❌ {b}</div>)}
       {kontrola.ostrzezenia.map((b, i) => <div key={i} style={{ fontSize: 11, color: "#fa0", marginBottom: 3 }}>⚠️ {b}</div>)}
       <div style={{ overflowX: "auto", marginTop: 8 }}>
@@ -187,7 +186,7 @@ function PodgladStanu({ podglad, setPodglad, gangi, onZapisz, onAnuluj, zapisuje
             {podglad.gracze.map((g, i) => (
               <tr key={i} style={{ background: kontrola.podejrzane.has(g.m) ? "rgba(255,170,0,0.12)" : "transparent" }}>
                 <td style={{ padding: 3, color: "#888" }}>{g.m}</td>
-                <td><input value={g.n} onChange={(e) => ustawGracza(i, { n: e.target.value })} style={{ ...pole, width: "100%", minWidth: 130 }} /></td>
+                <td><input aria-label={"Nick gracza "+g.m} aria-invalid={!g.n.trim()} placeholder="Uzupełnij nick" value={g.n} onChange={(e) => ustawGracza(i, { n: e.target.value })} style={{ ...pole, width: "100%", minWidth: 130, ...(!g.n.trim()?{border:"2px solid #f55"}:{}) }} /></td>
                 <td><input type="number" value={g.l} onChange={(e) => ustawGracza(i, { l: parseInt(e.target.value) || 0 })} style={{ ...pole, width: 80 }} /></td>
                 <td><button onClick={() => ustaw({ gracze: podglad.gracze.filter((_, k) => k !== i) })} style={{ background: "none", border: "none", color: "#f5544488", cursor: "pointer" }}>🗑</button></td>
               </tr>
@@ -196,7 +195,7 @@ function PodgladStanu({ podglad, setPodglad, gangi, onZapisz, onAnuluj, zapisuje
         </table>
       </div>
       <button onClick={() => ustaw({ gracze: [...podglad.gracze, { m: podglad.gracze.length + 1, n: "", l: 0 }] })} style={{ ...przycisk("150,150,150"), marginTop: 6, padding: "4px 10px" }}>+ dodaj gracza</button>
-      {kontrola.bledy.length > 0 && (
+      {kontrola.bledy.length > 0 && kontrola.blokady.length===0 && (
         <label style={{ fontSize: 11, color: "#fa0", display: "block", marginTop: 10 }}>
           <input type="checkbox" checked={mimoBledow} onChange={(e) => setMimoBledow(e.target.checked)} /> Zapisz mimo błędów (wiem, że dane mogą być niepełne)
         </label>
@@ -507,6 +506,8 @@ function GangiSezon({ isAdmin, canReview, sezon, archiwalny, subscriptions, wido
   const [gotowe, setGotowe] = useState(false);
   const [blad, setBlad] = useState("");
   const [pliki, setPliki] = useState([]);
+  const [odczytyCache,setOdczytyCache]=useState([]);
+  const [bledyOcr,setBledyOcr]=useState([]);
   const [analizuje, setAnalizuje] = useState(false);
   const [postep, setPostep] = useState("");
   const [podglad, setPodglad] = useState(null);
@@ -542,30 +543,27 @@ function GangiSezon({ isAdmin, canReview, sezon, archiwalny, subscriptions, wido
   const dystanse=useMemo(()=>Object.fromEntries(wiersze.filter(w=>nasz&&!w.g.nasz).map(w=>[w.g.id,L.dystansDoRywala(nasz.g,w.g,odTs)])),[wiersze,nasz,odTs]);
 
   const analizuj = async () => {
-    if (!isAdmin || !gotowe || !pliki.length) return;
-    setAnalizuje(true);
-    const odczyty = [];
-    const uwagi = [];
-    for (let i = 0; i < pliki.length; i++) {
-      setPostep(`🤖 Czytam screen ${i + 1} z ${pliki.length}...`);
-      try { odczyty.push(await odczytajScreen(pliki[i], setPostep)); }
-      catch (e) { uwagi.push(`Nie udało się odczytać screena ${i + 1} (${pliki[i].name}): ${e.message}`); }
-    }
-    setPostep("");
-    setAnalizuje(false);
-    if (!odczyty.length) { alert("❌ Nie udało się odczytać żadnego screena.\n" + uwagi.join("\n")); return; }
-    const scal = L.scalOdczyty(odczyty);
-    const istn = L.znajdzGang(gangi, scal.nazwa);
-    setPodglad({
-      gangId: istn ? istn.id : "nowy", nazwa: istn ? istn.nazwa : scal.nazwa, nasz: false,
-      data: L.dzisiajISO(), moc: scal.moc, liczba: scal.liczba, dywizja: scal.dywizja,
-      gracze: scal.gracze, uwagi: [...uwagi, ...scal.uwagi],
-    });
-    setPliki([]);
+    if (!isAdmin || !gotowe || !pliki.length || analizuje) return;
+    setAnalizuje(true);setBledyOcr([]);
+    try{
+      const {odczyty,bledy}=await odczytajPartieGangow(pliki,odczytyCache,odczytajScreen,setPostep);
+      setOdczytyCache(odczyty);setBledyOcr(bledy);
+      if(bledy.length)return; // Never review/save only the successful part of a failed batch.
+      const scal=L.scalOdczyty(odczyty);
+      const istn=L.znajdzGang(gangi,scal.nazwa);
+      setPodglad({
+        gangId:istn?istn.id:"nowy",nazwa:istn?istn.nazwa:scal.nazwa,nasz:false,
+        data:L.dzisiajISO(),moc:scal.moc,liczba:scal.liczba,dywizja:scal.dywizja,
+        gracze:scal.gracze,uwagi:scal.uwagi,
+      });
+      setPliki([]);setOdczytyCache([]);
+    }catch(e){setBledyOcr([{i:null,komunikat:"Nie udało się przygotować odczytu. Wybierz screeny ponownie."}]);}
+    finally{setPostep("");setAnalizuje(false);}
   };
 
   const zapisz = async (kontrola) => {
-    if (!isAdmin || !gotowe || zapisuje) return;
+    if (!isAdmin || !gotowe || zapisuje || !podglad) return;
+    if(L.sprawdzSnapshot({moc:Number(podglad.moc)||null,liczba:Number(podglad.liczba)||null,gracze:podglad.gracze}).blokady.length){alert("Uzupełnij brakujące nicki i poziomy.");return;}
     setZapisuje(true);
     const istn = podglad.gangId !== "nowy" ? gangi[podglad.gangId] : null;
     const ts = L.dataNaTs(podglad.data);
@@ -633,12 +631,13 @@ function GangiSezon({ isAdmin, canReview, sezon, archiwalny, subscriptions, wido
         <div style={karta}>
           <div style={{ fontSize: 13, fontWeight: "bold", color: "#4db8ff", marginBottom: 6 }}>📤 Nowe zdjęcie stanu gangu</div>
           <div style={{ fontSize: 11, color: "var(--muted)", marginBottom: 8 }}>Wgraj 2–3 screeny jednego gangu (miejsca 1–20 w całości). Kolejność dowolna.</div>
-          <input type="file" accept="image/*" multiple disabled={analizuje} onChange={(e) => setPliki([...e.target.files])}
+          <input type="file" accept="image/*" multiple disabled={analizuje} onChange={(e) => {setPliki([...e.target.files]);setOdczytyCache([]);setBledyOcr([]);}}
             style={{ width: "100%", padding: 8, background: "var(--card-solid)", border: "1px solid #333", borderRadius: 6, color: "#fff", fontSize: 12, boxSizing: "border-box" }} />
           <button onClick={analizuj} disabled={!pliki.length || analizuje} style={{ ...przycisk("77,184,255", !pliki.length || analizuje), width: "100%", marginTop: 8 }}>
-            {analizuje ? "⏳ Analizuję..." : `🤖 Odczytaj ${pliki.length || ""} ${pliki.length === 1 ? "screen" : "screeny"}`}
+            {analizuje ? "⏳ Analizuję..." : bledyOcr.length ? "🔄 Ponów nieudane odczyty" : `🤖 Odczytaj ${pliki.length || ""} ${pliki.length === 1 ? "screen" : "screeny"}`}
           </button>
-          {postep && <div style={{ fontSize: 11, color: "#4db8ff", marginTop: 6 }}>{postep}</div>}
+          {postep && <div role="status" style={{ fontSize: 11, color: "#4db8ff", marginTop: 6 }}>{postep}</div>}
+          {bledyOcr.length>0&&<div role="alert" style={{fontSize:12,color:"#ff7777",marginTop:8}}>Zachowano {odczytyCache.filter(Boolean).length} z {pliki.length} odczytów. Ponów tylko nieudane screeny lub wybierz pliki od nowa.{bledyOcr.map((b,i)=><div key={i}>{b.i===null?"":("Screen "+(b.i+1)+": ")}{b.komunikat}</div>)}</div>}
         </div>
       )}
 

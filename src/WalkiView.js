@@ -27,11 +27,11 @@ function nastepnyKlucz() { kluczIdx = (kluczIdx + 1) % 5; }
 
 // Wysyła prompt + obraz na serwer. Zwraca obiekt podobny do Response:
 // { ok, status, text(), json() } — przy błędzie text() zawiera JSON błędu Google (jeśli się da)
-async function wolajGeminiObraz(prompt, base64) {
+async function wolajGeminiObraz(prompt, base64, tryb) {
   const r = await fetch("/api/gemini", {
     method: "POST",
     headers: { "Content-Type": "application/json" },
-    body: JSON.stringify({ prompt, base64, mimeType: "image/jpeg", kluczIdx }),
+    body: JSON.stringify({ prompt, base64, mimeType: "image/jpeg", kluczIdx, ...(tryb?{tryb}:{}) }),
   });
   if (r.ok) return r;
   let surowy = "";
