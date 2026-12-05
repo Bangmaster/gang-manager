@@ -3405,7 +3405,7 @@ export function EdycjaTalii({talie,zapisz,talieEvent=[],eventEpoch="legacy",tylk
   );
 }
 
-function EdycjaCzlonkow({czlonkowie,zapisz}) {
+export function EdycjaCzlonkow({czlonkowie,zapisz}) {
   const zapiszKrag = (id, krag) => zapisz(czlonkowie.map(c => c.id===id ? {...c, krag: parseInt(krag)||1} : c));
   const zapiszKragEvent = (id, krag) => zapisz(czlonkowie.map(c => c.id===id ? {...c, kragEvent: parseInt(krag)||1} : c));
   const [nowyNick,setNowyNick]=useState("");
@@ -3418,7 +3418,8 @@ function EdycjaCzlonkow({czlonkowie,zapisz}) {
     setNowyNick("");
   };
   const usun=id=>{
-    if(!window.confirm("Usunąć?")) return;
+    const c=czlonkowie.find(x=>x.id===id);
+    if(!c||!window.confirm("Usunąć "+c.nazwa+" z aktualnego składu?")) return;
     zapisz(czlonkowie.filter(c=>c.id!==id));
   };
   const zapiszN=id=>{
@@ -3450,57 +3451,31 @@ function EdycjaCzlonkow({czlonkowie,zapisz}) {
       {czlonkowie.map((c,i)=>{
         const ranga=rangaDla(i);
         return (
-          <div key={c.id} style={{display:"flex",alignItems:"center",gap:6,padding:"7px 0",borderBottom:"1px solid #12122a"}}>
-            {/* Przyciski góra/dół */}
-            <div style={{display:"flex",flexDirection:"column",gap:1}}>
-              <button onClick={()=>przesun(i,-1)} disabled={i===0} style={{padding:"0 5px",background:"none",border:"none",color:i===0?"#222":"var(--muted)",cursor:i===0?"default":"pointer",fontSize:10,lineHeight:1.2}}>▲</button>
-              <button onClick={()=>przesun(i,1)} disabled={i===czlonkowie.length-1} style={{padding:"0 5px",background:"none",border:"none",color:i===czlonkowie.length-1?"#222":"var(--muted)",cursor:i===czlonkowie.length-1?"default":"pointer",fontSize:10,lineHeight:1.2}}>▼</button>
+          <div key={c.id} className="family-member-card" style={{minWidth:0,padding:"10px 0",borderBottom:"1px solid #33334a"}}>
+            <div className="family-member-identity" style={{display:"grid",gridTemplateColumns:"22px 24px minmax(0,1fr) auto",alignItems:"center",gap:5,marginBottom:8}}>
+              <span style={{color:"var(--muted)",fontSize:11}}>{i+1}.</span><span title={ranga.nazwa}>{ranga.ikona}</span>
+              <strong style={{minWidth:0,overflowWrap:"anywhere",color:"var(--text)",fontSize:13}}>{c.nazwa}</strong>
+              <span style={{fontSize:10,color:"#c5bdac"}}>{ranga.nazwa}</span>
             </div>
-            {/* Ranga */}
-            <span title={ranga.nazwa} style={{fontSize:14,width:20,textAlign:"center"}}>{ranga.ikona}</span>
-            <span style={{fontSize:11,color:"#555",width:20}}>{i+1}.</span>
-            {edytujId===c.id?(
-              <>
-                <input value={tempNazwa} onChange={e=>setTempNazwa(e.target.value)} onKeyDown={e=>e.key==="Enter"&&zapiszN(c.id)}
-                  style={{flex:1,padding:"5px 8px",background:"var(--card-solid)",border:"1px solid #ffd700",borderRadius:5,color:"#fff",fontSize:13}}/>
-                <button onClick={()=>zapiszN(c.id)} style={{padding:"5px 10px",background:"var(--accent)",border:"none",borderRadius:5,cursor:"pointer",fontSize:12,color:"#000",fontWeight:"bold"}}>OK</button>
-              </>
-            ):(
-              <>
-                <span style={{flex:1,fontSize:13,color:"var(--text)"}}>{c.nazwa}</span>
-                {(c.krag||1) > 1 && (
-                  <span style={{fontSize:10,padding:"1px 6px",background:"rgba(138,43,226,0.2)",border:"1px solid #8a2be255",borderRadius:10,color:"#da70d6",fontWeight:"bold"}}>
-                    K{c.krag||1}
-                  </span>
-                )}
-                <span style={{fontSize:10,color:"#555"}}>{ranga.nazwa}</span>
-                {/* Selector kręgu */}
-                <select value={c.krag||1} onChange={e=>zapiszKrag(c.id,e.target.value)}
-                  style={{padding:"2px 4px",background:"var(--card-solid)",border:"1px solid #333",borderRadius:4,color:"#aaa",fontSize:10,cursor:"pointer"}}>
-                  <option value={1}>K1</option>
-                  <option value={2}>K2</option>
-                  <option value={3}>K3</option>
-                  <option value={4}>K4</option>
-                  <option value={5}>K5</option>
-                </select>
-                {/* Krąg w evencie (osobny od zwykłych kart) */}
-                <select value={c.kragEvent||1} onChange={e=>zapiszKragEvent(c.id,e.target.value)} title="Krąg w evencie"
-                  style={{padding:"2px 4px",background:"var(--card-solid)",border:"1px solid #00e67655",borderRadius:4,color:"#00e676",fontSize:10,cursor:"pointer"}}>
-                  <option value={1}>🎉K1</option>
-                  <option value={2}>🎉K2</option>
-                  <option value={3}>🎉K3</option>
-                </select>
-                <button onClick={()=>{setEdytujId(c.id);setTempNazwa(c.nazwa);}} style={{padding:"3px 8px",background:"rgba(255,215,0,0.08)",border:"1px solid #b8860b33",borderRadius:5,color:"#b8860b",cursor:"pointer",fontSize:11}}>✏️</button>
-                <button onClick={()=>usun(c.id)} style={{padding:"3px 8px",background:"rgba(255,50,50,0.08)",border:"1px solid #f5544433",borderRadius:5,color:"#f5544488",cursor:"pointer",fontSize:11}}>🗑</button>
-              </>
-            )}
+            {edytujId===c.id?<div style={{display:"grid",gridTemplateColumns:"minmax(0,1fr) auto auto",gap:5}}>
+              <input aria-label={"Nowy nick "+c.nazwa} value={tempNazwa} onChange={e=>setTempNazwa(e.target.value)} onKeyDown={e=>e.key==="Enter"&&zapiszN(c.id)} style={{minWidth:0,width:"100%",boxSizing:"border-box",padding:6,background:"var(--card-solid)",border:"1px solid #ffd700",borderRadius:5,color:"#fff",fontSize:13}}/>
+              <button onClick={()=>zapiszN(c.id)} style={{minHeight:44,color:"#ffd700",background:"#302719",border:"1px solid #655334",borderRadius:5}}>OK</button>
+              <button onClick={()=>setEdytujId(null)} style={{minHeight:44,color:"#ddd",background:"#292932",border:"1px solid #555",borderRadius:5}}>Anuluj</button>
+            </div>:<div className="family-member-controls" style={{display:"grid",gridTemplateColumns:"minmax(0,1fr) minmax(0,1fr) 44px 44px",gap:5,alignItems:"stretch"}}>
+              <label style={{display:"grid",gap:3,minWidth:0,fontSize:10,color:"#c5bdac"}}>Krąg<select aria-label={"Krąg "+c.nazwa} value={c.krag||1} onChange={e=>zapiszKrag(c.id,e.target.value)} style={{width:"100%",minWidth:0,minHeight:44,boxSizing:"border-box",background:"var(--card-solid)",border:"1px solid #655334",borderRadius:5,color:"#da70d6",fontSize:13}}>{[1,2,3,4,5].map(k=><option key={k} value={k}>K{k}</option>)}</select></label>
+              <label style={{display:"grid",gap:3,minWidth:0,fontSize:10,color:"#c5bdac"}}>Event<select aria-label={"Krąg event "+c.nazwa} value={c.kragEvent||1} onChange={e=>zapiszKragEvent(c.id,e.target.value)} style={{width:"100%",minWidth:0,minHeight:44,boxSizing:"border-box",background:"var(--card-solid)",border:"1px solid #00e67655",borderRadius:5,color:"#00e676",fontSize:13}}>{[1,2,3].map(k=><option key={k} value={k}>🎉K{k}</option>)}</select></label>
+              <button aria-label={"Edytuj "+c.nazwa} onClick={()=>{setEdytujId(c.id);setTempNazwa(c.nazwa);}} style={{alignSelf:"end",height:44,minWidth:0,background:"#302719",border:"1px solid #655334",borderRadius:5,color:"#e5c27b",cursor:"pointer"}}>✏️</button>
+              <button aria-label={"Usuń "+c.nazwa} onClick={()=>usun(c.id)} style={{alignSelf:"end",height:44,minWidth:0,background:"#351b21",border:"1px solid #a34a4a",borderRadius:5,color:"#ff8585",cursor:"pointer"}}>🗑</button>
+              <button aria-label={"Przesuń w górę "+c.nazwa} onClick={()=>przesun(i,-1)} disabled={i===0} style={{minHeight:44,background:"#211e18",border:"1px solid #655334",borderRadius:5,color:i===0?"#666":"#e5c27b"}}>▲ Góra</button>
+              <button aria-label={"Przesuń w dół "+c.nazwa} onClick={()=>przesun(i,1)} disabled={i===czlonkowie.length-1} style={{minHeight:44,background:"#211e18",border:"1px solid #655334",borderRadius:5,color:i===czlonkowie.length-1?"#666":"#e5c27b"}}>▼ Dół</button>
+            </div>}
           </div>
         );
       })}
       <div style={{display:"flex",gap:8,marginTop:14}}>
         <input value={nowyNick} onChange={e=>setNowyNick(e.target.value)} placeholder="Nick nowego członka"
           onKeyDown={e=>e.key==="Enter"&&dodaj()}
-          style={{flex:1,padding:"8px 10px",background:"var(--card-solid)",border:"1px solid #333",borderRadius:6,color:"#fff",fontSize:13}}/>
+          style={{flex:1,minWidth:0,padding:"8px 10px",background:"var(--card-solid)",border:"1px solid #333",borderRadius:6,color:"#fff",fontSize:13}}/>
         <button onClick={dodaj} style={{padding:"8px 16px",background:"rgba(0,200,100,0.12)",border:"1px solid #0c655",borderRadius:6,color:"#0c6",cursor:"pointer",fontWeight:"bold",fontSize:13}}>+ Dodaj</button>
       </div>
       <div style={{marginTop:14,padding:10,background:"rgba(0,0,0,0.2)",borderRadius:8}}>

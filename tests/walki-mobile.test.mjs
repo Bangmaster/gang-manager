@@ -125,6 +125,10 @@ test("WALKI mobile cards, ranking and admin/member permissions fit 320, 360, 393
    await page.screenshot({path:"test-results/walki-member-"+width+"-"+cssMode+".png",fullPage:true});
    assert.deepEqual(errors,[]);
    console.log("WALKI member mobile read-only PASS: "+width+"px");
+   await page.goto(base+"/?view=members");const members=page.locator(".family-member-card");assert.equal(await members.count(),20);
+   const long=members.last();const del=long.getByRole("button",{name:/Usuń/});assert.ok(await del.isVisible());assert.ok(await del.evaluate(e=>{const r=e.getBoundingClientRect();return r.left>=0&&r.right<=innerWidth&&r.width>=44&&r.height>=44;}));
+   assert.ok(await page.evaluate(()=>document.documentElement.scrollWidth<=innerWidth+1));await long.getByRole("combobox",{name:/Krąg event/}).selectOption("2");assert.equal(await long.getByRole("combobox",{name:/Krąg event/}).inputValue(),"2");
+   page.once("dialog",d=>d.accept());await del.click();assert.equal(await members.count(),19);assert.deepEqual(errors,[]);
    await page.close();
   }
  }finally{if(browser)await browser.close();await new Promise(r=>server.close(r));}
