@@ -15,14 +15,16 @@ test("WALKI mobile cards, ranking and admin/member permissions fit 320, 360, 393
   browser=await chromium.launch();
   const base="http://127.0.0.1:"+server.address().port;
   await mkdir("test-results",{recursive:true});
-  for(const width of [320,360,393,430]){
+  for(const width of [320,360,393,430])for(const cssMode of ["normal","blocked"]){
    const page=await browser.newPage({viewport:{width,height:800},deviceScaleFactor:1,isMobile:true,hasTouch:true,serviceWorkers:"block"});
-   await page.route("**/*",route=>route.request().url().startsWith(base+"/")?route.continue():route.abort());
+   let blocked=0;await page.route("**/*",route=>{if(!route.request().url().startsWith(base+"/"))return route.abort();if(cssMode==="blocked"&&route.request().resourceType()==="stylesheet"){blocked++;return route.abort();}return route.continue();});
    const errors=[];page.on("pageerror",e=>errors.push(e.message));
    await page.goto(base);
    await page.getByRole("button",{name:/Historia \(2\)/}).click();
    const win=page.locator(".family-battle-win"),loss=page.locator(".family-battle-loss");
    await win.waitFor();await loss.waitFor();
+   assert.equal(await page.locator("style[data-family-walki-styles]").count(),1);if(cssMode==="blocked")assert.ok(blocked>0);
+   for(const card of [win,loss]){const style=await card.evaluate(e=>{const q=s=>e.querySelector(s),r=s=>q(s).getBoundingClientRect();return {duel:getComputedStyle(q(".family-battle-duel")).display,podium:getComputedStyle(q(".family-battle-podium")).display,crest:r(".family-battle-art-crest").width,medal:r(".family-battle-art-medal").width,star:getComputedStyle(q(".family-battle-star")).backgroundColor};});assert.equal(style.duel,"grid");assert.equal(style.podium,"grid");assert.ok(style.crest<=65&&style.crest>0);assert.ok(style.medal<=55&&style.medal>0);assert.equal(style.star,"rgba(0, 0, 0, 0)");}
    assert.match(await win.locator(".family-battle-opponent").innerText(),/vs H_T/);
    assert.equal(await win.locator(".family-battle-number").innerText(),"Walka #29");
    assert.match(await loss.locator(".family-battle-opponent").innerText(),/BardzoDługaNazwaPrzeciwnika/);
@@ -75,7 +77,7 @@ test("WALKI mobile cards, ranking and admin/member permissions fit 320, 360, 393
    assert.equal(await win.locator(".family-battle-level-grid").evaluate(e=>getComputedStyle(e).gridTemplateColumns.split(" ").length),1);
    const checkbox=win.getByRole("checkbox",{name:"Sprawdzono poziom MarTur"});
    await checkbox.check();assert.equal(await checkbox.isChecked(),true);await fit();
-   await page.screenshot({path:"test-results/walki-"+width+".png",fullPage:true});
+   await page.screenshot({path:"test-results/walki-"+width+"-"+cssMode+".png",fullPage:true});
    await win.getByRole("button",{name:"Anuluj"}).click();
    assert.equal(await win.locator(".family-battle-level-row").count(),0);
    assert.deepEqual(errors,[]);
@@ -120,7 +122,7 @@ test("WALKI mobile cards, ranking and admin/member permissions fit 320, 360, 393
    await loss.locator(".family-battle-details-toggle").click();
    assert.equal(await win.locator(".family-battle-ranking-row").count(),0);
    assert.equal(await loss.locator(".family-battle-ranking-row").count(),19);
-   await page.screenshot({path:"test-results/walki-member-"+width+".png",fullPage:true});
+   await page.screenshot({path:"test-results/walki-member-"+width+"-"+cssMode+".png",fullPage:true});
    assert.deepEqual(errors,[]);
    console.log("WALKI member mobile read-only PASS: "+width+"px");
    await page.close();

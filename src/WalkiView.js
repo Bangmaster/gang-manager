@@ -3,7 +3,7 @@ import { withProtectedOperation, setBattleDraft, measurePerformance, startProtec
 import { dopasujNick, sugestiaNicku, normNick, poziomLiczba, liczbaNieujemna, kontrolaPoziomu, dopasujDrugiOdczyt, opisPoziomu, obszarPoziomow, scalGraczy, scalAktywnosc, statusAktywnosci, dolaczAktywnosc, kontrolaWalki, udzialProcent, formaPieciu, poprawPoziomHistoryczny, frekwencjaDane, przygotujGraczaDoZapisu, aktywnoscDane } from "./walkiQuality";
 import { zapiszAutoBackup } from "./firebase";
 import { naglowekWalki, etykietaPoziomu, wskaznikWalki, herbPrzeciwnika, tloWalki, GANG_ART_PATH } from "./walkiPresentation";
-import "./walkiPresentation.css";
+import { WALKI_PRESENTATION_STYLES } from "./walkiPresentationStyles";
 import { uporzadkujWalki, statystykiWarRoom, pozycjeWspolnychWalk, WAR_RANK_CRITERIA, formatWarDamage, archiveChronology, smartWarRanking, warCommandCenter, premiumWarAwards } from "./walkiSeason";
 import WarSocialReport from "./WarSocialReport";
 import { WarComparison, WarCommand, WarBadge, WarBadgeGallery } from "./WarRoomPremium";
@@ -373,7 +373,8 @@ export default function WalkiView({ czlonkowie, walki, zapiszWalki, isAdmin, arc
   };
 
   return (
-    <div>
+    <div className="family-walki-view">
+      <style data-family-walki-styles>{WALKI_PRESENTATION_STYLES}</style>
       {zoomScreen&&<div role="dialog" aria-modal="true" aria-label="Powiększony screen" style={{position:"fixed",inset:0,zIndex:99999,background:"#090910",display:"flex",flexDirection:"column"}}><div style={{display:"flex",gap:12,alignItems:"center",padding:12,color:"#fff"}}><button onClick={()=>setZoomScale(z=>Math.max(1,z-.5))}>−</button><span>{Math.round(zoomScale*100)}%</span><button onClick={()=>setZoomScale(z=>Math.min(4,z+.5))}>+</button><button autoFocus onClick={()=>setZoomScreen(null)} style={{marginLeft:"auto"}}>Zamknij ✕</button></div><div style={{overflow:"auto",flex:1}}><img src={zoomScreen} alt="Oryginalny screen gry" style={{width:zoomScale*100+"%",maxWidth:"none",display:"block"}}/></div></div>}
       {dirty&&<button disabled={analizujac||analizujacAktywnosc||zapisWalki} onClick={odrzucSzkic} style={{marginBottom:8,color:"#f99",background:"#251818",border:"1px solid #633",borderRadius:6,padding:6}}>Odrzuć niezapisany szkic walki</button>}
       {/* Cofnięcie ostatnio usuniętej walki */}
