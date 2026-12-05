@@ -197,3 +197,12 @@ export function aktywnoscDane(rows=[]){
   }
   return out;
 }
+
+/** A confirmed OCR alias may collapse overlapping rank rows only when both numeric readings agree. */
+export function polaczPotwierdzonyDuplikatRankingu(rows,index,target,roster){
+ const source=rows[index],other=rows.find((g,i)=>i!==index&&g.nazwa===target);
+ const names=new Set(roster.map(c=>c.nazwa));
+ if(!source||!other||!names.has(target)||names.has(source.nazwa)||source.tylkoAktywnosc||other.tylkoAktywnosc||source.konfliktOdczytu||other.konfliktOdczytu)return null;
+ if(liczbaNieujemna(source.obrazenia)===null||liczbaNieujemna(source.tarcze)===null||source.obrazenia!==other.obrazenia||source.tarcze!==other.tarcze)return null;
+ return scalGraczy(rows.map((g,i)=>i===index?{...g,nazwa:target,sugestiaNicku:null}:g));
+}

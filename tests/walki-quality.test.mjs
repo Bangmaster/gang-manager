@@ -157,3 +157,10 @@ test("Time boundary and no data are independent of damage and shields",()=>{
   assert.equal(przygotujGraczaDoZapisu({obrazenia:999,bylNaWalce:true,statusAktywnosci:"mozliwa",minutTemu:0},false).bylNaWalce,null);
   assert.equal(przygotujGraczaDoZapisu({obrazenia:999,statusAktywnosci:"mozliwa",minutTemu:0},false).minutTemu,null);
 });
+
+test("confirmed duplicate rank alias never sums or merges mismatching numbers or activity-only rows",async()=>{
+ const {polaczPotwierdzonyDuplikatRankingu}=await import("data:text/javascript;base64,"+Buffer.from(code).toString("base64"));
+ const known={nazwa:"Krime",obrazenia:100,tarcze:2,poziom:100},unknown={...known,nazwa:"Krimx",poziom:101};
+ const merged=polaczPotwierdzonyDuplikatRankingu([known,unknown],1,"Krime",roster);assert.equal(merged.length,1);assert.equal(merged[0].obrazenia,100);assert.equal(merged[0].poziomNiepewny,true);assert.deepEqual(merged[0].poziomOdczyty,[100,101]);
+ for(const row of [{...unknown,obrazenia:101},{...unknown,tarcze:3},{...unknown,tylkoAktywnosc:true},{...unknown,nazwa:"B4stek"}])assert.equal(polaczPotwierdzonyDuplikatRankingu([known,row],1,"Krime",roster),null);
+});

@@ -1,6 +1,6 @@
 import { useState, useEffect, useRef, useLayoutEffect, useMemo } from "react";
 import { withProtectedOperation, setBattleDraft, measurePerformance, startProtectedBackup } from "./versionGuard";
-import { dopasujNick, sugestiaNicku, normNick, poziomLiczba, liczbaNieujemna, kontrolaPoziomu, dopasujDrugiOdczyt, opisPoziomu, obszarPoziomow, scalGraczy, scalAktywnosc, statusAktywnosci, dolaczAktywnosc, kontrolaWalki, udzialProcent, formaPieciu, poprawPoziomHistoryczny, frekwencjaDane, przygotujGraczaDoZapisu, aktywnoscDane } from "./walkiQuality";
+import { dopasujNick, sugestiaNicku, normNick, poziomLiczba, liczbaNieujemna, kontrolaPoziomu, dopasujDrugiOdczyt, opisPoziomu, obszarPoziomow, scalGraczy, scalAktywnosc, statusAktywnosci, dolaczAktywnosc, kontrolaWalki, udzialProcent, formaPieciu, poprawPoziomHistoryczny, frekwencjaDane, przygotujGraczaDoZapisu, aktywnoscDane, polaczPotwierdzonyDuplikatRankingu } from "./walkiQuality";
 import { zapiszAutoBackup } from "./firebase";
 import { naglowekWalki, etykietaPoziomu, wskaznikWalki, herbPrzeciwnika, tloWalki, GANG_ART_PATH } from "./walkiPresentation";
 import { WALKI_PRESENTATION_STYLES } from "./walkiPresentationStyles";
@@ -266,7 +266,7 @@ export default function WalkiView({ czlonkowie, walki, zapiszWalki, isAdmin, arc
   const [progressMsg, setProgressMsg] = useState("");
 
   const analizuj = () => withProtectedOperation(async () => {
-    if(!pliki.length||analizujac)return;
+    if(!pliki.length||analizujac||analizujacAktywnosc||zapisWalki)return;
     setAnalizujac(true);setWyniki(null);setAktDolaczona(false);setEdytowanyGracz(null);
     try{
       const {rows,errors}=await odczytajWalki(pliki,czlonkowie||[],wszyscyAliasy,false,setProgressMsg);
@@ -285,7 +285,7 @@ export default function WalkiView({ czlonkowie, walki, zapiszWalki, isAdmin, arc
   };
 
   const analizujAktywnosc = () => withProtectedOperation(async () => {
-    if(!plikiAktywnosci.length||analizujacAktywnosc)return;
+    if(!plikiAktywnosci.length||analizujacAktywnosc||analizujac||zapisWalki||!wyniki)return;
     setAnalizujacAktywnosc(true);setAktDolaczona(false);setWynikiAktywnosci(null);
     try{
       const {rows,errors}=await odczytajWalki(plikiAktywnosci,czlonkowie||[],wszyscyAliasy,true,setProgressAkt);
@@ -295,7 +295,8 @@ export default function WalkiView({ czlonkowie, walki, zapiszWalki, isAdmin, arc
   });
 
   const dołączAktywnoscDoWalki = () => {
-    if(!wynikiAktywnosci||!wyniki)return;
+    if(!wynikiAktywnosci||!wyniki||edytowanyGracz!==null||analizujac||analizujacAktywnosc||zapisWalki)return;
+    if(kontrola.obcy.length||kontrola.duplikaty.length){alert("Najpierw popraw nicki i duplikaty w rankingu. Aktywność nie została dołączona.");return;}
     if(liczbaNieujemna(opoznienie)===null){alert("Podaj poprawne opóźnienie screena.");return;}
     const members=new Set((czlonkowie||[]).map(c=>c.nazwa));
     const aktywnosc=scalAktywnosc(wynikiAktywnosci.map(c=>({...c,nazwa:members.has(c.nazwa)?c.nazwa:dopasujNick(c.nazwaOCR||c.nazwa,czlonkowie||[],wszyscyAliasy)})));
@@ -413,9 +414,9 @@ export default function WalkiView({ czlonkowie, walki, zapiszWalki, isAdmin, arc
       {podglad === "ranking" && isAdmin && (
         <>
           <div style={{ background: "rgba(255,215,0,0.06)", border: "1px solid #b8860b33", borderRadius: 8, padding: "10px 14px", marginBottom: 14, fontSize: 12, color: "#ffd700" }}>
-            🎯 <strong>Analiza walki gangu</strong> — wgraj 1-3 screeny rankingu po walce
+            🎯 <strong>1. Ranking walki</strong> — wgraj screeny rankingu po walce
             <div style={{ fontSize: 11, color: "#aaa", marginTop: 4 }}>
-              Jeśli na 1 screenie nie mieszczą się wszyscy gracze, wgraj 2-3 screeny — apka scali graczy automatycznie.
+              Wgraj komplet screenów i kliknij Analizuj. Popraw nicki i duplikaty. Następnie wgraj screeny aktywności, przeanalizuj je, dołącz do rankingu i zapisz walkę. Poziomy są kontrolowane niezależnie w obu źródłach.
             </div>
           </div>
 
@@ -446,7 +447,7 @@ export default function WalkiView({ czlonkowie, walki, zapiszWalki, isAdmin, arc
               placeholder="Nazwa/data walki, np. Walka z 17.05.2026"
               style={{ width: "100%", padding: "8px 10px", background: "#12122a", border: "1px solid #333", borderRadius: 6, color: "#fff", fontSize: 13, marginBottom: 10, boxSizing: "border-box" }} />
 
-            <input type="file" accept="image/*" multiple onChange={handleFiles} disabled={analizujac||zapisWalki}
+            <input type="file" accept="image/*" multiple onChange={handleFiles} disabled={analizujac||analizujacAktywnosc||zapisWalki}
               style={{ width: "100%", padding: 8, background: "#12122a", border: "1px solid #333", borderRadius: 6, color: "#fff", fontSize: 12, marginBottom: 10 }} />
 
             {pliki.length > 0 && (
@@ -455,7 +456,7 @@ export default function WalkiView({ czlonkowie, walki, zapiszWalki, isAdmin, arc
               </div>
             )}
 
-            <button onClick={analizuj} disabled={pliki.length === 0 || analizujac}
+            <button onClick={analizuj} disabled={pliki.length === 0 || analizujac || analizujacAktywnosc || zapisWalki}
               style={{
                 width: "100%", padding: 12,
                 background: pliki.length === 0 || analizujac ? "rgba(255,255,255,0.05)" : "linear-gradient(135deg,#b8860b,#ffd700)",
@@ -478,13 +479,14 @@ export default function WalkiView({ czlonkowie, walki, zapiszWalki, isAdmin, arc
           {/* Sekcja aktywności członków */}
           <div style={{ background: "rgba(0,100,200,0.06)", border: "1px solid #6496ff33", borderRadius: 10, padding: 14, marginBottom: 14 }}>
             <div style={{ fontSize: 13, fontWeight: "bold", color: "#6496ff", marginBottom: 8 }}>
-              👥 Aktywność członków <span style={{ fontSize: 10, color: "#555", fontWeight: "normal" }}>(opcjonalne)</span>
+              👥 2. Aktywność członków <span style={{ fontSize: 10, color: "#555", fontWeight: "normal" }}>(opcjonalne)</span>
             </div>
             <div style={{ fontSize: 11, color: "#555", marginBottom: 10, lineHeight: 1.6 }}>
               Wgraj screeny z zakładki <strong style={{ color: "#aaa" }}>Członkowie</strong> gangu zrobione zaraz po walce.
               Ostatnia aktywność jest wskazówką, nie dowodem udziału w walce (30 min + opóźnienie).
             </div>
 
+            {plikiAktywnosci.length>0&&<button type="button" disabled={analizujac||analizujacAktywnosc||zapisWalki} onClick={()=>handleAktywnosc({target:{files:[]}})} style={{minHeight:44,marginBottom:8,background:"#211a1a",color:"#f99",border:"1px solid #633",borderRadius:6}}>Usuń screeny aktywności</button>}
             {/* Opóźnienie */}
             <div style={{ display: "flex", alignItems: "center", gap: 8, marginBottom: 10 }}>
               <div style={{ fontSize: 11, color: "#aaa", flexShrink: 0 }}>Ile minut po walce robisz screen?</div>
@@ -496,7 +498,7 @@ export default function WalkiView({ czlonkowie, walki, zapiszWalki, isAdmin, arc
               <div style={{ fontSize: 10, color: "#555" }}>min (próg: {30 + (parseInt(opoznienie)||0)} min)</div>
             </div>
 
-            <input type="file" accept="image/*" multiple onChange={handleAktywnosc} disabled={analizujacAktywnosc||zapisWalki}
+            <input type="file" accept="image/*" multiple onChange={handleAktywnosc} disabled={analizujacAktywnosc||analizujac||zapisWalki}
               style={{ width: "100%", padding: 8, background: "#12122a", border: "1px solid #333", borderRadius: 6, color: "#fff", fontSize: 12, marginBottom: 8 }} />
 
             {plikiAktywnosci.length > 0 && (
@@ -505,7 +507,7 @@ export default function WalkiView({ czlonkowie, walki, zapiszWalki, isAdmin, arc
               </div>
             )}
 
-            <button onClick={analizujAktywnosc} disabled={plikiAktywnosci.length === 0 || analizujacAktywnosc}
+            <button onClick={analizujAktywnosc} disabled={plikiAktywnosci.length === 0 || analizujacAktywnosc || analizujac || zapisWalki || !wyniki}
               style={{
                 width: "100%", padding: 10,
                 background: plikiAktywnosci.length === 0 || analizujacAktywnosc ? "rgba(255,255,255,0.05)" : "linear-gradient(135deg,#1a3a8f,#6496ff)",
@@ -541,8 +543,9 @@ export default function WalkiView({ czlonkowie, walki, zapiszWalki, isAdmin, arc
                     </div>
                   ))}
                 </div>
+                {wyniki&&(kontrola.obcy.length>0||kontrola.duplikaty.length>0)&&<p style={{color:"#fa0",fontSize:12}}>Najpierw popraw nierozpoznane nicki i duplikaty w rankingu poniżej.</p>}
                 {wyniki && (
-                  <button onClick={dołączAktywnoscDoWalki} style={{
+                  <button onClick={dołączAktywnoscDoWalki} disabled={!!(kontrola.obcy.length||kontrola.duplikaty.length||edytowanyGracz!==null||analizujac||analizujacAktywnosc||zapisWalki)} style={{
                     width: "100%", padding: 8, background: "rgba(0,200,100,0.15)",
                     border: "1px solid #0c633", borderRadius: 6,
                     color: "#0c6", fontSize: 12, fontWeight: "bold", cursor: "pointer",
@@ -609,6 +612,7 @@ export default function WalkiView({ czlonkowie, walki, zapiszWalki, isAdmin, arc
                 edytowanyGracz={edytowanyGracz}
                 setEdytowanyGracz={setEdytowanyGracz}
                 czlonkowie={czlonkowie||[]} zapamietajAlias={zapamietajAlias}
+                aktywnoscDolaczona={aktDolaczona}
                 onChange={(now) => setWyniki(w => ({ ...w, gracze: now }))}
               />
             </div>
@@ -636,7 +640,7 @@ export default function WalkiView({ czlonkowie, walki, zapiszWalki, isAdmin, arc
   );
 }
 
-function RankingTabelaEdycja({ gracze, edytowanyGracz, setEdytowanyGracz, onChange, czlonkowie=[], zapamietajAlias }) {
+function RankingTabelaEdycja({ gracze, edytowanyGracz, setEdytowanyGracz, onChange, czlonkowie=[], zapamietajAlias, aktywnoscDolaczona=false }) {
   const [tempVal, setTempVal] = useState({});
 
   const fmt = (n) => {
@@ -660,7 +664,8 @@ function RankingTabelaEdycja({ gracze, edytowanyGracz, setEdytowanyGracz, onChan
     const now = [...gracze];
     const g=now[i],nazwa=dopasujNick(tempVal.nazwa,czlonkowie,{},false);
     if(!czlonkowie.some(c=>c.nazwa===nazwa)){alert("Wybierz prawidłowy nick członka.");return;}
-    if(now.some((v,j)=>j!==i&&v.nazwa===nazwa)){alert("Ten członek jest już w rankingu. Usuń błędny duplikat po porównaniu ze screenem.");return;}
+    if(aktywnoscDolaczona&&nazwa!==g.nazwa){alert("Usuń lub ponownie wybierz screeny aktywności przed zmianą nicku, żeby nie przypisać aktywności innej osobie.");return;}
+    if(now.some((v,j)=>j!==i&&v.nazwa===nazwa)){alert("Ten członek jest już w rankingu. Jeśli liczby są zgodne, użyj przycisku Połącz; w przeciwnym razie porównaj oba wpisy ze screenem.");return;}
     const obr=parseLiczbe(tempVal.obrazenia),tarcze=liczbaNieujemna(tempVal.tarcze),lvl=poziomLiczba(tempVal.poziom),lvlAkt=poziomLiczba(tempVal.poziomAkt);
     if(obr===null||tarcze===null||(tempVal.poziom&&!lvl)||(tempVal.poziomAkt&&!lvlAkt)){alert("Sprawdź liczby.");return;}
     if(nazwa!==g.nazwa)zapamietajAlias?.(g.nazwaOCR||g.nazwa,nazwa);
@@ -670,9 +675,16 @@ function RankingTabelaEdycja({ gracze, edytowanyGracz, setEdytowanyGracz, onChan
     setEdytowanyGracz(null);
   };
 
-  const usun = (i) => onChange(gracze.filter((_, idx) => idx !== i));
+  const usun = (i) => {if(aktywnoscDolaczona){alert("Przed usunięciem wiersza usuń lub ponownie wybierz screeny aktywności.");return;}onChange(gracze.filter((_, idx) => idx !== i));};
+  const polacz=(i,target)=>{
+    const next=polaczPotwierdzonyDuplikatRankingu(gracze,i,target,czlonkowie);
+    if(!next){alert("Odczyty obrażeń lub tarcz różnią się. Sprawdź oba wpisy ręcznie.");return;}
+    if(!window.confirm("Połączyć "+gracze[i].nazwa+" z "+target+"? Obrażenia nie zostaną zsumowane."))return;
+    zapamietajAlias?.(gracze[i].nazwaOCR||gracze[i].nazwa,target);onChange(next);setEdytowanyGracz(null);
+  };
 
   const dodajGracza = () => {
+    if(aktywnoscDolaczona){alert("Przed dodaniem gracza usuń lub ponownie wybierz screeny aktywności.");return;}
     const now = [...gracze, { nazwa: "Nowy gracz", poziom: 0, obrazenia: 0, tarcze: 0 }];
     onChange(now);
     setEdytowanyGracz(now.length - 1);
@@ -687,12 +699,15 @@ function RankingTabelaEdycja({ gracze, edytowanyGracz, setEdytowanyGracz, onChan
       {gracze.map((g, i) => {
         const kolor = i === 0 ? "#ffd700" : i === 1 ? "#c0c0c0" : i === 2 ? "#cd7f32" : "#888";
         const edytuje = edytowanyGracz === i;
+        const cel=g.sugestiaNicku;
+        const duplikat=cel&&!czlonkowie.some(c=>c.nazwa===g.nazwa)&&gracze.some((v,j)=>j!==i&&v.nazwa===cel);
         return (
           <div key={i} style={{
             borderLeft: `3px solid ${kolor}`, borderRadius: 6, marginBottom: 4,
             background: edytuje ? "rgba(255,215,0,0.08)" : i < 3 ? `linear-gradient(90deg,${kolor}11,transparent)` : "rgba(255,255,255,0.02)",
             border: edytuje ? `1px solid ${kolor}88` : undefined,
           }}>
+            {duplikat&&!aktywnoscDolaczona&&!edytuje&&<div className="walki-ocr-duplicate" style={{padding:8,color:"#fa0",fontSize:12}}>Możliwy duplikat: {g.nazwa} → {cel} <button type="button" onClick={()=>polacz(i,cel)} style={{display:"block",minHeight:44,color:"#ffd700",background:"#302719",border:"1px solid #8b713d",borderRadius:6,marginTop:4}}>Połącz jako {cel}</button></div>}
             {edytuje ? (
               // TRYB EDYCJI
               <div style={{ padding: "8px 10px" }}>
@@ -741,7 +756,7 @@ function RankingTabelaEdycja({ gracze, edytowanyGracz, setEdytowanyGracz, onChan
                       {g.bylNaWalce===true ? "🟢" : g.bylNaWalce==="U"?"⚠️":"🔴"}
                     </span>
                   )}
-                  {g.nazwa} {g.sugestiaNicku&&<span style={{color:"#fa0",fontSize:11}}>→ {g.sugestiaNicku} (potwierdź)</span>} <span style={{fontSize:10,color:g.poziomNiepewny||g.poziomAktNiepewny?"#fa0":"#888"}}>L{g.poziom??"?"}{g.poziomAkt? " → L"+g.poziomAkt:""}{g.poziomNiepewny||g.poziomAktNiepewny?" ⚠":""}</span><div style={{fontSize:10,color:"#999"}}>{udzialProcent(g.obrazenia||0,total).toFixed(1)}% obrażeń {g.statusAktywnosci&&<span style={{color:g.statusAktywnosci==="mozliwa"?"#0c6":g.statusAktywnosci==="brak_oznak"?"#f55":"#888"}}> · {({mozliwa:"w progu aktywności",brak_oznak:"poza progiem",brak_danych:"brak danych"}[g.statusAktywnosci]||"")} {g.minutTemu!=null?`(${g.minutTemu} min)`:""}</span>}</div>
+                  {g.nazwa} {g.sugestiaNicku&&<span style={{color:"#fa0",fontSize:11}}>→ {g.sugestiaNicku} (potwierdź)</span>} <span style={{fontSize:10,color:g.poziomNiepewny||g.poziomAktNiepewny?"#fa0":"#888"}}>L{g.poziom??"?"}{g.poziomAkt&&g.poziomAkt!==g.poziom? " → L"+g.poziomAkt:""}{g.poziomNiepewny||g.poziomAktNiepewny?" ⚠":""}</span><div style={{fontSize:10,color:"#999"}}>{udzialProcent(g.obrazenia||0,total).toFixed(1)}% obrażeń {g.statusAktywnosci&&<span style={{color:g.statusAktywnosci==="mozliwa"?"#0c6":g.statusAktywnosci==="brak_oznak"?"#f55":"#888"}}> · {({mozliwa:"w progu aktywności",brak_oznak:"poza progiem",brak_danych:"brak danych"}[g.statusAktywnosci]||"")} {g.minutTemu!=null?`(${g.minutTemu} min)`:""}</span>}</div>
                 </span>
                 <span style={{ fontSize: 12, color: "#ffd700", zIndex: 1 }}>🔫 {fmt(g.obrazenia)}</span>
                 <span style={{ fontSize: 12, color: "#87CEEB", minWidth: 40, textAlign: "right", zIndex: 1 }}>🛡️ {g.tarcze}</span>
