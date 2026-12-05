@@ -476,3 +476,62 @@ test("GANGI alias review persists metadata only in active/archived season and re
  assert.equal(await api.zapiszDecyzjeNickow("g","live",false,g,"MAJSTER","MA⚡STER","different"),true);
  const copy=await api.pobierzKopieGangow();assert.equal(copy.aktualny.gangi.g.decyzjeNickow[0].typ,"different");
 });
+
+
+test("SMART BACKUP keeps the ten newest ordinary copies and their paired events, plus protected and legacy sections",async()=>{
+ const backupRef=id=>doc(db,"gang_backupy",id);
+ const put=(id,data)=>setDoc(backupRef(id),data);
+ const normalIds=Array.from({length:38},(_,i)=>"normal-"+i);
+ await Promise.all(normalIds.flatMap((id,i)=>[
+  put(id,{timestamp:i+1,powod:"zapis_walki",main,eventBackupId:id+"_event"}),
+  put(id+"_event",{timestamp:i+1,kind:"event",event})
+ ]));
+ await Promise.all([
+  put("protected-import",{timestamp:1,powod:"przed_importem_skanu",main,eventBackupId:"protected-import_event"}),
+  put("protected-import_event",{timestamp:1,kind:"event",event}),
+  put("protected-restore",{timestamp:2,powod:"przed_przywracaniem",main,eventBackupId:"protected-restore_event",extraBackupIds:{chat:"protected-chat"}}),
+  put("protected-restore_event",{timestamp:2,kind:"event",event}),
+  put("protected-chat",{timestamp:2,kind:"event",section:{wiadomosci:[1]}}),
+  put("legacy",{timestamp:3,main})
+ ]);
+ assert.equal(await api.zapiszAutoBackup("zapis_walki"),true);
+ const all=(await getDocs(collection(db,"gang_backupy"))).docs;
+ const ids=new Set(all.map(d=>d.id));
+ for(const id of ["protected-import","protected-import_event","protected-restore","protected-restore_event","protected-chat"])assert.ok(ids.has(id),id);
+ assert.equal(ids.has("legacy"),false);
+ const ordinary=all.filter(d=>d.get("kind")!=="event"&&!["przed_importem_skanu","przed_przywracaniem"].includes(d.get("powod")));
+ assert.equal(ordinary.length,10);
+ for(let i=0;i<38;i++){
+  assert.equal(ids.has("normal-"+i),i>=29);
+  assert.equal(ids.has("normal-"+i+"_event"),i>=29);
+ }
+ const created=ordinary.find(d=>!normalIds.includes(d.id));assert.ok(created);
+ assert.deepEqual(created.get("main"),main);
+ assert.deepEqual(await read(backupRef(created.get("eventBackupId"))),{timestamp:created.get("timestamp"),kind:"event",event});
+ assert.deepEqual(await read(mainRef),main);assert.deepEqual(await read(eventRef),event);
+});
+
+test("SMART BACKUP safety copy retains every available section and can restore it",async()=>{
+ const sections=[["historia",doc(db,"gang","historia"),{historia:"[]"}],["kalendarz",doc(db,"gang","kalendarz"),{eventy:"[]"}],["taktyka",doc(db,"gang_data","taktyka"),{notatki:"safe"}],["chat",doc(db,"gang_data","chat"),{wiadomosci:[1]}]];
+ await Promise.all(sections.map(([,ref,data])=>setDoc(ref,data)));
+ assert.equal(await api.zapiszAutoBackup("przed_przywracaniem"),true);
+ const [snapshot]=await backups();const d=snapshot.data();
+ assert.deepEqual(Object.keys(d.extraBackupIds).sort(),["chat","historia","kalendarz","taktyka"]);
+ assert.deepEqual(d.main,main);
+ for(const [key,ref,data] of sections){
+  assert.deepEqual((await read(doc(db,"gang_backupy",d.extraBackupIds[key]))).section,data);
+  await setDoc(ref,{changed:true});
+ }
+ await api.przywrocAutoBackup(snapshot.id);
+ for(const [,ref,data] of sections)assert.deepEqual(await read(ref),data);
+ assert.deepEqual(await read(mainRef),main);assert.deepEqual(await read(eventRef),event);
+});
+
+test("SMART BACKUP rejects suspicious default members and leaves existing copies untouched",async()=>{
+ const old=doc(db,"gang_backupy","protected");
+ await setDoc(old,{timestamp:1,powod:"przed_importem_skanu",main});
+ await setDoc(mainRef,{...main,czlonkowie:[{id:1,nazwa:"Osoba 1"}]});
+ assert.equal(await api.zapiszAutoBackup("zapis_walki"),false);
+ const all=await backups();assert.deepEqual(all.map(d=>d.id),["protected"]);
+ assert.deepEqual(await read(old),{timestamp:1,powod:"przed_importem_skanu",main});
+});

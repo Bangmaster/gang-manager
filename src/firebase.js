@@ -378,17 +378,19 @@ export async function zapiszAutoBackup(powod = "auto") {
   const timestamp = Date.now();
   try {
     await runTransaction(db, async tx => {
-      const main = await tx.get(GANG_DOC);
-      const event = await tx.get(EVENT_DOC);
-      if (!main.exists() || czyDomyslneDane(main.data())) throw new Error("Brak wiarygodnych danych głównych.");
-      const extra = [];
-      if (powod === "przed_przywracaniem") {
-        for (const [key, ref] of [["historia", HISTORIA_DOC], ["kalendarz", KALENDARZ_DOC], ["taktyka", TAKTYKA_DOC], ["chat", CHAT_DOC]]) {
-          const snap = await tx.get(ref);
-          if (snap.exists()) extra.push({key, value: snap.data(), ref: doc(db, BACKUP_COL, backupRef.id + "_" + key)});
-        }
-      }
-      tx.set(backupRef, { timestamp, powod, data: new Date(timestamp).toLocaleString("pl-PL"), main: main.data(), eventBackupId: event.exists() ? eventRef.id : null, extraBackupIds: Object.fromEntries(extra.map(x => [x.key, x.ref.id])) });
+      // All reads remain inside the same transaction, before any write.
+      const sections = powod === "przed_przywracaniem"
+        ? [["historia", HISTORIA_DOC], ["kalendarz", KALENDARZ_DOC], ["taktyka", TAKTYKA_DOC], ["chat", CHAT_DOC]]
+        : [];
+      const [main, event, ...extraSnaps] = await Promise.all(
+        [GANG_DOC, EVENT_DOC, ...sections.map(([, ref]) => ref)].map(ref => tx.get(ref))
+      );
+      const mainData = main.exists() ? main.data() : null;
+      if (!mainData || czyDomyslneDane(mainData)) throw new Error("Brak wiarygodnych danych głównych.");
+      const extra = sections.flatMap(([key], i) => extraSnaps[i].exists()
+        ? [{key, value: extraSnaps[i].data(), ref: doc(db, BACKUP_COL, backupRef.id + "_" + key)}]
+        : []);
+      tx.set(backupRef, { timestamp, powod, data: new Date(timestamp).toLocaleString("pl-PL"), main: mainData, eventBackupId: event.exists() ? eventRef.id : null, extraBackupIds: Object.fromEntries(extra.map(x => [x.key, x.ref.id])) });
       if (event.exists()) tx.set(eventRef, { timestamp, kind: "event", event: event.data() });
       for (const x of extra) tx.set(x.ref, {timestamp, kind: "event", section: x.value});
     });
@@ -400,12 +402,26 @@ export async function zapiszAutoBackup(powod = "auto") {
   try {
     const q = query(collection(db, BACKUP_COL), orderBy("timestamp", "desc"));
     const wszystkie = await getDocs(q);
-    const docs = wszystkie.docs.filter(d => d.data().kind !== "event" && !["przed_importem_skanu", "przed_przywracaniem"].includes(d.data().powod));
-    for (const old of docs.slice(MAX_BACKUPOW)) {
+    // Inspect only metadata; avoid decoding every nested main/event payload again.
+    const expired = wszystkie.docs.filter(d => d.get("kind") !== "event" && !["przed_importem_skanu", "przed_przywracaniem"].includes(d.get("powod"))).slice(MAX_BACKUPOW);
+    const deletePairs = async pairs => {
       const batch = writeBatch(db);
-      batch.delete(old.ref);
-      if (old.data().eventBackupId) batch.delete(doc(db, BACKUP_COL, old.data().eventBackupId));
+      for (const old of pairs) {
+        batch.delete(old.ref);
+        const eventId = old.get("eventBackupId");
+        if (eventId) batch.delete(doc(db, BACKUP_COL, eventId));
+      }
       await batch.commit();
+    };
+    // Small groups stay well below the Firestore batch limit; retain atomic pairs.
+    // If a group fails, fall back to the original pair-by-pair cleanup.
+    for (let i = 0; i < expired.length; i += 25) {
+      const group = expired.slice(i, i + 25);
+      try { await deletePairs(group); }
+      catch (error) {
+        if (group.length === 1) throw error;
+        for (const old of group) await deletePairs([old]);
+      }
     }
   } catch (e) { console.warn("Nie udało się usunąć starych kopii:", e); }
   return true;
