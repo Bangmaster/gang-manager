@@ -2,7 +2,7 @@ import test from "node:test";
 import assert from "node:assert/strict";
 import {readFile} from "node:fs/promises";
 const code=await readFile(new URL("../src/versionGuard.js",import.meta.url),"utf8");
-const {needsUpdate,pendingConfirmationWrites,withConfirmationWrite,subscribeConfirmationWrites,createVersionMonitor,withProtectedOperation,setBattleDraft,pendingBattleDrafts,updateMode,canReloadForUpdate}=await import("data:text/javascript;base64,"+Buffer.from(code).toString("base64"));
+const {needsUpdate,pendingConfirmationWrites,withConfirmationWrite,subscribeConfirmationWrites,createVersionMonitor,withProtectedOperation,setBattleDraft,pendingBattleDrafts,updateMode,canReloadForUpdate,startProtectedBackup,measurePerformance,readPerformance}=await import("data:text/javascript;base64,"+Buffer.from(code).toString("base64"));
 const a="12345678-1234-1234-1234-123456789abc",b="abcdefab-1234-1234-1234-123456789abc";
 test("Detects new version, not same or invalid responses",()=>{
   assert.equal(needsUpdate(a,{id:b}),true);
@@ -76,4 +76,52 @@ test("Draft tracking isolates components and releases only their own lock",()=>{
   try{setBattleDraft(a,false);assert.equal(pendingBattleDrafts(),1);assert.equal(canReloadForUpdate(),false);}
   finally{setBattleDraft(a,false);setBattleDraft(b,false);}
   assert.equal(updateMode(false,0,0),"normal");assert.equal(canReloadForUpdate(),true);
+});
+
+ 
+test("Post-save backup does not block the save result but defers app update until settled",async()=>{
+  let endBackup,backup,failures=0;
+  const save=withProtectedOperation(async()=>{
+    backup=startProtectedBackup("test.backup",()=>new Promise(r=>endBackup=r),()=>failures++);
+    assert.equal(pendingConfirmationWrites(),2);
+    return "saved";
+  });
+  assert.equal(await save,"saved");
+  assert.equal(pendingConfirmationWrites(),1);
+  assert.equal(canReloadForUpdate(),false);
+  assert.equal(updateMode(true,pendingConfirmationWrites(),0),"deferred");
+  endBackup(true);
+  assert.equal(await backup,true);
+  assert.equal(pendingConfirmationWrites(),0);
+  assert.equal(canReloadForUpdate(),true);
+  assert.equal(failures,0);
+});
+test("A false or rejected backup reports failure once without turning an acknowledged save into a failure",async()=>{
+  for(const backup of [async()=>false,async()=>{throw Error("offline");}]){
+    let failures=0;
+    assert.equal(await startProtectedBackup("test.failure",backup,()=>failures++),false);
+    assert.equal(failures,1);
+    assert.equal(pendingConfirmationWrites(),0);
+    assert.equal(canReloadForUpdate(),true);
+    assert.equal(readPerformance().at(-1).ok,false);
+  }
+});
+test("Concurrent post-save backups hold the update guard independently",async()=>{
+  let endA,endB;
+  const a=startProtectedBackup("test.a",()=>new Promise(r=>endA=r));
+  const b=startProtectedBackup("test.b",()=>new Promise(r=>endB=r));
+  endA(true);await a;assert.equal(canReloadForUpdate(),false);
+  endB(true);await b;assert.equal(canReloadForUpdate(),true);
+});
+test("Performance diagnostics preserve return values and reject failures, retaining only 20 local entries",async()=>{
+  const value={arbitrary:"not retained"};
+  assert.equal(await measurePerformance("test.value",async()=>value),value);
+  assert.deepEqual(Object.keys(readPerformance().at(-1)).sort(),["label","ms","ok"]);
+  await assert.rejects(measurePerformance("test.error",async()=>{throw Error("fail");}));
+  assert.equal(readPerformance().at(-1).ok,false);
+  for(let i=0;i<24;i++)await measurePerformance("test.ring",async()=>true);
+  assert.equal(readPerformance().length,20);
+  assert.ok(readPerformance().every(x=>x.ok===true&&x.ms>=0));
+  const list=readPerformance();list[0].label="mutated";
+  assert.equal(readPerformance()[0].label,"test.ring");
 });

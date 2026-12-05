@@ -45,3 +45,36 @@ export function updateMode(update,pending,draft){
 }
 export function canReloadForUpdate(){return pendingConfirmationWrites()===0&&pendingBattleDrafts()===0;}
 export function withProtectedOperation(fn){return withConfirmationWrite(fn);}
+
+ 
+// Local diagnostic timings: no player data, network requests or persistent storage.
+const performanceEntries=[];
+const performanceClock=()=>typeof performance!=="undefined"&&typeof performance.now==="function"?performance.now():Date.now();
+export function readPerformance(){return performanceEntries.map(entry=>({...entry}));}
+export async function measurePerformance(label,fn,isOk=()=>true){
+  const start=performanceClock();
+  let ok=false;
+  try{const result=await fn();ok=!!isOk(result);return result;}
+  finally{
+    performanceEntries.push({label,ms:Math.max(0,Math.round(performanceClock()-start)),ok});
+    if(performanceEntries.length>20)performanceEntries.shift();
+  }
+}
+// Register the backup as a separate protected operation before releasing the save.
+// The app's update remains deferred; the saved form need not wait for cleanup.
+export function startProtectedBackup(label,backup,onFailure){
+  return withProtectedOperation(async()=>{
+    const warn=e=>{e.preventDefault();e.returnValue="";};
+    const hasWindow=typeof window!=="undefined";
+    if(hasWindow)window.addEventListener("beforeunload",warn);
+    let ok=false;
+    try{
+      ok=await measurePerformance(label,backup,result=>result===true)===true;
+    }catch(error){console.warn("Nie udało się wykonać kopii zapasowej.",error);}
+    finally{if(hasWindow)window.removeEventListener("beforeunload",warn);}
+    if(!ok){
+      try{onFailure?.();}catch(error){console.warn("Nie udało się wyświetlić ostrzeżenia o kopii.",error);}
+    }
+    return ok;
+  });
+}

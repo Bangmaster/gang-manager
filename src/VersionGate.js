@@ -1,5 +1,5 @@
 import React,{useEffect,useRef,useState} from "react";
-import {buildId,validBuildId,createVersionMonitor,pendingConfirmationWrites,subscribeConfirmationWrites,pendingBattleDrafts,subscribeBattleDrafts,updateMode,canReloadForUpdate} from "./versionGuard";
+import {buildId,validBuildId,createVersionMonitor,pendingConfirmationWrites,subscribeConfirmationWrites,pendingBattleDrafts,subscribeBattleDrafts,updateMode,canReloadForUpdate,readPerformance} from "./versionGuard";
 
 export default function VersionGate({children}){
   const [update,setUpdate]=useState(false);
@@ -10,6 +10,7 @@ export default function VersionGate({children}){
   useEffect(()=>{const off=subscribeBattleDrafts(setDraft);setDraft(pendingBattleDrafts());return off;},[]);
   const [diag,setDiag]=useState({remote:null,checkedAt:null,error:null});
   const [details,setDetails]=useState(false);
+  const [perf,setPerf]=useState([]);
   const content=useRef(null),monitor=useRef(null);
   useEffect(()=>{const off=subscribeConfirmationWrites(setPending);setPending(pendingConfirmationWrites());return off;},[]);
   useEffect(()=>{
@@ -39,7 +40,7 @@ export default function VersionGate({children}){
     return ()=>{m.stop();monitor.current=null;clearInterval(timer);window.removeEventListener("focus",wake);window.removeEventListener("online",wake);window.removeEventListener("pageshow",wake);document.removeEventListener("visibilitychange",wake);document.removeEventListener("resume",wake);};
   },[]);
   useEffect(()=>{if(content.current)content.current.inert=blocking;},[blocking]);
-  const diagnostic=<div style={{fontSize:11,color:"#aaa",overflowWrap:"anywhere",textAlign:"left"}}>Lokalna: {buildId||"brak"}<br/>Serwer: {diag.remote||"brak"}<br/>Ostatnia kontrola: {diag.checkedAt?new Date(diag.checkedAt).toLocaleTimeString():"—"}<br/>{diag.error?"Błąd: "+diag.error:""}<button onClick={()=>monitor.current?.check(true)} style={{display:"block",marginTop:6}}>Sprawdź teraz</button></div>;
+  const diagnostic=<div style={{fontSize:11,color:"#aaa",overflowWrap:"anywhere",textAlign:"left"}}>Lokalna: {buildId||"brak"}<br/>Serwer: {diag.remote||"brak"}<br/>Ostatnia kontrola: {diag.checkedAt?new Date(diag.checkedAt).toLocaleTimeString():"—"}<br/>{diag.error?"Błąd: "+diag.error:""}<button onClick={()=>monitor.current?.check(true)} style={{display:"block",marginTop:6}}>Sprawdź teraz</button><button onClick={()=>setPerf(readPerformance())} style={{display:"block",marginTop:6,minHeight:44}}>Pokaż / odśwież pomiary wydajności</button>{perf.length>0&&<div aria-label="Pomiary wydajności" style={{marginTop:8}}>{[...perf].reverse().map((entry,i)=><div key={i}>{entry.label}: {entry.ms} ms · {entry.ok?"OK":"BŁĄD"}</div>)}</div>}</div>;
   return <>
     <div ref={content} aria-hidden={blocking?true:undefined} style={blocking?{pointerEvents:"none"}:undefined}>{children}</div>
     {!update&&<div style={{position:"relative",background:"#111827",borderRadius:6,color:"#aaa",padding:6,margin:"8px 12px 12px",textAlign:"right"}}><button aria-label="Diagnostyka wersji" onClick={()=>setDetails(x=>!x)} style={{fontSize:12,minHeight:44,background:"transparent",color:"#aaa",border:0}}>ⓘ wersja</button>{details&&diagnostic}</div>}

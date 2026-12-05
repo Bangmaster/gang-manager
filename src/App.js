@@ -3,7 +3,7 @@ import React, { useState, useEffect, useRef, useMemo, startTransition } from "re
 import { createPortal } from "react-dom";
 import "./gangStyles.css";
 import "./gameMirror.css";
-import { withConfirmationWrite, withProtectedOperation } from "./versionGuard";
+import { withConfirmationWrite, withProtectedOperation, measurePerformance, startProtectedBackup } from "./versionGuard";
 import {useEventSnapshot} from "./eventSync";
 import { resetEventAtomowo, epokaEventu, celTaliiSezonowej, polaNagrodTalii, zapiszTalieSezonowa, resetSezonAtomowo, subscribeSezonyGangow, loadGangData, saveGangData, subscribeGangData, setCardField, setStructure, ustawPotwierdzenie, ustawWymianyAktywnej, zapiszRozpiske, logiRozpiski, brakujaceLogiRozpiski, dodajWalkeAtomowo, edytujWalkiAtomowo, setOnline, setOffline, subscribeOnline, zapiszKalendarz, subscribeKalendarz, zapiszLog, subscribeLogi, getFingerprint, pobierzFingerprinty, zapiszFingerprint, zapiszHistorieWymian, pobierzHistorieWymian, subscribeHistoria, obliczLicznikOtrzymanych, zablokujUrządzenie, odblokujUrządzenie, pobierzZablokowane, subscribeZablokowane, zapiszArchiwumWalk, subscribeArchiwumWalk, zapiszWiadomosc, subscribeChat, pobierzPelnyBackup, przywrocPelnyBackup, zapiszAutoBackup, zapiszKartyHurtem, pobierzListeBackupow, przywrocAutoBackup, zapiszPin, sprawdzPin, maPin, resetujPin, pobierzStatusyPinow, registerFCMToken, unregisterFCMToken, onForegroundMessage, loadEventData, setEventCardField, setEventStructure, subscribeEventData } from "./firebase"; // eslint-disable-line no-unused-vars
 import OcrView from "./OcrView";
@@ -2295,7 +2295,8 @@ function WynikView({wersja="v1",talie,czlonkowie,posiadane,duplikaty,typWymiany,
     const aktywniDawcy=czlonkowie.filter(c=>!wylaczoneDawcy.has(c.id));
     const parametry={talie:aktywne,czlonkowie:aktywniCzlonkowie,wszyscyCzlonkowie:aktywniDawcy,posiadane,duplikaty,typWymiany,tryb:trybWymiany,vipKolejka:trybWymiany==="vip"?vipKolejka:[],celowaKolejka:trybWymiany==="celowany"?celowaKolejka:{},ignorujTrudne,historiaWymian,sprawiedliwe,maxKartNaOsobe,limitKartOsoby,paczkiDiament:trybWymiany==="paczki_diament"?paczkiDiament:{}};
     setLiczy(true);
-    policzWymiane(wersja==="v3"?"v3":"v1",parametry)
+    const algorytm=wersja==="v3"?"v3":"v1";
+    measurePerformance("rozpiska.obliczenia."+algorytm,()=>policzWymiane(algorytm,parametry))
       .then(w=>{setHistoriaWyniku([]);setWynik(w);})
       .catch(e=>alert("❌ Nie udało się wygenerować wymiany: "+e.message))
       .finally(()=>setLiczy(false));
@@ -2954,13 +2955,13 @@ function WynikView({wersja="v1",talie,czlonkowie,posiadane,duplikaty,typWymiany,
               potwierdzone: {},
             }));
             try {
-              await zapiszAktywna(aktywna);
+              await measurePerformance("rozpiska.publikacja",()=>zapiszAktywna(aktywna));
             } catch(e) {
               setPublikowanie(false);
               alert("❌ Nie udało się opublikować rozpiski: "+e.message);
               return;
             }
-            zapiszAutoBackup("publikacja_wymiany");
+            void startProtectedBackup("rozpiska.backup",()=>zapiszAutoBackup("publikacja_wymiany"),()=>alert("⚠️ Rozpiska została opublikowana, ale nie udało się wykonać kopii zapasowej. Nie publikuj jej ponownie. Wykonaj kopię w panelu administracyjnym."));
             setPublikowanie(false);
             playSound("gold");
             launchConfetti(1500);

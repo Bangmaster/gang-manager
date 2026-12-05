@@ -1,5 +1,5 @@
 import { useState, useEffect, useRef, useLayoutEffect, useMemo } from "react";
-import { withProtectedOperation, setBattleDraft } from "./versionGuard";
+import { withProtectedOperation, setBattleDraft, measurePerformance, startProtectedBackup } from "./versionGuard";
 import { dopasujNick, sugestiaNicku, normNick, poziomLiczba, liczbaNieujemna, kontrolaPoziomu, dopasujDrugiOdczyt, opisPoziomu, obszarPoziomow, scalGraczy, scalAktywnosc, statusAktywnosci, dolaczAktywnosc, kontrolaWalki, udzialProcent, formaPieciu, poprawPoziomHistoryczny, frekwencjaDane, przygotujGraczaDoZapisu, aktywnoscDane } from "./walkiQuality";
 import { zapiszAutoBackup } from "./firebase";
 import { naglowekWalki, etykietaPoziomu, wskaznikWalki, herbPrzeciwnika, tloWalki, GANG_ART_PATH } from "./walkiPresentation";
@@ -324,9 +324,9 @@ export default function WalkiView({ czlonkowie, walki, zapiszWalki, isAdmin, arc
     blokadaZapisu.current=true;setZapisWalki(true);
     try{
       const walka={id:wyniki.id,nazwa:nazwaWalki.trim(),data:wyniki.dataAnalizy,gracze:wyniki.gracze.map(g=>przygotujGraczaDoZapisu(g,aktDolaczona)),wygrana:wynikWalki,wazna:waznaWalka,wersjaAktywnosci:2,opoznienieAktywnosci:aktDolaczona?liczbaNieujemna(opoznienie):null};
-      const ok=await dodajWalke(walka,noweAliasy);
+      const ok=await measurePerformance("walki.zapis",()=>dodajWalke(walka,noweAliasy),result=>result===true||result==="bez_zmian");
       if(ok!==true&&ok!=="bez_zmian"){alert("Nie zapisano walki. Dane pozostają w formularzu.");return;}
-      await zapiszAutoBackup("zapis_walki");
+      void startProtectedBackup("walki.backup",()=>zapiszAutoBackup("zapis_walki"),()=>alert("⚠️ Walka została zapisana, ale nie udało się wykonać kopii zapasowej. Nie dodawaj walki ponownie. Wykonaj kopię w panelu administracyjnym."));
       podgladURL.forEach(u=>URL.revokeObjectURL(u));podgladAktywnosci.forEach(u=>URL.revokeObjectURL(u));
       setWyniki(null);setPliki([]);setPodgladURL([]);setPlikiAktywnosci([]);setPodgladAktywnosci([]);setWynikiAktywnosci(null);setAktDolaczona(false);setNoweAliasy({});
       setNazwaWalki("");setWynikWalki(null);setWaznaWalka(false);
