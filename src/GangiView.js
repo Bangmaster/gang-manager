@@ -216,19 +216,36 @@ function WeryfikacjaNickow({gang,odTs,roznica,onDecyzja}){
      const before=L.wzrostOrganiczny(gang)?.delta,after=L.wzrostOrganiczny({...gang,decyzjeNickow:proposed})?.delta;
      const action=typ==="same"?"Ta sama osoba":typ==="different"?"Różni gracze":"Cofnij decyzję";
      if(!window.confirm(action+": "+a+" ↔ "+b+"? Decyzja dla całego sezonu tego gangu. Przyrost organiczny: "+fmt(before)+" → "+fmt(after)+" lvl. Oryginalne pomiary bez zmian."))return;
-     setBusy(true);await onDecyzja(a,b,typ);setInfo("Decyzja zapisana. Statystyki przeliczone po synchronizacji.");setOld("");setNext("");
+     setBusy(true);const ok=await onDecyzja(a,b,typ);if(ok===false)throw Error("Dane zmieniły się lub zapis odrzucono.");setInfo("Decyzja zapisana. Statystyki przeliczone po synchronizacji.");setOld("");setNext("");
    }catch(e){setInfo("Nie zapisano decyzji: "+e.message);}finally{setBusy(false);}
  };
- const actions=(a,b)=><div className="gs-review-actions"><button disabled={busy} onClick={()=>submit(a,b,"same")}>Ta sama osoba</button><button disabled={busy} onClick={()=>submit(a,b,"different")}>Różni gracze</button></div>;
+ const actions=(a,b,quick=false)=><div className="gs-review-actions"><button disabled={busy} onClick={()=>submit(a,b,"same")}>{quick?"Potwierdź parę":"Ta sama osoba"}</button><button disabled={busy} onClick={()=>submit(a,b,"different")}>{quick?"Odrzuć parę":"Różni gracze"}</button></div>;
  const evidence=n=>{const h=L.historiaWariantu(gang,n);return h.length?fmtData(h[0].ts)+" · "+fmt(h[0].l)+" → "+fmtData(h[h.length-1].ts)+" · "+fmt(h[h.length-1].l)+" ("+h.length+" odczytów)":"Brak odczytów";};
- if(!roznica.niepewne.length&&!decisions.length&&(!onDecyzja||!events.length))return null;
- return <details className="gs-review" style={{marginBottom:8}}>
+ const showReview=roznica.niepewne.length>0||decisions.length>0||(!!onDecyzja&&events.length>0);
+ const hints=roznica.niepewne.filter(x=>x.typ==="nick");
+ return <>
+   {info&&<div role="status" style={{color:"var(--accent)",overflowWrap:"anywhere"}}>{info}</div>}
+   {(roznica.nowi.length>0||roznica.odeszli.length>0)&&<details style={{marginBottom:8}}>
+            <summary style={{cursor:"pointer",color:"var(--accent)"}}>Zmiany składu: +{roznica.nowi.length} / −{roznica.odeszli.length} (odczyty)</summary>
+            {roznica.nowi.map((x,i)=><div key={"in"+i} style={{color:"#0c6",overflowWrap:"anywhere"}}>+ {fmtData(x.ts)} · {x.n} ({fmt(x.l)}){x.niepewny?" ?":""}</div>)}
+            {roznica.odeszli.map((x,i)=><div key={"out"+i} style={{color:"#f55",overflowWrap:"anywhere"}}>− {fmtData(x.ts)} · {x.n} ({fmt(x.l)}){x.niepewny?" ?":""}</div>)}
+            {hints.length>0&&<div className="gs-review" aria-label="Szybkie dopasowania z rotacji">
+              <strong>Sprawdź sugerowane pary ({hints.length})</strong>
+              {hints.map((x,i)=><div key={i} className="gs-review-item">
+                <small>{fmtData(x.od)} → {fmtData(x.do)} · {x.powod||"możliwa literówka"}</small>
+                <div>{x.a[0]} ({fmt(x.lvlA)}) → {x.b[0]} ({fmt(x.lvlB)})</div>
+                <div>Różnica odczytów: +{fmt(x.lvlB-x.lvlA)} lvl</div>
+                {onDecyzja&&actions(x.a[0],x.b[0],true)}
+              </div>)}
+            </div>}
+            {events.length>0&&<small style={{display:"block",color:"var(--muted)",marginTop:6}}>Pozostałe pary sprawdź ręcznie w sekcji Niepewne dopasowania. Brak sugestii nie oznacza potwierdzonej rotacji.</small>}
+          </details>}
+   {showReview&&<details className="gs-review" style={{marginBottom:8}}>
    <summary>⚠ Niepewne dopasowania ({roznica.niepewne.length}){decisions.length?" · decyzje: "+decisions.length:""}</summary>
    <p>Nie doliczamy wzrostu przez niepotwierdzoną zmianę nicku. Decyzje obowiązują tylko w tym gangu i sezonie. Sprawdź poziomy i historię.</p>
-   {info&&<div role="status">{info}</div>}
    {roznica.niepewne.map((x,i)=><div className="gs-review-item" key={i}>
       <strong>{fmtData(x.od)} → {fmtData(x.do)}</strong>
-      <div>{x.a.join(" / ")} → {x.b.join(" / ")} ({x.typ==="kolizja"?"powielony nick":"możliwa literówka"})</div>
+      <div>{x.a.join(" / ")} → {x.b.join(" / ")} ({x.typ==="kolizja"?"powielony nick":x.powod||"możliwa literówka"})</div>
       {x.typ==="nick"&&<><div>Poziomy: {fmt(x.lvlA)} → {fmt(x.lvlB)}</div><small>{x.a[0]}: {evidence(x.a[0])}</small><small>{x.b[0]}: {evidence(x.b[0])}</small>{onDecyzja&&actions(x.a[0],x.b[0])}</>}
    </div>)}
    {onDecyzja&&events.length>0&&<div className="gs-review-item">
@@ -242,7 +259,8 @@ function WeryfikacjaNickow({gang,odTs,roznica,onDecyzja}){
      <span>{d.nickA} ↔ {d.nickB}: {d.typ==="same"?"ta sama osoba":"różni gracze"}{plan.blokady.includes(d)?" · ⚠ blokada konfliktu":""}</span>
      {onDecyzja&&<button disabled={busy} onClick={()=>submit(d.nickA,d.nickB,"undo")}>Cofnij decyzję</button>}
    </div>)}</div>}
- </details>;
+ </details>}
+ </>;
 }
 
 // ---------- szczegóły jednego gangu ----------
@@ -269,11 +287,6 @@ function SzczegolyGangu({ gang, odTs, isAdmin, onUsunSnapshot, onUsunGang, onOzn
           <div style={{margin:"8px 0",fontWeight:"bold"}}>Przyrost całego gangu: <b style={{color:"#0c6"}}>+{fmt(roznica.wiersze.reduce((sum,r)=>sum+r.delta,0))} lvl</b></div>
           <div style={{fontSize:12,marginBottom:8}}>Wkład obecnego składu: <b>+{fmt(aktualni.reduce((sum,r)=>sum+r.delta,0))} lvl</b></div>
           <div style={{fontSize:11,color:"var(--muted)",marginBottom:8}}>Tabela pokazuje tylko obecny skład z ostatniego pomiaru. Wcześniejszy wkład byłych członków pozostaje w historycznym wzroście gangu. Poziomy wniesione przy wejściu lub powrocie nie są przyrostem. „Było” i „Jest” to pierwszy i ostatni odczyt, nie zawsze ich różnica jest równa przyrostowi.</div>
-          {(roznica.nowi.length>0||roznica.odeszli.length>0)&&<details style={{marginBottom:8}}>
-            <summary style={{cursor:"pointer",color:"var(--accent)"}}>Zmiany składu: +{roznica.nowi.length} / −{roznica.odeszli.length} (odczyty)</summary>
-            {roznica.nowi.map((x,i)=><div key={"in"+i} style={{color:"#0c6",overflowWrap:"anywhere"}}>+ {fmtData(x.ts)} · {x.n} ({fmt(x.l)}){x.niepewny?" ?":""}</div>)}
-            {roznica.odeszli.map((x,i)=><div key={"out"+i} style={{color:"#f55",overflowWrap:"anywhere"}}>− {fmtData(x.ts)} · {x.n} ({fmt(x.l)}){x.niepewny?" ?":""}</div>)}
-          </details>}
           <WeryfikacjaNickow gang={gang} odTs={poprz.ts} roznica={roznica} onDecyzja={onDecyzja}/>
           <table className="gs-player-table" style={{width:"100%",borderCollapse:"collapse",fontSize:11,marginTop:6}}>
             <thead><tr style={{color:"var(--muted)",textAlign:"left"}}><th>Gracz</th><th>Było</th><th>Jest</th><th>Przyrost</th></tr></thead>

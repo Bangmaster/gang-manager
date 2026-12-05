@@ -164,6 +164,25 @@ export function normGracza(nick) {
   }).normalize("NFKC").trim();
   return normNazwa(raw.replace(/[\s\p{P}\p{S}]+(?:CPT|BOSS)[\s\p{P}\p{S}]*$/iu,""));
 }
+// Suggestion-only skeleton: NEVER use this for saved identity keys or automatic joins.
+// OCR confusables are intentionally lossy; human confirmation remains mandatory.
+const OCR_ZNAKI=Object.freeze({"я":"r","р":"p","а":"a","в":"b","е":"e","к":"k","м":"m","н":"h","о":"o","с":"c","т":"t","у":"y","х":"x","і":"i","ѕ":"s","ј":"j","ɪ":"i","ı":"i","ʀ":"r","ᴇ":"e","ø":"o","đ":"d","β":"b","0":"o","1":"l","5":"s","8":"b"});
+const szkieletOCR=n=>Array.from(normGracza(n),c=>OCR_ZNAKI[c]??c).join("");
+const ocenaSugestii=(a,b,x,y,dni)=>{
+  if(!x||!y||x===y)return null;
+  const min=Math.min(x.length,y.length),max=Math.max(x.length,y.length),d=odlegloscEdycyjna(x,y);
+  const legacy=min>=5&&d>0&&d<=(min>=8?2:1)&&d/max<=0.25;
+  const u=szkieletOCR(a.n),v=szkieletOCR(b.n),dl=Math.min(u.length,v.length),dm=Math.max(u.length,v.length);
+  const dist=odlegloscEdycyjna(u,v),similar=dm?1-dist/dm:0;
+  const gain=b.l-a.l,limit=Math.max(15,Math.min(600,Math.max(1,dni)*Math.max(12,a.l*0.025)));
+  const close=gain<=limit;
+  // No suggestions based on levels/rank alone; short names require a stronger textual match.
+  const textOK=dl>=4&&(dist===0||(dl>=6&&dist<=3&&similar>=0.60));
+  if(!legacy&&!(close&&textOK))return null;
+  const rank=Math.abs(Number(a.m)-Number(b.m));
+  const score=similar*60+(close?25*(1-gain/(limit+1)):0)+(Number.isFinite(rank)?Math.max(0,5-rank):0)+(legacy?8:0);
+  return {score,powod:dist===0?"podobne znaki OCR":legacy?"możliwa literówka":"podobny nick i poziom"};
+};
 const poprawnyLvl=g=>typeof g?.l==="number"&&Number.isFinite(g.l)&&g.l>0;
 const grupyGraczy=(rows,keyOf=normGracza)=>{
   const map=new Map();
@@ -184,18 +203,24 @@ export function porownaj(stare, nowe, plan=planDopasowan({})) {
     const valid=poprawnyLvl(a)&&poprawnyLvl(b);
     zmiany.push({nick:b.n,nickPoprzedni:a.n,m:b.m,bylo:a.l,jest:b.l,delta:valid?b.l-a.l:0,pewne:valid,ai:i,bi:j});
   }
-  // Literówka OCR: tylko sugestia, nigdy automatyczny przyrost. Wymagamy
-  // wzajemnie jednoznacznego kandydata, różnicy jednego znaku i ciągłości poziomu.
-  const cand=[];
+  // Rank candidates only among unmatched players with valid nondecreasing levels.
+  // Existing decisions, historical co-occurrence and duplicate keys veto proposals.
+  const cand=[],dni=Math.max(1,(Number(nowe.ts)-Number(stare.ts))/DZIEN||1);
   A.forEach((a,i)=>{if(ua.has(i)||!poprawnyLvl(a))return;
     B.forEach((b,j)=>{if(ub.has(j)||!poprawnyLvl(b)||b.l<a.l)return;
-      const x=plan.klucz(a.n),y=plan.klucz(b.n),dl=Math.min(x.length,y.length);
-      const distance=odlegloscEdycyjna(x,y);
-      if(!plan.rozne(a.n,b.n)&&dl>=5&&ga.get(x)?.length===1&&gb.get(y)?.length===1&&distance>0&&distance<=(dl>=8?2:1)&&distance/Math.max(x.length,y.length)<=0.25)cand.push({i,j});
+      const x=plan.klucz(a.n),y=plan.klucz(b.n);
+      if(plan.rozne(a.n,b.n)||plan.wspolwystepuja?.(a.n,b.n)||ga.get(x)?.length!==1||gb.get(y)?.length!==1)return;
+      const ocena=ocenaSugestii(a,b,x,y,dni);
+      if(ocena)cand.push({i,j,...ocena});
     });
   });
-  for(const {i,j} of cand){
-    if(cand.filter(c=>c.i===i).length===1&&cand.filter(c=>c.j===j).length===1)niepewne.push({typ:"nick",a:[A[i].n],b:[B[j].n],ai:[i],bi:[j],lvlA:A[i].l,lvlB:B[j].l});
+  const jednoznaczny=(c,rows)=>{
+    const ranked=[...rows].sort((a,b)=>b.score-a.score);
+    return ranked[0]===c&&(ranked.length===1||c.score-ranked[1].score>=10);
+  };
+  for(const c of cand){
+    const {i,j,powod}=c;
+    if(jednoznaczny(c,cand.filter(x=>x.i===i))&&jednoznaczny(c,cand.filter(x=>x.j===j)))niepewne.push({typ:"nick",a:[A[i].n],b:[B[j].n],ai:[i],bi:[j],lvlA:A[i].l,lvlB:B[j].l,powod});
   }
   const nowi=B.flatMap((b,i)=>ub.has(i)?[]:[{...b,i}]);
   const odeszli=A.flatMap((a,i)=>ua.has(i)?[]:[{...a,i}]);
@@ -453,7 +478,13 @@ export function planDopasowan(gang){
  for(const d of dec)if(d?.typ==="same"&&(!seen.has(d.a)||!seen.has(d.b)))bad.add(root(d.a));
  const canonical=k=>bad.has(root(k))?k:root(k);
  const denied=new Set(dec.filter(d=>d?.typ==="different"&&typeof d.a==="string"&&typeof d.b==="string").map(d=>pairKey(canonical(d.a),canonical(d.b))));
- return {klucz:n=>canonical(normGracza(n)),rozne:(a,b)=>denied.has(pairKey(canonical(normGracza(a)),canonical(normGracza(b)))),blokady:dec.filter(d=>d?.typ==="same"&&bad.has(root(d.a)))};
+ const cooccurrence=new Set();
+ for(const sn of all){
+   const keys=[...new Set((sn.gracze||[]).map(g=>canonical(normGracza(g.n))).filter(Boolean))];
+   for(let i=0;i<keys.length;i++)for(let j=i+1;j<keys.length;j++)cooccurrence.add(pairKey(keys[i],keys[j]));
+ }
+ const keyOf=n=>canonical(normGracza(n));
+ return {klucz:keyOf,rozne:(a,b)=>denied.has(pairKey(keyOf(a),keyOf(b))),wspolwystepuja:(a,b)=>cooccurrence.has(pairKey(keyOf(a),keyOf(b))),blokady:dec.filter(d=>d?.typ==="same"&&bad.has(root(d.a)))};
 }
 export function zmienDecyzjeNickow(gang,a,b,typ){
  const x=normGracza(a),y=normGracza(b),k=pairKey(x,y);

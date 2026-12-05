@@ -114,3 +114,33 @@ test("SMART MATCHING conflicts and transitive negative decisions cannot invent g
  assert.throws(()=>L.zmienDecyzjeNickow({...g,snapshoty:collision.snapshoty},"Alpha","Alphx","same"),/Konflikt/);
  assert.throws(()=>L.zmienDecyzjeNickow(g,"Alpha","Unknown","same"),/Brak/);
 });
+
+// Screenshot-derived approximation: decorative glyphs can differ from raw stored OCR.
+// Decisions must still be confirmed by an administrator.
+const opOld=[["✨OP✨ ■wa®iaт■ ✨",4385],["✨OP✨ MAЯCINTΛK ✨CPT✨",3861],["✨OP✨ Paβlo92✨",2904],["Stable",57012]];
+const opNew=[["✨ OP ✨ □wa®iaf□ ✨",4393],["✨ OP ✨ MMaяCINIAK ✨",3886],["✨OP✨ Pab|o92✨",2920],["Stable",57625]];
+test("SMART MATCHING V2 proposes three screenshot-style variants without adding unconfirmed growth",()=>{
+ const g=gang([opOld,opNew]),r=L.sledzGraczy(g);
+ assert.equal(r.niepewne.filter(x=>x.typ==="nick").length,3);assert.equal(r.nowi.length,3);assert.equal(r.odeszli.length,3);
+ assert.equal(L.wzrostOrganiczny(g).delta,613);
+ let fixed=g;
+ for(const x of r.niepewne)fixed={...fixed,decyzjeNickow:L.zmienDecyzjeNickow(fixed,x.a[0],x.b[0],"same")};
+ assert.equal(L.wzrostOrganiczny(fixed).delta,662);assert.equal(L.sledzGraczy(fixed).nowi.length,0);assert.equal(L.sledzGraczy(fixed).odeszli.length,0);
+ assert.equal(L.zmianaRzeczywista(fixed).delta,662);assert.equal(g.decyzjeNickow,undefined);
+ const undo={...fixed,decyzjeNickow:L.zmienDecyzjeNickow(fixed,opOld[0][0],opNew[0][0],"undo")};
+ assert.equal(L.wzrostOrganiczny(undo).delta,654);
+});
+test("SMART MATCHING V2 keeps persisted keys unchanged and uses confusables only as suggestions",()=>{
+ const g=gang([[["Paβlo92",2904]],[["Pab|o92",2920]]]);
+ assert.notEqual(L.normGracza("Paβlo92"),L.normGracza("Pab|o92"));
+ assert.equal(L.wzrostOrganiczny(g).delta,0);assert.equal(L.sledzGraczy(g).niepewne.length,1);
+ const d=L.zmienDecyzjeNickow(g,"Paβlo92","Pab|o92","different");
+ assert.equal(L.sledzGraczy({...g,decyzjeNickow:d}).niepewne.length,0);
+});
+test("SMART MATCHING V2 rejects ambiguous alternatives, historical co-occurrence and unrelated close levels",()=>{
+ const amb=gang([[["Alpha77",1000]],[["Alpha78",1010],["Alpha79",1010]]]);
+ assert.equal(L.sledzGraczy(amb).niepewne.length,0);
+ const together=gang([[["Alpha77",1000],["Alpha78",990]],[["Alpha77",1010]],[["Alpha78",1020]]]);
+ assert.equal(L.sledzGraczy(together).niepewne.length,0);
+ assert.equal(L.sledzGraczy(gang([[["CompletelyDifferent",1000]],[["OtherPlayer",1001]]])).niepewne.length,0);
+});
