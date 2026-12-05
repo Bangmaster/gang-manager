@@ -80,6 +80,27 @@ test("WALKI mobile cards, ranking and admin/member permissions fit 320, 360, 393
    await page.screenshot({path:"test-results/walki-"+width+"-"+cssMode+".png",fullPage:true});
    await win.getByRole("button",{name:"Anuluj"}).click();
    assert.equal(await win.locator(".family-battle-level-row").count(),0);
+   await win.getByRole("button",{name:/Obecność/}).click();
+   const editor=win.locator(".family-attendance-editor"),player=editor.getByRole("button",{name:/^MarTur ·/});
+   assert.equal(await editor.locator(".family-attendance-player").count(),19);
+   assert.equal(await editor.locator('.family-attendance-activity [aria-label^="W progu aktywności"]').count(),13);
+   assert.equal(await editor.locator('.family-attendance-activity [aria-label^="Poza progiem aktywności"]').count(),6);
+   assert.equal(await player.locator(".family-attendance-activity [role=img]").getAttribute("aria-label"),"Poza progiem aktywności (420 min)");
+   for(const state of ["Był na walce","Nie był na walce","Usprawiedliwiony","Obecność nieznana","Był na walce"]){
+    if(state!=="Był na walce"||await player.locator(".family-attendance-manual [role=img]").getAttribute("aria-label")!=="Był na walce")await player.click();
+    assert.equal(await player.locator(".family-attendance-manual [role=img]").getAttribute("aria-label"),state);
+    assert.equal(await player.locator(".family-attendance-activity [role=img]").getAttribute("aria-label"),"Poza progiem aktywności (420 min)");
+    assert.deepEqual(await win.locator(".family-battle-activity > span").allTextContents(),["13","6","0"]);
+    assert.match(await player.innerText(),/MarTur/);
+   }
+   assert.equal(await editor.getByText(/Zmiany zapisują się automatycznie/).count(),1);
+   for(const button of await editor.locator(".family-attendance-player").all())assert.ok(await button.evaluate(e=>{const r=e.getBoundingClientRect(),p=e.closest(".family-battle").getBoundingClientRect();return r.height>=44&&r.left>=p.left&&r.right<=p.right&&e.scrollWidth<=e.clientWidth+2;}));
+   await fit();
+   await loss.getByRole("button",{name:/Obecność/}).click();
+   const oldEditor=loss.locator(".family-attendance-editor");
+   assert.equal(await oldEditor.locator('.family-attendance-activity [aria-label="Brak danych aktywności"]').count(),19);
+   assert.match(await oldEditor.getByRole("button",{name:/^MarTur ·/}).innerText(),/MarTur/);
+   assert.equal(await oldEditor.getByRole("button",{name:/^MarTur ·/}).locator(".family-attendance-manual [role=img]").getAttribute("aria-label"),"Usprawiedliwiony");
    assert.deepEqual(errors,[]);
    console.log("WALKI admin mobile layout PASS: "+width+"px");
    // Same real component and fixtures, but a regular member. All traffic stays local.
@@ -87,7 +108,7 @@ test("WALKI mobile cards, ranking and admin/member permissions fit 320, 360, 393
    await page.getByRole("button",{name:/Historia \(2\)/}).click();
    await win.waitFor();await loss.waitFor();
    assert.equal(await page.getByRole("button",{name:/Wgraj walkę/}).count(),0);
-   assert.equal(await page.locator(".family-battle-actions,.family-battle-star").count(),0);
+   assert.equal(await page.locator(".family-battle-actions,.family-battle-star,.family-attendance-editor").count(),0);
    assert.equal(await page.getByRole("button",{name:"Usuń walkę"}).count(),0);
    for(const card of [win,loss]){
     const details=card.locator(".family-battle-details-toggle");

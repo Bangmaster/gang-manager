@@ -1326,35 +1326,23 @@ Napisz tylko komentarz, bez żadnego wstępu.`;
               </div>
             )}
 
-            {/* Edycja obecności */}
+            {/* Independent time-based activity and manually confirmed attendance. */}
             {isAdmin && trybEdycji === w.id && (
-              <div style={{ marginTop: 10, padding: 10, background: "rgba(100,150,255,0.06)", border: "1px solid #6496ff22", borderRadius: 6 }}>
-                <div style={{ fontSize: 11, color: "#6496ff", marginBottom: 8, fontWeight: "bold" }}>
-                  👥 Edycja obecności — kliknij gracza żeby zmienić status
-                </div>
-                <div style={{ display: "flex", flexWrap: "wrap", gap: 5 }}>
-                  {[...w.gracze].sort((a,b)=>a.nazwa.localeCompare(b.nazwa)).map(g => {
-                    const byl = g.bylNaWalce;
-                    const kolor = byl === true ? "#0c6" : byl === false ? "#f55" : byl === "U" ? "#fa0" : "#888";
-                    const bg = byl === true ? "rgba(0,200,100,0.12)" : byl === false ? "rgba(255,50,50,0.1)" : byl === "U" ? "rgba(255,165,0,0.12)" : "rgba(255,255,255,0.05)";
-                    const ikona = byl === true ? "🟢" : byl === false ? "🔴" : byl === "U" ? "⚠️" : "⚪";
-                    const label = byl === "U" ? "USP." : g.nazwa.replace(/™FAM™|fAM™|FAM™/g, "");
-                    return (
-                      <button key={g.nazwa} onClick={() => toggleObecnosc(w.id, g.nazwa)} title={byl === "U" ? "Usprawiedliwiony" : ""} style={{
-                        padding: "4px 10px", borderRadius: 16, cursor: "pointer", fontSize: 11,
-                        background: bg, border: `1px solid ${kolor}44`, color: kolor,
-                      }}>
-                        {ikona} {label}
-                      </button>
-                    );
+              <div className="family-attendance-editor" style={{marginTop:10,padding:10,background:"rgba(100,150,255,0.06)",border:"1px solid #6496ff33",borderRadius:8,minWidth:0}}>
+                <div style={{fontSize:12,color:"#8eb5ff",marginBottom:8,fontWeight:"bold"}}>👥 Edycja obecności</div>
+                <div style={{fontSize:11,color:"#c4cbd7",lineHeight:1.55,marginBottom:10}}>Lewa kropka — aktywność ze screena (zielona: w progu, czerwona: poza progiem, szara: brak danych). Prawa kropka — ręczna obecność. Kliknij gracza, aby zmienić tylko obecność.</div>
+                <div style={{display:"grid",gridTemplateColumns:"repeat(auto-fit,minmax(min(100%,130px),1fr))",gap:6}}>
+                  {[...w.gracze].sort((a,b)=>a.nazwa.localeCompare(b.nazwa)).map(g=>{
+                    const activity=wskaznikWalki({...g,statusAktywnosci:["mozliwa","brak_oznak"].includes(g.statusAktywnosci)?g.statusAktywnosci:"brak_danych"});
+                    const manual=wskaznikWalki({...g,statusAktywnosci:null});
+                    return <button type="button" key={g.nazwa} className="family-attendance-player" aria-label={g.nazwa+" · "+activity.label+" · "+manual.label} onClick={()=>toggleObecnosc(w.id,g.nazwa)} style={{display:"grid",gridTemplateColumns:"16px minmax(0,1fr) 16px",alignItems:"center",gap:5,minWidth:0,minHeight:44,padding:"6px 8px",boxSizing:"border-box",borderRadius:8,background:"#151c28",border:"1px solid "+activity.color,color:"#e5e8ef",fontSize:12,textAlign:"left",cursor:"pointer"}}>
+                      <span className="family-attendance-activity"><BattleDot {...activity}/></span>
+                      <span style={{minWidth:0,overflowWrap:"anywhere"}}>{g.nazwa}</span>
+                      <span className="family-attendance-manual" style={{display:"grid",placeItems:"center",border:"1px solid #b5bdcc",borderRadius:"50%",width:16,height:16,boxSizing:"border-box"}}><span role="img" aria-label={manual.label} title={manual.label} style={{width:10,height:10,borderRadius:"50%",background:manual.color}}/></span>
+                    </button>;
                   })}
-                  <div style={{ fontSize: 10, color: "#555", marginTop: 6, width: "100%" }}>
-                    ⚪ nieznana → 🟢 był → 🔴 nie był → ⚠️ usprawiedliwiony → ⚪
-                  </div>
                 </div>
-                <div style={{ fontSize: 10, color: "#555", marginTop: 6 }}>
-                  ⚪ nieznana · 🟢 był · 🔴 nie był — zmiany zapisują się automatycznie
-                </div>
+                <div style={{fontSize:11,color:"#c4cbd7",marginTop:10,lineHeight:1.5}}>Obecność: ⚪ nieznana → 🟢 był → 🔴 nie był → 🟡 usprawiedliwiony → ⚪. Zmiany zapisują się automatycznie.</div>
               </div>
             )}
 
