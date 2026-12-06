@@ -21,6 +21,7 @@ test("EVENT mobile: independent reset confirmation and reward-safe OCR/manual sl
    const errors=[];page.on("pageerror",e=>errors.push(e.message));page.on("dialog",d=>d.accept());
    await page.goto(base+"/?view=event");
    const fit=async()=>assert.ok(await page.evaluate(()=>document.documentElement.scrollWidth<=innerWidth+1),width+"px document overflow");
+   await page.getByText("Nagrody K4 i kolejne",{exact:true}).click();await page.getByLabel("Nagroda K4",{exact:true}).fill("444");await page.getByLabel("Nagroda K4",{exact:true}).blur();await page.getByLabel("Nagroda K5",{exact:true}).fill("0");await page.getByLabel("Nagroda K5",{exact:true}).blur();await page.getByLabel("Dodatkowy krąg nagrody",{exact:true}).fill("12");await page.getByLabel("Nagroda K12",{exact:true}).fill("1200");await page.getByLabel("Nagroda K12",{exact:true}).blur();await fit();
    await page.getByRole("button",{name:/Zakończ event/}).click();
    const reset=page.getByRole("button",{name:"TAK, przygotuj nowy event"});
    assert.equal(await reset.isEnabled(),false);
@@ -34,7 +35,7 @@ test("EVENT mobile: independent reset confirmation and reward-safe OCR/manual sl
    await page.locator("input[type=file]").setInputFiles({name:"fixture.png",mimeType:"image/png",buffer:Buffer.from([1,2,3])});
    await page.getByText("OCR event",{exact:true}).waitFor();
    await page.getByLabel("Wybierz istniejącą talię").selectOption("1");
-   assert.equal(await page.getByText("🔒 Nagrody K1–K3 pozostają bez zmian",{exact:true}).count(),1);
+   assert.equal(await page.getByText("🔒 Nagrody wszystkich zapisanych kręgów pozostają bez zmian",{exact:true}).count(),1);assert.equal(await page.getByText("K4: 444",{exact:true}).count(),1);assert.equal(await page.getByText("K5: 0",{exact:true}).count(),1);assert.equal(await page.getByText("K12: 1 200",{exact:false}).count()+await page.getByText("K12: 1200",{exact:false}).count(),1);
    assert.equal(await page.getByText("K2: 0",{exact:true}).count(),1);
    await fit();await page.screenshot({path:"test-results/event-ocr-"+width+".png",fullPage:true});
    await page.getByRole("button",{name:"✓ Uzupełnij talię #1",exact:true}).click();

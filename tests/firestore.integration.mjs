@@ -401,8 +401,8 @@ test("SMART TALIE: existing same-name OCR requires confirmation and protects col
 const eventCards=Array.from({length:9},(_,i)=>({nazwa:"Nowa E "+(i+1),typ:"diamentowa"}));
 const eventSlot=n=>({id:"event_slot_"+n,numer:n,nazwa:"Stara "+n,karty:eventCards.map(c=>({...c,nazwa:"Stara "+c.nazwa})),nagroda_amunicja:100*n,nagroda_amunicja_k2:0,nagroda_amunicja_k3:300*n});
 test("EVENT reset is independent, preserves numbers, IDs, rewards, ordinary season and exchange",async()=>{
- const talie=Array.from({length:7},(_,i)=>eventSlot(i+1));
- const m={...main,czlonkowie:[{id:1,nazwa:"Test",krag:5,kragEvent:3}],aktywnaWymiana:{typWymiany:"złote",wymiany:[]}};
+ const talie=Array.from({length:7},(_,i)=>({...eventSlot(i+1),nagroda_amunicja_k4:400,nagroda_amunicja_k5:0,nagroda_amunicja_k12:1200}));
+ const m={...main,czlonkowie:[{id:1,nazwa:"Test",krag:5,kragEvent:12}],aktywnaWymiana:{typWymiany:"złote",wymiany:[]}};
  await setDoc(mainRef,m);
  await setDoc(eventRef,{talieEvent:talie,posiadaneEvent:{old:true},duplikatyEvent:{old:true},extra:"preserve"});
  const epoch=await api.resetEventAtomowo("legacy",talie);
@@ -570,3 +570,13 @@ function fixture(now=Date.now()) {
 }
 test("SMART IMPORT adds a duplicate and preserves event",async()=>{const f=fixture();await setDoc(mainRef,f.current);const ch={doc:"zwykla",pole:"duplikaty",klucz:f.key,wart:true,przed:false,kontrola:{osobaId:1,osoba:"Test",taliaId:"t0",karta:"Karta 0",mam:true,dup:false,krag:1}};assert.equal(await api.zapiszSmartImport(f.scan,[ch]),true);assert.equal((await read(mainRef)).duplikaty[f.key],true);assert.deepEqual(await read(eventRef),event);assert.equal((await backups()).length,1);});
 test("SMART IMPORT detects changed unrelated card inside transaction",async()=>{const f=fixture();const changed={...f.current,posiadane:{...f.current.posiadane,"1_t1_Karta 3":true}};await setDoc(mainRef,changed);const ch={doc:"zwykla",pole:"duplikaty",klucz:f.key,wart:true,przed:false,kontrola:{osobaId:1,osoba:"Test",taliaId:"t0",karta:"Karta 0",mam:true,dup:false,krag:1}};await assert.rejects(api.zapiszSmartImport(f.scan,[ch]));assert.deepEqual(await read(mainRef),changed);assert.equal((await backups()).length,0);});
+
+test("EVENT new high-circle rewards persist without changing ordinary data",async()=>{
+ const before={...main,czlonkowie:[{id:1,nazwa:"Test",krag:7,kragEvent:5}]};
+ await setDoc(mainRef,before);await setDoc(eventRef,{talieEvent:[],posiadaneEvent:{},duplikatyEvent:{},eventEpoch:"e-high"});
+ const req={numer:1,nazwa:"High",karty:eventCards,id:"high",eventowy:true,oczekiwanyEvent:"e-high",noweNagrody:{nagroda_amunicja:500,nagroda_amunicja_k4:400,nagroda_amunicja_k5:0,nagroda_amunicja_k12:"1200"}};
+ const result=await api.zapiszTalieSezonowa(req);
+ assert.equal(result.nagroda_amunicja_k4,400);assert.equal(result.nagroda_amunicja_k5,0);assert.equal(result.nagroda_amunicja_k12,1200);assert.deepEqual((await read(eventRef)).talieEvent,[result]);assert.deepEqual(await read(mainRef),before);
+ await assert.rejects(api.zapiszTalieSezonowa({...req,numer:2,id:"bad",nazwa:"Bad",noweNagrody:{nagroda_amunicja_k12:-1}}));
+ assert.deepEqual((await read(eventRef)).talieEvent,[result]);
+});
