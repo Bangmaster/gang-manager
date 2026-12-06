@@ -1,7 +1,7 @@
 name: V4 isolated preview smoke
 on:
   push:
-    branches: ['feature/trade-v4-preview']
+    branches: ['feature/trade-v4-preview','feature/trade-v4-1-2']
 permissions:
   contents: read
 jobs:
@@ -16,12 +16,12 @@ jobs:
         with:
           node-version: '24'
       - run: npm install --ignore-scripts --no-package-lock --no-audit --no-fund
-      - run: node --test tests/safety.test.mjs
+      - run: node --test tests/safety.test.mjs tests/v4-analysis.test.mjs
       - run: npm run build
         env:
           CI: 'true'
           VERCEL_ENV: preview
-          VERCEL_GIT_COMMIT_REF: feature/trade-v4-preview
+          VERCEL_GIT_COMMIT_REF: ${{ github.ref_name }}
       - run: npm install --no-save --package-lock=false --ignore-scripts playwright@1.56.1
       - run: npx playwright install --with-deps chromium
       - run: node --test tests/v4-preview-browser.test.mjs
