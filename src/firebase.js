@@ -1,5 +1,6 @@
 import { initializeApp } from "firebase/app";
 import {zmienDecyzjeNickow} from "./gangiLogika.js";
+import {publicationPayload,signals} from "./v4Safety.mjs";
 import { getMessaging, getToken, onMessage } from "firebase/messaging";
 import { getFirestore, doc, setDoc, onSnapshot, getDoc, updateDoc, deleteField, arrayUnion, collection, addDoc, getDocs, query, orderBy, limit as firestoreLimit, deleteDoc, FieldPath, writeBatch, runTransaction, getDocFromServer, serverTimestamp } from "firebase/firestore";
 
@@ -645,6 +646,26 @@ export async function zapiszRozpiske(wartosc, ocz, kto) {
       return true;
     });
   } catch(e) { console.error("Błąd publikacji/zamknięcia rozpiski:",e); return false; }
+}
+
+// V4-only publication: check the exact collection and season in the same transaction.
+export async function zapiszRozpiskeV4(request,kto) {
+  const logId=auditId(),noweId=auditId();
+  try {
+    return await runTransaction(db,async tx=>{
+      const snap=await tx.get(GANG_DOC),seasonSnap=await tx.get(SEZONY_GANGOW_DOC);
+      if(!snap.exists())return "Brak danych gangu.";
+      const data=snap.data(),season=odczytSezonow(seasonSnap);
+      if(request.seasonId!==season.aktywny||request.seasonStart!==(season.rozpoczeto??null))return "Sezon zmienił się — przelicz rozpiski.";
+      if(!Number.isFinite(request.signalAt))return "Brak aktualnego pomiaru zaangażowania.";
+      const signal=signals(data.czlonkowie,data.walki,season.rozpoczeto??null,request.signalAt);
+      if(JSON.stringify(signal)!==JSON.stringify(request.signal))return "Dane zaangażowania zmieniły się — przelicz rozpiski.";
+      const payload=publicationPayload({...request,data});
+      const next={...payload,idRozpiski:noweId,wersjaRozpiski:0,potwierdzone:{},potwierdzoneTs:{},logiPotwierdzen:{[logId]:auditEntry("publikacja",kto,"")}};
+      tx.update(GANG_DOC,"aktywnaWymiana",next);
+      return true;
+    });
+  } catch(e) { console.error("Błąd publikacji V4:",e); return e.message||false; }
 }
 
 export function subscribeGangData(callback) {

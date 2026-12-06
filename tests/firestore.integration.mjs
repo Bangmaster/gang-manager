@@ -1,4 +1,5 @@
 import assert from "node:assert/strict";
+import {snapshotKey,signals} from "../src/v4Safety.mjs";
 import { test, after, beforeEach } from "node:test";
 import { readFile, writeFile, unlink } from "node:fs/promises";
 import { setDoc, getDocFromServer, doc, getDocs, collection, terminate } from "firebase/firestore";
@@ -10,7 +11,7 @@ const configPattern = /const firebaseConfig = \{[\s\S]*?\};/g;
 if ([...src.matchAll(configPattern)].length !== 1 || src.split("export const db = getFirestore(app);").length !== 2) throw new Error("Firebase initialization changed; refusing to run.");
 const logicSrc=await readFile(new URL("../src/gangiLogika.js",import.meta.url),"utf8");
 const logicUrl="data:text/javascript;base64,"+Buffer.from(logicSrc).toString("base64");
-const isolated = src.replace('"./gangiLogika.js"',JSON.stringify(logicUrl)).replace(configPattern, 'const firebaseConfig = {projectId:"demo-family-scanner",apiKey:"fake-key",appId:"1:123:web:test"};')
+const isolated = src.replace('"./gangiLogika.js"',JSON.stringify(logicUrl)).replace('"./v4Safety.mjs"','"../src/v4Safety.mjs"').replace(configPattern, 'const firebaseConfig = {projectId:"demo-family-scanner",apiKey:"fake-key",appId:"1:123:web:test"};')
   .replace("export const db = getFirestore(app);", 'export const db = getFirestore(app);\nconnectFirestoreEmulator(db, "127.0.0.1", 8080);');
 if (isolated.includes("gang-wymiana")) throw new Error("Production configuration remains in test module.");
 const temp = new URL("./firebase-isolated.generated.mjs", import.meta.url);
@@ -534,4 +535,26 @@ test("SMART BACKUP rejects suspicious default members and leaves existing copies
  assert.equal(await api.zapiszAutoBackup("zapis_walki"),false);
  const all=await backups();assert.deepEqual(all.map(d=>d.id),["protected"]);
  assert.deepEqual(await read(old),{timestamp:1,powod:"przed_importem_skanu",main});
+});
+
+const v4Data=()=>({talie:Array.from({length:15},(_,i)=>({id:'t'+i,numer:i+1,nazwa:'T'+(i+1),nagroda_amunicja:500,karty:Array.from({length:9},(_,j)=>({nazwa:'C'+(j+1),typ:j===8?'diamentowa':'złota'}))})),czlonkowie:[{id:'a',nazwa:'A',krag:1},{id:'b',nazwa:'B',krag:1}],posiadane:{a_t0_C1:true},duplikaty:{a_t0_C1:true},walki:[]});
+const v4Request=d=>{const at=Date.now();return {expected:snapshotKey(d),kind:'złote',algorithm:'v4',rows:[{od:'A',do:'B',talia:'T1',karta:'C1'}],seasonId:'legacy',seasonStart:null,signalAt:at,signal:signals(d.czlonkowie,d.walki,null,at)};};
+test("V4 atomic publication and simultaneous duplicate rejection",async()=>{
+ const data=v4Data();await setDoc(mainRef,data);
+ const request=v4Request(data);const results=await Promise.all([api.zapiszRozpiskeV4(request,'admin'),api.zapiszRozpiskeV4(request,'admin')]);
+ assert.equal(results.filter(x=>x===true).length,1);const actual=await read(mainRef);
+ assert.equal(actual.aktywnaWymiana.algorytm,'v4');assert.deepEqual(actual.aktywnaWymiana.wymiany,request.rows);assert.deepEqual(actual.posiadane,data.posiadane);assert.deepEqual(actual.duplikaty,data.duplikaty);assert.equal(actual.aktywnaWymiana.wersjaRozpiski,0);
+});
+test("V4 stale collection cannot publish or change active data",async()=>{
+ const data=v4Data(),request=v4Request(data);const changed={...data,posiadane:{...data.posiadane,b_t0_C1:true}};await setDoc(mainRef,changed);
+ assert.notEqual(await api.zapiszRozpiskeV4(request,'admin'),true);assert.deepEqual(await read(mainRef),changed);
+});
+test("V4 never replaces active exchange",async()=>{
+ const data=v4Data(),request=v4Request(data),active={...data,aktywnaWymiana:{idRozpiski:'x',wersjaRozpiski:0,wymiany:[]}};await setDoc(mainRef,active);
+ assert.notEqual(await api.zapiszRozpiskeV4(request,'admin'),true);assert.deepEqual(await read(mainRef),active);
+});
+test("V4 rejects invalid row and changed season",async()=>{
+ const data=v4Data();await setDoc(mainRef,data);const request=v4Request(data);
+ assert.notEqual(await api.zapiszRozpiskeV4({...request,rows:[{...request.rows[0],karta:'C2'}]},'admin'),true);
+ assert.notEqual(await api.zapiszRozpiskeV4({...request,seasonId:'changed'},'admin'),true);assert.deepEqual(await read(mainRef),data);
 });

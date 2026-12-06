@@ -1,6 +1,7 @@
 import React, { useState, useEffect, useRef, useMemo, startTransition } from "react";
 
 import { createPortal } from "react-dom";
+import TradeV4Live from "./TradeV4Live";
 import "./gangStyles.css";
 import "./gameMirror.css";
 import { withConfirmationWrite, withProtectedOperation, measurePerformance, startProtectedBackup } from "./versionGuard";
@@ -961,6 +962,7 @@ function App() {
     ...(isAdmin?[
       {id:"wynik",label:"⚡ Generuj"},
       {id:"wynikV3",label:"🧠 Generuj V3"},
+      {id:"wynikV4",label:"🛡️ Generuj V4"},
       {id:"gangi",label:"📈 Gangi"},
       {id:"raport",label:"📋 Raport"},
       {id:"ocr",label:"📸 OCR talii"},
@@ -1197,6 +1199,7 @@ function App() {
           historiaWymian={historiaWymian}
           paczkiDiament={paczkiDiament} setPaczkiDiament={setPaczkiDiament}
         />}
+        {zakładka==="wynikV4"&&isAdmin&&<TradeV4Live data={dane} talie={talieSorted} typWymiany={typWymiany} login={zalogowany.login} onPublished={()=>setZakładka("aktywna")}/>}
         {zakładka==="edycja"&&isAdmin&&<EdycjaTalii
           talie={dane.talie} zapisz={(noweTalie)=>zapiszStrukture("talie",noweTalie)}
           talieEvent={daneEvent?.talieEvent||[]} eventEpoch={epokaEventu(daneEvent)}
