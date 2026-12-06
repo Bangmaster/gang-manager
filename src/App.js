@@ -11,7 +11,6 @@ import "./gameMirror.css";
 import { withConfirmationWrite, withProtectedOperation, measurePerformance, startProtectedBackup } from "./versionGuard";
 import {useEventSnapshot} from "./eventSync";
 import { resetEventAtomowo, epokaEventu, celTaliiSezonowej, polaNagrodTalii, zapiszTalieSezonowa, resetSezonAtomowo, subscribeSezonyGangow, loadGangData, saveGangData, subscribeGangData, setCardField, setStructure, ustawPotwierdzenie, ustawWymianyAktywnej, zapiszRozpiske, logiRozpiski, brakujaceLogiRozpiski, dodajWalkeAtomowo, edytujWalkiAtomowo, setOnline, setOffline, subscribeOnline, zapiszKalendarz, subscribeKalendarz, zapiszLog, subscribeLogi, getFingerprint, pobierzFingerprinty, zapiszFingerprint, zapiszHistorieWymian, pobierzHistorieWymian, subscribeHistoria, obliczLicznikOtrzymanych, zablokujUrządzenie, odblokujUrządzenie, pobierzZablokowane, subscribeZablokowane, zapiszArchiwumWalk, subscribeArchiwumWalk, zapiszWiadomosc, subscribeChat, pobierzPelnyBackup, przywrocPelnyBackup, zapiszAutoBackup, zapiszSmartImport, pobierzListeBackupow, przywrocAutoBackup, zapiszPin, sprawdzPin, maPin, resetujPin, pobierzStatusyPinow, registerFCMToken, unregisterFCMToken, onForegroundMessage, loadEventData, setEventCardField, setEventStructure, subscribeEventData } from "./firebase"; // eslint-disable-line no-unused-vars
-import OcrView from "./OcrView";
 import WalkiView from "./WalkiView";
 import GangiView from "./GangiView";
 import RaportView from "./RaportView";
@@ -601,6 +600,13 @@ function MotywStyle({ motyw, rozmiar }) {
   return <style>{parts}</style>;
 }
 
+export function FamilySessionActions({isAdmin,onBackup,onLogout}){
+  return <div style={{display:"inline-flex",alignItems:"center",gap:6,flexShrink:0,maxWidth:"100%"}}>
+    {isAdmin&&<button type="button" aria-label="Otwórz Backup" onClick={onBackup} style={{padding:"5px 8px",minHeight:36,whiteSpace:"nowrap",background:"rgba(100,150,255,0.12)",border:"1px solid #6496ff88",borderRadius:6,color:"#90b6ff",fontSize:11,fontWeight:"bold",cursor:"pointer"}}>💾 BACKUP</button>}
+    <button type="button" onClick={onLogout} style={{padding:"5px 10px",minHeight:36,whiteSpace:"nowrap",background:"rgba(255,50,50,0.2)",border:"1px solid #f55",borderRadius:6,color:"#f55",cursor:"pointer",fontSize:11}}>Wyloguj</button>
+  </div>;
+}
+
 function App() {
   // sessionStorage = auto-wylogowanie przy zamknięciu karty/przeglądarki
   const [zalogowany, setZalogowany] = useState(() => {
@@ -629,6 +635,7 @@ function App() {
     // (sprawdzimy po załadowaniu danych przez useEffect)
     return "dane";
   });
+  const [testMode, setTestMode] = useState("szybkie");
   const [typWymiany, setTypWymiany] = useState("złote");
   const [historiaWymian, setHistoriaWymian] = useState([]);
 
@@ -950,19 +957,26 @@ function App() {
 
 
 
+  const selectTab = id => {
+    if(id==="testy" && zakładka!=="testy") setTestMode("szybkie");
+    setZakładka(id);
+  };
+  const openBackup = () => {
+    if(!isAdmin) return;
+    setTestMode("backup");
+    setZakładka("testy");
+  };
   const tabs = [
     {id:"dane",label:"📋 Dane gangu"},
     {id:"duplikaty",label:"🔄 Duplikaty"},
     {id:"aktywna",label:dane?.aktywnaWymiana?"📋 ROZPISKA ●":"📋 ROZPISKA"},
     {id:"walki",label:"🎯 Walki"},
-    {id:"chat",label:"💬 Chat"},
     ...(isAdmin?[
       {id:"wynik",label:"⚡ Generuj"},
       {id:"wynikV3",label:"🧠 Generuj V3"},
       {id:"wynikV4",label:"🛡️ Generuj V4"},
       {id:"gangi",label:"📈 Gangi"},
       {id:"raport",label:"📋 Raport"},
-      {id:"ocr",label:"📸 OCR talii"},
       {id:"edycja",label:"⚙️ Talie"},
       {id:"edycja_event",label:"🎉 Talie EVENT"},
       {id:"czlonkowie",label:"👥 Członkowie"},
@@ -1074,7 +1088,7 @@ function App() {
             })()}
           </div>
         </div>
-        <div className={zakładka==="dane"?"gm-header-actions":undefined} style={{display:"flex",gap:8,alignItems:"center"}}>
+        <div className={zakładka==="dane"?"gm-header-actions":undefined} style={{display:"flex",gap:8,alignItems:"center",flexWrap:"wrap",minWidth:0,maxWidth:"100%"}}>
           <button onClick={()=>setTypWymiany(t=>{
             const nowy = t==="złote"?"diamentowe":t==="diamentowe"?"event":"złote";
             if(nowy==="event" && trybWymiany==="progi") setTrybWymiany("priorytet");
@@ -1092,7 +1106,7 @@ function App() {
             borderRadius:6,color:zakładka==="wyglad"?motyw.accent:"var(--muted)",
             fontSize:16,cursor:"pointer",lineHeight:1,
           }}>⚙️</button>
-          <button onClick={()=>setZalogowany(null)} style={{padding:"5px 10px",background:"rgba(255,50,50,0.2)",border:"1px solid #f55",borderRadius:6,color:"#f55",cursor:"pointer",fontSize:11}}>Wyloguj</button>
+          <FamilySessionActions isAdmin={isAdmin} onBackup={openBackup} onLogout={()=>setZalogowany(null)}/>
         </div>
       </div>
 
@@ -1107,7 +1121,7 @@ function App() {
 
       {wyglad.uklad!=="bottom"&&(<div style={{display:"flex",background:"rgba(0,0,0,0.4)",borderBottom:"1px solid var(--border)",overflowX:"auto",WebkitOverflowScrolling:"touch"}}>
         {tabs.map(t=>(
-          <button key={t.id} onClick={()=>setZakładka(t.id)} style={{
+          <button key={t.id} onClick={()=>selectTab(t.id)} style={{
             padding:"10px 16px",background:"transparent",border:"none",
             borderBottom:zakładka===t.id?"2px solid #ffd700":"2px solid transparent",
             borderTop:zakładka===t.id?"2px solid rgba(184,134,11,0.3)":"2px solid transparent",
@@ -1156,7 +1170,6 @@ function App() {
           zapiszWymianyAkt={zapiszWymianyAkt}
           zapiszKarte={typWymiany==="event" ? zapiszKarteEvent : zapiszKarte}
         />}
-        {zakładka==="chat"&&<GangChat zalogowany={zalogowany} czlonkowie={dane.czlonkowie}/>}
 
         {zakładka==="gangi"&&isAdmin&&<GangiView isAdmin={isAdmin}/>}
         {zakładka==="raport"&&isAdmin&&<RaportView czlonkowie={dane.czlonkowie} walki={dane.walki||[]} talie={dane.talie} posiadane={dane.posiadane} duplikaty={dane.duplikaty}/>}
@@ -1205,15 +1218,11 @@ function App() {
           talieEvent={daneEvent?.talieEvent||[]}
           zapisz={(noweTalie)=>zapiszStrukturEvent("talieEvent",noweTalie)}
         />}
-        {zakładka==="ocr"&&isAdmin&&<OcrView
-          talie={talieSorted} czlonkowie={dane.czlonkowie}
-          posiadane={dane.posiadane||{}} duplikaty={dane.duplikaty||{}}
-          zapiszKarte={zapiszKarte}
-        />}
         {zakładka==="czlonkowie"&&isAdmin&&<EdycjaCzlonkow
           czlonkowie={dane.czlonkowie} zapisz={(now)=>zapiszStrukture("czlonkowie",now)}
         />}
         {zakładka==="testy"&&isAdmin&&<TestyView
+          tryb={testMode} setTryb={setTestMode}
           daneEvent={daneEvent}
           zalogowany={zalogowany}
           historiaWymian={historiaWymian}
@@ -1253,7 +1262,7 @@ function App() {
           minHeight:64,
         }}>
             {tabs.map(t=>(
-              <button key={t.id} onClick={()=>setZakładka(t.id)} style={{
+              <button key={t.id} onClick={()=>selectTab(t.id)} style={{
                 flexShrink:0,
                 minWidth:64,
                 flex:1,
@@ -4096,8 +4105,7 @@ function LogiRozpiskiPanel({logi=[],brakujace=[]}) {
 
 // TESTY — wszystkie eksperymenty
 // ============================================================
-function TestyView({daneEvent=null,talie,czlonkowie,posiadane,duplikaty,zapiszKarte,zapiszStrukture,aktywnaWymiana,walki,typWymiany,dane,isAdmin=false,zablokowane=[],onZablokuj,onOdblokuj,zalogowany={},historiaWymian=[],statusOnline={},historiaPush=[],archiwumWalk=[]}) {
-  const [tryb,setTryb]=useState("szybkie");
+export function TestyView({tryb,setTryb,daneEvent=null,talie,czlonkowie,posiadane,duplikaty,zapiszKarte,zapiszStrukture,aktywnaWymiana,walki,typWymiany,dane,isAdmin=false,zablokowane=[],onZablokuj,onOdblokuj,zalogowany={},historiaWymian=[],statusOnline={},historiaPush=[],archiwumWalk=[]}) {
   const [wybranaOsoba,setWybranaOsoba]=useState(0);
   const [wybranaTalia,setWybranaTalia]=useState(0);
 
@@ -7190,6 +7198,8 @@ function KalkulatorEventu() {
 // ============================================================
 // GANG CHAT — live czat przez Firebase
 // ============================================================
+// Legacy chat intentionally not exposed in navigation; historical data/export retained.
+// eslint-disable-next-line no-unused-vars
 function GangChat({zalogowany, czlonkowie}) {
   const [wiadomosci, setWiadomosci] = useState([]);
   const [tekst, setTekst] = useState("");

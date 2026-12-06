@@ -3,7 +3,7 @@ import ReactDOM from "react-dom/client";
 import WalkiView from "./WalkiView";
 import GangiView from "./GangiView";
 import {zmienDecyzjeNickow} from "./gangiLogika";
-import {EdycjaTalii,EdycjaTaliiEvent,DaneView,GAME_MIRROR_HEADER_IMAGE,EdycjaCzlonkow} from "./App";
+import {EdycjaTalii,EdycjaTaliiEvent,DaneView,GAME_MIRROR_HEADER_IMAGE,EdycjaCzlonkow,FamilySessionActions,TestyView} from "./App";
 import {useEventSnapshot} from "./eventSync";
 import "./gangStyles.css";
 const raw=[["MarTur",3087,9960000,420],["Krystian",1983,6150000,120],["Ponton",1934,3850000,180],["B4stek",2618,3150000,240],["Trójkąt71",2381,2800000,60],["KaY4k",1721,2330000,420],["Arczi",2802,2330000,180],["Tatuś",2662,2100000,3],["Kasia",1416,1370000,120],["Chupacabra",2014,984940,60],["Sonny",2635,857610,4],["Bangmasta",2474,838190,0],["Zielu",1888,384880,180],["Szumi",2168,214590,480],["BUBU",2396,143800,38],["Krime",1909,66380,540],["CHMARSONN",2541,48560,120],["Joker",1784,41350,1],["Fallven",3072,11490,900]];
@@ -95,11 +95,25 @@ function MirrorFixture(){
  return <main style={{padding:8,color:"#ddd","--accent":"#ffd700","--text":"#ddd","--border":"#57451c","--card":"#17171e","--card-solid":"#17171e","--muted":"#aaa"}}>
  <header className="gm-header" style={{backgroundColor:"#080808","--gm-artwork":GAME_MIRROR_HEADER_IMAGE,borderBottom:"2px solid #b8860b",display:"flex",justifyContent:"space-between",alignItems:"center",flexWrap:"wrap",gap:8}}>
  <div className="gm-header-copy"><div className="gm-app-title">⚔ FAMILY — MENADŻER</div><div style={{fontSize:11,color:"#b5b0a4",display:"flex",flexWrap:"wrap",gap:10,marginTop:2}}><span>admin (admin)</span><span style={{maxWidth:200,overflow:"hidden",whiteSpace:"nowrap",textOverflow:"ellipsis"}}>💡 Tip dnia: Duplikaty to waluta gangu...</span><span>🟢 1 online</span></div></div>
- <div className="gm-header-actions" style={{display:"flex",gap:8,alignItems:"center"}}><button style={{fontSize:12,padding:"6px 12px"}}>⭐ ZŁOTE</button><button style={{padding:"5px 10px"}}>⚙️</button><button style={{fontSize:11,padding:"5px 10px"}}>Wyloguj</button></div></header>
+ <div className="gm-header-actions" style={{display:"flex",gap:8,alignItems:"center"}}><button style={{fontSize:12,padding:"6px 12px"}}>⭐ ZŁOTE</button><button style={{padding:"5px 10px"}}>⚙️</button><FamilySessionActions isAdmin={!readOnly} onBackup={()=>{}} onLogout={()=>{}}/></div></header>
  <output data-testid="writes">{writes}</output>
  <DaneView talie={mirrorDecks} czlonkowie={roster} czlonkowieOryg={roster} typWymiany="złote" posiadane={posiadane} duplikaty={duplikaty} zalogowany={{rola:role,login:"MarTur"}} zapiszKarte={save}/>
  </main>;
 }
 function MembersFixture(){const [members,setMembers]=useState([...roster,{id:99,nazwa:"BardzoDługiNickBezSpacjiDoTestuTelefonu",krag:5,kragEvent:3}]);return <main style={{padding:14,"--accent":"#ffd700","--text":"#ddd","--muted":"#aaa","--card-solid":"#17171e"}}><EdycjaCzlonkow czlonkowie={members} zapisz={setMembers}/></main>;}
+function CleanFixture(){
+ const role=new URLSearchParams(window.location.search).get("role")||"admin";
+ const isAdmin=role==="admin"||role==="zastepca";
+ const [mode,setMode]=useState("szybkie"),[tab,setTab]=useState("dane");
+ const data={czlonkowie:roster,talie:mirrorDecks,posiadane:{},duplikaty:{},walki:[]};
+ return <main style={{padding:12,color:"#ddd","--accent":"#ffd700","--text":"#ddd","--border":"#57451c","--card":"#17171e","--muted":"#aaa"}}>
+ <header className="gm-header" style={{backgroundColor:"#080808","--gm-artwork":GAME_MIRROR_HEADER_IMAGE,display:"flex",flexWrap:"wrap",gap:8}}>
+ <div className="gm-header-copy"><div className="gm-app-title">⚔ FAMILY — MENADŻER</div></div>
+ <div className="gm-header-actions" style={{display:"flex",gap:8,alignItems:"center",flexWrap:"wrap"}}><button>💎 DIAMENTOWE</button><button>⚙️</button><FamilySessionActions isAdmin={isAdmin} onBackup={()=>{setMode("backup");setTab("testy");}} onLogout={()=>setTab("logged-out")}/></div></header>
+ {isAdmin&&<button onClick={()=>{setMode("szybkie");setTab("testy");}}>TESTY</button>}
+ <output data-testid="tab">{tab}</output>
+ {tab==="testy"&&isAdmin&&<TestyView tryb={mode} setTryb={setMode} dane={data} talie={mirrorDecks} czlonkowie={roster} posiadane={{}} duplikaty={{}} isAdmin={isAdmin} zalogowany={{rola:role,login:"Tester"}}/>}
+ </main>;
+}
 const view=new URLSearchParams(window.location.search).get("view");
-ReactDOM.createRoot(document.getElementById("root")).render(view==="members"?<MembersFixture/>:view==="mirror"?<MirrorFixture/>:view==="gangi"?<GangiFixture/>:view==="talie"?<TalieFixture/>:view==="event"?<EventFixture/>:<Fixture/>);
+ReactDOM.createRoot(document.getElementById("root")).render(view==="clean"?<CleanFixture/>:view==="members"?<MembersFixture/>:view==="mirror"?<MirrorFixture/>:view==="gangi"?<GangiFixture/>:view==="talie"?<TalieFixture/>:view==="event"?<EventFixture/>:<Fixture/>);
