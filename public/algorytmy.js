@@ -6,9 +6,9 @@
 
 const TRUDNE_NUMERY = [10, 11, 12, 14, 15];
 
-function pobierzNagrode(talia,krag){
+function pobierzNagrode(talia,krag,event=false){
  const run=Math.max(parseInt(krag)||1,1);
- if(run>5){const v=talia['nagroda_amunicja_k'+run];return Number.isSafeInteger(v)&&v>=0&&v<=1000000?v:0;}
+ if(run>(event?3:5)){const v=talia['nagroda_amunicja_k'+run];return Number.isSafeInteger(v)&&v>=0&&v<=1000000?v:0;}
  for(let i=run;i>=2;i--){const v=talia['nagroda_amunicja_k'+i];if(v!==undefined&&v!==null&&v!=='')return v;}
  return talia.nagroda_amunicja||0;
 }
@@ -175,7 +175,7 @@ function generujAlgorytm({talie,czlonkowie,wszyscyCzlonkowie,posiadane,duplikaty
   // Oblicz efektywną nagrodę: nagroda talii + ewentualna nagroda za próg
   const obliczEfektywnaНagrode=(osobaId, taliaId, brakujaceKarty)=>{
     const prog=progiOsob[osobaId];
-    const nagrodaTalii=talie.find(t=>t.id===taliaId); const _osobaObj=czlonkowie.find(c=>c.id===osobaId); const nagroda=nagrodaTalii?pobierzNagrode(nagrodaTalii,_osobaObj?.krag||1):0;
+    const nagrodaTalii=talie.find(t=>t.id===taliaId); const _osobaObj=czlonkowie.find(c=>c.id===osobaId); const nagroda=nagrodaTalii?pobierzNagrode(nagrodaTalii,_osobaObj?.krag||1,isEvent):0;
     // Czy ta wymiana (dostając brakujace karty) przekroczy próg?
     let bonusProg=0;
     if(prog.nastepnyProg && prog.brakujeDoProg<=brakujaceKarty){
@@ -218,7 +218,7 @@ function generujAlgorytm({talie,czlonkowie,wszyscyCzlonkowie,posiadane,duplikaty
         const faza=obliczFaze(brakT.length,brakO.length,typWymiany);
         const kompletOpp=brakO.length===0;
         brakT.forEach(karta=>{
-          potrzeby.push({talia,karta,faza,kompletOpp,nagroda:pobierzNagrode(talia,vip.krag||1),trudna:TRUDNE_NUMERY.includes(talia.numer),brakTCount:brakT.length,brakOCount:brakO.length});
+          potrzeby.push({talia,karta,faza,kompletOpp,nagroda:pobierzNagrode(talia,vip.krag||1,isEvent),trudna:TRUDNE_NUMERY.includes(talia.numer),brakTCount:brakT.length,brakOCount:brakO.length});
         });
       });
       // Sortuj VIP tak samo jak normalny tryb:
@@ -262,7 +262,7 @@ function generujAlgorytm({talie,czlonkowie,wszyscyCzlonkowie,posiadane,duplikaty
         const faza=obliczFaze(brakT.length,brakO.length,typWymiany);
         const kompletOpp = brakO.length === 0;
         brakT.forEach(karta=>{
-          kandydaciReszta.push({osoba,talia,karta,faza,kompletOpp,nagroda:pobierzNagrode(talia,osoba.krag),trudna:TRUDNE_NUMERY.includes(talia.numer),brakTCount:brakT.length,brakOCount:brakO.length});
+          kandydaciReszta.push({osoba,talia,karta,faza,kompletOpp,nagroda:pobierzNagrode(talia,osoba.krag,isEvent),trudna:TRUDNE_NUMERY.includes(talia.numer),brakTCount:brakT.length,brakOCount:brakO.length});
         });
       });
     });
@@ -298,7 +298,7 @@ function generujAlgorytm({talie,czlonkowie,wszyscyCzlonkowie,posiadane,duplikaty
       czlonkowie.forEach(osoba=>{
         const brakPrzed=talia.karty.filter(k=>!posiadane[`${osoba.id}_${talia.id}_${k.nazwa}`]);
         const brakPo=talia.karty.filter(k=>!symPos[`${osoba.id}_${talia.id}_${k.nazwa}`]);
-        if(brakPrzed.length>0&&brakPo.length===0) zamknieteTalie.push({osoba:osoba.nazwa,talia:talia.nazwa,nagroda:pobierzNagrode(talia,osoba.krag)});
+        if(brakPrzed.length>0&&brakPo.length===0) zamknieteTalie.push({osoba:osoba.nazwa,talia:talia.nazwa,nagroda:pobierzNagrode(talia,osoba.krag,isEvent)});
       });
     });
     return {planoweWymiany,nieobsluzone,zamknieciaInfo:zamknieteTalie};
@@ -316,7 +316,7 @@ function generujAlgorytm({talie,czlonkowie,wszyscyCzlonkowie,posiadane,duplikaty
       const brakT = kartyT.filter(k => !posiadane[`${osoba.id}_${talia.id}_${k.nazwa}`]);
       const brakO = kartyO.filter(k => !posiadane[`${osoba.id}_${talia.id}_${k.nazwa}`]);
       if (!brakT.length) return;
-      const nagroda = pobierzNagrode(talia, osoba.krag);
+      const nagroda = pobierzNagrode(talia, osoba.krag,isEvent);
       const trudna = TRUDNE_NUMERY.includes(talia.numer);
       // kompletOpp = gracz ma WSZYSTKIE karty drugiego typu → talia może być zamknięta
       const kompletOpp = brakO.length === 0;
@@ -366,7 +366,7 @@ function generujAlgorytm({talie,czlonkowie,wszyscyCzlonkowie,posiadane,duplikaty
         brakT.forEach(karta=>{
           kandydaci.push({
             talia,karta,faza,kompletOpp,
-            nagroda:pobierzNagrode(talia,osoba.krag),
+            nagroda:pobierzNagrode(talia,osoba.krag,isEvent),
             trudna:TRUDNE_NUMERY.includes(talia.numer),
             brakTCount:brakT.length,brakOCount:brakO.length,
           });
@@ -562,7 +562,7 @@ function generujAlgorytm({talie,czlonkowie,wszyscyCzlonkowie,posiadane,duplikaty
             brakujeDoProg: progInfo.brakujeDoProg,
             ammoProg: progInfo.ammoProg,
             nastepnyProg: progInfo.nastepnyProg,
-            nagroda: pobierzNagrode(talia, osoba?.krag || 1),
+            nagroda: pobierzNagrode(talia, osoba?.krag || 1,isEvent),
             trudna: TRUDNE_NUMERY.includes(talia.numer),
           });
         });
@@ -1018,7 +1018,7 @@ function generujAlgorytm({talie,czlonkowie,wszyscyCzlonkowie,posiadane,duplikaty
         const progPo=obliczProgFn(liczbaPoWymianie);
         const nowyProg=progPo.ostatniProg?.prog > (progPrzed.ostatniProg?.prog||0);
         zamknieciaInfo.push({
-          osoba:osoba.nazwa, talia:talia.nazwa, nagroda:pobierzNagrode(talia,osoba.krag),
+          osoba:osoba.nazwa, talia:talia.nazwa, nagroda:pobierzNagrode(talia,osoba.krag,isEvent),
           nowyProg: nowyProg ? progPo.ostatniProg : null,
         });
       }
@@ -1117,7 +1117,7 @@ function generujAlgorytmV3({talie,czlonkowie,wszyscyCzlonkowie,posiadane,duplika
   // Oblicz efektywną nagrodę: nagroda talii + ewentualna nagroda za próg
   const obliczEfektywnaНagrode=(osobaId, taliaId, brakujaceKarty)=>{
     const prog=progiOsob[osobaId];
-    const nagrodaTalii=talie.find(t=>t.id===taliaId); const _osobaObj=czlonkowie.find(c=>c.id===osobaId); const nagroda=nagrodaTalii?pobierzNagrode(nagrodaTalii,_osobaObj?.krag||1):0;
+    const nagrodaTalii=talie.find(t=>t.id===taliaId); const _osobaObj=czlonkowie.find(c=>c.id===osobaId); const nagroda=nagrodaTalii?pobierzNagrode(nagrodaTalii,_osobaObj?.krag||1,isEvent):0;
     // Czy ta wymiana (dostając brakujace karty) przekroczy próg?
     let bonusProg=0;
     if(prog.nastepnyProg && prog.brakujeDoProg<=brakujaceKarty){
@@ -1160,7 +1160,7 @@ function generujAlgorytmV3({talie,czlonkowie,wszyscyCzlonkowie,posiadane,duplika
         const faza=obliczFaze(brakT.length,brakO.length,typWymiany);
         const kompletOpp=brakO.length===0;
         brakT.forEach(karta=>{
-          potrzeby.push({talia,karta,faza,kompletOpp,nagroda:pobierzNagrode(talia,vip.krag||1),trudna:TRUDNE_NUMERY.includes(talia.numer),brakTCount:brakT.length,brakOCount:brakO.length});
+          potrzeby.push({talia,karta,faza,kompletOpp,nagroda:pobierzNagrode(talia,vip.krag||1,isEvent),trudna:TRUDNE_NUMERY.includes(talia.numer),brakTCount:brakT.length,brakOCount:brakO.length});
         });
       });
       // Sortuj VIP tak samo jak normalny tryb:
@@ -1204,7 +1204,7 @@ function generujAlgorytmV3({talie,czlonkowie,wszyscyCzlonkowie,posiadane,duplika
         const faza=obliczFaze(brakT.length,brakO.length,typWymiany);
         const kompletOpp = brakO.length === 0;
         brakT.forEach(karta=>{
-          kandydaciReszta.push({osoba,talia,karta,faza,kompletOpp,nagroda:pobierzNagrode(talia,osoba.krag),trudna:TRUDNE_NUMERY.includes(talia.numer),brakTCount:brakT.length,brakOCount:brakO.length});
+          kandydaciReszta.push({osoba,talia,karta,faza,kompletOpp,nagroda:pobierzNagrode(talia,osoba.krag,isEvent),trudna:TRUDNE_NUMERY.includes(talia.numer),brakTCount:brakT.length,brakOCount:brakO.length});
         });
       });
     });
@@ -1240,7 +1240,7 @@ function generujAlgorytmV3({talie,czlonkowie,wszyscyCzlonkowie,posiadane,duplika
       czlonkowie.forEach(osoba=>{
         const brakPrzed=talia.karty.filter(k=>!posiadane[`${osoba.id}_${talia.id}_${k.nazwa}`]);
         const brakPo=talia.karty.filter(k=>!symPos[`${osoba.id}_${talia.id}_${k.nazwa}`]);
-        if(brakPrzed.length>0&&brakPo.length===0) zamknieteTalie.push({osoba:osoba.nazwa,talia:talia.nazwa,nagroda:pobierzNagrode(talia,osoba.krag)});
+        if(brakPrzed.length>0&&brakPo.length===0) zamknieteTalie.push({osoba:osoba.nazwa,talia:talia.nazwa,nagroda:pobierzNagrode(talia,osoba.krag,isEvent)});
       });
     });
     return {planoweWymiany,nieobsluzone,zamknieciaInfo:zamknieteTalie};
@@ -1258,7 +1258,7 @@ function generujAlgorytmV3({talie,czlonkowie,wszyscyCzlonkowie,posiadane,duplika
       const brakT = kartyT.filter(k => !posiadane[`${osoba.id}_${talia.id}_${k.nazwa}`]);
       const brakO = kartyO.filter(k => !posiadane[`${osoba.id}_${talia.id}_${k.nazwa}`]);
       if (!brakT.length) return;
-      const nagroda = pobierzNagrode(talia, osoba.krag);
+      const nagroda = pobierzNagrode(talia, osoba.krag,isEvent);
       const trudna = TRUDNE_NUMERY.includes(talia.numer);
       // kompletOpp = gracz ma WSZYSTKIE karty drugiego typu → talia może być zamknięta
       const kompletOpp = brakO.length === 0;
@@ -1308,7 +1308,7 @@ function generujAlgorytmV3({talie,czlonkowie,wszyscyCzlonkowie,posiadane,duplika
         brakT.forEach(karta=>{
           kandydaci.push({
             talia,karta,faza,kompletOpp,
-            nagroda:pobierzNagrode(talia,osoba.krag),
+            nagroda:pobierzNagrode(talia,osoba.krag,isEvent),
             trudna:TRUDNE_NUMERY.includes(talia.numer),
             brakTCount:brakT.length,brakOCount:brakO.length,
           });
@@ -1504,7 +1504,7 @@ function generujAlgorytmV3({talie,czlonkowie,wszyscyCzlonkowie,posiadane,duplika
             brakujeDoProg: progInfo.brakujeDoProg,
             ammoProg: progInfo.ammoProg,
             nastepnyProg: progInfo.nastepnyProg,
-            nagroda: pobierzNagrode(talia, osoba?.krag || 1),
+            nagroda: pobierzNagrode(talia, osoba?.krag || 1,isEvent),
             trudna: TRUDNE_NUMERY.includes(talia.numer),
           });
         });
@@ -1975,7 +1975,7 @@ function generujAlgorytmV3({talie,czlonkowie,wszyscyCzlonkowie,posiadane,duplika
         talie.forEach(t => {
           if (!t.karty.length) return;
           if (t.karty.every(k => posiadane[`${o.id}_${t.id}_${k.nazwa}`])) return;
-          if (t.karty.every(k => sp[`${o.id}_${t.id}_${k.nazwa}`])) kasa += pobierzNagrode(t, o.krag) || 0;
+          if (t.karty.every(k => sp[`${o.id}_${t.id}_${k.nazwa}`])) kasa += pobierzNagrode(t, o.krag,isEvent) || 0;
         });
         const pr = progFnV3(liczKartyOsoby(o.id, talie, posiadane));
         const pp = progFnV3(liczKartyOsoby(o.id, talie, sp));
@@ -2030,7 +2030,7 @@ function generujAlgorytmV3({talie,czlonkowie,wszyscyCzlonkowie,posiadane,duplika
       const brakO = oppTyp ? t.karty.filter(k => k.typ === oppTyp && !posiadane[`${o.id}_${t.id}_${k.nazwa}`]).length : 0;
       return {
         od: dawca.nazwa, do: o.nazwa, karta: u.karta.nazwa || u.karta, talia: t.nazwa,
-        nagroda: pobierzNagrode(t, o.krag) || 0, faza: 98,
+        nagroda: pobierzNagrode(t, o.krag,isEvent) || 0, faza: 98,
         brakTCount: u.brakTCount || 1, brakOCount: brakO, trudna: TRUDNE_NUMERY.includes(t.numer), v3Dodana: true,
       };
     };
@@ -2186,7 +2186,7 @@ function generujAlgorytmV3({talie,czlonkowie,wszyscyCzlonkowie,posiadane,duplika
             if (!dd.length) return;
             pozycje.push({ odbId: o.id, taliaId: t.id, karta: k.nazwa, dawcy: dd, brakTCount: braki.length });
           }
-          kand.push({ o, t, pozycje, nagroda: pobierzNagrode(t, o.krag) || 0 });
+          kand.push({ o, t, pozycje, nagroda: pobierzNagrode(t, o.krag,isEvent) || 0 });
         });
       });
       if (!kand.length) return { wezly: 0, ms: 0, przerwano: false, kandydatow: 0, wynik: null };
@@ -2278,7 +2278,7 @@ function generujAlgorytmV3({talie,czlonkowie,wszyscyCzlonkowie,posiadane,duplika
         const progPo=obliczProgFn(liczbaPoWymianie);
         const nowyProg=progPo.ostatniProg?.prog > (progPrzed.ostatniProg?.prog||0);
         zamknieciaInfo.push({
-          osoba:osoba.nazwa, talia:talia.nazwa, nagroda:pobierzNagrode(talia,osoba.krag),
+          osoba:osoba.nazwa, talia:talia.nazwa, nagroda:pobierzNagrode(talia,osoba.krag,isEvent),
           nowyProg: nowyProg ? progPo.ostatniProg : null,
         });
       }

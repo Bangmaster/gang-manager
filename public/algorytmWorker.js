@@ -1,6 +1,6 @@
 // Web Worker — liczy wymiany poza głównym wątkiem, żeby ekran nie zamarzał.
 // Wersję w adresie zmieniaj razem z algorytmy.js, żeby przeglądarka nie trzymała starej kopii.
-importScripts("/algorytmy.js?v=20261206-circles");
+importScripts("/algorytmy.js?v=20261206-event-circles");
 
 self.onmessage = function (e) {
   const { id, wersja, parametry } = e.data || {};

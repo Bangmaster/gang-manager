@@ -1223,7 +1223,7 @@ export async function zapiszTalieSezonowa({numer,nazwa,karty,id,noweNagrody={},o
     }else{
       if(typeof id!=="string"||!id||talie.some(t=>t.id===id))throw new Error("Nieprawidłowy identyfikator nowej talii.");
       const nagrody={nagroda_amunicja:0};
-      for(const pole of (eventowy?polaNagrodTalii:rewardFields(noweNagrody))){
+      for(const pole of rewardFields(noweNagrody)){
         const val=noweNagrody[pole];
         if(val===undefined||val===null||val==="")continue;
         if(!/^\d+$/.test(String(val).trim())||!Number.isSafeInteger(Number(val)))throw new Error("Nagroda musi być nieujemną liczbą całkowitą.");
