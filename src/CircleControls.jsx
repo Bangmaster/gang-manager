@@ -1,0 +1,11 @@
+import React,{useState} from 'react';
+import {MAX_CIRCLE,validCircle,validReward,rewardKey,rewardFields,circleOptions} from './circleRewards.mjs';
+export function CircleSelect({value,onChange,label,style}){
+ return <select aria-label={label} value={value||1} onChange={e=>{let n=Number(e.target.value);if(e.target.value==='other'){const answer=window.prompt('Numer kręgu (1–'+MAX_CIRCLE+')',String(value||1));if(answer===null)return;n=Number(answer);}if(validCircle(n))onChange(n);}} style={style}>{circleOptions(value||1).map(n=><option key={n} value={n}>K{n}</option>)}<option value="other">Inny…</option></select>;
+}
+export function ExtraRewardFields({talia,onSave}){
+ const [extra,setExtra]=useState('8');
+ const n=Number(extra);
+ const runs=[...new Set([6,7,...rewardFields(talia).map(k=>Number(k.split('_k')[1])).filter(k=>k>=6),...(validCircle(n)&&n>=6?[n]:[])])].sort((a,b)=>a-b);
+ return <details style={{margin:'10px 0',border:'1px solid #80662f',borderRadius:8,padding:8}}><summary style={{color:'#d4a64a',cursor:'pointer',fontSize:13}}>Nagrody K6 i kolejne</summary><p style={{fontSize:11,color:'#e6a14a'}}>Puste = nieznane, 0 = potwierdzone zero. Nie kopiujemy nagrody K5.</p><label style={{fontSize:12}}>Pokaż dodatkowy krąg <input aria-label="Dodatkowy krąg nagrody" type="number" min="6" max={MAX_CIRCLE} step="1" value={extra} onChange={e=>setExtra(e.target.value)} style={{width:84,minHeight:44,background:'var(--card-solid,#222)',color:'var(--text,#eee)'}}/></label><div style={{display:'grid',gridTemplateColumns:'repeat(auto-fit,minmax(100px,1fr))',gap:6}}>{runs.map(run=>{const field=rewardKey(run),old=talia[field];return <label key={field} style={{fontSize:12,color:'#da70d6'}}>K{run}<input key={String(talia.id)+field+String(old)} aria-label={'Nagroda K'+run} type="number" min="0" max="1000000" step="1" defaultValue={old??''} placeholder="Nieznana" onBlur={e=>{const raw=e.target.value;if(e.target.validity.badInput||(raw!==''&&!validReward(Number(raw)))){window.alert('Wpisz nieujemną liczbę całkowitą do 1 000 000.');e.target.value=old??'';return;}if(raw===''&&old==null)return;if(raw!==''&&Number(raw)===old)return;onSave(field,raw);}} style={{width:'100%',boxSizing:'border-box',minHeight:44,background:'var(--card-solid,#222)',color:'var(--text,#eee)',border:'1px solid #80662f',borderRadius:5,padding:5}}/></label>;})}</div></details>;
+}
