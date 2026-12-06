@@ -11,7 +11,7 @@ const configPattern = /const firebaseConfig = \{[\s\S]*?\};/g;
 if ([...src.matchAll(configPattern)].length !== 1 || src.split("export const db = getFirestore(app);").length !== 2) throw new Error("Firebase initialization changed; refusing to run.");
 const logicSrc=await readFile(new URL("../src/gangiLogika.js",import.meta.url),"utf8");
 const logicUrl="data:text/javascript;base64,"+Buffer.from(logicSrc).toString("base64");
-const isolated = src.replace('"./gangiLogika.js"',JSON.stringify(logicUrl)).replace('"./v4Safety.mjs"','"../src/v4Safety.mjs"').replace(configPattern, 'const firebaseConfig = {projectId:"demo-family-scanner",apiKey:"fake-key",appId:"1:123:web:test"};')
+const isolated = src.replace('"./gangiLogika.js"',JSON.stringify(logicUrl)).replace('"./v4Safety.mjs"','"../src/v4Safety.mjs"').replace('"./smartImport.mjs"','"../src/smartImport.mjs"').replace(configPattern, 'const firebaseConfig = {projectId:"demo-family-scanner",apiKey:"fake-key",appId:"1:123:web:test"};')
   .replace("export const db = getFirestore(app);", 'export const db = getFirestore(app);\nconnectFirestoreEmulator(db, "127.0.0.1", 8080);');
 if (isolated.includes("gang-wymiana")) throw new Error("Production configuration remains in test module.");
 const temp = new URL("./firebase-isolated.generated.mjs", import.meta.url);
@@ -558,3 +558,15 @@ test("V4 rejects invalid row and changed season",async()=>{
  assert.notEqual(await api.zapiszRozpiskeV4({...request,rows:[{...request.rows[0],karta:'C2'}]},'admin'),true);
  assert.notEqual(await api.zapiszRozpiskeV4({...request,seasonId:'changed'},'admin'),true);assert.deepEqual(await read(mainRef),data);
 });
+
+
+// SMART IMPORT: actual Firestore emulator transaction, never production.
+function fixture(now=Date.now()) {
+ const talie=Array.from({length:15},(_,i)=>({id:"t"+i,numer:i+1,nazwa:"Talia "+i,karty:Array.from({length:9},(_,j)=>({nazwa:"Karta "+j,typ:"złota"}))}));
+ const key="1_t0_Karta 0", current={czlonkowie:[{id:1,nazwa:"Test",krag:1}],talie,posiadane:{[key]:true},duplikaty:{}};
+ const base=JSON.parse(JSON.stringify(current));base.data=new Date(now-60000).toISOString();
+ const o={nazwa:"Test",run:1,czas_skanu:new Date(now-30000).toISOString(),aktualnosc:"aktualny",kontrola_licznika:"zgodny",licznik_kart:1,do_sprawdzenia:[],brakuje:[],talie:Object.fromEntries(talie.map(d=>[d.id,{typ:"zwykla",talia_id:d.id,nazwa:d.nazwa,karty:d.karty.map(k=>({nazwa:k.nazwa,status:d.id==="t0"&&k.nazwa==="Karta 0"?"posiada":"brak",dup:d.id==="t0"&&k.nazwa==="Karta 0"}))}]))};
+ return {now,current,key,scan:{program:"skaner-kart",wersja_importu:1,zakres:"zwykla",kompletny:true,gotowy_do_importu:true,niepotwierdzona_kolejnosc:[],pelny_gang:true,cel_id:["1"],data:new Date(now-1000).toISOString(),katalog_przed:base,osoby:{"1":o}}};
+}
+test("SMART IMPORT adds a duplicate and preserves event",async()=>{const f=fixture();await setDoc(mainRef,f.current);const ch={doc:"zwykla",pole:"duplikaty",klucz:f.key,wart:true,przed:false,kontrola:{osobaId:1,osoba:"Test",taliaId:"t0",karta:"Karta 0",mam:true,dup:false,krag:1}};assert.equal(await api.zapiszSmartImport(f.scan,[ch]),true);assert.equal((await read(mainRef)).duplikaty[f.key],true);assert.deepEqual(await read(eventRef),event);assert.equal((await backups()).length,1);});
+test("SMART IMPORT detects changed unrelated card inside transaction",async()=>{const f=fixture();const changed={...f.current,posiadane:{...f.current.posiadane,"1_t1_Karta 3":true}};await setDoc(mainRef,changed);const ch={doc:"zwykla",pole:"duplikaty",klucz:f.key,wart:true,przed:false,kontrola:{osobaId:1,osoba:"Test",taliaId:"t0",karta:"Karta 0",mam:true,dup:false,krag:1}};await assert.rejects(api.zapiszSmartImport(f.scan,[ch]));assert.deepEqual(await read(mainRef),changed);assert.equal((await backups()).length,0);});

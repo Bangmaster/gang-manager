@@ -1,4 +1,5 @@
 import React, { useState, useEffect, useRef, useMemo, startTransition } from "react";
+import {validateSmartImport} from "./smartImport.mjs";
 
 import { createPortal } from "react-dom";
 import TradeV4Live from "./TradeV4Live";
@@ -6,7 +7,7 @@ import "./gangStyles.css";
 import "./gameMirror.css";
 import { withConfirmationWrite, withProtectedOperation, measurePerformance, startProtectedBackup } from "./versionGuard";
 import {useEventSnapshot} from "./eventSync";
-import { resetEventAtomowo, epokaEventu, celTaliiSezonowej, polaNagrodTalii, zapiszTalieSezonowa, resetSezonAtomowo, subscribeSezonyGangow, loadGangData, saveGangData, subscribeGangData, setCardField, setStructure, ustawPotwierdzenie, ustawWymianyAktywnej, zapiszRozpiske, logiRozpiski, brakujaceLogiRozpiski, dodajWalkeAtomowo, edytujWalkiAtomowo, setOnline, setOffline, subscribeOnline, zapiszKalendarz, subscribeKalendarz, zapiszLog, subscribeLogi, getFingerprint, pobierzFingerprinty, zapiszFingerprint, zapiszHistorieWymian, pobierzHistorieWymian, subscribeHistoria, obliczLicznikOtrzymanych, zablokujUrządzenie, odblokujUrządzenie, pobierzZablokowane, subscribeZablokowane, zapiszArchiwumWalk, subscribeArchiwumWalk, zapiszWiadomosc, subscribeChat, pobierzPelnyBackup, przywrocPelnyBackup, zapiszAutoBackup, zapiszKartyHurtem, pobierzListeBackupow, przywrocAutoBackup, zapiszPin, sprawdzPin, maPin, resetujPin, pobierzStatusyPinow, registerFCMToken, unregisterFCMToken, onForegroundMessage, loadEventData, setEventCardField, setEventStructure, subscribeEventData } from "./firebase"; // eslint-disable-line no-unused-vars
+import { resetEventAtomowo, epokaEventu, celTaliiSezonowej, polaNagrodTalii, zapiszTalieSezonowa, resetSezonAtomowo, subscribeSezonyGangow, loadGangData, saveGangData, subscribeGangData, setCardField, setStructure, ustawPotwierdzenie, ustawWymianyAktywnej, zapiszRozpiske, logiRozpiski, brakujaceLogiRozpiski, dodajWalkeAtomowo, edytujWalkiAtomowo, setOnline, setOffline, subscribeOnline, zapiszKalendarz, subscribeKalendarz, zapiszLog, subscribeLogi, getFingerprint, pobierzFingerprinty, zapiszFingerprint, zapiszHistorieWymian, pobierzHistorieWymian, subscribeHistoria, obliczLicznikOtrzymanych, zablokujUrządzenie, odblokujUrządzenie, pobierzZablokowane, subscribeZablokowane, zapiszArchiwumWalk, subscribeArchiwumWalk, zapiszWiadomosc, subscribeChat, pobierzPelnyBackup, przywrocPelnyBackup, zapiszAutoBackup, zapiszSmartImport, pobierzListeBackupow, przywrocAutoBackup, zapiszPin, sprawdzPin, maPin, resetujPin, pobierzStatusyPinow, registerFCMToken, unregisterFCMToken, onForegroundMessage, loadEventData, setEventCardField, setEventStructure, subscribeEventData } from "./firebase"; // eslint-disable-line no-unused-vars
 import OcrView from "./OcrView";
 import WalkiView from "./WalkiView";
 import GangiView from "./GangiView";
@@ -4758,6 +4759,7 @@ function ImportSkanu({dane, daneEvent}) {
   };
 
   const zbudujPlan = (skan) => {
+    validateSmartImport(skan,dane);
     const ostrzezenia = [];
     const osoby = [];
     Object.entries(skan.osoby || {}).forEach(([oid, o]) => {
@@ -4830,7 +4832,7 @@ function ImportSkanu({dane, daneEvent}) {
         }))} : null;
       osoby.push({ id: cz.id, nazwa: cz.nazwa, zm, detal, kragZm, doSprawdzenia: o.do_sprawdzenia || [], brakuje: o.brakuje || [] });
     });
-    return { osoby, ostrzezenia, niepotwierdzona: skan.niepotwierdzona_kolejnosc || [], data: skan.data };
+    return { osoby, ostrzezenia, niepotwierdzona: skan.niepotwierdzona_kolejnosc || [], data: skan.data, skan };
   };
 
   const wczytaj = (e) => {
@@ -4846,7 +4848,7 @@ function ImportSkanu({dane, daneEvent}) {
         if (skan.program !== "skaner-kart") { alert("To nie jest plik wyniku ze skanera kart (wynik_skanu.json)."); return; }
         setWylaczone({}); setSzczegoly(null); setUsunPotw({});
         setPlan(zbudujPlan(skan));
-      } catch { alert("Nie udało się odczytać pliku."); }
+      } catch (err) { alert(err.message || "Nie udało się odczytać pliku."); }
     };
     reader.readAsText(file);
   };
@@ -4866,7 +4868,8 @@ function ImportSkanu({dane, daneEvent}) {
     if (!window.confirm(`Zapisać ${sumaZmian} zmian dla ${wybrane.length} osób?${sumaUsuniec ? `\n\nUWAGA: ${sumaUsuniec} kart zostanie USUNIĘTYCH (skan nie widzi ich u gracza).` : ""}\n\nPrzed zapisem zostanie zrobiony automatyczny backup.`)) return;
     setStosuje(true);
     try {
-      const ok = await zapiszKartyHurtem(wybrane.flatMap(aktywneZm), wybrane.flatMap(o => o.kragZm ? [o.kragZm] : []));
+      validateSmartImport(plan.skan,dane);
+      const ok = await withProtectedOperation(() => zapiszSmartImport(plan.skan,wybrane.flatMap(aktywneZm), wybrane.flatMap(o => o.kragZm ? [o.kragZm] : [])));
       alert(ok ? `✅ Zapisano ${sumaZmian} zmian.` : "❌ Nie zapisano zmian. Wczytaj skan ponownie.");
       if (ok) setPlan(null);
     } catch (e) { alert("❌ Błąd: " + e.message); }
@@ -4892,7 +4895,7 @@ function ImportSkanu({dane, daneEvent}) {
       {plan && (
         <div>
           <div style={{fontSize:11,color:"var(--muted)",marginBottom:6}}>Skan z: {plan.data ? new Date(plan.data).toLocaleString("pl-PL") : "?"}</div>
-          <div style={{fontSize:11,color:"#fa0",marginBottom:6}}>Przed skanowaniem pobierz świeży katalog. Data raportu nie gwarantuje aktualności wznowionych kolekcji.</div>
+          <div style={{fontSize:11,color:"#fa0",marginBottom:6}}>SMART IMPORT 1.0: wymagany świeży katalog i maksymalnie 30 minut od skanu każdego gracza. Zmiany kolekcji od pobrania katalogu blokują import.</div>
           {plan.niepotwierdzona.length > 0 && (
             <div style={{fontSize:11,color:"#fa0",background:"rgba(255,170,0,0.08)",border:"1px solid #fa04",borderRadius:6,padding:8,marginBottom:8}}>
               ⚠️ Kolejność kart w {plan.niepotwierdzona.length} taliach nie została potwierdzona w skanerze (klawisz „v”). Zrób to przed pierwszym importem.

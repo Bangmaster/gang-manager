@@ -1,4 +1,5 @@
 import { initializeApp } from "firebase/app";
+import {validateSmartWrites} from "./smartImport.mjs";
 import {zmienDecyzjeNickow} from "./gangiLogika.js";
 import {publicationPayload,signals} from "./v4Safety.mjs";
 import { getMessaging, getToken, onMessage } from "firebase/messaging";
@@ -925,7 +926,12 @@ export async function zapiszTaktyke(dane) {
 // zmiany: [{doc:"zwykla"|"event", pole:"posiadane"|"duplikaty"|"posiadaneEvent"|"duplikatyEvent", klucz, wart:true|null}]
 // Używa updateDoc + FieldPath, więc usuwa klucze naprawdę (setDoc+merge nie usuwa kluczy z mapy)
 // i działa też dla nazw kart zawierających kropki.
-export async function zapiszKartyHurtem(zmiany, kregi = []) {
+export async function zapiszSmartImport(skan, zmiany, kregi = []) {
+  if (!skan) throw new Error("Brak raportu SMART IMPORT.");
+  return zapiszKartyHurtem(zmiany,kregi,skan);
+}
+
+export async function zapiszKartyHurtem(zmiany, kregi = [], skan = null) {
   if (!Array.isArray(zmiany) || !Array.isArray(kregi)) throw new Error("Nieprawidłowy format skanu.");
   if (!zmiany.length && !kregi.length) return false;
   const ids = new Set();
@@ -949,6 +955,7 @@ export async function zapiszKartyHurtem(zmiany, kregi = []) {
     if (!main.exists() || czyDomyslneDane(main.data())) throw new Error("Brak wiarygodnych danych głównych.");
     if (!event.exists() && zmiany.some(z => z.doc === "event")) throw new Error("Brak danych eventu.");
     const mainData = main.data();
+    if (skan !== null) validateSmartWrites(skan,mainData,zmiany,kregi);
     const members = mainData.czlonkowie || [];
     for (const k of kregi) {
       const member = members.find(c => String(c.id) === String(k.id));
