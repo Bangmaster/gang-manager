@@ -3,6 +3,7 @@ import {validateSmartImport} from "./smartImport.mjs";
 
 import { createPortal } from "react-dom";
 import TradeV4Live from "./TradeV4Live";
+import HistoryExport from "./HistoryExport";
 import {validCircle,rewardFields,unknownReward,unknownRewards,seasonReward} from "./circleRewards.mjs";
 import {CircleSelect,ExtraRewardFields} from "./CircleControls";
 import "./gangStyles.css";
@@ -4696,6 +4697,7 @@ function AutoBackupPanel() {
               Brak auto-backupów. Tworzone są automatycznie po każdej publikacji wymiany i potwierdzeniu.
             </div>
           )}
+          {!ladowanie&&<HistoryExport backups={backupy}/>}
           {backupy.map(b=>(
             <div key={b.id} style={{
               display:"flex",justifyContent:"space-between",alignItems:"center",
