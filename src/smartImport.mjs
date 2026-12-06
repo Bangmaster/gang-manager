@@ -71,7 +71,16 @@ export function validateSmartWrites(scan,current,changes,runs,now=Date.now()) {
     }
   }
   const runIds=new Set(runs.map(r=>String(r.id)));
-  for(const r of runs) if(expectedRuns.get(String(r.id))!==r.run) fail("Zmiana kręgu niezgodna ze skanem.");
+  for(const r of runs) {
+    const id=String(r.id), o=scan.osoby[id], b=scan.katalog_przed.czlonkowie.find(m=>String(m.id)===id);
+    if (!o||!b||expectedRuns.get(id)!==r.run||r.przed!==b.krag||r.nazwa!==o.nazwa||!Array.isArray(r.karty)||r.karty.length!==135) fail("Zmiana kręgu niezgodna ze skanem.");
+    const seen=new Set();
+    for(const c of r.karty) {
+      const key=keyOf(id,c.taliaId,c.karta), k=desired.get(key);
+      if(!k||k.id!==id||seen.has(key)||c.status!==(k.mam?"posiada":"brak")||c.nowyDup!==k.dup) fail("Reset kręgu niezgodny z raportem.");
+      seen.add(key);
+    }
+  }
   for(const z of changes) {
     if(!record(z)||z.doc!=="zwykla"||!["posiadane","duplikaty"].includes(z.pole)) fail("Import główny nie może zmieniać eventu.");
     const k=desired.get(z.klucz);

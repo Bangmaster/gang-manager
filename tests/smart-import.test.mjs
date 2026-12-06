@@ -34,3 +34,9 @@ for(const [name,mutate,ok] of tests) test(name,()=>{const f=fixture();mutate(f);
 test("event write blocked",()=>{const f=fixture();assert.throws(()=>validateSmartWrites(f.scan,f.current,[{doc:"event"}],[],f.now));});
 test("correct write accepted",()=>{const f=fixture();assert.equal(validateSmartWrites(f.scan,f.current,[{doc:"zwykla",pole:"duplikaty",klucz:f.key,wart:true,kontrola:{osobaId:1}}],[],f.now),true);});
 test("wrong write blocked",()=>{const f=fixture();assert.throws(()=>validateSmartWrites(f.scan,f.current,[{doc:"zwykla",pole:"posiadane",klucz:f.key,wart:null,kontrola:{osobaId:1}}],[],f.now));});
+
+function resetFixture(){const f=fixture(),o=f.scan.osoby["1"];o.run=2;const run={id:1,nazwa:"Test",przed:1,run:2,karty:Object.values(o.talie).flatMap(d=>d.karty.map(k=>({taliaId:d.talia_id,karta:k.nazwa,status:k.status,nowyDup:k.dup})))};return {f,run};}
+test("full run matches scan",()=>{const {f,run}=resetFixture();assert.equal(validateSmartWrites(f.scan,f.current,[],[run],f.now),true);});
+test("run cannot omit card",()=>{const {f,run}=resetFixture();run.karty.pop();assert.throws(()=>validateSmartWrites(f.scan,f.current,[],[run],f.now));});
+test("run cannot substitute old card state",()=>{const {f,run}=resetFixture();run.karty[0].nowyDup=false;assert.throws(()=>validateSmartWrites(f.scan,f.current,[],[run],f.now));});
+test("run cannot be skipped when writing its cards",()=>{const {f}=resetFixture();assert.throws(()=>validateSmartWrites(f.scan,f.current,[{doc:"zwykla",pole:"duplikaty",klucz:f.key,wart:true,kontrola:{osobaId:1}}],[],f.now));});
