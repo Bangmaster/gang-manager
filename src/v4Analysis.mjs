@@ -1,10 +1,10 @@
+import {seasonReward as prize} from './circleRewards.mjs';
 // Read-only analysis on the same validated snapshot; no changes to V1/V4 engines.
 const thresholds=[20,40,60,80,100,110,120,135];
 const rewards=[100,250,500,1000,2500,3500,5000,2000];
 const key=(p,t,k)=>p.id+'_'+t.id+'_'+k.nazwa;
 const cardKey=(t,k)=>JSON.stringify([t.nazwa,k.nazwa]);
 const assert=(ok,msg)=>{if(!ok)throw Error(msg);};
-import {seasonReward as prize} from './circleRewards.mjs';
 export function analyze(input,rows){
  const {allMembers:members,allDecks:decks,params:{posiadane,duplikaty,typWymiany}}=input;
  const type=typWymiany==='złote'?'złota':'diamentowa';
