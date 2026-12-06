@@ -1793,7 +1793,7 @@ export function DaneView({talie,czlonkowie,czlonkowieOryg,typWymiany,posiadane,d
         const totalKarty=talie.reduce((s,t)=>s+t.karty.length,0);
         const posKarty=talie.reduce((s,t)=>s+t.karty.filter(k=>posiadane[`${os.id}_${t.id}_${k.nazwa}`]).length,0);
         const dupCount=talie.reduce((s,t)=>s+t.karty.filter(k=>duplikaty[`${os.id}_${t.id}_${k.nazwa}`]).length,0);
-        const ammo=zamkniete.reduce((s,t)=>s+pobierzNagrode(t,os.krag||1),0);
+        const ammo=zamkniete.reduce((s,t)=>s+pobierzNagrode(t,os.krag||1,typWymiany==="event"),0);
         const pct=totalKarty?Math.round((posKarty/totalKarty)*100):0;
         const krag=os.krag||1;
         return (
@@ -1823,18 +1823,7 @@ export function DaneView({talie,czlonkowie,czlonkowieOryg,typWymiany,posiadane,d
                 {isAdmin && zapiszStrukture ? (
                   <div style={{display:"flex",alignItems:"center",justifyContent:"center",gap:6,marginTop:6}}>
                     <span style={{fontSize:11,color:"#da70d6"}}>{typWymiany==="event"?"🎉 Krąg eventu:":"💜 Krąg:"}</span>
-                    {typWymiany==="event"?[1,2,3].map(k=>(
-                      <button key={k} onClick={()=>{
-                        // zapisujemy zawsze na ORYGINALNEJ liście członków (w evencie zmieniamy tylko kragEvent)
-                        const nowyList = (czlonkowieOryg||czlonkowie).map(c=>c.id===os.id?(typWymiany==="event"?{...c,kragEvent:k}:{...c,krag:k}):c);
-                        zapiszStrukture("czlonkowie", nowyList);
-                      }} style={{
-                        padding:"2px 10px",borderRadius:10,cursor:"pointer",fontSize:12,fontWeight:"bold",
-                        background:krag===k?"rgba(138,43,226,0.35)":"rgba(255,255,255,0.05)",
-                        border:krag===k?"1px solid #da70d6":"1px solid #333",
-                        color:krag===k?"#da70d6":"#555",
-                      }}>{k}</button>
-                    )):<CircleSelect value={krag} label={"Krąg profilu "+os.nazwa} onChange={k=>zapiszStrukture("czlonkowie",(czlonkowieOryg||czlonkowie).map(c=>c.id===os.id?{...c,krag:k}:c))} style={{minHeight:44,background:"var(--card-solid)",color:"#da70d6",border:"1px solid #80662f"}}/>}
+                    <CircleSelect value={krag} label={"Krąg profilu "+os.nazwa} prefix={typWymiany==="event"?"🎉":""} onChange={k=>zapiszStrukture("czlonkowie",(czlonkowieOryg||czlonkowie).map(c=>c.id===os.id?(typWymiany==="event"?{...c,kragEvent:k}:{...c,krag:k}):c))} style={{minHeight:44,background:"var(--card-solid)",color:"#da70d6",border:"1px solid #80662f"}}/>
                   </div>
                 ) : (
                   krag>1&&<div style={{fontSize:11,color:"#da70d6",marginTop:2}}>💜 Krąg {krag}</div>
@@ -1862,7 +1851,7 @@ export function DaneView({talie,czlonkowie,czlonkowieOryg,typWymiany,posiadane,d
                   {label:"Kart zebranych",val:`${posKarty}/${totalKarty}`,color:"var(--accent)"},
                   {label:"Talie zamknięte",val:`${zamkniete.length}/${talie.length}`,color:"#0c6"},
                   {label:"Duplikaty",val:dupCount,color:"#87CEEB"},
-                  {label:zamkniete.some(t=>unknownReward(t,krag))?"AMMO znane (niepełne)":"Amunicja zdobyta",val:ammo.toLocaleString()+" 💰",color:"#fa0"},
+                  {label:zamkniete.some(t=>unknownReward(t,krag,typWymiany==="event"))?"AMMO znane (niepełne)":"Amunicja zdobyta",val:ammo.toLocaleString()+" 💰",color:"#fa0"},
                 ].map(s=>(
                   <div key={s.label} style={{background:"rgba(0,0,0,0.3)",borderRadius:8,padding:"10px 12px",textAlign:"center"}}>
                     <div style={{fontSize:16,fontWeight:"bold",color:s.color}}>{s.val}</div>
@@ -1927,7 +1916,7 @@ export function DaneView({talie,czlonkowie,czlonkowieOryg,typWymiany,posiadane,d
 
 // ═══ Obliczanie wymian w Web Workerze (public/algorytmWorker.js + public/algorytmy.js) ═══
 // Algorytmy V1/V3 nie są już w tym pliku — liczą się w tle, więc ekran nie zamarza.
-const ALG_WERSJA = "20261206-circles";
+const ALG_WERSJA = "20261206-event-circles";
 let _algWorker = null;
 let _algKod = null;
 
@@ -2175,7 +2164,7 @@ function WynikView({wersja="v1",talie,czlonkowie,posiadane,duplikaty,typWymiany,
           kandydaci.push({
             od:dawcaNazwa, do:odbiorca.nazwa,
             karta:karta.nazwa, talia:talia.nazwa,
-            nagroda:pobierzNagrode(talia, odbiorca?.krag||1), faza,
+            nagroda:pobierzNagrode(talia, odbiorca?.krag||1,typWymiany==="event"), faza,
             brakTCount:brakT.length, brakOCount:brakO.length,
             trudna:TRUDNE_NUMERY.includes(talia.numer),
             nastepnyProg: progPoWymianie || null,
@@ -2235,7 +2224,7 @@ function WynikView({wersja="v1",talie,czlonkowie,posiadane,duplikaty,typWymiany,
           const progPo=obliczProgFn(liczbaPoWymianie);
           const nowyProg=progPo.ostatniProg?.prog>(progPrzed.ostatniProg?.prog||0);
           zamknieciaInfo.push({
-            osoba:osoba.nazwa, talia:talia.nazwa, nagroda:pobierzNagrode(talia,osoba.krag),
+            osoba:osoba.nazwa, talia:talia.nazwa, nagroda:pobierzNagrode(talia,osoba.krag,typWymiany==="event"),
             nowyProg: nowyProg ? progPo.ostatniProg : null,
           });
         }
@@ -2292,7 +2281,7 @@ function WynikView({wersja="v1",talie,czlonkowie,posiadane,duplikaty,typWymiany,
     }); // odbiorcy
     // Dawcami mogą być WSZYSCY (też wyłączeni z wymiany — mają duplikaty które inni mogą dostać)
     const aktywniDawcy=czlonkowie.filter(c=>!wylaczoneDawcy.has(c.id));
-    if(typWymiany!=="event"&&unknownRewards(aktywne,aktywniCzlonkowie,posiadane).length){alert("Brak nagród K6+. Uzupełnij nagrody lub użyj podglądu V4 (wynik niepełny).");return;}
+    if(unknownRewards(aktywne,aktywniCzlonkowie,posiadane,typWymiany==="event").length){alert(typWymiany==="event"?"Brak nagród eventowych K4+. Uzupełnij nagrody w Talie EVENT.":"Brak nagród K6+. Uzupełnij nagrody lub użyj podglądu V4 (wynik niepełny).");return;}
     const parametry={talie:aktywne,czlonkowie:aktywniCzlonkowie,wszyscyCzlonkowie:aktywniDawcy,posiadane,duplikaty,typWymiany,tryb:trybWymiany,vipKolejka:trybWymiany==="vip"?vipKolejka:[],celowaKolejka:trybWymiany==="celowany"?celowaKolejka:{},ignorujTrudne,historiaWymian,sprawiedliwe,maxKartNaOsobe,limitKartOsoby,paczkiDiament:trybWymiany==="paczki_diament"?paczkiDiament:{}};
     setLiczy(true);
     const algorytm=wersja==="v3"?"v3":"v1";
@@ -2543,7 +2532,7 @@ function WynikView({wersja="v1",talie,czlonkowie,posiadane,duplikaty,typWymiany,
                   if(!brakT.length) return null;
                   const faza = obliczFaze(brakT.length, brakO.length, typWymiany);
                   const kompletOpp = brakO.length===0;
-                  return {talia, brakT: brakT.length, brakO: brakO.length, faza, kompletOpp, nagroda: pobierzNagrode(talia, osoba?.krag||1)};
+                  return {talia, brakT: brakT.length, brakO: brakO.length, faza, kompletOpp, nagroda: pobierzNagrode(talia, osoba?.krag||1,typWymiany==="event")};
                 }).filter(Boolean).sort((a,b)=>{
                   if(a.kompletOpp!==b.kompletOpp) return a.kompletOpp?-1:1;
                   if(a.faza!==b.faza) return a.faza-b.faza;
@@ -2946,7 +2935,7 @@ function WynikView({wersja="v1",talie,czlonkowie,posiadane,duplikaty,typWymiany,
           Zaplanowane wymiany: <strong style={{color:"var(--accent)"}}>{wynik.planoweWymiany.length}</strong>
           {wynik.nieobsluzone.length>0&&<span style={{color:"#fa0",marginLeft:12}}>⚠️ {wynik.nieobsluzone.length} bez dawcy</span>}
           <button onClick={async()=>{
-            if(typWymiany!=="event"&&unknownRewards(talie,czlonkowie,posiadane).length){alert("Brak nagród K6+. Uzupełnij nagrody przed publikacją.");return;}
+            if(unknownRewards(talie,czlonkowie,posiadane,typWymiany==="event").length){alert(typWymiany==="event"?"Brak nagród eventowych K4+. Uzupełnij nagrody przed publikacją.":"Brak nagród K6+. Uzupełnij nagrody przed publikacją.");return;}
             setPublikowanie(true);
             // Firestore nie przyjmuje wartości undefined — czyścimy dane przed zapisem
             const aktywna=JSON.parse(JSON.stringify({
@@ -3117,9 +3106,9 @@ function InformacjaTaliiSezonowej({cel,eventowy=false}) {
   if(cel.typ==="nowa")return <div style={{color:"var(--muted)",fontSize:12,marginBottom:8}}>Brak talii o tym numerze — zostanie utworzona nowa.</div>;
   return <div style={{background:"rgba(255,215,0,0.07)",border:"1px solid #b8860b55",borderRadius:8,padding:10,marginBottom:10,fontSize:12}}>
     <div style={{fontWeight:"bold",color:cel.typ==="pusta"?"#0c6":"#fa0",marginBottom:6}}>{cel.typ==="pusta"?"✓ Znaleziono pustą talię #"+cel.numer:"⚠️ Talia #"+cel.numer+" jest już zajęta: "+cel.talia.nazwa}</div>
-    <div style={{color:"var(--accent)",marginBottom:5}}>🔒 Nagrody {eventowy?(!polaNagrodTalii.slice(3).some(p=>cel.talia[p]!==undefined)?"K1–K3":"K1–K5"):(rewardFields(cel.talia).length>5?"wszystkich zapisanych kręgów":"K1–K5")} pozostają bez zmian</div>
+    <div style={{color:"var(--accent)",marginBottom:5}}>🔒 Nagrody {rewardFields(cel.talia).length>5?"wszystkich zapisanych kręgów":eventowy?(!polaNagrodTalii.slice(3).some(p=>cel.talia[p]!==undefined)?"K1–K3":"K1–K5"):"K1–K5"} pozostają bez zmian</div>
     <div style={{display:"grid",gridTemplateColumns:"repeat(2,minmax(0,1fr))",gap:6}}>
-      {(eventowy?polaNagrodTalii.filter((p,i)=>i<3||cel.talia[p]!==undefined):rewardFields(cel.talia)).map(p=><div key={p}>K{p==="nagroda_amunicja"?1:p.split("_k")[1]}: <b>{cel.talia[p]===undefined||cel.talia[p]===null||cel.talia[p]===""?"—":Number(cel.talia[p]).toLocaleString("pl-PL")}</b></div>)}
+      {(eventowy?rewardFields(cel.talia).filter((p,i)=>i<3||cel.talia[p]!==undefined):rewardFields(cel.talia)).map(p=><div key={p}>K{p==="nagroda_amunicja"?1:p.split("_k")[1]}: <b>{cel.talia[p]===undefined||cel.talia[p]===null||cel.talia[p]===""?"—":Number(cel.talia[p]).toLocaleString("pl-PL")}</b></div>)}
     </div>
     <div style={{color:"var(--muted)",marginTop:6}}>— oznacza brak osobnej ustawionej nagrody. Nie zmieniamy zasad obliczania amunicji.</div>
   </div>;
@@ -3409,7 +3398,7 @@ export function EdycjaTalii({talie,zapisz,talieEvent=[],eventEpoch="legacy",tylk
 
 export function EdycjaCzlonkow({czlonkowie,zapisz}) {
   const zapiszKrag = (id, krag) => {if(validCircle(Number(krag)))zapisz(czlonkowie.map(c => c.id===id ? {...c, krag:Number(krag)} : c));};
-  const zapiszKragEvent = (id, krag) => zapisz(czlonkowie.map(c => c.id===id ? {...c, kragEvent: parseInt(krag)||1} : c));
+  const zapiszKragEvent = (id, krag) => {if(validCircle(Number(krag)))zapisz(czlonkowie.map(c => c.id===id ? {...c, kragEvent:Number(krag)} : c));};
   const [nowyNick,setNowyNick]=useState("");
   const [edytujId,setEdytujId]=useState(null);
   const [tempNazwa,setTempNazwa]=useState("");
@@ -3465,7 +3454,7 @@ export function EdycjaCzlonkow({czlonkowie,zapisz}) {
               <button onClick={()=>setEdytujId(null)} style={{minHeight:44,color:"#ddd",background:"#292932",border:"1px solid #555",borderRadius:5}}>Anuluj</button>
             </div>:<div className="family-member-controls" style={{display:"grid",gridTemplateColumns:"minmax(0,1fr) minmax(0,1fr) 44px 44px",gap:5,alignItems:"stretch"}}>
               <label style={{display:"grid",gap:3,minWidth:0,fontSize:10,color:"#c5bdac"}}>Krąg<CircleSelect label={"Krąg "+c.nazwa} value={c.krag||1} onChange={n=>zapiszKrag(c.id,n)} style={{width:"100%",minWidth:0,minHeight:44,boxSizing:"border-box",background:"var(--card-solid)",border:"1px solid #655334",borderRadius:5,color:"#da70d6",fontSize:13}}/></label>
-              <label style={{display:"grid",gap:3,minWidth:0,fontSize:10,color:"#c5bdac"}}>Event<select aria-label={"Krąg event "+c.nazwa} value={c.kragEvent||1} onChange={e=>zapiszKragEvent(c.id,e.target.value)} style={{width:"100%",minWidth:0,minHeight:44,boxSizing:"border-box",background:"var(--card-solid)",border:"1px solid #00e67655",borderRadius:5,color:"#00e676",fontSize:13}}>{[1,2,3].map(k=><option key={k} value={k}>🎉K{k}</option>)}</select></label>
+              <label style={{display:"grid",gap:3,minWidth:0,fontSize:10,color:"#c5bdac"}}>Event<CircleSelect label={"Krąg event "+c.nazwa} value={c.kragEvent||1} prefix="🎉" onChange={n=>zapiszKragEvent(c.id,n)} style={{width:"100%",minWidth:0,minHeight:44,boxSizing:"border-box",background:"var(--card-solid)",border:"1px solid #00e67655",color:"#00e676",fontSize:13}}/></label>
               <button aria-label={"Edytuj "+c.nazwa} onClick={()=>{setEdytujId(c.id);setTempNazwa(c.nazwa);}} style={{alignSelf:"end",height:44,minWidth:0,background:"#302719",border:"1px solid #655334",borderRadius:5,color:"#e5c27b",cursor:"pointer"}}>✏️</button>
               <button aria-label={"Usuń "+c.nazwa} onClick={()=>usun(c.id)} style={{alignSelf:"end",height:44,minWidth:0,background:"#351b21",border:"1px solid #a34a4a",borderRadius:5,color:"#ff8585",cursor:"pointer"}}>🗑</button>
               <button aria-label={"Przesuń w górę "+c.nazwa} onClick={()=>przesun(i,-1)} disabled={i===0} style={{minHeight:44,background:"#211e18",border:"1px solid #655334",borderRadius:5,color:i===0?"#666":"#e5c27b"}}>▲ Góra</button>
@@ -3825,7 +3814,7 @@ function AktywnaWymiana({aktywnaWymiana,zalogowany,czlonkowie,talie,posiadane,du
           }
           kandydaci.push({
             od:dawcaNazwa,do:odbiorca.nazwa,karta:karta.nazwa,talia:talia.nazwa,
-            nagroda:pobierzNagrode(talia,odbiorca?.krag||1),faza,brakTCount:brakT.length,
+            nagroda:pobierzNagrode(talia,odbiorca?.krag||1,typAkt==="event"),faza,brakTCount:brakT.length,
             brakOCount:brakO.length,trudna:TRUDNE_NUMERY.includes(talia.numer),
             zamknieTalie,progBonus,brakujeDoProg,nastepnyProg,
           });
@@ -7556,7 +7545,7 @@ export function EdycjaTaliiEvent({ talieEvent, zapisz, eventEpoch="legacy", rese
         🎉 Talie eventowe
       </div>
       <div style={{ fontSize: 12, color: "#666", marginBottom: 14 }}>
-        Karty eventowe są niezależne od zwykłych talii. Wszystkie karty są diamentowe.<br />
+        Karty eventowe są niezależne od zwykłych talii. Wszystkie karty są diamentowe.<br />Nagrody K4+ wpisz zgodnie z grą. Progi kart nadal według dotychczasowego modelu — wyższe kręgi wymagają potwierdzenia.<br />
         Po przełączeniu na tryb <strong style={{ color: "#00e676" }}>EVENT</strong> w zakładce Dane i Generuj używane są tylko te talie.
       </div>
 
@@ -7602,6 +7591,7 @@ export function EdycjaTaliiEvent({ talieEvent, zapisz, eventEpoch="legacy", rese
           <WyborTaliiSezonowej talie={talieEvent} numer={nowaTalia.numer} onChange={numer=>setNowaTalia(p=>({...p,numer}))} disabled={busy}/>
           <InformacjaTaliiSezonowej cel={cel} eventowy/>
           {cel.typ==="nowa"&&polaNagrodTalii.slice(0,3).map((p,i)=><input key={p} type="number" min="0" step="1" aria-label={"Nagroda K"+(i+1)} value={nowaTalia[p]??""} onChange={e=>setNowaTalia(n=>({...n,[p]:e.target.value}))} disabled={busy} placeholder={"Nagroda K"+(i+1)} style={{display:"block",width:"100%",boxSizing:"border-box",minHeight:44,padding:8,marginBottom:8,background:"var(--card-solid)",color:"var(--text)",border:"1px solid var(--border)",borderRadius:6}}/>)}
+          {cel.typ==="nowa"&&<ExtraRewardFields talia={nowaTalia} start={4} disabled={busy} onSave={(pole,val)=>setNowaTalia(n=>{const next={...n};if(val==="")delete next[pole];else next[pole]=Number(val);return next;})}/>} 
           <div style={{ display: "flex", gap: 8 }}>
             <button disabled={busy||!nowaTalia.nazwa.trim()||["nieprawidlowy","duplikat","zajeta"].includes(cel.typ)} onClick={dodajTalie} style={{ padding: "7px 16px", borderRadius: 7, background: "rgba(0,230,118,0.15)", border: "1px solid #00e676", color: "#00e676", cursor: "pointer", fontWeight: "bold" }}>{busy?"Zapisuję…":cel.typ==="pusta"?"✓ Uzupełnij talię #"+cel.numer:"✓ Dodaj"}</button>
             <button onClick={() => setNowyModal(false)} style={{ padding: "7px 16px", borderRadius: 7, background: "rgba(255,50,50,0.1)", border: "1px solid #f5544455", color: "#f55", cursor: "pointer" }}>✗ Anuluj</button>
@@ -7654,6 +7644,7 @@ export function EdycjaTaliiEvent({ talieEvent, zapisz, eventEpoch="legacy", rese
             <button onClick={() => usunTalie(talia.id)} style={{ padding: "4px 12px", borderRadius: 6, background: "rgba(255,50,50,0.1)", border: "1px solid #f5544455", color: "#f55", cursor: "pointer", fontSize: 11 }}>🗑️ Usuń talię</button>
           </div>
 
+          <ExtraRewardFields key={talia.id} talia={talia} start={4} disabled={busy} onSave={(pole,val)=>zapisz(talieEvent.map(t=>{if(t.id!==talia.id)return t;const next={...t};if(val==="")delete next[pole];else next[pole]=Number(val);return next;}))}/>
           {/* Lista kart */}
           <div style={{ display: "flex", flexWrap: "wrap", gap: 6, marginBottom: 12 }}>
             {talia.karty.map((k, i) => (
