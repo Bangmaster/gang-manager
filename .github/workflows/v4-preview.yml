@@ -1,7 +1,7 @@
 name: V4 isolated preview smoke
 on:
   push:
-    branches: ['feature/trade-v4-preview','feature/trade-v4-1-2']
+    branches: ['feature/trade-v4-preview','feature/trade-v4-1-2','feature/unlimited-circles']
 permissions:
   contents: read
 jobs:
@@ -16,7 +16,7 @@ jobs:
         with:
           node-version: '24'
       - run: npm install --ignore-scripts --no-package-lock --no-audit --no-fund
-      - run: node --test tests/safety.test.mjs tests/v4-analysis.test.mjs
+      - run: node --test tests/safety.test.mjs tests/v4-analysis.test.mjs tests/circles.test.mjs
       - run: npm run build
         env:
           CI: 'true'
