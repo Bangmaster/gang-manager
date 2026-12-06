@@ -1,3 +1,4 @@
+/* global globalThis */
 // Isolated two-stage job; never executes either algorithm on UI thread.
 export function startComparison(input,{WorkerClass=globalThis.Worker,baselineTimeout=45000,optimizationTimeout=5000,budgetMs=2200,onStage=()=>{},onCandidate=()=>{}}={}){
  const id=globalThis.crypto.randomUUID();let worker,timer,settled=false,phase='v1',candidate=null,resolve,started=performance.now(),baselineMs=null;
