@@ -114,3 +114,25 @@ test("SMART MATCHING conflicts and transitive negative decisions cannot invent g
  assert.throws(()=>L.zmienDecyzjeNickow({...g,snapshoty:collision.snapshoty},"Alpha","Alphx","same"),/Konflikt/);
  assert.throws(()=>L.zmienDecyzjeNickow(g,"Alpha","Unknown","same"),/Brak/);
 });
+
+test("HYBRID repeated tag change is derived and preserves raw observations",()=>{
+ const g=gang([[["Din KETILOY",3632],["Din Honza",3366],["Din Lukasz",3057]],[["Di☐ KETILOY",3642],["Di☐ Honza",3376],["Di☐ Lukasz",3067]]]);
+ const raw=JSON.stringify(g);
+ assert.equal(L.planDopasowan(g).auto.length,3);
+ assert.equal(L.wzrostOrganiczny(g).delta,30);
+ assert.equal(L.sledzGraczy(g).nowi.length,0);
+ assert.equal(JSON.stringify(g),raw);
+});
+test("HYBRID Unicode alias respects different and coexistence",()=>{
+ const g=gang([[["Paβlo",2904]],[["Pablo",2920]]]);
+ assert.equal(L.wzrostOrganiczny(g).delta,16);
+ const deny={...g,decyzjeNickow:L.zmienDecyzjeNickow(g,"Paβlo","Pablo","different")};
+ assert.equal(L.wzrostOrganiczny(deny).delta,0);
+ const collision={...g,snapshoty:[...g.snapshoty,snap(2,[["Paβlo",2930],["Pablo",2940]])]};
+ assert.equal(L.planDopasowan(collision).auto.length,0);
+});
+test("HYBRID never matches solely on level or one-off fuzzy evidence",()=>{
+ const g=gang([[["Marcintak",3861],["Carlos",3500]],[["Marcintax",3886],["Pablo",3500]]]);
+ assert.equal(L.planDopasowan(g).auto.length,0);
+ assert.equal(L.wzrostOrganiczny(g).delta,0);
+});

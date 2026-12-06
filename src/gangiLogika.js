@@ -170,7 +170,7 @@ const grupyGraczy=(rows,keyOf=normGracza)=>{
   rows.forEach((g,i)=>{const k=keyOf(g.n);if(k){if(!map.has(k))map.set(k,[]);map.get(k).push(i);}});
   return map;
 };
-export function porownaj(stare, nowe, plan=planDopasowan({})) {
+export function porownaj(stare, nowe, plan=planReczny({})) {
   const A=graczeBezMobow(stare),B=graczeBezMobow(nowe),ga=grupyGraczy(A,plan.klucz),gb=grupyGraczy(B,plan.klucz);
   const ua=new Set(),ub=new Set(),zmiany=[],niepewne=[];
   for(const [key,ai] of ga){
@@ -435,7 +435,7 @@ export function wartoscRankingu(w,tryb){
 // Nie zmieniają snapshotów. Każdy komponent aliasów jest weryfikowany
 // na CAŁEJ historii, również poza wybranym filtrem dat.
 const pairKey=(a,b)=>JSON.stringify([a,b].sort());
-export function planDopasowan(gang){
+function planReczny(gang){
  const all=posortowane(gang),parent=new Map(),bad=new Set(),dec=Array.isArray(gang.decyzjeNickow)?gang.decyzjeNickow:[],seen=new Set();
  const root=x=>{let k=x;while(parent.has(k)&&parent.get(k)!==k)k=parent.get(k);return k;};
  for(const d of dec){
@@ -471,9 +471,9 @@ export function zmienDecyzjeNickow(gang,a,b,typ){
  if(!evidence)throw Error("Brak dwóch kolejnych pomiarów z tymi wariantami.");
  if(rest.length>=200)throw Error("Limit 200 decyzji w sezonie.");
  const next=[...rest,{a:x,b:y,typ,nickA:String(a),nickB:String(b)}];
- const plan=planDopasowan({...gang,decyzjeNickow:next});
+ const plan=planReczny({...gang,decyzjeNickow:next});
  // Nie zapisujemy nowych sprzecznych powiązań. Istniejące blokady można cofnąć.
- const before=planDopasowan(gang).blokady.map(d=>pairKey(d.a,d.b));
+ const before=planReczny(gang).blokady.map(d=>pairKey(d.a,d.b));
  if(plan.blokady.some(d=>!before.includes(pairKey(d.a,d.b)))||(typ==="same"&&plan.blokady.some(d=>pairKey(d.a,d.b)===k)))throw Error("Konflikt: warianty współwystępują w pomiarze lub przeczą innej decyzji. Cofnij sprzeczne decyzje.");
  return next;
 }
@@ -489,4 +489,99 @@ export function zmianyDoWeryfikacji(gang,odTs){
 export function historiaWariantu(gang,nick){
  const key=normGracza(nick);
  return posortowane(gang).flatMap(s=>(s.gracze||[]).filter(g=>normGracza(g.n)===key).map(g=>({ts:s.ts,n:g.n,l:g.l})));
+}
+
+// GANGI 3.0: inferred aliases are derived from immutable snapshots, never persisted.
+// The existing manual plan and its full-history collision checks remain authoritative.
+const hybridCache=new WeakMap();
+const hybridChars={"α":"a","β":"b","в":"b","я":"r","σ":"o","ɭ":"l","ł":"l","ø":"o","đ":"d","ð":"d","ʌ":"a","λ":"a","і":"i","ι":"i","ε":"e","е":"e","с":"c","х":"x","ο":"o","а":"a","р":"p","к":"k","т":"t","τ":"t","у":"y","η":"n","ѕ":"s","ɩ":"i","ı":"i"};
+const hybridSkeleton=n=>normGracza(n).replace(/./gu,c=>hybridChars[c]??c);
+const hybridDigits=s=>(s.match(/\d+/g)||[]).join("|");
+function hybridCommon(x,y){
+ let best="",ii=0,jj=0;
+ for(let i=0;i<x.length;i++)for(let j=0;j<y.length;j++){
+  let k=0;while(i+k<x.length&&j+k<y.length&&x[i+k]===y[j+k])k++;
+  if(k>best.length){best=x.slice(i,i+k);ii=i;jj=j;}
+ }
+ return [best,x.slice(0,ii),x.slice(ii+best.length),y.slice(0,jj),y.slice(jj+best.length)];
+}
+function hybridLevel(a,b,days){
+ return Number.isSafeInteger(a.l)&&Number.isSafeInteger(b.l)&&a.l>0&&b.l>=a.l&&days>0&&b.l-a.l<=Math.min(600,Math.max(15,a.l*.025*days));
+}
+function hybridUnique(cs){
+ const d=[...new Map(cs.map(c=>[c.u.i+":"+c.v.i,c])).values()];
+ return d.filter(c=>d.filter(z=>z.u.i===c.u.i).length===1&&d.filter(z=>z.v.i===c.v.i).length===1);
+}
+export function hybridPlan(gang){
+ const all=posortowane(gang),manual=planReczny(gang),seen=new Set(),proposals=new Map();
+ for(const sn of all){
+  const ks=sn.gracze.map(r=>manual.klucz(r.n));
+  for(let i=0;i<ks.length;i++)for(let j=i+1;j<ks.length;j++)seen.add(pairKey(ks[i],ks[j]));
+ }
+ for(let i=1;i<all.length;i++){
+  const a=all[i-1],b=all[i],x=porownaj(a,b,manual),days=(b.ts-a.ts)/DZIEN,A=a.gracze.map(r=>normGracza(r.n)),B=b.gracze.map(r=>normGracza(r.n));
+  const ok=(u,v)=>hybridLevel(u,v,days)&&!manual.rozne(u.n,v.n)&&!seen.has(pairKey(manual.klucz(u.n),manual.klucz(v.n)));
+  const candidates=[],groups=new Map();
+  for(const u of x.odeszli)for(const v of x.nowi){
+   if(!ok(u,v))continue;
+   const [core,pa,sa,pb,sb]=hybridCommon(A[u.i],B[v.i]);
+   if(core.length<4||core.length<.45*Math.max(A[u.i].length,B[v.i].length)||pa.length+sa.length>8||pb.length+sb.length>8||(pa===pb&&sa===sb))continue;
+   const id=JSON.stringify([pa,sa,pb,sb]);
+   if(!groups.has(id))groups.set(id,{pa,sa,pb,sb,cores:new Set()});
+   groups.get(id).cores.add(core);
+  }
+  for(const t of groups.values()){
+   if(t.cores.size<3)continue;
+   const strip=(n,pre,suf)=>n.startsWith(pre)&&n.endsWith(suf)&&n.length>=pre.length+suf.length+4?n.slice(pre.length,n.length-suf.length):null;
+   const ca=A.map(n=>strip(n,t.pa,t.sa)),cb=B.map(n=>strip(n,t.pb,t.sb));
+   for(const u of x.odeszli){
+    const k=ca[u.i];if(!k||ca.filter(z=>z===k).length!==1||cb.filter(z=>z===k).length!==1)continue;
+    for(const v of x.nowi)if(cb[v.i]===k&&ok(u,v))candidates.push({u,v,kind:"tag"});
+   }
+  }
+  const accepted=hybridUnique(candidates),ua=new Set(accepted.map(c=>c.u.i)),ub=new Set(accepted.map(c=>c.v.i)),uc=[];
+  for(const u of x.odeszli)for(const v of x.nowi){
+   if(ua.has(u.i)||ub.has(v.i)||!ok(u,v))continue;
+   const k=hybridSkeleton(u.n);
+   if(k.length>=5&&k===hybridSkeleton(v.n)&&a.gracze.filter(r=>hybridSkeleton(r.n)===k).length===1&&b.gracze.filter(r=>hybridSkeleton(r.n)===k).length===1)uc.push({u,v,kind:"unicode"});
+  }
+  for(const c of hybridUnique(uc)){accepted.push(c);ua.add(c.u.i);ub.add(c.v.i);}
+  const fc=[];
+  for(const u of x.odeszli)for(const v of x.nowi){
+   if(ua.has(u.i)||ub.has(v.i)||!ok(u,v))continue;
+   const k=hybridSkeleton(u.n),l=hybridSkeleton(v.n);
+   if(Math.min(k.length,l.length)>=7&&hybridDigits(k)===hybridDigits(l)&&odlegloscEdycyjna(k,l)===1&&Math.abs(u.m-v.m)<=2&&v.l-u.l<=Math.max(10,u.l*.015*days))fc.push({u,v,kind:"fuzzy"});
+  }
+  for(const c of hybridUnique(fc))accepted.push(c);
+  for(const c of accepted){
+   const k=pairKey(normGracza(c.u.n),normGracza(c.v.n)),old=proposals.get(k);
+   if(old){old.count++;if(old.kind==="fuzzy"&&c.kind!=="fuzzy")old.kind=c.kind;}
+   else proposals.set(k,{...c,count:1});
+  }
+ }
+ let working={...gang},plan=manual;const auto=[];
+ for(const c of [...proposals.values()].sort((a,b)=>({tag:0,unicode:1,fuzzy:2}[a.kind]-{tag:0,unicode:1,fuzzy:2}[b.kind])||b.count-a.count)){
+  if(c.kind==="fuzzy"&&c.count<2)continue;
+  if(plan.klucz(c.u.n)===plan.klucz(c.v.n))continue;
+  try{
+   const next={...working,decyzjeNickow:zmienDecyzjeNickow(working,c.u.n,c.v.n,"same")},np=planReczny(next);
+   let unsafe=false;
+   for(let i=1;i<all.length;i++){
+    const a=all[i-1],b=all[i],old=porownaj(a,b,plan),newer=porownaj(a,b,np),existing=new Set(old.zmiany.map(z=>z.ai+":"+z.bi));
+    for(const z of newer.zmiany)if(!existing.has(z.ai+":"+z.bi)&&!hybridLevel(a.gracze[z.ai],b.gracze[z.bi],(b.ts-a.ts)/DZIEN))unsafe=true;
+   }
+   if(unsafe)continue;
+   working=next;plan=np;auto.push({a:c.u.n,b:c.v.n,kind:c.kind,count:c.count});
+  }catch(e){/* Invalid/conflicting alias is never accepted. */}
+ }
+ return {...plan,auto,blokady:manual.blokady};
+}
+export function planDopasowan(gang){
+ // React/Firestore supply immutable records; the cache is scoped to the record object.
+ if(!gang||typeof gang!=="object")return planReczny({});
+ const entry=hybridCache.get(gang);
+ if(entry&&entry.snapshots===gang.snapshoty&&entry.decisions===gang.decyzjeNickow)return entry.plan;
+ const plan=hybridPlan(gang);
+ hybridCache.set(gang,{snapshots:gang.snapshoty,decisions:gang.decyzjeNickow,plan});
+ return plan;
 }

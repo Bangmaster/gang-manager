@@ -4,7 +4,13 @@ const {writeFileSync,readFileSync,readdirSync}=require("node:fs");
 const {spawnSync}=require("node:child_process");
 const id=randomUUID();
 writeFileSync("public/version.json",JSON.stringify({id})+"\n");
-const r=spawnSync(process.execPath,[require.resolve("react-scripts/bin/react-scripts.js"),"build"],{stdio:"inherit",env:{...process.env,REACT_APP_BUILD_ID:id}});
+const isolated=process.env.VERCEL_ENV==="preview"&&process.env.VERCEL_GIT_COMMIT_REF==="feature/gangi-3-0-hybrid-matching";
+const original=isolated?readFileSync("src/index.js"):null;
+let r;
+try{
+ if(isolated)writeFileSync("src/index.js",readFileSync("src/GangiHybridPreview.js"));
+ r=spawnSync(process.execPath,[require.resolve("react-scripts/bin/react-scripts.js"),"build"],{stdio:"inherit",env:{...process.env,REACT_APP_BUILD_ID:id}});
+}finally{if(original)writeFileSync("src/index.js",original);}
 if(r.error) throw r.error;
 if(r.status!==0)process.exit(1);
 const published=JSON.parse(readFileSync("build/version.json","utf8")).id;

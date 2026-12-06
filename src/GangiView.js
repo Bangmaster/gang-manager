@@ -221,22 +221,23 @@ function WeryfikacjaNickow({gang,odTs,roznica,onDecyzja}){
  };
  const actions=(a,b)=><div className="gs-review-actions"><button disabled={busy} onClick={()=>submit(a,b,"same")}>Ta sama osoba</button><button disabled={busy} onClick={()=>submit(a,b,"different")}>Różni gracze</button></div>;
  const evidence=n=>{const h=L.historiaWariantu(gang,n);return h.length?fmtData(h[0].ts)+" · "+fmt(h[0].l)+" → "+fmtData(h[h.length-1].ts)+" · "+fmt(h[h.length-1].l)+" ("+h.length+" odczytów)":"Brak odczytów";};
- if(!roznica.niepewne.length&&!decisions.length&&(!onDecyzja||!events.length))return null;
+ if(!roznica.niepewne.length&&!decisions.length&&!plan.auto.length&&!events.length)return null;
  return <details className="gs-review" style={{marginBottom:8}}>
    <summary>⚠ Niepewne dopasowania ({roznica.niepewne.length}){decisions.length?" · decyzje: "+decisions.length:""}</summary>
-   <p>Nie doliczamy wzrostu przez niepotwierdzoną zmianę nicku. Decyzje obowiązują tylko w tym gangu i sezonie. Sprawdź poziomy i historię.</p>
+   <p>HYBRID 3.0: automatyczne dopasowania są wyliczane, nie zapisywane. Nie doliczamy wzrostu z nierozstrzygniętych odczytów. Zmiany składu nie muszą oznaczać transferu.</p>
    {info&&<div role="status">{info}</div>}
    {roznica.niepewne.map((x,i)=><div className="gs-review-item" key={i}>
       <strong>{fmtData(x.od)} → {fmtData(x.do)}</strong>
       <div>{x.a.join(" / ")} → {x.b.join(" / ")} ({x.typ==="kolizja"?"powielony nick":"możliwa literówka"})</div>
       {x.typ==="nick"&&<><div>Poziomy: {fmt(x.lvlA)} → {fmt(x.lvlB)}</div><small>{x.a[0]}: {evidence(x.a[0])}</small><small>{x.b[0]}: {evidence(x.b[0])}</small>{onDecyzja&&actions(x.a[0],x.b[0])}</>}
    </div>)}
-   {onDecyzja&&events.length>0&&<div className="gs-review-item">
+   {plan.auto.length>0&&<div className="gs-review-item"><strong>Automatyczne dopasowania ({plan.auto.length})</strong>{plan.auto.map((a,i)=><div key={i} className="gs-review-decision"><span>{a.a} ↔ {a.b} · {a.kind==="tag"?"wzorzec tagu":a.kind==="unicode"?"podobne znaki":"powtarzalna literówka"}</span>{onDecyzja&&actions(a.a,a.b)}</div>)}</div>}
+   {events.length>0&&<div className="gs-review-item">
       <strong>Ręczny wybór z rotacji</strong><small>Sprawdź pary, których OCR nie rozpoznał jako podobne.</small>
       <label>Data pomiaru<select aria-label="Data do weryfikacji" value={date} onChange={e=>{setDate(e.target.value);setOld("");setNext("");}} style={pole}><option value="">Wybierz datę</option>{events.map(e=><option key={e.do} value={e.do}>{fmtData(e.od)} → {fmtData(e.do)}</option>)}</select></label>
       {step&&<><label>Poprzedni nick<select aria-label="Poprzedni nick" value={old} onChange={e=>setOld(e.target.value)} style={pole}><option value="">Wybierz gracza</option>{step.odeszli.map((p,i)=><option key={i} value={i}>{p.n} ({p.l})</option>)}</select></label>
       <label>Nowy odczyt<select aria-label="Nowy odczyt nicku" value={next} onChange={e=>setNext(e.target.value)} style={pole}><option value="">Wybierz gracza</option>{step.nowi.map((p,i)=><option key={i} value={i}>{p.n} ({p.l})</option>)}</select></label>
-      {old!==""&&next!==""&&step.odeszli[old]&&step.nowi[next]&&<><small>{evidence(step.odeszli[old].n)}</small><small>{evidence(step.nowi[next].n)}</small>{actions(step.odeszli[old].n,step.nowi[next].n)}</>}</>}
+      {old!==""&&next!==""&&step.odeszli[old]&&step.nowi[next]&&<><small>{evidence(step.odeszli[old].n)}</small><small>{evidence(step.nowi[next].n)}</small>{onDecyzja&&actions(step.odeszli[old].n,step.nowi[next].n)}</>}</>}
    </div>}
    {decisions.length>0&&<div className="gs-review-item"><strong>Zapisane decyzje</strong>{decisions.map((d,i)=><div key={i} className="gs-review-decision">
      <span>{d.nickA} ↔ {d.nickB}: {d.typ==="same"?"ta sama osoba":"różni gracze"}{plan.blokady.includes(d)?" · ⚠ blokada konfliktu":""}</span>
