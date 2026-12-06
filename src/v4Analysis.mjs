@@ -4,7 +4,7 @@ const rewards=[100,250,500,1000,2500,3500,5000,2000];
 const key=(p,t,k)=>p.id+'_'+t.id+'_'+k.nazwa;
 const cardKey=(t,k)=>JSON.stringify([t.nazwa,k.nazwa]);
 const assert=(ok,msg)=>{if(!ok)throw Error(msg);};
-const prize=(t,run)=>{let n=t.nagroda_amunicja??0;for(let i=2;i<=run;i++){const v=t['nagroda_amunicja_k'+i];if(v!=null&&v!=='')n=v;}return n;};
+import {seasonReward as prize} from './circleRewards.mjs';
 export function analyze(input,rows){
  const {allMembers:members,allDecks:decks,params:{posiadane,duplikaty,typWymiany}}=input;
  const type=typWymiany==='złote'?'złota':'diamentowa';

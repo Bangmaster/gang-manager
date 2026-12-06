@@ -7,7 +7,7 @@ export function startTargeted(input,targets,{WorkerClass=globalThis.Worker,timeo
  try{
   const valid=new Set(input.allMembers.map(p=>String(p.id)));
   if(!Object.entries(targets).length||Object.entries(targets).some(([p,n])=>!valid.has(p)||!Number.isInteger(n)||n<1||n>4))throw Error('Nieprawidłowe cele');
-  worker=new WorkerClass('/algorytmWorker.js?v=20261027');worker.onmessage=({data})=>{if(data?.id!==id)return;if(data.ok!==true||!Array.isArray(data.wynik?.planoweWymiany)){finish('error',null,data.error||'Błędny wynik V1');return;}finish('done',data.wynik.planoweWymiany);};
+  worker=new WorkerClass('/algorytmWorker.js?v=20261206-circles');worker.onmessage=({data})=>{if(data?.id!==id)return;if(data.ok!==true||!Array.isArray(data.wynik?.planoweWymiany)){finish('error',null,data.error||'Błędny wynik V1');return;}finish('done',data.wynik.planoweWymiany);};
   worker.onerror=e=>finish('error',null,e.message||'Błąd workera');worker.onmessageerror=()=>finish('error',null,'Błędna wiadomość workera');
   timer=setTimeout(()=>finish('timeout',null,'Limit czasu V1 celowany'),timeoutMs);
   worker.postMessage({id,wersja:'v1',parametry:{...input.params,tryb:'celowany',celowaKolejka:{...targets},sprawiedliwe:false}});

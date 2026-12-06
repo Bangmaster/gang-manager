@@ -11,7 +11,7 @@ const configPattern = /const firebaseConfig = \{[\s\S]*?\};/g;
 if ([...src.matchAll(configPattern)].length !== 1 || src.split("export const db = getFirestore(app);").length !== 2) throw new Error("Firebase initialization changed; refusing to run.");
 const logicSrc=await readFile(new URL("../src/gangiLogika.js",import.meta.url),"utf8");
 const logicUrl="data:text/javascript;base64,"+Buffer.from(logicSrc).toString("base64");
-const isolated = src.replace('"./gangiLogika.js"',JSON.stringify(logicUrl)).replace('"./v4Safety.mjs"','"../src/v4Safety.mjs"').replace('"./smartImport.mjs"','"../src/smartImport.mjs"').replace(configPattern, 'const firebaseConfig = {projectId:"demo-family-scanner",apiKey:"fake-key",appId:"1:123:web:test"};')
+const isolated = src.replace('"./gangiLogika.js"',JSON.stringify(logicUrl)).replace('"./v4Safety.mjs"','"../src/v4Safety.mjs"').replace('"./smartImport.mjs"','"../src/smartImport.mjs"').replace('"./circleRewards.mjs"','"../src/circleRewards.mjs"').replace(configPattern, 'const firebaseConfig = {projectId:"demo-family-scanner",apiKey:"fake-key",appId:"1:123:web:test"};')
   .replace("export const db = getFirestore(app);", 'export const db = getFirestore(app);\nconnectFirestoreEmulator(db, "127.0.0.1", 8080);');
 if (isolated.includes("gang-wymiana")) throw new Error("Production configuration remains in test module.");
 const temp = new URL("./firebase-isolated.generated.mjs", import.meta.url);
@@ -335,7 +335,7 @@ test("GANGI backup accepts Unicode gang identifiers produced by name normalizati
 
 test("Season reset and full backup preserve all five reward fields, including zero and absent optional values",async()=>{
   const talie=[
-    {id:"t1",numer:1,nazwa:"Old 1",karty:[{nazwa:"Card"}],nagroda_amunicja:101,nagroda_amunicja_k2:202,nagroda_amunicja_k3:303,nagroda_amunicja_k4:404,nagroda_amunicja_k5:505},
+    {id:"t1",numer:1,nazwa:"Old 1",karty:[{nazwa:"Card"}],nagroda_amunicja:101,nagroda_amunicja_k2:202,nagroda_amunicja_k3:303,nagroda_amunicja_k4:404,nagroda_amunicja_k5:505,nagroda_amunicja_k6:606,nagroda_amunicja_k7:0,nagroda_amunicja_k12:1212},
     {id:"t2",numer:2,nazwa:"Old 2",karty:[{nazwa:"Card2"}],nagroda_amunicja:0,nagroda_amunicja_k2:0,nagroda_amunicja_k3:0,nagroda_amunicja_k4:0,nagroda_amunicja_k5:0},
     {id:"t3",numer:3,nazwa:"Old 3",karty:[],nagroda_amunicja:700,nagroda_amunicja_k4:900}
   ];

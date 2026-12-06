@@ -6,13 +6,11 @@
 
 const TRUDNE_NUMERY = [10, 11, 12, 14, 15];
 
-function pobierzNagrode(talia, krag) {
-  const k = Math.min(Math.max(parseInt(krag) || 1, 1), 5);
-  for (let i = k; i >= 2; i--) {
-    const v = talia[`nagroda_amunicja_k${i}`];
-    if (v !== undefined && v !== null && v !== "") return v;
-  }
-  return talia.nagroda_amunicja || 0;
+function pobierzNagrode(talia,krag){
+ const run=Math.max(parseInt(krag)||1,1);
+ if(run>5){const v=talia['nagroda_amunicja_k'+run];return Number.isSafeInteger(v)&&v>=0&&v<=1000000?v:0;}
+ for(let i=run;i>=2;i--){const v=talia['nagroda_amunicja_k'+i];if(v!==undefined&&v!==null&&v!=='')return v;}
+ return talia.nagroda_amunicja||0;
 }
 
 const PROGI = [

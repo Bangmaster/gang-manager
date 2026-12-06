@@ -7,7 +7,7 @@ export function startComparison(input,{WorkerClass=globalThis.Worker,baselineTim
  const finish=(status,error)=>{if(settled)return;settled=true;clear();resolve({status,error,result:status==='cancelled'?null:candidate,baselineMs,wallMs:performance.now()-started});};
  const spawn=(url,options,timeout,receive)=>{clear();const w=new WorkerClass(url,options);worker=w;w.onmessage=({data})=>{if(settled||worker!==w||data?.id!==id)return;try{receive(data);}catch(e){finish('error',String(e.message||e));}};w.onerror=e=>{if(worker===w)finish('error',e.message||'Błąd workera');};w.onmessageerror=()=>{if(worker===w)finish('error','Niepoprawna wiadomość workera');};timer=setTimeout(()=>finish('timeout',phase==='v1'?'Limit czasu V1':'Limit czasu V4'),timeout);return w;};
  try{
- const w=spawn('/algorytmWorker.js?v=20261027',{},baselineTimeout,d=>{
+ const w=spawn('/algorytmWorker.js?v=20261206-circles',{},baselineTimeout,d=>{
   if(d.ok!==true||!Array.isArray(d.wynik?.planoweWymiany))throw Error(d.error||'Błędny wynik V1');
   baselineMs=performance.now()-started;phase='v4';onStage('v4');const v=spawn('/v4/compare-worker.mjs?v=integration-1.0a',{type:'module'},optimizationTimeout,x=>{
    if(x.type==='error')throw Error(x.error);if(!['candidate','done'].includes(x.type))return;

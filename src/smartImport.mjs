@@ -5,7 +5,7 @@ const own = (o,k) => Object.prototype.hasOwnProperty.call(o,k);
 const fail = msg => { throw new Error("SMART IMPORT: " + msg); };
 const time = x => typeof x === "string" && /(?:Z|[+-]\d\d:\d\d)$/.test(x) ? Date.parse(x) : NaN;
 const keyOf = (id,deck,card) => `${id}_${deck}_${card}`;
-const runOK = n => Number.isInteger(n) && n >= 1 && n <= 5;
+const runOK = n => Number.isSafeInteger(n) && n >= 1 && n <= 1000;
 const same = (a,b) => JSON.stringify(a) === JSON.stringify(b);
 const ids = a => a.map(String).sort();
 function roster(rows) {

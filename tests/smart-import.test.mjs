@@ -40,3 +40,5 @@ test("full run matches scan",()=>{const {f,run}=resetFixture();assert.equal(vali
 test("run cannot omit card",()=>{const {f,run}=resetFixture();run.karty.pop();assert.throws(()=>validateSmartWrites(f.scan,f.current,[],[run],f.now));});
 test("run cannot substitute old card state",()=>{const {f,run}=resetFixture();run.karty[0].nowyDup=false;assert.throws(()=>validateSmartWrites(f.scan,f.current,[],[run],f.now));});
 test("run cannot be skipped when writing its cards",()=>{const {f}=resetFixture();assert.throws(()=>validateSmartWrites(f.scan,f.current,[{doc:"zwykla",pole:"duplikaty",klucz:f.key,wart:true,kontrola:{osobaId:1}}],[],f.now));});
+
+test("K6 to K7 full import, rejects invalid high circles",()=>{const {f,run}=resetFixture();f.current.czlonkowie[0].krag=6;f.scan.katalog_przed.czlonkowie[0].krag=6;f.scan.osoby["1"].run=7;run.przed=6;run.run=7;assert.equal(validateSmartWrites(f.scan,f.current,[],[run],f.now),true);f.scan.osoby["1"].run=1001;assert.throws(()=>validateSmartImport(f.scan,f.current,f.now));});

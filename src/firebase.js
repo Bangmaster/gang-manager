@@ -1,5 +1,6 @@
 import { initializeApp } from "firebase/app";
 import {validateSmartWrites} from "./smartImport.mjs";
+import {validCircle,rewardFields} from "./circleRewards.mjs";
 import {zmienDecyzjeNickow} from "./gangiLogika.js";
 import {publicationPayload,signals} from "./v4Safety.mjs";
 import { getMessaging, getToken, onMessage } from "firebase/messaging";
@@ -936,7 +937,7 @@ export async function zapiszKartyHurtem(zmiany, kregi = [], skan = null) {
   if (!zmiany.length && !kregi.length) return false;
   const ids = new Set();
   for (const k of kregi) {
-    if (!k || !Number.isInteger(k.przed) || !Number.isInteger(k.run) || k.przed < 1 || k.run > 5 || k.run <= k.przed || !Array.isArray(k.karty) || ids.has(String(k.id))) throw new Error("Nieprawidłowa zmiana kręgu.");
+    if (!k || !validCircle(k.przed) || !validCircle(k.run) || k.run <= k.przed || !Array.isArray(k.karty) || ids.has(String(k.id))) throw new Error("Nieprawidłowa zmiana kręgu.");
     ids.add(String(k.id));
   }
   const seen = new Set();
@@ -1098,7 +1099,7 @@ export async function resetSezonAtomowo(oczekiwany, kto) {
     if (!maDane) throw new Error("Bieżący sezon jest pusty. Nie wykonano ponownego resetu.");
     const talie = d.talie.map(t => {
       const wynik = {id:t.id,numer:t.numer,nazwa:"",nagroda_amunicja:t.nagroda_amunicja||0,karty:[]};
-      for (const k of ["nagroda_amunicja_k2","nagroda_amunicja_k3","nagroda_amunicja_k4","nagroda_amunicja_k5"]) if (t[k] !== undefined) wynik[k]=t[k];
+      for (const k of rewardFields(t).slice(1)) if (t[k] !== undefined) wynik[k]=t[k];
       return Object.fromEntries(Object.entries(wynik).filter(([,v])=>v!==undefined));
     });
     const historia = [...index.historia];
@@ -1222,7 +1223,7 @@ export async function zapiszTalieSezonowa({numer,nazwa,karty,id,noweNagrody={},o
     }else{
       if(typeof id!=="string"||!id||talie.some(t=>t.id===id))throw new Error("Nieprawidłowy identyfikator nowej talii.");
       const nagrody={nagroda_amunicja:0};
-      for(const pole of polaNagrodTalii){
+      for(const pole of (eventowy?polaNagrodTalii:rewardFields(noweNagrody))){
         const val=noweNagrody[pole];
         if(val===undefined||val===null||val==="")continue;
         if(!/^\d+$/.test(String(val).trim())||!Number.isSafeInteger(Number(val)))throw new Error("Nagroda musi być nieujemną liczbą całkowitą.");
