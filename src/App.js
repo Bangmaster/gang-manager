@@ -3117,7 +3117,7 @@ function InformacjaTaliiSezonowej({cel,eventowy=false}) {
   if(cel.typ==="nowa")return <div style={{color:"var(--muted)",fontSize:12,marginBottom:8}}>Brak talii o tym numerze — zostanie utworzona nowa.</div>;
   return <div style={{background:"rgba(255,215,0,0.07)",border:"1px solid #b8860b55",borderRadius:8,padding:10,marginBottom:10,fontSize:12}}>
     <div style={{fontWeight:"bold",color:cel.typ==="pusta"?"#0c6":"#fa0",marginBottom:6}}>{cel.typ==="pusta"?"✓ Znaleziono pustą talię #"+cel.numer:"⚠️ Talia #"+cel.numer+" jest już zajęta: "+cel.talia.nazwa}</div>
-    <div style={{color:"var(--accent)",marginBottom:5}}>🔒 Nagrody {eventowy?"eventu":"wszystkich zapisanych kręgów"} pozostają bez zmian</div>
+    <div style={{color:"var(--accent)",marginBottom:5}}>🔒 Nagrody {eventowy?(!polaNagrodTalii.slice(3).some(p=>cel.talia[p]!==undefined)?"K1–K3":"K1–K5"):(rewardFields(cel.talia).length>5?"wszystkich zapisanych kręgów":"K1–K5")} pozostają bez zmian</div>
     <div style={{display:"grid",gridTemplateColumns:"repeat(2,minmax(0,1fr))",gap:6}}>
       {(eventowy?polaNagrodTalii.filter((p,i)=>i<3||cel.talia[p]!==undefined):rewardFields(cel.talia)).map(p=><div key={p}>K{p==="nagroda_amunicja"?1:p.split("_k")[1]}: <b>{cel.talia[p]===undefined||cel.talia[p]===null||cel.talia[p]===""?"—":Number(cel.talia[p]).toLocaleString("pl-PL")}</b></div>)}
     </div>

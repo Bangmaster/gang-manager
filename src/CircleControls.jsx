@@ -1,7 +1,7 @@
 import React,{useState} from 'react';
 import {MAX_CIRCLE,validCircle,validReward,rewardKey,rewardFields,circleOptions} from './circleRewards.mjs';
 export function CircleSelect({value,onChange,label,style}){
- return <select aria-label={label} value={value||1} onChange={e=>{let n=Number(e.target.value);if(e.target.value==='other'){const answer=window.prompt('Numer kręgu (1–'+MAX_CIRCLE+')',String(value||1));if(answer===null)return;n=Number(answer);}if(validCircle(n))onChange(n);}} style={style}>{circleOptions(value||1).map(n=><option key={n} value={n}>K{n}</option>)}<option value="other">Inny…</option></select>;
+ return <select aria-label={label} value={value||1} onChange={e=>{let n=Number(e.target.value);if(e.target.value==='other'){const answer=window.prompt('Numer kręgu (1–'+MAX_CIRCLE+')',String(value||1));if(answer===null)return;n=Number(answer);}if(validCircle(n))onChange(n);}} style={{background:"var(--card,#191a20)",color:"var(--text,#eee)",border:"1px solid #80662f",borderRadius:5,padding:"5px 8px",colorScheme:"dark",...style}}>{circleOptions(value||1).map(n=><option key={n} value={n}>K{n}</option>)}<option value="other">Inny…</option></select>;
 }
 export function ExtraRewardFields({talia,onSave}){
  const [extra,setExtra]=useState('8');
