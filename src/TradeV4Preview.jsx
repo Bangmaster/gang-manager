@@ -1,4 +1,4 @@
-import React,{useEffect,useLayoutEffect,useMemo,useRef,useState} from 'react';
+import React,{useCallback,useLayoutEffect,useMemo,useRef,useState} from 'react';
 import {startComparison} from './v4Controller.mjs';
 import './tradeV4Preview.css';
 const metrics=[['AMMO łącznie','ammo'],['AMMO z talii','ammo_decks'],['AMMO z progów','ammo_thresholds'],['AMMO / wysyłkę','ammo_per_send'],['Kręgi','circles'],['Kręgi priorytetowe (≤4 braki)','priority_circles'],['Przygotowane kręgi','prepared'],['Komplety diamentowe','diamonds'],['Zamknięte talie','decks'],['Próg 80','threshold80'],['Próg 60','threshold60'],['Wysyłki','sends'],['Odbiorcy','receivers'],['Niewykorzystani możliwi dawcy','unused_donors']];
@@ -7,8 +7,8 @@ export default function TradeV4Preview({talie,czlonkowie,posiadane,duplikaty,typ
  const [status,setStatus]=useState('idle'),[result,setResult]=useState(null),[tab,setTab]=useState('metrics');const job=useRef(null),generation=useRef(0);
  const input=useMemo(()=>({allDecks:talie,allMembers:czlonkowie,params:{talie,czlonkowie,wszyscyCzlonkowie:czlonkowie,posiadane,duplikaty,typWymiany,tryb:'priorytet',sprawiedliwe:false,maxKartNaOsobe:0,limitKartOsoby:{},ignorujTrudne:false}}),[talie,czlonkowie,posiadane,duplikaty,typWymiany]);
  const key=useMemo(()=>JSON.stringify({input,activeExchange:activeExchange??null}),[input,activeExchange]);const current=useRef(key);
- useLayoutEffect(()=>{current.current=key;generation.current++;job.current?.cancel();job.current=null;setResult(null);setStatus('idle');return()=>{generation.current++;job.current?.cancel();job.current=null;};},[key]);
- useEffect(()=>()=>{job.current?.cancel();},[]);
+ const invalidate=useCallback(()=>{generation.current++;const running=job.current;job.current=null;running?.cancel();},[]);
+ useLayoutEffect(()=>{current.current=key;invalidate();setResult(null);setStatus('idle');return invalidate;},[key,invalidate]);
  const allowed=['złote','diamentowe'].includes(typWymiany);const busy=status==='v1'||status==='v4';
  const start=()=>{if(!allowed||job.current)return;const token=++generation.current,k=key;setResult(null);setStatus('v1');const fresh=()=>token===generation.current&&current.current===k;try{const j=startComparison(JSON.parse(k).input,{onStage:s=>{if(fresh())setStatus(s);}});job.current=j;j.promise.then(out=>{if(!fresh())return;job.current=null;setStatus(out.status);setResult({...out,key:k});});}catch(e){if(fresh()){setStatus('error');setResult({key:k,error:String(e.message||e)});}}};
  const cancel=()=>{generation.current++;job.current?.cancel();job.current=null;setResult(null);setStatus('cancelled');};
