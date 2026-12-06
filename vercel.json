@@ -1,7 +1,7 @@
 {
   "rewrites": [
     {
-      "source": "/((?!api|logo192.png|logo512.png|manifest.json|service-worker.js|firebase-messaging-sw.js|favicon.ico|version.json|static/|asset-manifest.json).*)",
+      "source": "/((?!api|logo192.png|logo512.png|manifest.json|service-worker.js|firebase-messaging-sw.js|favicon.ico|version.json|static/|v4/|algorytmWorker.js|algorytmy.js|asset-manifest.json).*)",
       "destination": "/index.html"
     }
   ],

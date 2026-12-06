@@ -4,11 +4,12 @@ const {writeFileSync,readFileSync,readdirSync}=require("node:fs");
 const {spawnSync}=require("node:child_process");
 const id=randomUUID();
 writeFileSync("public/version.json",JSON.stringify({id})+"\n");
-const isolated=process.env.VERCEL_ENV==="preview"&&process.env.VERCEL_GIT_COMMIT_REF==="feature/gangi-3-0-hybrid-matching";
+const isolatedFile=process.env.VERCEL_ENV==="preview"?({"feature/gangi-3-0-hybrid-matching":"src/GangiHybridPreview.js","feature/trade-v4-preview":"src/TradeV4IsolatedPreview.js"})[process.env.VERCEL_GIT_COMMIT_REF]:null;
+const isolated=!!isolatedFile;
 const original=isolated?readFileSync("src/index.js"):null;
 let r;
 try{
- if(isolated)writeFileSync("src/index.js",readFileSync("src/GangiHybridPreview.js"));
+ if(isolated)writeFileSync("src/index.js",readFileSync(isolatedFile));
  r=spawnSync(process.execPath,[require.resolve("react-scripts/bin/react-scripts.js"),"build"],{stdio:"inherit",env:{...process.env,REACT_APP_BUILD_ID:id}});
 }finally{if(original)writeFileSync("src/index.js",original);}
 if(r.error) throw r.error;
