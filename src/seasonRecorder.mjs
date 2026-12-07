@@ -92,7 +92,8 @@ export function eligibleRecipients(data,kind,scope){
  }
  return [...eligible];
 }
-const settingKeys=new Set(['tryb','sprawiedliwe','maxKartNaOsobe','limitKartOsoby','ignorujTrudne','target','budgetMs','engagement','streak','signalAt','coverage','observations','thresholds','scopeVersion']);
+const settingKeys=new Set(['tryb','sprawiedliwe','maxKartNaOsobe','limitKartOsoby','ignorujTrudne','target','budgetMs','engagement','streak','signalAt','coverage','observations','thresholds','scopeVersion','choiceReason']);
+const choiceReasons=new Set(['ammo','deck','circle','fairness','other']);
 function settingsValue(v,depth=0){
  check(depth<=5,'zbyt głębokie ustawienia');
  if(v===null||typeof v==='boolean'||(typeof v==='string'&&v.length<=200)||(typeof v==='number'&&Number.isFinite(v)))return v;
@@ -100,7 +101,7 @@ function settingsValue(v,depth=0){
  check(obj(v)&&Object.keys(v).length<=100,'nieprawidłowe ustawienia');
  return Object.fromEntries(Object.keys(v).sort().map(k=>{check(id(k)&&!['__proto__','prototype','constructor','pin','password','token','email'].includes(k.toLowerCase()),'błędny klucz ustawień');return [k,settingsValue(v[k],depth+1)];}));
 }
-function safeSettings(x){if(x==null)return null;check(obj(x)&&Object.keys(x).every(k=>settingKeys.has(k)),'nieznane ustawienie');return settingsValue(x);}
+function safeSettings(x){if(x==null)return null;check(obj(x)&&Object.keys(x).every(k=>settingKeys.has(k)),'nieznane ustawienie');check(!Object.hasOwn(x,'choiceReason')||x.choiceReason===null||choiceReasons.has(x.choiceReason),'nieznany powód wyboru');return settingsValue(x);}
 export function buildRoundRecord({seasonId,roundId,at,data,kind,plans,selected,algorithmVersion,scope=null,settings=null}){
  check(kindOk(kind)&&['v1','v3','v4','targetedV1'].includes(selected)&&id(algorithmVersion)&&obj(plans),'błędne metadane wymiany');
  const state=encodeSnapshot(data),s=decodeSnapshot(state),q=normalizeScope(scope,s);
