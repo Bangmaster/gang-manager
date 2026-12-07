@@ -17,7 +17,7 @@ export function createRecorderStore({ref,transact}){
     const season=await read(seasonRef),control=await read(controlRef);
     if(!season||!control)return null;
     // Season cannot be supplied by the recorder control document or by a stale UI.
-    return {seasonId:season.aktywny,seasonStart:season.rozpoczeto,enabled:control.enabled,usedBytes:control.usedBytes};
+    return {seasonId:season.aktywny,seasonStart:season.rozpoczeto,enabled:control.enabled,usedBytes:control.usedBytes,archiveSeasonId:control.archiveSeasonId};
    },
    readRecord:id=>read(recordRef(id)),
    createRecord:(id,r)=>tx.set(recordRef(id),r),
