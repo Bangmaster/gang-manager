@@ -1,0 +1,32 @@
+name: RECORDER SAFETY (offline and emulator only)
+on:
+  push:
+    branches: ['feature/season-recorder-core']
+    paths: ['src/seasonRecorder*.mjs','tests/season-recorder*.mjs','.github/workflows/season-recorder-safety.yml']
+  workflow_dispatch:
+permissions:
+  contents: read
+jobs:
+  unit:
+    runs-on: ubuntu-24.04
+    timeout-minutes: 5
+    steps:
+      - uses: actions/checkout@11bd71901bbe5b1630ceea73d27597364c9af683
+        with:
+          persist-credentials: false
+      - uses: actions/setup-node@v4
+        with:
+          node-version: '24'
+      - run: node --test tests/season-recorder.test.mjs tests/season-recorder-safety.test.mjs tests/time-machine.test.mjs tests/v4-analysis.test.mjs tests/circles.test.mjs
+  emulator:
+    runs-on: ubuntu-24.04
+    timeout-minutes: 12
+    steps:
+      - uses: actions/checkout@11bd71901bbe5b1630ceea73d27597364c9af683
+        with:
+          persist-credentials: false
+      - uses: actions/setup-node@v4
+        with:
+          node-version: '24'
+      - run: npm install --ignore-scripts --no-package-lock --no-audit --no-fund
+      - run: npx --yes firebase-tools@13.35.1 emulators:exec --project demo-family-recorder --only firestore --config tests/firebase-emulator.json "node --test tests/season-recorder-emulator.test.mjs"
