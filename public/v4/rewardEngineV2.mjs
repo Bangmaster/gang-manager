@@ -5,7 +5,7 @@ import {elite,compare} from './elite.mjs';
 import {REWARD_V2,isRewardV2} from './rewardProfile.mjs';
 export function rewardRank(m){
  if(!m.valid||!Number.isFinite(m.diamond_rewards)||!Number.isFinite(m.prepared_decks))throw Error('invalid v2 metrics');
- return [m.ammo,m.circles,m.threshold80,m.decks,m.prepared_decks,m.long_wait,m.receivers,-m.concentration,m.engagement_credit];
+ return [m.circles,m.ammo,m.threshold80,m.decks,m.prepared_decks,m.long_wait,m.receivers,-m.concentration,m.engagement_credit];
 }
 export function selectRewardV2(c,candidates){
  if(!isRewardV2(c.rewardModel)||!Array.isArray(candidates)||!candidates.length)throw Error('invalid reward v2 candidates');
@@ -14,7 +14,7 @@ export function selectRewardV2(c,candidates){
  if(!best)throw Error('no legal candidate');
  return best;
 }
-// Keep legal V1 and optional old V4 as fallback candidates; no loss in modeled AMMO vs either.
+// Keep legal V1 and optional old V4 as fallback candidates. Circles first; AMMO protected within equal circle count.
 // Heuristic bounded search. Does not route into legacy hybrid guard or price diamonds as ammo.
 export function runRewardV2(c,baseline,{references=[],budgetMs=2200}={}){
  if(!isRewardV2(c.rewardModel)||!Number.isFinite(budgetMs)||budgetMs<0||budgetMs>5000)throw Error('invalid reward v2 configuration');
@@ -27,6 +27,8 @@ export function runRewardV2(c,baseline,{references=[],budgetMs=2200}={}){
 // This entry point receives actual completed ordinary plans; does not execute V1 again.
 export function compareRewardV2(input,legacyRows,{oldV4Rows,budgetMs=2200}={}){
  const a=adapt({...input,rewardModel:REWARD_V2}),baseline=a.fromLegacy(legacyRows);
+ // Match the existing publication gate: unknown high-circle deck rewards are not zero-valued facts.
+ for(const p of input.allMembers){const run=Number(p.krag??1);if(run<=5)continue;for(const t of input.allDecks){const v=t['nagroda_amunicja_k'+run];if((!Number.isSafeInteger(v)||v<0||v>1000000)&&t.karty.some(k=>!input.params.posiadane?.[p.id+'_'+t.id+'_'+k.nazwa]))throw Error('unknown high-circle deck reward');}}
  const references=oldV4Rows===undefined?[]:[{name:'old V4',plan:a.fromLegacy(oldV4Rows)}];
  const result=runRewardV2(a.c,baseline,{references,budgetMs});
  return {...result,rows:a.toPreview(result.plan),v1:evaluate(a.s,baseline),oldV4:references.length?evaluate(a.s,references[0].plan):null};

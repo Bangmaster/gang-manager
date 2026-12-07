@@ -30,7 +30,7 @@ export function model(s,{diamondValue=4001,order="strategic"}={}){
  function playerScore(p,set){const x=data.get(p),n=set.size;if(!n)return zero(order);const has=a=>a&&a.every(i=>set.has(i));let ammo=0,bonus=0;
  for(const [g,r] of x.groups)if(has(g))ammo+=r;
  for(const [k,v] of Object.entries(thresholds(c)))if(135-x.b<+k&&+k<=135-x.b+n){ammo+=v;bonus+=k==='80'?80000:k==='60'?40000:0;}
- if(v2)return [ammo,Number(x.b>0&&n===x.b),Number(crosses(135-x.b,135-x.b+n,80)),x.groups.filter(([g])=>has(g)).length,x.prepDecks.filter(has).length,Number(x.streak>=3),1,-n*(n-1)/2,Math.round(10000*x.eng)];
+ if(v2)return [Number(x.b>0&&n===x.b),ammo,Number(crosses(135-x.b,135-x.b+n,80)),x.groups.filter(([g])=>has(g)).length,x.prepDecks.filter(has).length,Number(x.streak>=3),1,-n*(n-1)/2,Math.round(10000*x.eng)];
  const circle=Number(!!has(x.circle)),prep=Number(!!has(x.prep)),di=Number(!!has(x.di)),wait=x.streak>=2?Math.round(10000*(1+Math.min(4,x.streak)*(.5+.5*x.eng))):0,soft=x.soft[n]+bonus+[...set].reduce((a,i)=>a+rarity[i],0);
  if(order==="ammo")return [circle,ammo,prep,di,wait,soft];
  if(order==="waiting")return [circle,wait,ammo+diamondValue*di,prep,soft,n];

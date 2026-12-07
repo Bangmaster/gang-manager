@@ -67,6 +67,7 @@ export function buildComparisonReceipt(choice,commit){
 // Scope remains unknown pending a separate audit of classical modes/limits.
 export function buildClassicReceipt(commit,{algorithmVersion,choiceReason=null}={}){
  const event=committedMeta(commit),selected=commit.exchange.algorytm;
+ check(normalizeRewardModel(commit.rewardModel)!==REWARD_V2,'klasyczne algorytmy nie obsługują modelu v2');
  check(['v1','v3','targetedV1'].includes(selected)&&id(algorithmVersion),'nieznany klasyczny algorytm');
  const committedRows=rows(commit.exchange.wymiany);
  const receipt={status:'committed',category:'ordinary',event,payload:{before:commit.before,plans:{[selected]:committedRows},selected,algorithmVersion,scope:null,settings:{choiceReason:reason(choiceReason)},committedRows}};

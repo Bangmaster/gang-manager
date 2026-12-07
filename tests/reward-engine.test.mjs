@@ -1,0 +1,124 @@
+import test from 'node:test';
+import assert from 'node:assert/strict';
+import {prepare,evaluate} from '../public/v4/evaluator.mjs';
+import {model,optimize} from '../public/v4/optimizer.mjs';
+import {REWARD_V2,LEGACY_REWARD_MODEL} from '../public/v4/rewardProfile.mjs';
+import {rewardRank,selectRewardV2,runRewardV2,compareRewardV2} from '../public/v4/rewardEngineV2.mjs';
+import {adapt} from '../public/v4/adapter.mjs';
+import {demoDay} from '../src/seasonRecorderPreview.mjs';
+import {decodeSnapshot} from '../src/seasonRecorder.mjs';
+import {validateRecord} from '../src/seasonRecorderSafety.mjs';
+import {comparisonInput} from '../src/v4Safety.mjs';
+import {analyze} from '../src/v4Analysis.mjs';
+import {capturePublicationContext,prepareComparisonChoice,buildComparisonReceipt,buildClassicReceipt,explainPublication} from '../src/seasonRecorderPublicationLab.mjs';
+import {buildCommittedRecord} from '../src/seasonRecorderIntegrationLab.mjs';
+const cards=Array.from({length:135},(_,i)=>Math.floor(i/9)+1+':'+(i%9+1));
+const G=Object.fromEntries(cards.map(k=>[k,'G']));
+const cfg=(missing,dup,extra={})=>({kind:'G',missing,dup,cardTypes:G,rewards:Object.fromEntries(Array.from({length:15},(_,i)=>[i+1,100])),rewardModel:REWARD_V2,...extra});
+const evaluatePlan=(c,p)=>evaluate(prepare(c),p);
+const choose=(c,...plans)=>selectRewardV2(c,plans.map((plan,i)=>({name:String(i),plan})));
+const fixture=()=>cfg({D:[],A:['1:1'],B:['2:1','3:1']},{D:['1:1','2:1']},{rewards:{1:100,2:5000,3:5000}});
+test('full circle beats higher AMMO when there is a donor conflict',()=>{
+ const c=fixture(),a=[['D','A','1:1']],b=[['D','B','2:1']];
+ assert.equal(evaluatePlan(c,b).ammo,5000);assert.equal(evaluatePlan(c,a).ammo,100);
+ assert.deepEqual(choose(c,b,a).plan,a);
+ assert.deepEqual(runRewardV2(c,b,{references:[{name:'circle',plan:a}],budgetMs:0}).plan,a);
+ const out=optimize(c,{baseline:b,order:'reward-v2',timeMs:1000,maxChecks:1000});
+ assert.deepEqual(out.plan,a);
+});
+test('132/135 with two distinct available cards but no third: no special circle bonus',()=>{
+ const c=cfg({D:[],E:[],A:['1:1','1:2','1:3'],B:['2:1','3:1']},{D:['1:1','2:1'],E:['1:2']},{rewards:{1:100,2:5000,3:100}});
+ const partial=[['D','A','1:1'],['E','A','1:2']],normal=[['D','B','2:1'],['E','A','1:2']];
+ assert.equal(evaluatePlan(c,partial).circles,0);assert.equal(evaluatePlan(c,partial).diamond_rewards,0);
+ assert.deepEqual(choose(c,partial,normal).plan,normal);
+});
+test('all missing cards held by same donor cannot complete circle in one round',()=>{
+ const c=cfg({D:[],A:['1:1','1:2','1:3']},{D:['1:1','1:2','1:3']});
+ assert.equal(evaluatePlan(c,[['D','A','1:1'],['D','A','1:2'],['D','A','1:3']]).valid,false);
+ const r=runRewardV2(c,[],{budgetMs:200});assert.equal(r.metrics.circles,0);assert.ok(r.plan.length<=1);
+});
+test('two available duplicates of the same missing card cannot close a two-card circle',()=>{
+ const c=cfg({D:[],E:[],A:['1:1','1:2']},{D:['1:1'],E:['1:1']});
+ assert.equal(evaluatePlan(c,[['D','A','1:1'],['E','A','1:1']]).valid,false);
+ assert.equal(runRewardV2(c,[],{budgetMs:100}).metrics.circles,0);
+});
+test('wrong exchange type and receiver cap prevent artificial circles',()=>{
+ const c=cfg({D:[],E:[],A:['1:1','1:2']},{D:['1:1'],E:['1:2']},{cardTypes:{...G,'1:2':'D'}});
+ assert.equal(runRewardV2(c,[],{budgetMs:100}).metrics.circles,0);
+ const d={...c,cardTypes:G,limits:{A:1}};assert.equal(runRewardV2(d,[],{budgetMs:100}).metrics.circles,0);
+});
+test('full circle with more than four missing cards is counted when feasible',()=>{
+ const ks=cards.slice(0,5),missing={A:[]},dup={};missing.A=ks;
+ for(let i=0;i<5;i++){missing['D'+i]=[];dup['D'+i]=[ks[i]];}
+ const c=cfg(missing,dup),plan=ks.map((k,i)=>['D'+i,'A',k]);
+ assert.equal(evaluatePlan(c,plan).circles,1);assert.equal(evaluatePlan(c,plan).priority_circles,0);
+ assert.equal(runRewardV2(c,[],{budgetMs:500}).metrics.circles,1);
+});
+test('80 and 135 grant separate diamonds, variable milestone AMMO never counted',()=>{
+ const c=cfg({D:[],A:cards.slice(79),B:['1:1'],C:cards.slice(119)},{D:[cards[79],'1:1',cards[119]]},{thresholds:{80:999999,120:999999,135:999999}});
+ for(const [p,k,expected] of [['A',cards[79],1],['B','1:1',1],['C',cards[119],0]]){
+  const m=evaluatePlan(c,[['D',p,k]]);assert.equal(m.diamond_rewards,expected);assert.equal(m.ammo_thresholds,0);
+ }
+});
+test('milestone 80 beats other milestone at equal circles and AMMO; not if AMMO lower',()=>{
+ const c=cfg({D:[],A:cards.slice(79),B:cards.slice(119)},{D:[cards[79],cards[119]]},{rewards:{8:0,9:0,10:0,14:0}});
+ const a=[['D','A',cards[79]]],b=[['D','B',cards[119]]];assert.equal(evaluatePlan(c,a).ammo,evaluatePlan(c,b).ammo);assert.deepEqual(choose(c,b,a).plan,a);
+ const d=cfg({D:[],A:cards.slice(79),B:['1:1','2:1']},{D:[cards[79],'1:1']},{rewards:{1:5000}});
+ assert.deepEqual(choose(d,a,[['D','B','1:1']]).plan,[['D','B','1:1']]);
+});
+test('80 diamond is counted once even across several received cards',()=>{
+ const ks=cards.slice(78),c=cfg({D:[],E:[],F:[],A:ks},{D:[ks[0]],E:[ks[1]],F:[ks[2]]});
+ const m=evaluatePlan(c,[['D','A',ks[0]],['E','A',ks[1]],['F','A',ks[2]]]);assert.equal(m.diamond_rewards,1);assert.equal(m.threshold80,1);
+});
+test('already at 80 or 135 does not receive another milestone reward',()=>{
+ const c=cfg({D:[],A:cards.slice(80),B:[]},{D:[cards[80]]});
+ assert.equal(evaluatePlan(c,[['D','A',cards[80]]]).diamond_rewards,0);
+ assert.equal(evaluatePlan(c,[]).diamond_rewards,0);
+});
+test('old threshold table and default metrics remain unchanged',()=>{
+ const c=fixture(),p=[['D','A','1:1']],old={...c,rewardModel:LEGACY_REWARD_MODEL};delete old.thresholds;
+ const m=evaluatePlan(old,p);assert.equal(m.ammo_thresholds,2000);assert.equal(m.ammo,2100);assert.equal(Object.hasOwn(m,'diamond_rewards'),false);
+ const implicit={...old};delete implicit.rewardModel;assert.deepEqual(evaluatePlan(implicit,p),m);
+});
+test('v2 optimizer vector agrees with evaluator for each legal allocation',()=>{
+ const c=fixture(),s=prepare(c),m=model(s,{order:'reward-v2'});
+ for(const p of [[],...s.edges.map(x=>[x])])assert.deepEqual(m.score(p),rewardRank(evaluate(s,p)));
+});
+test('old scoring cannot be invoked accidentally with v2 and vice versa',()=>{
+ const c=fixture();assert.throws(()=>model(prepare(c)));assert.throws(()=>model(prepare({...c,rewardModel:LEGACY_REWARD_MODEL}),{order:'reward-v2'}));
+});
+test('bounded candidate selection protects circle count then AMMO against both references',()=>{
+ const c=fixture(),a=[['D','A','1:1']],b=[['D','B','2:1']];
+ const out=runRewardV2(c,b,{references:[{name:'old',plan:a}],budgetMs:100});
+ assert.equal(out.metrics.valid,true);assert.equal(out.metrics.circles,1);assert.equal(out.optimal,false);
+});
+const base=demoDay(0)[1],data=decodeSnapshot(base.snapshot),input=comparisonInput(data,base.kind);
+test('v2 analysis matches evaluator on actual app-format fixture',()=>{
+ const a=adapt({...input,rewardModel:REWARD_V2}),rows=base.plans.v4,m=evaluate(a.s,a.fromLegacy(rows)),b=analyze(input,rows,{rewardModel:REWARD_V2}).metrics;
+ for(const k of Object.keys(b))assert.equal(m[k],b[k],k);
+});
+test('app-format path refuses incomplete high-circle rewards',()=>{
+ const d=JSON.parse(JSON.stringify(data));d.czlonkowie[1].krag=8;
+ assert.throws(()=>compareRewardV2(comparisonInput(d,base.kind),base.plans.v4,{budgetMs:0}),/unknown high-circle/);
+});
+test('historical records retain legacy model and original metrics',()=>{
+ const r=explainPublication(base);assert.equal(r.rewardModel,LEGACY_REWARD_MODEL);assert.deepEqual(r.plans.v4.metrics,analyze(input,base.plans.v4).metrics);
+});
+test('v2 record declares version and report reproduces zero milestone AMMO',()=>{
+ const r={...base,settings:{...base.settings,rewardModel:REWARD_V2}};
+ assert.deepEqual(validateRecord(r),r);const a=explainPublication(r);
+ assert.equal(a.rewardModel,REWARD_V2);assert.equal(a.plans.v4.metrics.ammo_thresholds,0);assert.ok(Object.hasOwn(a.plans.v4.metrics,'diamond_rewards'));
+ assert.throws(()=>validateRecord({...r,settings:{...r.settings,rewardModel:'bogus'}}));
+ assert.throws(()=>validateRecord({...r,settings:{...r.settings,thresholds:{80:123}}}));
+});
+test('v2 comparison receipt binds matching model across context, worker and commit',()=>{
+ const at=Date.parse(base.at),seasonStart=Date.UTC(2026,0,1),signalAt=seasonStart+3600000,signal={engagement:Object.fromEntries(data.czlonkowie.map(p=>[String(p.id),.5])),coverage:0,observations:0};
+ const context=capturePublicationContext({seasonId:base.seasonId,seasonStart,data,kind:base.kind,signal,signalAt,algorithmVersion:'reward-v2-lab',comparisonId:'reward',rewardModel:REWARD_V2});
+ const done={comparisonId:'reward',rewardModel:REWARD_V2,status:'done',result:{phase:'final',v1:{valid:true},v4:{valid:true},rows1:base.plans.v1,rows4:base.plans.v4}};
+ const choice=prepareComparisonChoice(context,done,'v4');
+ const commit={status:'committed',category:'ordinary',seasonId:base.seasonId,seasonStart,roundId:'reward',at,before:data,signal,signalAt,rewardModel:REWARD_V2,exchange:{idRozpiski:'reward',data:base.at,typWymiany:base.kind,algorytm:'v4',wymiany:base.plans.v4}};
+ assert.equal(buildCommittedRecord(buildComparisonReceipt(choice,commit)).settings.rewardModel,REWARD_V2);
+ assert.throws(()=>prepareComparisonChoice(context,{...done,rewardModel:LEGACY_REWARD_MODEL},'v4'));
+ assert.throws(()=>buildComparisonReceipt(choice,{...commit,rewardModel:LEGACY_REWARD_MODEL}));
+ assert.throws(()=>buildClassicReceipt({...commit,exchange:{...commit.exchange,algorytm:'v1'}},{algorithmVersion:'classic'}));
+});
