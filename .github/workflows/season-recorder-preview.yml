@@ -1,0 +1,29 @@
+name: RECORDER PREVIEW (isolated browser)
+on:
+  push:
+    branches: ['feature/season-recorder-core']
+    paths: ['src/SeasonRecorder*','src/seasonRecorder*.mjs','tests/season-recorder-preview*.mjs','scripts/build.cjs','.github/workflows/season-recorder-preview.yml']
+  workflow_dispatch:
+permissions:
+  contents: read
+jobs:
+  preview:
+    runs-on: ubuntu-24.04
+    timeout-minutes: 12
+    steps:
+      - uses: actions/checkout@11bd71901bbe5b1630ceea73d27597364c9af683
+        with:
+          persist-credentials: false
+      - uses: actions/setup-node@v4
+        with:
+          node-version: '24'
+      - run: node --test tests/season-recorder-preview.test.mjs
+      - run: npm install --ignore-scripts --no-package-lock --no-audit --no-fund
+      - run: npm run build
+        env:
+          CI: 'true'
+          VERCEL_ENV: preview
+          VERCEL_GIT_COMMIT_REF: feature/season-recorder-core
+      - run: npm install --no-save --package-lock=false --ignore-scripts playwright@1.56.1
+      - run: npx playwright install --with-deps chromium
+      - run: node --test tests/season-recorder-preview-browser.test.mjs
