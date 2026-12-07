@@ -1702,10 +1702,10 @@ export function DaneView({talie,czlonkowie,czlonkowieOryg,typWymiany,posiadane,d
                         onMouseEnter={e=>{if(!ma)setTooltip({kartaNazwa:karta.nazwa,dawcy,x:e.clientX,y:e.clientY});}}
                         onMouseMove={e=>{if(!ma)setTooltip(p=>p?{...p,x:e.clientX,y:e.clientY}:null);}}
                         onMouseLeave={()=>setTooltip(null)}>
-                        <span className="gm-card-type" aria-hidden="true"><span>{diamond?"💎":"★"}</span><span id={ma&&dup?`gm-dup-${encodeURIComponent(key)}`:undefined} className={ma&&dup?"gm-card-state gm-dup-mark":"gm-card-state"}>{ma&&dup?"✓ DUP":ma?"✓":"○"}</span></span>
+                        <span className="gm-card-type" aria-hidden="true"><span>{diamond?"💎":"★"}</span><span id={ma&&dup?`gm-dup-${encodeURIComponent(key)}`:undefined} className={ma&&dup?"gm-card-state gm-dup-mark":"gm-card-state"}>{ma&&dup?"✓ DUP":ma?"✓":"×"}</span></span>
                         <span className="gm-card-name">{karta.nazwa}</span>
                         <span className="gm-card-detail">
-                          {dawcy.length>0?<span className="gm-card-status">Dostępna</span>:(!mozeEdytowac&&dup)?<span className="gm-card-status gm-dup-label">✓ DUP</span>:<span className="gm-ornament" aria-hidden="true">◆</span>}
+                          {!ma?<span className="gm-card-status">{dawcy.length>0?"Dostępna":"Brak"}</span>:(!mozeEdytowac&&dup)?<span className="gm-card-status gm-dup-label">✓ DUP</span>:<span className="gm-ornament" aria-hidden="true">◆</span>}
                         </span>
                       </button>
                       {mozeEdytowac&&<button type="button" className="gm-dup" aria-label={`Duplikat ${karta.nazwa}`} aria-pressed={dup} disabled={!ma}

@@ -12,7 +12,10 @@
 .gm-card.gm-diamond {--gm-metal:#4d6576;}
 .gm-card.gm-owned.gm-gold {--gm-metal:#edc55d;--gm-ink:#fff1cd;--gm-face:#35240d;background:radial-gradient(ellipse at 50% 0%,#624619 0%,#2d210d 65%,#1a140b 100%);box-shadow:inset 0 0 0 1px #b58b3e,inset 0 2px 0 #fbe0a0,0 1px 5px rgba(235,179,54,.16);}
 .gm-card.gm-owned.gm-diamond {--gm-metal:#83d6ff;--gm-ink:#e7f8ff;--gm-face:#102a40;background:radial-gradient(ellipse at 50% 0%,#23567b 0%,#142f48 65%,#101b2c 100%);box-shadow:inset 0 0 0 1px #487da5,inset 0 2px 0 #c0ebff,0 1px 5px rgba(90,180,245,.14);}
-.gm-card.gm-available {border-color:#75a98b;}
+/* Ownership, not rarity or donor availability, controls the premium frame. */
+.gm-card.gm-missing {--gm-metal:#35363a;--gm-ink:#bfc0c4;--gm-face:#111214;background:#111214;border-color:#35363a;box-shadow:none;}
+.gm-missing .gm-card-state {color:#b0b0b5;font-size:15px;font-weight:700;}
+.gm-missing .gm-card-status {color:#a7a8ae;font-weight:600;}
 .gm-ownership,.gm-dup {box-sizing:border-box;min-width:0;width:100%;font-family:inherit;border:0;color:inherit;cursor:pointer;}
 .gm-ownership {min-height:64px;padding:5px 5px 4px;display:grid;grid-template-rows:15px minmax(26px,1fr) 14px;align-items:center;gap:2px;background:transparent;text-align:center;position:relative;}
 .gm-card-name {position:relative;font-size:clamp(11px,1.3vw,15px);font-weight:bold;line-height:1.16;overflow-wrap:anywhere;z-index:1;}
@@ -22,7 +25,7 @@
 .gm-owned .gm-card-state {color:var(--gm-metal);font-weight:bold;}
 .gm-card-detail {display:flex;align-items:center;justify-content:center;position:relative;min-width:0;z-index:1;}
 .gm-card-status {font-size:10px;line-height:1.1;color:inherit;}
-.gm-available .gm-card-status {color:#9fe0bb;}
+.gm-missing.gm-available .gm-card-status {color:#9fe0bb;font-weight:700;}
 .gm-dup-label {font-weight:bold;color:var(--gm-metal);}
 .gm-ornament {display:flex;align-items:center;gap:4px;color:var(--gm-metal);font-size:7px;line-height:1;width:70%;opacity:.8;}
 .gm-ornament::before,.gm-ornament::after {content:"";height:1px;flex:1;background:currentColor;}
@@ -32,7 +35,7 @@
 .gm-owned .gm-dup[aria-pressed=true] {background:#13754a;color:#fff;border-top-color:#9df0b8;box-shadow:inset 0 0 0 2px #81e4a6; font-weight:800;}
 .gm-owned .gm-card-state.gm-dup-mark {display:inline-flex;align-items:center;justify-content:center;white-space:nowrap;background:#13754a;border:1px solid #81e4a6;color:#fff;border-radius:4px;padding:1px 3px;font-size:9px;line-height:11px;letter-spacing:0;}
 .gm-readonly .gm-dup-label {color:#81e4a6;font-weight:bold;}
-.gm-dup:disabled {cursor:default;color:#756b5a;background:linear-gradient(#1b1a1b,#131315);font-size:9px;}
+.gm-dup:disabled {cursor:default;color:#717278;background:#111214;border-top-color:#292a2d;font-size:9px;}
 .gm-ownership[aria-disabled=true] {cursor:default;}
 .gm-readonly .gm-card {grid-template-rows:minmax(82px,1fr);}
 .gm-readonly .gm-ownership {min-height:82px;padding:6px 5px;grid-template-rows:15px minmax(32px,1fr) 14px;}
