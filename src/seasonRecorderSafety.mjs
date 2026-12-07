@@ -1,7 +1,7 @@
 // FAMILY RECORDER SAFETY v1. Storage-agnostic, no production IO.
 import {buildRoundRecord,buildScanRecord,buildCloseRecord,decodeSnapshot,recordBytes,recordDecision} from './seasonRecorder.mjs';
-export const WARN_BYTES=40*1024*1024;
-export const STOP_BYTES=50*1024*1024;
+export const WARN_BYTES=8*1024*1024;
+export const STOP_BYTES=10*1024*1024;
 const check=(v,m)=>{if(!v)throw Error('Recorder safety: '+m);};
 const id=x=>typeof x==='string'&&x.trim().length>0&&x.length<=200;
 const int=x=>Number.isSafeInteger(x)&&x>=0;
@@ -42,7 +42,7 @@ function seasonWindow({seasonId,seasonStart,now}){
  return {seasonId,start,end};
 }
 function budget(warnBytes,stopBytes){
- check(int(warnBytes)&&int(stopBytes)&&warnBytes<stopBytes&&stopBytes<=STOP_BYTES,'nieprawidłowy budżet');
+ check(int(warnBytes)&&int(stopBytes)&&warnBytes<stopBytes&&warnBytes<=WARN_BYTES&&stopBytes<=STOP_BYTES,'nieprawidłowy budżet');
 }
 const retryable=e=>['aborted','unavailable','deadline-exceeded'].includes(String(e?.code||'').replace(/^firestore\//,''));
 // Atomic adapter contract: transact(callback) either commits all writes or none.
@@ -65,6 +65,9 @@ export async function persistRecord(store,record,{now,maxAttempts=3,warnBytes=WA
     if(!ctrl.enabled)return {status:'disabled'};
     let w;try{w=seasonWindow({seasonId:ctrl.seasonId,seasonStart:ctrl.seasonStart,now});}catch{return {status:'control-unavailable'};}
     if(r.seasonId!==w.seasonId||time(r.at)<w.start||time(r.at)>w.end)return {status:'stale-season'};
+    // No new season may consume an unarchived season's ledger. Never reset usage here.
+    if(!id(ctrl.archiveSeasonId))return {status:'control-unavailable'};
+    if(ctrl.archiveSeasonId!==w.seasonId)return {status:'archive-required'};
     const next=ctrl.usedBytes+bytes;
     if(!Number.isSafeInteger(next)||next>stopBytes)return {status:'limit'};
     // All reads above; Firestore-style transactions must not read after writing.
@@ -119,4 +122,35 @@ export function auditSeason({seasonId,seasonStart,now,records,expectedRounds=[],
  // Missing, conflicting or unknown evidence cannot become an actionable fairness signal.
  const coverage=complete&&!gaps.length&&!invalid.length&&!conflicts.size?'complete':'incomplete';
  return {seasonId,coverage,ignoredOtherSeason,invalid,conflicts:[...conflicts],gaps,observed,usableForPriority:coverage==='complete'};
+}
+
+// LIGHT MODE: offline export and exact read-back verification. No deletes or ledger reset here.
+// Caller must supply the entire recorder inventory (excluding its control document),
+// obtained from a consistent, frozen archive. A ledger match is necessary, not proof of
+// historical completeness or authorisation to delete. Old data survives any export failure.
+function archiveInventory({archiveSeasonId,activeSeasonId,usedBytes,records}){
+ check(id(archiveSeasonId)&&id(activeSeasonId)&&archiveSeasonId!==activeSeasonId,'archiwizować można tylko zakończony sezon');
+ check(int(usedBytes)&&usedBytes<=STOP_BYTES&&Array.isArray(records)&&records.length<=STOP_BYTES/100,'nieprawidłowy budżet archiwum');
+ const ids=new Set(),rows=[];let total=0;
+ for(const raw of records){
+  const r=validateRecord(raw);
+  check(r.seasonId===archiveSeasonId&&!ids.has(r.recordId),'obcy sezon lub powtórzony rekord archiwum');
+  ids.add(r.recordId);total+=recordBytes(r);check(total<=STOP_BYTES,'przekroczony limit archiwum');rows.push(r);
+ }
+ check(total===usedBytes,'rozmiar inwentarza niezgodny z licznikiem');
+ rows.sort((a,b)=>a.recordId<b.recordId?-1:a.recordId>b.recordId?1:0);
+ return rows;
+}
+export function buildSeasonExport(input){
+ const rows=archiveInventory(input),t=time(input.exportedAt);
+ check(Number.isSafeInteger(t)&&t>0&&t<=8640000000000000&&rows.every(r=>time(r.at)<=t),'nieprawidłowa data eksportu');
+ return {type:'family-season-recorder-export',version:1,seasonId:input.archiveSeasonId,exportedAt:new Date(t).toISOString(),recordCount:rows.length,payloadBytes:input.usedBytes,records:rows};
+}
+export function verifySeasonExport(jsonText,inventory){
+ check(typeof jsonText==='string'&&jsonText.length<=STOP_BYTES*2+4096,'nieprawidłowy rozmiar pliku');
+ const actual=JSON.parse(jsonText);
+ check(plain(actual)&&actual.type==='family-season-recorder-export'&&actual.version===1,'nieobsługiwany eksport');
+ const expected=buildSeasonExport({...inventory,exportedAt:actual.exportedAt});
+ check(same(actual,expected),'plik nie odpowiada pełnemu inwentarzowi');
+ return {verified:true,seasonId:expected.seasonId,recordCount:expected.recordCount,payloadBytes:expected.payloadBytes};
 }
