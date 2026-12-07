@@ -17,7 +17,7 @@ jobs:
       - uses: actions/setup-node@v4
         with:
           node-version: '24'
-      - run: node --test tests/season-recorder.test.mjs tests/season-recorder-safety.test.mjs tests/time-machine.test.mjs tests/v4-analysis.test.mjs tests/circles.test.mjs
+      - run: node --test tests/season-recorder.test.mjs tests/season-recorder-safety.test.mjs tests/season-recorder-archive.test.mjs tests/time-machine.test.mjs tests/v4-analysis.test.mjs tests/circles.test.mjs
   emulator:
     runs-on: ubuntu-24.04
     timeout-minutes: 12
