@@ -9,8 +9,8 @@ const base=demoDay(0)[1],seasonId=base.seasonId,seasonStart=Date.UTC(2026,0,1),s
 const copy=x=>JSON.parse(JSON.stringify(x));
 function fixture(){
  const data=decodeSnapshot(base.snapshot),signal={engagement:Object.fromEntries(data.czlonkowie.map(p=>[String(p.id),.5])),coverage:0,observations:0};
- const context=capturePublicationContext({seasonId,seasonStart,data,kind:base.kind,signal,signalAt,algorithmVersion:'lab-fixture-v1-v4'});
- const completed={status:'done',result:{phase:'final',v1:{valid:true},v4:{valid:true},rows1:copy(base.plans.v1),rows4:copy(base.plans.v4)}};
+ const context=capturePublicationContext({seasonId,seasonStart,data,kind:base.kind,signal,signalAt,algorithmVersion:'lab-fixture-v1-v4',comparisonId:'comparison-1'});
+ const completed={comparisonId:'comparison-1',status:'done',result:{phase:'final',v1:{valid:true},v4:{valid:true},rows1:copy(base.plans.v1),rows4:copy(base.plans.v4)}};
  const choice=prepareComparisonChoice(context,completed,'v4');
  const commit={status:'committed',category:'ordinary',seasonId,seasonStart,roundId:'actual-round',at,before:copy(data),signal:copy(signal),signalAt,exchange:{idRozpiski:'actual-round',data:new Date(at).toISOString(),typWymiany:base.kind,algorytm:'v4',wymiany:copy(base.plans.v4)}};
  return {data,signal,context,completed,choice,commit};
@@ -77,4 +77,25 @@ test('committed publication with bad evidence remains domain success, recorder g
 });
 test('recorder storage failure does not invalidate committed domain publication',async()=>{
  const x=fixture(),out=await recordPublication({choice:x.choice,commit:x.commit,store:{transact:async()=>{throw Object.assign(Error('offline'),{code:'unavailable'});}},now});assert.equal(out.domainStatus,'committed');assert.equal(out.recordStatus,'pending');assert.equal(out.attempts,3);
+});
+
+test('stale comparison generation cannot be attached to a different context',()=>{
+ const x=fixture();assert.throws(()=>prepareComparisonChoice(x.context,{...x.completed,comparisonId:'older'},'v4'));
+ assert.throws(()=>prepareComparisonChoice({...x.context,comparisonId:'newer'},x.completed,'v4'));
+});
+test('factual report records nonzero deck and threshold AMMO and never invents reason',()=>{
+ const x=fixture(),data=copy(x.data),receiver=data.czlonkowie[1],deck=data.talie[0];
+ for(const c of deck.karty.slice(1))data.posiadane[receiver.id+'_'+deck.id+'_'+c.nazwa]=true;
+ // 19 owned cards: 8 in deck 1, all 9 in deck 2, 2 in deck 3.
+ for(const c of data.talie[1].karty)data.posiadane[receiver.id+'_'+data.talie[1].id+'_'+c.nazwa]=true;
+ for(const c of data.talie[2].karty.slice(0,2))data.posiadane[receiver.id+'_'+data.talie[2].id+'_'+c.nazwa]=true;
+ const context=capturePublicationContext({seasonId,seasonStart,data,kind:base.kind,signal:x.signal,signalAt,algorithmVersion:'lab-fixture-v1-v4',comparisonId:'reward-case'});
+ const completed={...x.completed,comparisonId:'reward-case',result:{...x.completed.result,rows1:[]}};
+ const choice=prepareComparisonChoice(context,completed,'v4');
+ const r=buildCommittedRecord(buildComparisonReceipt(choice,{...x.commit,before:data}));
+ const a=explainPublication(r),p=a.plans.v4;
+ assert.equal(p.metrics.ammo_decks,500);assert.equal(p.metrics.ammo_thresholds,100);assert.equal(p.metrics.ammo,600);assert.equal(a.alternatives[0].deltaAmmo,600);assert.equal(a.manualReason,null);assert.equal(p.recipients[0].closedDecks.length,1);assert.deepEqual(p.recipients[0].thresholds,[{n:20,ammo:100}]);
+ const other=prepareComparisonChoice(context,{...completed,result:{...completed.result,rows1:completed.result.rows4,rows4:[]}},'v1');
+ const otherRecord=buildCommittedRecord(buildComparisonReceipt(other,{...x.commit,before:data,exchange:{...x.commit.exchange,algorytm:'v1'}}));
+ assert.equal(explainPublication(otherRecord).ammoBestAmongRecorded,true);
 });

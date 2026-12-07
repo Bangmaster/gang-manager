@@ -26,14 +26,14 @@ function signalInfo(signal,signalAt,s,packed){
 }
 const fullScope=p=>({donorIds:p.members.map(x=>String(x.id)),receiverIds:p.members.map(x=>String(x.id)),deckIds:p.decks.map(x=>String(x.id)),maxReceive:0,limits:{}});
 // Capture once when the comparison starts; no new generation at publication.
-export function capturePublicationContext({seasonId,seasonStart,data,kind,signal,signalAt,algorithmVersion}={}){
+export function capturePublicationContext({seasonId,seasonStart,data,kind,signal,signalAt,algorithmVersion,comparisonId}={}){
  const s=season({seasonId,seasonStart});
- check(kindOk(kind)&&id(algorithmVersion)&&!data?.aktywnaWymiana,'błędny kontekst porównania');
+ check(kindOk(kind)&&id(algorithmVersion)&&id(comparisonId)&&!data?.aktywnaWymiana,'błędny kontekst porównania');
  const packed=encodeSnapshot(data),sig=signalInfo(signal,signalAt,s,packed);
- return copy({...s,kind,algorithmVersion,packed,key:snapshotKey(data),...sig});
+ return copy({...s,kind,algorithmVersion,comparisonId,packed,key:snapshotKey(data),...sig});
 }
 export function prepareComparisonChoice(context,completed,selected,choiceReason=null){
- check(context&&completed?.status==='done'&&completed?.result?.phase==='final'&&completed.result.v1?.valid===true&&completed.result.v4?.valid===true&&['v1','v4'].includes(selected),'porównanie nie zakończone');
+ check(context&&id(context.comparisonId)&&completed?.comparisonId===context.comparisonId&&completed?.status==='done'&&completed?.result?.phase==='final'&&completed.result.v1?.valid===true&&completed.result.v4?.valid===true&&['v1','v4'].includes(selected),'porównanie nie zakończone');
  const p=context.packed,s=season(context),sig=signalInfo(context.signal,context.signalAt,s,p);
  const data=decodeSnapshot(p),plans={v1:rows(completed.result.rows1),v4:rows(completed.result.rows4)};
  const scope=fullScope(p),settings={tryb:'priorytet',sprawiedliwe:false,maxKartNaOsobe:0,limitKartOsoby:{},ignorujTrudne:false,engagement:sig.signal.engagement,coverage:sig.signal.coverage,observations:sig.signal.observations,signalAt:sig.signalAt,scopeVersion:'full-comparison-v1',choiceReason:reason(choiceReason)};
@@ -55,7 +55,7 @@ export function buildComparisonReceipt(choice,commit){
  check(equal(signalInfo(commit.signal,commit.signalAt,s,p),{signal:c.signal,signalAt:c.signalAt}),'zmiana sygnału po porównaniu');
  check(commit.exchange.algorytm===choice.selected&&equal(rows(commit.exchange.wymiany),choice.plans[choice.selected]),'zatwierdzona rozpiska różna od wyboru');
  // Rebuild rather than trust derived settings/scope from caller.
- const fresh=prepareComparisonChoice(c,{status:'done',result:{phase:'final',v1:{valid:true},v4:{valid:true},rows1:choice.plans.v1,rows4:choice.plans.v4}},choice.selected,choice.settings.choiceReason);
+ const fresh=prepareComparisonChoice(c,{comparisonId:c.comparisonId,status:'done',result:{phase:'final',v1:{valid:true},v4:{valid:true},rows1:choice.plans.v1,rows4:choice.plans.v4}},choice.selected,choice.settings.choiceReason);
  check(equal(fresh.scope,choice.scope)&&equal(fresh.settings,choice.settings),'zmiana ustawień porównania');
  const receipt={status:'committed',category:'ordinary',event,payload:{before:commit.before,plans:fresh.plans,selected:fresh.selected,algorithmVersion:c.algorithmVersion,scope:fresh.scope,settings:fresh.settings,committedRows:rows(commit.exchange.wymiany)}};
  buildCommittedRecord(receipt);return copy(receipt);
