@@ -5,7 +5,7 @@ import {elite,compare} from './elite.mjs';
 import {REWARD_V2,isRewardV2} from './rewardProfile.mjs';
 export function rewardRank(m){
  if(!m.valid||!Number.isFinite(m.diamond_rewards)||!Number.isFinite(m.prepared_decks))throw Error('invalid v2 metrics');
- return [m.circles,m.ammo,m.threshold80,m.decks,m.prepared_decks,m.long_wait,m.receivers,-m.concentration,m.engagement_credit];
+ return [m.circles,m.ammo,m.threshold80,m.decks,m.prepared_decks,m.long_wait,m.receivers,m.concentration===0?0:-m.concentration,m.engagement_credit];
 }
 export function selectRewardV2(c,candidates){
  if(!isRewardV2(c.rewardModel)||!Array.isArray(candidates)||!candidates.length)throw Error('invalid reward v2 candidates');

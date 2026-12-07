@@ -122,3 +122,20 @@ test('v2 comparison receipt binds matching model across context, worker and comm
  assert.throws(()=>buildComparisonReceipt(choice,{...commit,rewardModel:LEGACY_REWARD_MODEL}));
  assert.throws(()=>buildClassicReceipt({...commit,exchange:{...commit.exchange,algorytm:'v1'}},{algorithmVersion:'classic'}));
 });
+
+test('unfinishable circle has no hidden tie-break against ordinary player',()=>{
+ const c=cfg({D:[],A:['1:1','1:2','1:3'],B:cards.slice(0,40)},{D:['1:1']});
+ const a=[['D','A','1:1']],b=[['D','B','1:1']];
+ assert.deepEqual(rewardRank(evaluatePlan(c,a)),rewardRank(evaluatePlan(c,b)));
+});
+test('whole plan favors two completed circles over one with bigger AMMO',()=>{
+ const c=cfg({D:[],E:[],A:['1:1'],B:['2:1'],C:['3:1','3:2']},{D:['1:1','3:1'],E:['2:1','3:2']},{rewards:{1:1,2:1,3:50000}});
+ const a=[['D','A','1:1'],['E','B','2:1']],b=[['D','C','3:1'],['E','C','3:2']];
+ assert.deepEqual(choose(c,b,a).plan,a);
+ assert.equal(runRewardV2(c,b,{budgetMs:250}).metrics.circles,2);
+});
+test('optimizer rank matches evaluator on legal multi-card allocations with prepared decks and concentration',()=>{
+ const c=cfg({D:[],E:[],F:[],A:['1:1','1:2','1:3'],B:['2:1','2:2']},{D:['1:1','2:1'],E:['1:2','2:2'],F:['1:3']},{cardTypes:{...G,'1:3':'D'},streak:{A:3},engagement:{A:.7,B:.8}});
+ const s=prepare(c),m=model(s,{order:'reward-v2'});
+ for(const a of [null,...s.edges])for(const b of [null,...s.edges]){const plan=[a,b].filter(Boolean),v=evaluate(s,plan);if(v.valid)assert.deepEqual(m.score(plan),rewardRank(v));}
+});
