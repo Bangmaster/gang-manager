@@ -2,7 +2,9 @@ import test from 'node:test';
 import assert from 'node:assert/strict';
 import {prepare,evaluate} from '../public/v4/evaluator.mjs';
 import {model,optimize} from '../public/v4/optimizer.mjs';
-import {REWARD_V2,LEGACY_REWARD_MODEL} from '../public/v4/rewardProfile.mjs';
+import {REWARD_V2,LEGACY_REWARD_MODEL,MILESTONE_AMMO_V2,normalizeRewardModel,diamondMilestone,crosses} from '../public/v4/rewardProfile.mjs';
+import {REWARD_V2 as uiV2,LEGACY_REWARD_MODEL as uiLegacy,MILESTONE_AMMO_V2 as uiAmmo,normalizeRewardModel as uiNormalize,diamondMilestone as uiDiamond,crosses as uiCrosses} from '../src/rewardProfile.mjs';
+import {readFileSync} from 'node:fs';
 import {rewardRank,selectRewardV2,runRewardV2,compareRewardV2} from '../public/v4/rewardEngineV2.mjs';
 import {adapt} from '../public/v4/adapter.mjs';
 import {demoDay} from '../src/seasonRecorderPreview.mjs';
@@ -138,4 +140,11 @@ test('optimizer rank matches evaluator on legal multi-card allocations with prep
  const c=cfg({D:[],E:[],F:[],A:['1:1','1:2','1:3'],B:['2:1','2:2']},{D:['1:1','2:1'],E:['1:2','2:2'],F:['1:3']},{cardTypes:{...G,'1:3':'D'},streak:{A:3},engagement:{A:.7,B:.8}});
  const s=prepare(c),m=model(s,{order:'reward-v2'});
  for(const a of [null,...s.edges])for(const b of [null,...s.edges]){const plan=[a,b].filter(Boolean),v=evaluate(s,plan);if(v.valid)assert.deepEqual(m.score(plan),rewardRank(v));}
+});
+
+test('React and static worker reward profiles are byte-identical and behavior matches',()=>{
+ assert.equal(readFileSync(new URL('../src/rewardProfile.mjs',import.meta.url),'utf8'),readFileSync(new URL('../public/v4/rewardProfile.mjs',import.meta.url),'utf8'));
+ assert.equal(uiV2,REWARD_V2);assert.equal(uiLegacy,LEGACY_REWARD_MODEL);assert.deepEqual(uiAmmo,MILESTONE_AMMO_V2);
+ for(const model of [undefined,REWARD_V2,LEGACY_REWARD_MODEL])assert.equal(uiNormalize(model),normalizeRewardModel(model));
+ for(let n=0;n<=135;n++){assert.equal(uiDiamond(n),diamondMilestone(n));assert.equal(uiCrosses(n-1,n,n),crosses(n-1,n,n));}
 });

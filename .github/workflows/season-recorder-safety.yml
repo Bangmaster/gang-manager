@@ -2,7 +2,7 @@ name: RECORDER SAFETY (offline and emulator only)
 on:
   push:
     branches: ['feature/season-recorder-core']
-    paths: ['public/v4/**','src/v4Analysis.mjs','src/seasonRecorder*.mjs','tests/reward-engine*.mjs','tests/season-recorder*.mjs','.github/workflows/season-recorder-safety.yml']
+    paths: ['public/v4/**','src/v4Analysis.mjs','src/rewardProfile.mjs','src/seasonRecorder*.mjs','tests/reward-engine*.mjs','tests/season-recorder*.mjs','.github/workflows/season-recorder-safety.yml']
   workflow_dispatch:
 permissions:
   contents: read

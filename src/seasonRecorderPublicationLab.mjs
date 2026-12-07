@@ -6,7 +6,7 @@ import {buildCommittedRecord,integrateCommittedEvent} from './seasonRecorderInte
 import {validateRecord} from './seasonRecorderSafety.mjs';
 import {analyze} from './v4Analysis.mjs';
 import {unknownRewards} from './circleRewards.mjs';
-import {normalizeRewardModel,REWARD_V2} from '../public/v4/rewardProfile.mjs';
+import {normalizeRewardModel,REWARD_V2} from './rewardProfile.mjs';
 const check=(v,m)=>{if(!v)throw Error('Publication LAB: '+m);};
 const id=x=>typeof x==='string'&&x.trim().length>0&&x.length<=200;
 const time=x=>typeof x==='number'?x:typeof x==='string'?Date.parse(x):NaN;

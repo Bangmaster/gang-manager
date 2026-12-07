@@ -1,6 +1,6 @@
 // FAMILY SEASON RECORDER CORE v1. Offline only; no Firebase, UI, or worker calls.
 import {snapshot} from './v4Safety.mjs';
-import {normalizeRewardModel,REWARD_V2} from '../public/v4/rewardProfile.mjs';
+import {normalizeRewardModel,REWARD_V2} from './rewardProfile.mjs';
 export const RECORDER_VERSION=1;
 export const MAX_RECORD_BYTES=64*1024;
 const alphabet='ABCDEFGHIJKLMNOPQRSTUVWXYZabcdefghijklmnopqrstuvwxyz0123456789-_';
