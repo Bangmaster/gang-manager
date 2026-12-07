@@ -2,7 +2,6 @@
 import {prepare,evaluate} from './evaluator.mjs';
 import {model,optimize} from './optimizer.mjs';
 export const compare=(a,b)=>{for(let i=0;i<a.length;i++)if(a[i]!==b[i])return Math.sign(a[i]-b[i]);return 0;};
-const zero=()=>[0,0,0,0,0,0];
 const add=(a,b)=>a.map((x,i)=>x+b[i]);
 const sub=(a,b)=>a.map((x,i)=>x-b[i]);
 export function elite(c,{baseline=[],diamondValue=4001,timeMs=850,maxChecks=25000,passes=3,initialMs=180,seedOnly=false,order="strategic"}={}){
@@ -14,7 +13,7 @@ export function elite(c,{baseline=[],diamondValue=4001,timeMs=850,maxChecks=2500
  if(initial){offer(initial.plan);if(initial.status==='optimal_for_lab_objective')return {...initial,ms:performance.now()-start,searchChecks:0,passesDone:0};}
  const idsOf=p=>new Set(p.map(([,r,k])=>m.byKey.get(JSON.stringify([r,k]))));
  function setsOf(ids){const sets=new Map();for(const id of ids){const p=m.slots[id].p;if(!sets.has(p))sets.set(p,new Set());sets.get(p).add(id);}return sets;}
- function scoreIds(ids){let a=zero();for(const [p,set] of setsOf(ids))a=add(a,m.playerScore(p,set));return a;}
+ function scoreIds(ids){let a=m.score([]);for(const [p,set] of setsOf(ids))a=add(a,m.playerScore(p,set));return a;}
  function assign(ids){checks++;return m.assign(ids);}
  function validCounts(ids){for(const [p,z] of setsOf(ids))if(z.size>s.limit(p))return false;return true;}
  const max=s.donors.size;

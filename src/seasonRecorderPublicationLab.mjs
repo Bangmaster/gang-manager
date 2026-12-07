@@ -6,6 +6,7 @@ import {buildCommittedRecord,integrateCommittedEvent} from './seasonRecorderInte
 import {validateRecord} from './seasonRecorderSafety.mjs';
 import {analyze} from './v4Analysis.mjs';
 import {unknownRewards} from './circleRewards.mjs';
+import {normalizeRewardModel,REWARD_V2} from '../public/v4/rewardProfile.mjs';
 const check=(v,m)=>{if(!v)throw Error('Publication LAB: '+m);};
 const id=x=>typeof x==='string'&&x.trim().length>0&&x.length<=200;
 const time=x=>typeof x==='number'?x:typeof x==='string'?Date.parse(x):NaN;
@@ -26,17 +27,18 @@ function signalInfo(signal,signalAt,s,packed){
 }
 const fullScope=p=>({donorIds:p.members.map(x=>String(x.id)),receiverIds:p.members.map(x=>String(x.id)),deckIds:p.decks.map(x=>String(x.id)),maxReceive:0,limits:{}});
 // Capture once when the comparison starts; no new generation at publication.
-export function capturePublicationContext({seasonId,seasonStart,data,kind,signal,signalAt,algorithmVersion,comparisonId}={}){
+export function capturePublicationContext({seasonId,seasonStart,data,kind,signal,signalAt,algorithmVersion,comparisonId,rewardModel}={}){
  const s=season({seasonId,seasonStart});
  check(kindOk(kind)&&id(algorithmVersion)&&id(comparisonId)&&!data?.aktywnaWymiana,'błędny kontekst porównania');
  const packed=encodeSnapshot(data),sig=signalInfo(signal,signalAt,s,packed);
- return copy({...s,kind,algorithmVersion,comparisonId,packed,key:snapshotKey(data),...sig});
+ normalizeRewardModel(rewardModel);return copy({...s,kind,algorithmVersion,comparisonId,...(rewardModel===undefined?{}:{rewardModel}),packed,key:snapshotKey(data),...sig});
 }
 export function prepareComparisonChoice(context,completed,selected,choiceReason=null){
  check(context&&id(context.comparisonId)&&completed?.comparisonId===context.comparisonId&&completed?.status==='done'&&completed?.result?.phase==='final'&&completed.result.v1?.valid===true&&completed.result.v4?.valid===true&&['v1','v4'].includes(selected),'porównanie nie zakończone');
  const p=context.packed,s=season(context),sig=signalInfo(context.signal,context.signalAt,s,p);
+ check(normalizeRewardModel(completed.rewardModel)===normalizeRewardModel(context.rewardModel),'zmiana modelu nagród porównania');
  const data=decodeSnapshot(p),plans={v1:rows(completed.result.rows1),v4:rows(completed.result.rows4)};
- const scope=fullScope(p),settings={tryb:'priorytet',sprawiedliwe:false,maxKartNaOsobe:0,limitKartOsoby:{},ignorujTrudne:false,engagement:sig.signal.engagement,coverage:sig.signal.coverage,observations:sig.signal.observations,signalAt:sig.signalAt,scopeVersion:'full-comparison-v1',choiceReason:reason(choiceReason)};
+ const scope=fullScope(p),settings={tryb:'priorytet',sprawiedliwe:false,maxKartNaOsobe:0,limitKartOsoby:{},ignorujTrudne:false,engagement:sig.signal.engagement,coverage:sig.signal.coverage,observations:sig.signal.observations,signalAt:sig.signalAt,scopeVersion:'full-comparison-v1',choiceReason:reason(choiceReason),...(context.rewardModel===undefined?{}:{rewardModel:context.rewardModel})};
  // Validate BOTH alternatives now, selected non-empty; no storage or domain writes.
  buildRoundRecord({seasonId:s.seasonId,roundId:'lab-validation',at:sig.signalAt,data,kind:context.kind,plans,selected,algorithmVersion:context.algorithmVersion,scope,settings});
  publicationPayload({data,expected:context.key,kind:context.kind,rows:plans[selected],algorithm:selected});
@@ -50,12 +52,13 @@ function committedMeta(c){
 }
 export function buildComparisonReceipt(choice,commit){
  const event=committedMeta(commit),c=choice.context,p=encodeSnapshot(commit.before),s=season(commit);
+ check(normalizeRewardModel(commit.rewardModel)===normalizeRewardModel(c.rewardModel),'zmiana modelu nagród publikacji');
  check(s.seasonId===c.seasonId&&s.seasonStart===c.seasonStart&&event.kind===c.kind&&event.at>=c.signalAt&&!commit.before.aktywnaWymiana,'zmiana sezonu lub stanu aktywnej rozpiski');
  check(packedKey(p)===packedKey(c.packed)&&snapshotKey(commit.before)===c.key,'zmiana kolekcji po porównaniu');
  check(equal(signalInfo(commit.signal,commit.signalAt,s,p),{signal:c.signal,signalAt:c.signalAt}),'zmiana sygnału po porównaniu');
  check(commit.exchange.algorytm===choice.selected&&equal(rows(commit.exchange.wymiany),choice.plans[choice.selected]),'zatwierdzona rozpiska różna od wyboru');
  // Rebuild rather than trust derived settings/scope from caller.
- const fresh=prepareComparisonChoice(c,{comparisonId:c.comparisonId,status:'done',result:{phase:'final',v1:{valid:true},v4:{valid:true},rows1:choice.plans.v1,rows4:choice.plans.v4}},choice.selected,choice.settings.choiceReason);
+ const fresh=prepareComparisonChoice(c,{comparisonId:c.comparisonId,rewardModel:c.rewardModel,status:'done',result:{phase:'final',v1:{valid:true},v4:{valid:true},rows1:choice.plans.v1,rows4:choice.plans.v4}},choice.selected,choice.settings.choiceReason);
  check(equal(fresh.scope,choice.scope)&&equal(fresh.settings,choice.settings),'zmiana ustawień porównania');
  const receipt={status:'committed',category:'ordinary',event,payload:{before:commit.before,plans:fresh.plans,selected:fresh.selected,algorithmVersion:c.algorithmVersion,scope:fresh.scope,settings:fresh.settings,committedRows:rows(commit.exchange.wymiany)}};
  buildCommittedRecord(receipt);return copy(receipt);
@@ -81,14 +84,14 @@ export async function recordPublication({choice,commit,classic,store,now}={}){
 // Derived read-only facts from recorded plans, not a second optimization or claimed human motivation.
 export function explainPublication(record){
  const r=validateRecord(record);check(r.phase==='published','to nie publikacja');
- const data=decodeSnapshot(r.snapshot),input=comparisonInput(data,r.kind);
+ const data=decodeSnapshot(r.snapshot),input=comparisonInput(data,r.kind),rewardModel=normalizeRewardModel(r.settings?.rewardModel);
  const incompleteRewards=unknownRewards(data.talie,data.czlonkowie,data.posiadane).length>0;
  const plans=Object.fromEntries(Object.entries(r.plans).map(([name,plan])=>{
   if(plan===null)return [name,null];
-  const a=analyze(input,plan);
+  const a=analyze(input,plan,{rewardModel});
   return [name,{metrics:a.metrics,recipients:a.players.filter(p=>p.cards.length).map(p=>({id:p.id,name:p.name,cards:p.cards.length,closedDecks:p.closedDecks,thresholds:p.crossed,ammo:p.ammo}))}];
  }));
  const available=Object.keys(plans).filter(k=>plans[k]!==null),selected=plans[r.selected];
- const alternatives=available.filter(k=>k!==r.selected).map(k=>({algorithm:k,deltaAmmo:incompleteRewards?null:selected.metrics.ammo-plans[k].metrics.ammo,deltaDecks:selected.metrics.decks-plans[k].metrics.decks,deltaCircles:selected.metrics.circles-plans[k].metrics.circles}));
- return {recordId:r.recordId,selected:r.selected,manualReason:r.settings?.choiceReason??null,available,plans,alternatives,incompleteRewards,ammoBestAmongRecorded:incompleteRewards||available.length<2?null:available.every(k=>selected.metrics.ammo>=plans[k].metrics.ammo),optimality:'not-proven',scopeKnown:r.scope!==null};
+ const alternatives=available.filter(k=>k!==r.selected).map(k=>({algorithm:k,deltaAmmo:incompleteRewards?null:selected.metrics.ammo-plans[k].metrics.ammo,deltaDecks:selected.metrics.decks-plans[k].metrics.decks,deltaCircles:selected.metrics.circles-plans[k].metrics.circles,...(rewardModel===REWARD_V2?{deltaDiamondRewards:selected.metrics.diamond_rewards-plans[k].metrics.diamond_rewards}:{})}));
+ return {recordId:r.recordId,rewardModel,selected:r.selected,manualReason:r.settings?.choiceReason??null,available,plans,alternatives,incompleteRewards,ammoBestAmongRecorded:incompleteRewards||available.length<2?null:available.every(k=>selected.metrics.ammo>=plans[k].metrics.ammo),optimality:'not-proven',scopeKnown:r.scope!==null};
 }

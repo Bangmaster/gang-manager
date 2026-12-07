@@ -1,5 +1,6 @@
 // FAMILY SEASON RECORDER CORE v1. Offline only; no Firebase, UI, or worker calls.
 import {snapshot} from './v4Safety.mjs';
+import {normalizeRewardModel,REWARD_V2} from '../public/v4/rewardProfile.mjs';
 export const RECORDER_VERSION=1;
 export const MAX_RECORD_BYTES=64*1024;
 const alphabet='ABCDEFGHIJKLMNOPQRSTUVWXYZabcdefghijklmnopqrstuvwxyz0123456789-_';
@@ -92,7 +93,7 @@ export function eligibleRecipients(data,kind,scope){
  }
  return [...eligible];
 }
-const settingKeys=new Set(['tryb','sprawiedliwe','maxKartNaOsobe','limitKartOsoby','ignorujTrudne','target','budgetMs','engagement','streak','signalAt','coverage','observations','thresholds','scopeVersion','choiceReason']);
+const settingKeys=new Set(['tryb','sprawiedliwe','maxKartNaOsobe','limitKartOsoby','ignorujTrudne','target','budgetMs','engagement','streak','signalAt','coverage','observations','thresholds','scopeVersion','choiceReason','rewardModel']);
 const choiceReasons=new Set(['ammo','deck','circle','fairness','other']);
 function settingsValue(v,depth=0){
  check(depth<=5,'zbyt głębokie ustawienia');
@@ -101,7 +102,7 @@ function settingsValue(v,depth=0){
  check(obj(v)&&Object.keys(v).length<=100,'nieprawidłowe ustawienia');
  return Object.fromEntries(Object.keys(v).sort().map(k=>{check(id(k)&&!['__proto__','prototype','constructor','pin','password','token','email'].includes(k.toLowerCase()),'błędny klucz ustawień');return [k,settingsValue(v[k],depth+1)];}));
 }
-function safeSettings(x){if(x==null)return null;check(obj(x)&&Object.keys(x).every(k=>settingKeys.has(k)),'nieznane ustawienie');check(!Object.hasOwn(x,'choiceReason')||x.choiceReason===null||choiceReasons.has(x.choiceReason),'nieznany powód wyboru');return settingsValue(x);}
+function safeSettings(x){if(x==null)return null;check(obj(x)&&Object.keys(x).every(k=>settingKeys.has(k)),'nieznane ustawienie');check(!Object.hasOwn(x,'choiceReason')||x.choiceReason===null||choiceReasons.has(x.choiceReason),'nieznany powód wyboru');if(Object.hasOwn(x,'rewardModel')){check(typeof x.rewardModel==='string','błędny model nagród');normalizeRewardModel(x.rewardModel);if(x.rewardModel===REWARD_V2)check(!Object.hasOwn(x,'thresholds'),'model v2 nie dopuszcza zastępczego AMMO progów');}return settingsValue(x);}
 export function buildRoundRecord({seasonId,roundId,at,data,kind,plans,selected,algorithmVersion,scope=null,settings=null}){
  check(kindOk(kind)&&['v1','v3','v4','targetedV1'].includes(selected)&&id(algorithmVersion)&&obj(plans),'błędne metadane wymiany');
  const state=encodeSnapshot(data),s=decodeSnapshot(state),q=normalizeScope(scope,s);

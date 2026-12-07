@@ -1,0 +1,33 @@
+// Explicit experimental V4 path. No production imports, no storage.
+import {prepare,evaluate} from './evaluator.mjs';
+import {adapt} from './adapter.mjs';
+import {elite,compare} from './elite.mjs';
+import {REWARD_V2,isRewardV2} from './rewardProfile.mjs';
+export function rewardRank(m){
+ if(!m.valid||!Number.isFinite(m.diamond_rewards)||!Number.isFinite(m.prepared_decks))throw Error('invalid v2 metrics');
+ return [m.ammo,m.circles,m.threshold80,m.decks,m.prepared_decks,m.long_wait,m.receivers,-m.concentration,m.engagement_credit];
+}
+export function selectRewardV2(c,candidates){
+ if(!isRewardV2(c.rewardModel)||!Array.isArray(candidates)||!candidates.length)throw Error('invalid reward v2 candidates');
+ const s=prepare(c);let best=null;
+ for(const {name,plan} of candidates){const metrics=evaluate(s,plan);if(!metrics.valid)continue;const score=rewardRank(metrics);if(!best||compare(score,best.score)>0)best={name,plan:plan.map(e=>[...e]),metrics,score};}
+ if(!best)throw Error('no legal candidate');
+ return best;
+}
+// Keep legal V1 and optional old V4 as fallback candidates; no loss in modeled AMMO vs either.
+// Heuristic bounded search. Does not route into legacy hybrid guard or price diamonds as ammo.
+export function runRewardV2(c,baseline,{references=[],budgetMs=2200}={}){
+ if(!isRewardV2(c.rewardModel)||!Number.isFinite(budgetMs)||budgetMs<0||budgetMs>5000)throw Error('invalid reward v2 configuration');
+ const s=prepare(c);if(!evaluate(s,baseline).valid)throw Error('invalid baseline');
+ const candidates=[{name:'V1 baseline',plan:baseline},...references];
+ const start=performance.now(),seed=selectRewardV2(c,candidates);
+ if(budgetMs>0){const out=elite(c,{baseline:seed.plan,order:'reward-v2',diamondValue:0,timeMs:budgetMs,initialMs:budgetMs*.65});candidates.push({name:'V4 reward v2',plan:out.plan});}
+ return {...selectRewardV2(c,candidates),ms:performance.now()-start,optimal:false,rewardModel:REWARD_V2};
+}
+// This entry point receives actual completed ordinary plans; does not execute V1 again.
+export function compareRewardV2(input,legacyRows,{oldV4Rows,budgetMs=2200}={}){
+ const a=adapt({...input,rewardModel:REWARD_V2}),baseline=a.fromLegacy(legacyRows);
+ const references=oldV4Rows===undefined?[]:[{name:'old V4',plan:a.fromLegacy(oldV4Rows)}];
+ const result=runRewardV2(a.c,baseline,{references,budgetMs});
+ return {...result,rows:a.toPreview(result.plan),v1:evaluate(a.s,baseline),oldV4:references.length?evaluate(a.s,references[0].plan):null};
+}
