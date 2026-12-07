@@ -95,7 +95,7 @@ export function eligibleRecipients(data,kind,scope){
 const settingKeys=new Set(['tryb','sprawiedliwe','maxKartNaOsobe','limitKartOsoby','ignorujTrudne','target','budgetMs','engagement','streak','signalAt','coverage','observations','thresholds','scopeVersion']);
 function settingsValue(v,depth=0){
  check(depth<=5,'zbyt głębokie ustawienia');
- if(v===null||typeof v==='boolean'||typeof v==='string'&&v.length<=200||typeof v==='number'&&Number.isFinite(v))return v;
+ if(v===null||typeof v==='boolean'||(typeof v==='string'&&v.length<=200)||(typeof v==='number'&&Number.isFinite(v)))return v;
  if(Array.isArray(v)){check(v.length<=200,'zbyt długa lista ustawień');return v.map(x=>settingsValue(x,depth+1));}
  check(obj(v)&&Object.keys(v).length<=100,'nieprawidłowe ustawienia');
  return Object.fromEntries(Object.keys(v).sort().map(k=>{check(id(k)&&!['__proto__','prototype','constructor','pin','password','token','email'].includes(k.toLowerCase()),'błędny klucz ustawień');return [k,settingsValue(v[k],depth+1)];}));

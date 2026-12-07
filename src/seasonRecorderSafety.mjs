@@ -14,7 +14,7 @@ const kindOk=k=>['złote','diamentowe'].includes(k);
 // Reject untrusted values before serializing; no silent undefined/NaN/Date coercion.
 function jsonValue(v,depth=0){
  check(depth<=20,'zbyt głębokie dane');
- if(v===null||typeof v==='string'||typeof v==='boolean'||typeof v==='number'&&Number.isFinite(v))return;
+ if(v===null||typeof v==='string'||typeof v==='boolean'||(typeof v==='number'&&Number.isFinite(v)))return;
  if(Array.isArray(v)){check(v.length<=2000,'zbyt długa tablica');for(const x of v)jsonValue(x,depth+1);return;}
  check(plain(v),'nieprawidłowa wartość JSON');
  for(const [k,x] of Object.entries(v)){check(!['__proto__','constructor','prototype'].includes(k),'niedozwolony klucz');jsonValue(x,depth+1);}
