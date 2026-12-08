@@ -161,3 +161,74 @@ test('owner and deputy credentials, recovery, old tokens and revoked accounts',a
   });
  }finally{await lab.close();}
 });
+
+test('FAMILY PERMISSIONS matrix and scoped confirmation transaction',async t=>{
+ const lab=createAuthLab(),{db,auth,member}=lab.fixture;
+ const {allows,OPERATIONS}=await import('./permissions.mjs');
+ const uids={admin:'perm-owner',deputy:'perm-deputy',member:'perm-member',other:'perm-other'};
+ const tokens={};
+ try{
+  for(const [role,uid] of Object.entries(uids)){
+   await member(uid).set({active:true,role:role==='other'?'member':role,version:1,nick:uid});
+   tokens[role]=await exchange(await auth.createCustomToken(uid,{familyVersion:1}));
+  }
+  const round=db.collection('labRounds').doc('active'),cards=db.collection('labCards').doc('current');
+  const input={roundId:'demo-round',version:7,senderUid:uids.member,value:true};
+  await round.set({id:input.roundId,version:input.version,confirmed:{},plan:[{senderUid:uids.member,cardKey:'receiver-card-a'},{senderUid:uids.other,cardKey:'receiver-card-b'}]});
+  await cards.set({owned:{'existing-card':true}});
+  await t.test('owner-only season and all manual backup operations',async()=>{
+   for(const op of ['season.reset','backup.create','backup.list','backup.read','backup.export','backup.restore','backup.delete','accounts.manage','exchange.audit.read']){
+    assert.equal(await lab.checkOperation(tokens.admin,op),true);
+    for(const role of ['deputy','member'])await assert.rejects(lab.checkOperation(tokens[role],op),/forbidden/);
+   }
+  });
+  await t.test('deputy retains normal administration including scanner in backup tab',async()=>{
+   for(const op of ['collections.edit','scanner.import','event.reset','decks.edit','exchange.generate','exchange.publish','exchange.close','exchange.edit','exchange.confirm.other','battles.edit','gangs.manage','report.read','roster.edit','calendar.manage','tactics.manage','notifications.broadcast','device.logs.read','device.block']){
+    assert.equal(await lab.checkOperation(tokens.deputy,op),true);
+    await assert.rejects(lab.checkOperation(tokens.member,op),/forbidden/);
+   }
+  });
+  await t.test('shared reads and own scoped actions; unknown roles and actions denied',async()=>{
+   for(const op of ['gang.read','collections.read','duplicates.read','exchanges.read','history.summary','battles.read','event.read'])for(const role of ['admin','deputy','member'])assert.equal(await lab.checkOperation(tokens[role],op),true);
+   for(const op of ['presence.self','notifications.self','chat.self','exchange.confirm.self']){
+    assert.equal(await lab.checkOperation(tokens.member,op,uids.member),true);
+    await assert.rejects(lab.checkOperation(tokens.member,op,uids.other),/forbidden/);
+   }
+   assert.equal(new Set(OPERATIONS).size,OPERATIONS.length);
+   for(const role of ['unknown','constructor','__proto__',null])assert.equal(allows(role,'gang.read'),false);
+   for(const op of ['unknown','backup.*','__proto__','system.backup'])for(const role of ['admin','deputy','member'])assert.equal(allows(role,op),false);
+   await assert.rejects(lab.checkOperation('invalid-token','gang.read'),/unauthenticated/);
+  });
+  await t.test('member may confirm only own sender in current round; no arbitrary card or actor input',async()=>{
+   await assert.rejects(lab.confirmExchange(tokens.member,{...input,senderUid:uids.other}),/forbidden/);
+   await assert.rejects(lab.confirmExchange(tokens.member,{...input,version:6}),/stale-round/);
+   await assert.rejects(lab.confirmExchange(tokens.member,{...input,cardKey:'extra-card'}),/invalid-command/);
+   await assert.rejects(lab.confirmExchange(tokens.member,{...input,role:'admin'}),/invalid-command/);
+   assert.deepEqual((await cards.get()).data().owned,{'existing-card':true});
+   assert.deepEqual((await round.get()).data().confirmed,{});
+   assert.equal((await db.collection('labExchangeAudit').get()).size,0);
+   assert.equal((await db.collection('labBackupIntents').get()).size,0);
+   assert.equal(await request('labRounds/active',tokens.member,'PATCH'),403);
+  });
+  await t.test('concurrent own confirmation produces one scoped update, audit and backup intent',async()=>{
+   const results=await Promise.all([lab.confirmExchange(tokens.member,input),lab.confirmExchange(tokens.member,input)]);
+   assert.deepEqual(results.sort(),['committed','unchanged']);
+   assert.deepEqual((await cards.get()).data().owned,{'existing-card':true,'receiver-card-a':true});
+   assert.deepEqual((await round.get()).data().confirmed,{[uids.member]:true});
+   const audit=await db.collection('labExchangeAudit').get();
+   assert.equal(audit.size,1);assert.equal(audit.docs[0].data().actorUid,uids.member);
+   assert.equal((await db.collection('labBackupIntents').get()).size,1);
+   assert.equal(await request('labExchangeAudit/'+audit.docs[0].id,tokens.member),403);
+  });
+  await t.test('deputy correction and own undo preserve card data; revoked session denied',async()=>{
+   assert.equal(await lab.confirmExchange(tokens.deputy,{...input,senderUid:uids.other}),'committed');
+   assert.equal(await lab.confirmExchange(tokens.member,{...input,value:false}),'committed');
+   assert.deepEqual((await cards.get()).data().owned,{'existing-card':true,'receiver-card-a':true,'receiver-card-b':true});
+   assert.equal((await round.get()).data().confirmed[uids.member],false);
+   assert.equal((await db.collection('labBackupIntents').get()).size,2);
+   await member(uids.member).update({active:false,version:2});
+   await assert.rejects(lab.confirmExchange(tokens.member,input),/forbidden/);
+   await assert.rejects(lab.checkOperation(tokens.member,'gang.read'),/forbidden/);
+  });
+ }finally{await lab.close();}
+});

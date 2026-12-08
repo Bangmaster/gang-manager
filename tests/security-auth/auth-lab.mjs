@@ -4,7 +4,8 @@ import {randomBytes,randomUUID,createHash,timingSafeEqual,scrypt,generateKeyPair
 import {promisify} from 'node:util';
 import {initializeApp,cert,deleteApp} from 'firebase-admin/app';
 import {getAuth} from 'firebase-admin/auth';
-import {getFirestore} from 'firebase-admin/firestore';
+import {getFirestore,FieldValue} from 'firebase-admin/firestore';
+import {requireOperation,validateConfirmation} from './permissions.mjs';
 const derive=promisify(scrypt);
 export const PROJECT='demo-family-auth';
 export const ATTEMPTS=5,WINDOW=15*60*1000,INVITE_TTL=24*60*60*1000;
@@ -167,6 +168,44 @@ export function createAuthLab({now=Date.now}={}){
    tx.update(member(actor.uid),{version:m.version+1});
   });
  }
+
+ // Policy checks are informational unless used in the SAME transaction as a write.
+ async function checkOperation(idToken,op,targetUid){
+  const actor=await identity(idToken);
+  return db.runTransaction(async tx=>{
+   const m=await requireActor(tx,actor);
+   requireOperation({uid:actor.uid,role:m.role},op,targetUid);
+   return true;
+  });
+ }
+ // Synthetic round and cards only. Server derives every consequence from stored plan.
+ // Backup intent is NOT a backup or trusted recorder receipt.
+ async function confirmExchange(idToken,input){
+  validateConfirmation(input);
+  const {roundId,senderUid,value,version}=input;
+  const actor=await identity(idToken),eventId=randomUUID();
+  const round=db.collection('labRounds').doc('active'),cards=db.collection('labCards').doc('current');
+  return db.runTransaction(async tx=>{
+   const m=await requireActor(tx,actor);
+   requireOperation({uid:actor.uid,role:m.role},actor.uid===senderUid?'exchange.confirm.self':'exchange.confirm.other',senderUid);
+   const r=(await tx.get(round)).data(),c=(await tx.get(cards)).data();
+   if(!r||!c||r.id!==roundId||r.version!==version)reject('stale-round');
+   if(!Array.isArray(r.plan)||r.plan.length>200||!r.confirmed||!c.owned)reject('invalid-fixture');
+   const positions=r.plan.filter(x=>x.senderUid===senderUid);
+   if(!positions.length)reject('sender-not-in-round');
+   if(positions.some(x=>typeof x.cardKey!=='string'||!(/^[a-zA-Z0-9_-]{1,100}$/).test(x.cardKey)||['__proto__','constructor','prototype'].includes(x.cardKey)))reject('invalid-fixture');
+   if((r.confirmed[senderUid]===true)===value)return 'unchanged';
+   tx.update(round,{confirmed:{...r.confirmed,[senderUid]:value}});
+   if(value){
+    const owned={...c.owned};
+    for(const x of positions)owned[x.cardKey]=true;
+    tx.update(cards,{owned});
+    tx.create(db.collection('labBackupIntents').doc(eventId),{roundId,senderUid,createdAt:FieldValue.serverTimestamp()});
+   }
+   tx.create(db.collection('labExchangeAudit').doc(eventId),{actorUid:actor.uid,senderUid,roundId,value,createdAt:FieldValue.serverTimestamp()});
+   return 'committed';
+  });
+ }
  async function authorize(idToken,role){
   const actor=await identity(idToken);
   return db.runTransaction(async tx=>{
@@ -174,7 +213,7 @@ export function createAuthLab({now=Date.now}={}){
    return {uid:actor.uid,role:m.role};
   });
  }
- return {invite,activate,login,revoke,authorize,reissue,recoverOwner,invalidateSessions,
+ return {invite,activate,login,revoke,authorize,reissue,recoverOwner,invalidateSessions,checkOperation,confirmExchange,
   // Test setup only; no route exposes these handles or the seeded admin.
   fixture:{db,auth,member,account,nickRef,bootstrapOwner},close:()=>deleteApp(app)};
 }
