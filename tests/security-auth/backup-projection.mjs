@@ -68,7 +68,7 @@ export function projectBackupCore(rows){
  }
  if(used.size!==docs.size)fail();
  index.sort((a,b)=>b.timestamp-a.timestamp||(a.id===b.id?0:a.id>b.id?-1:1));
- const cleanupCandidates=index.filter(x=>!x.protected).slice(10).map(x=>[x.id,...x.linked]);
+ const cleanupCandidates=index.filter(x=>!x.protected).slice(10).map(x=>({ids:[x.id,...x.linked]}));
  return {index,contents,cleanupCandidates,raw:json(rows)};
 }
 // Full file formats: validate envelope/shape for private inspection only.

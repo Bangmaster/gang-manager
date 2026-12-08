@@ -1171,7 +1171,7 @@ test('SECURE DATA 1.7 backup inventory, protected retention and owner-only inspe
    assert.deepEqual(p.raw,rows);assert.deepEqual(rows,before);
    assert.equal(p.index.length,14);
    assert.deepEqual(p.index.slice(0,2).map(x=>[x.id,x.protected]),[[id(21),true],[id(20),true]]);
-   assert.deepEqual(p.cleanupCandidates,[[id(2),id(2)+'_event'],[id(1),id(1)+'_event']]);
+   assert.deepEqual(p.cleanupCandidates,[{ids:[id(2),id(2)+'_event']},{ids:[id(1),id(1)+'_event']}]);
    assert.deepEqual(p.contents.find(x=>x.id===id(21)).content,{main,event,historia:{wymiany:[]},chat:{wiadomosci:[]}});
    assert.ok(!Object.hasOwn(p.contents.find(x=>x.id===id(20)).content,'chat'));
    assert.ok(p.index.every(x=>!Object.hasOwn(x,'main')));
