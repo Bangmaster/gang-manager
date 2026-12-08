@@ -18,10 +18,10 @@ service cloud.firestore {
   // Existing auth fixture. Not part of proposed domain schema.
   match /labShared/{id} { allow get: if active(); }
   match /familyShared/{id} {
-   allow get: if active() && id in ['main','event','historySummary','presence','battleArchive','collectionCore','eventCore','exchangeCore','exchangeHistoryCore'];
+   allow get: if active() && id in ['main','event','historySummary','presence','battleArchive','collectionCore','eventCore','exchangeCore','exchangeHistoryCore','battleCore','battleArchiveCore'];
   }
   match /familyStaff/{id} {
-   allow get: if staff() && id in ['calendar','tactics','gangIndex','gangLegacy','deviceLogs','notificationDiagnostics','report'];
+   allow get: if staff() && id in ['calendar','tactics','gangIndex','gangLegacy','deviceLogs','notificationDiagnostics','report','battleAliasesCore'];
   }
   match /familyGangSeasons/{id} {
    allow get: if staff() && id.matches('^[A-Za-z0-9_-]{1,128}$');

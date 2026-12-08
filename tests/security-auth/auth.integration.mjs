@@ -723,3 +723,100 @@ test('SECURE DATA 1.1 exchange and history projection preserves declarations and
   });
  }finally{await lab.close();}
 });
+
+test('SECURE DATA 1.2 battle, activity, league, aliases and archive read projections',async t=>{
+ const {projectBattleCore}=await import('./battle-projection.mjs');
+ const clone=v=>JSON.parse(JSON.stringify(v));
+ const reading={pierwszy:120,drugi:121,odczyty:[120,121],powod:'rozne',metoda:'nick'};
+ const player={nazwa:'Former Demo',nazwaOCR:'F Demo',sugestiaNicku:null,miejsce:1,obrazenia:900,tarcze:0,poziom:100,poziomPierwszy:100,poziomDrugi:100,poziomOdczyty:[100],poziomNiepewny:false,poziomPowod:'zgodne',poziomMetoda:'nick',poziomAkt:122,poziomAktPierwszy:120,poziomAktDrugi:121,poziomAktOdczyty:[120,121],poziomAktPowod:'rozne',poziomAktMetoda:'nick',poziomAktNiepewny:false,poziomAktRecznie:true,poziomAktHistoriaOdczytow:[reading,reading],bylNaWalce:false,statusAktywnosci:'mozliwa',minutTemu:218,aktywnoscProg:218};
+ const league={id:123,nazwa:'Demo league',sezon:'S1',data:'2026-12-01T10:00:00Z',gangi:[{pozycja:1,nazwa:'Demo gang',wygrane:0,punkty:0}]};
+ const recent={id:'duplicate-id',nazwa:'Battle demo',data:'2026-12-02T10:00:00Z',wygrana:false,wazna:true,wersjaAktywnosci:2,opoznienieAktywnosci:188,gracze:[player,{nazwa:'Demo B',obrazenia:0,tarcze:0,bylNaWalce:'U',statusAktywnosci:'brak_oznak',minutTemu:219},{nazwa:'Demo C',bylNaWalce:null,tylkoAktywnosc:true,poziom:null,poziomAkt:50,statusAktywnosci:'brak_danych'},{nazwa:'Demo D',bylNaWalce:true}],ligSnapshots:[league,league]};
+ const old={id:17,data:'2026-11-01',gracze:[{nazwa:'Former Demo',obrazenia:0,tarcze:0,bylNaWalce:true},{nazwa:'Former Demo',obrazenia:0,tarcze:0},{nazwa:'Old',poziom:0}],wygrana:null};
+ const season={sezon:'Demo past',data:1760000000123,walki:[old,recent]};
+ const battles={walki:[recent,old,recent],walkiAliasy:{formerdemo:{id:'17',nazwa:'Former Demo'},retired:{id:99,nazwa:'Retired Demo'}},archiwumWalk:[season,season]};
+ const lab=createAuthLab(),{db,auth,member,stageBattleCore}=lab.fixture;
+ try{
+  await t.test('preserve actual nested OCR readings, all four attendance states and league order without recomputing',()=>{
+   const before=clone(battles),p=projectBattleCore(battles);
+   assert.deepEqual(p.current,{walki:battles.walki});
+   assert.deepEqual(p.archive,{archiwumWalk:battles.archiwumWalk});
+   assert.deepEqual(p.aliases,{walkiAliasy:battles.walkiAliasy});
+   assert.deepEqual(battles,before);
+   assert.equal(p.current.walki[0].gracze[0].bylNaWalce,false);
+   assert.equal(p.current.walki[0].gracze[0].statusAktywnosci,'mozliwa');
+   assert.ok(!Object.hasOwn(p.current.walki[1].gracze[1],'bylNaWalce'));
+  });
+  await t.test('missing versus empty fields, historical duplicate IDs, former members and numeric legacy IDs retained',()=>{
+   assert.deepEqual(projectBattleCore({}),{current:{},archive:{},aliases:{}});
+   assert.deepEqual(projectBattleCore({walki:[],archiwumWalk:[],walkiAliasy:{}}),{current:{walki:[]},archive:{archiwumWalk:[]},aliases:{walkiAliasy:{}}});
+   assert.deepEqual(projectBattleCore({walki:[old,old]}).current.walki,[old,old]);
+   assert.equal(projectBattleCore(battles).aliases.walkiAliasy.retired.id,99);
+  });
+  await t.test('reject unknown or malformed fields at each level, do not erase or reinterpret history',()=>{
+   for(const mutate of [
+    m=>m.secret='synthetic',
+    m=>m.walki[0].secret='synthetic',
+    m=>m.walki[0].gracze[0].secret='synthetic',
+    m=>m.walki[0].gracze[0].bylNaWalce='false',
+    m=>m.walki[0].gracze[0].poziomAktHistoriaOdczytow[0].secret='synthetic',
+    m=>m.walki[0].ligSnapshots[0].gangi[0].secret='synthetic',
+    m=>m.archiwumWalk[0].secret='synthetic',
+    m=>m.walkiAliasy.retired.secret='synthetic',
+    m=>m.walkiAliasy.constructor={id:1,nazwa:'Demo'},
+    m=>m.archiwumWalk=null
+   ]){
+    const broken=clone(battles);mutate(broken);const before=clone(broken);
+    assert.throws(()=>projectBattleCore(broken),/battle-schema-review/);
+    assert.deepEqual(broken,before);
+   }
+  });
+  const actors=['battle-data-admin','battle-data-deputy','battle-data-member'],tokens=[];
+  for(const [i,role] of ['admin','deputy','member'].entries()){
+   const uid=actors[i];await member(uid).set({active:true,role,version:1,nick:'synthetic '+role});
+   tokens.push(await exchange(await auth.createCustomToken(uid,{familyVersion:1})));
+  }
+  await t.test('missing views fail closed, exact private source and coherent shared/staff projection committed',async()=>{
+   await assert.rejects(lab.readBattleCore(tokens[2]),/projection-unavailable/);
+   assert.equal(await stageBattleCore({battles,expectedRevision:0}),1);
+   const p=projectBattleCore(battles);
+   assert.deepEqual(await lab.readBattleCore(tokens[0],{aliases:true}),{current:{revision:1,...p.current},archive:{revision:1,...p.archive},aliases:{revision:1,...p.aliases}});
+   assert.deepEqual((await db.doc('labBattleSource/current').get()).data(),{revision:1,battles});
+  });
+  await t.test('all active roles see battle/history; aliases staff only; no direct writes or legacy/source reads',async()=>{
+   for(const [i,token] of tokens.entries()){
+    for(const path of ['familyShared/battleCore','familyShared/battleArchiveCore']){
+     assert.equal(await request(path,token),200);assert.equal(await request(path,token,'PATCH'),403);
+    }
+    assert.equal(await request('familyStaff/battleAliasesCore',token),i<2?200:403);
+    assert.equal(await request('familyStaff/battleAliasesCore',token,'PATCH'),403);
+    assert.equal(await request('labBattleSource/current',token),403);
+    assert.equal(await request('gang/main',token),403);
+    assert.deepEqual(Object.keys(await lab.readBattleCore(token)).sort(),['archive','current']);
+    if(i===2)await assert.rejects(lab.readBattleCore(token,{aliases:true}),/forbidden/);
+    else assert.equal((await lab.readBattleCore(token,{aliases:true})).aliases.revision,1);
+   }
+   assert.equal(await request('familyShared/battleCore',null),403);
+  });
+  await t.test('failed validation and concurrent staging cannot partially replace archive or aliases',async()=>{
+   await assert.rejects(stageBattleCore({battles:{walki:[{...recent,unknown:true}]},expectedRevision:1}),/battle-schema-review/);
+   assert.equal((await lab.readBattleCore(tokens[0],{aliases:true})).current.revision,1);
+   const options=[{walki:[],archiwumWalk:[season],walkiAliasy:battles.walkiAliasy},{walki:[old],archiwumWalk:[]}];
+   const results=await Promise.allSettled(options.map(b=>stageBattleCore({battles:b,expectedRevision:1})));
+   assert.equal(results.filter(x=>x.status==='fulfilled').length,1);
+   assert.equal(results.filter(x=>x.status==='rejected'&&/stale-projection/.test(x.reason.message)).length,1);
+   const stored=(await db.doc('labBattleSource/current').get()).data();
+   const p=projectBattleCore(stored.battles);
+   assert.deepEqual(await lab.readBattleCore(tokens[0],{aliases:true}),{current:{revision:2,...p.current},archive:{revision:2,...p.archive},aliases:{revision:2,...p.aliases}});
+  });
+  await t.test('mixed revision, stale role and revoked identity rejected without changing sources',async()=>{
+   await db.doc('familyStaff/battleAliasesCore').update({revision:99});
+   await assert.rejects(lab.readBattleCore(tokens[0],{aliases:true}),/projection-unavailable/);
+   await db.doc('familyShared/battleArchiveCore').update({revision:99});
+   await assert.rejects(lab.readBattleCore(tokens[2]),/projection-unavailable/);
+   await member(actors[1]).update({role:'member',version:2});
+   await assert.rejects(lab.readBattleCore(tokens[1],{aliases:true}),/forbidden/);
+   await member(actors[2]).update({active:false});
+   assert.equal(await request('familyShared/battleCore',tokens[2]),403);
+  });
+ }finally{await lab.close();}
+});
