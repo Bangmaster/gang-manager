@@ -232,3 +232,82 @@ test('FAMILY PERMISSIONS matrix and scoped confirmation transaction',async t=>{
   });
  }finally{await lab.close();}
 });
+
+test('DATABASE SHIELD isolated split-schema read policies',async t=>{
+ const lab=createAuthLab(),{db,auth,member}=lab.fixture;
+ const uids={admin:'shield-owner',deputy:'shield-deputy',member:'shield-member',inactive:'shield-inactive',unknown:'shield-unknown'};
+ const tokens={};
+ const shared=['main','event','historySummary','presence','battleArchive'].map(x=>'familyShared/'+x);
+ const staff=['calendar','tactics','gangIndex','gangLegacy','deviceLogs','notificationDiagnostics','report'].map(x=>'familyStaff/'+x).concat('familyGangSeasons/demo-season');
+ const owner=['exchangeAudit','historyAudit','backupIndex','accountStatus'].map(x=>'familyOwner/'+x).concat('familyBackups/demo-backup');
+ const hidden=['gang/main','gang/event','gang/historia','gang/online','gang/logi','gang/kalendarz','gang/porownanie','gang/porownanie_sezony','gang/porownanie_sezon_demo','gang_data/piny','gang_data/chat','gang_data/taktyka','gang_backupy/demo','fcm_tokens/demo','fcm_logi/demo','powiadomienia/demo','labAccounts/shield-member','labControl/private','labNicks/demo','labMembers/shield-member','labExchangeAudit/demo','labBackupIntents/demo','familyShared/unknown','familyStaff/unknown','familyOwner/unknown','familyShared/main/nested/demo','familyPrivate/demo','familyGangSeasons/invalid.id'];
+ const all=[...shared,...staff,...owner,...hidden,'familyNotifications/demo','familyChat/demo'];
+ try{
+  for(const [role,uid] of Object.entries(uids)){
+   await member(uid).set({active:role!=='inactive',role:role==='inactive'?'member':role,version:1,nick:uid});
+   tokens[role]=await exchange(await auth.createCustomToken(uid,{familyVersion:1}));
+  }
+  const stale=await exchange(await auth.createCustomToken(uids.member,{familyVersion:0}));
+  // Do not overwrite actual membership or other test fixtures.
+  for(const p of all.filter(p=>!p.startsWith('labMembers/')))await db.doc(p).set({synthetic:true});
+  await t.test('anonymous, inactive, unknown role and stale identity rejected',async()=>{
+   for(const p of [...shared,...staff,...owner,'familyNotifications/demo','familyChat/demo']){
+    for(const token of [null,tokens.inactive,tokens.unknown,stale])assert.equal(await request(p,token),403,p);
+   }
+  });
+  await t.test('all shared projections readable by all active roles',async()=>{
+   for(const p of [...shared,'familyNotifications/demo','familyChat/demo'])for(const role of ['admin','deputy','member'])assert.equal(await request(p,tokens[role]),200,p);
+  });
+  await t.test('staff and owner projections respect exact role policy',async()=>{
+   for(const p of staff){
+    assert.equal(await request(p,tokens.admin),200,p);
+    assert.equal(await request(p,tokens.deputy),200,p);
+    assert.equal(await request(p,tokens.member),403,p);
+   }
+   for(const p of owner){
+    assert.equal(await request(p,tokens.admin),200,p);
+    for(const role of ['deputy','member'])assert.equal(await request(p,tokens[role]),403,p);
+   }
+  });
+  await t.test('legacy mixed documents and all unknown or private paths denied to every role',async()=>{
+   for(const p of hidden)for(const role of ['admin','deputy','member'])assert.equal(await request(p,tokens[role]),403,p);
+  });
+  await t.test('no direct client writes even for owner, protected data unchanged',async()=>{
+   for(const role of ['admin','deputy','member'])for(const p of [...shared,...staff,...owner,'familyChat/demo','familyNotifications/demo','gang/main','familyPrivate/demo'])assert.equal(await request(p,tokens[role],'PATCH'),403,p);
+   for(const p of [...shared,...staff,...owner])assert.deepEqual((await db.doc(p).get()).data(),{synthetic:true});
+   const response=await fetch('http://127.0.0.1:8080/v1/projects/'+PROJECT+'/databases/(default)/documents/familyBackups/demo-backup',{method:'DELETE',headers:{authorization:'Bearer '+tokens.admin}});
+   assert.equal(response.status,403);
+  });
+  await t.test('real client SDK: authenticated listener and bounded feed queries',async()=>{
+   const {initializeApp,deleteApp}=await import('firebase/app');
+   const {getAuth,connectAuthEmulator,signInWithCustomToken}=await import('firebase/auth');
+   const {getFirestore,connectFirestoreEmulator,doc,collection,query,limit,getDocsFromServer,getDocFromServer,onSnapshot,terminate}=await import('firebase/firestore');
+   const app=initializeApp({projectId:PROJECT,apiKey:'demo-key',authDomain:PROJECT+'.firebaseapp.com'},'shield-client');
+   const clientAuth=getAuth(app);connectAuthEmulator(clientAuth,'http://127.0.0.1:9099',{disableWarnings:true});
+   const clientDb=getFirestore(app);connectFirestoreEmulator(clientDb,'127.0.0.1',8080);
+   try{
+    await signInWithCustomToken(clientAuth,await auth.createCustomToken(uids.member,{familyVersion:1}));
+    const ref=doc(clientDb,'familyShared/main');
+    await new Promise((resolve,reject)=>{
+     let off=()=>{};
+     const timer=setTimeout(()=>{off();reject(Error('listener timeout'));},15000);
+     off=onSnapshot(ref,{includeMetadataChanges:true},snap=>{
+      if(snap.metadata.fromCache)return;
+      clearTimeout(timer);off();
+      try{assert.deepEqual(snap.data(),{synthetic:true});resolve();}catch(e){reject(e);}
+     },err=>{clearTimeout(timer);off();reject(err);});
+    });
+    for(const [name,max] of [['familyChat',100],['familyNotifications',50]]){
+     const col=collection(clientDb,name);
+     assert.equal((await getDocsFromServer(query(col,limit(max)))).size,1);
+     await assert.rejects(getDocsFromServer(col),e=>e.code==='permission-denied');
+     await assert.rejects(getDocsFromServer(query(col,limit(max+1))),e=>e.code==='permission-denied');
+    }
+    await assert.rejects(getDocsFromServer(collection(clientDb,'familyShared')),e=>e.code==='permission-denied');
+    await assert.rejects(getDocFromServer(doc(clientDb,'familyOwner/exchangeAudit')),e=>e.code==='permission-denied');
+    await member(uids.member).update({version:2,active:false});
+    await assert.rejects(getDocFromServer(ref),e=>e.code==='permission-denied');
+   }finally{await terminate(clientDb);await deleteApp(app);}
+  });
+ }finally{await lab.close();}
+});
