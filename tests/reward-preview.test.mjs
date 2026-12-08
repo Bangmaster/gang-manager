@@ -2,6 +2,9 @@ import test from 'node:test';
 import assert from 'node:assert/strict';
 import {rewardDemo,parseRewardFile,rewardInput} from '../src/rewardPreviewData.mjs';
 import {comparePreview} from '../public/v4/reward-preview-worker.mjs';
+import {adapt} from '../public/v4/adapter.mjs';
+import {REWARD_V2} from '../public/v4/rewardProfile.mjs';
+import {explainDecision} from '../public/v4/decisionExplainer.mjs';
 import {startRewardPreview} from '../src/rewardPreviewController.mjs';
 const demo=rewardDemo(),input=rewardInput(demo.collection,'złote');
 test('demo and both local file types project only ordinary data',()=>{
@@ -47,8 +50,23 @@ test('explainer uses actual alternatives and reconciles every player total',()=>
  assert.ok(d.replacement);assert.equal(d.replacement.criterion,'circles');
  assert.equal(x.donors.used,r.next.sends);assert.equal(x.donors.maximum,r.donorUtilization.maximum);
 });
-test('joint deck reward is counted once, removal is counterfactual not additive',()=>{
- const a=[{od:'Dawca A',do:'Krąg 132',talia:'Talia demo 1',karta:'Karta 2'},{od:'Dawca B',do:'Krąg 132',talia:'Talia demo 1',karta:'Karta 3'}];
- const r=comparePreview(input,a,a,0);assert.ok(r.explanation,r.explanationError);
- const p=r.explanation.players.find(p=>p.name==='Krąg 132');assert.equal(p.before,132);assert.equal(p.after,134);assert.equal(p.metrics.ammo,0);assert.equal(p.closed.length,0);
+test('joint deck reward counted once, removal impacts are not additive',()=>{
+ const data=JSON.parse(JSON.stringify(demo.collection));data.posiadane['p3_t0_Karta 4']=true;
+ const input=rewardInput(data,'złote'),a=adapt({...input,rewardModel:REWARD_V2});
+ const rows=[{od:'Dawca A',do:'Krąg 132',talia:'Talia demo 1',karta:'Karta 2'},{od:'Dawca B',do:'Krąg 132',talia:'Talia demo 1',karta:'Karta 3'}];
+ const p=a.fromLegacy(rows),x=explainDecision(input,a,{next:p,v1:p,old:p});
+ assert.equal(x.metrics.ammo,500);assert.equal(x.players[0].closed.length,1);assert.equal(x.players[0].before,133);assert.equal(x.players[0].after,135);
+ assert.deepEqual(x.decisions.map(d=>d.removal.delta.ammo),[500,500]);
+ assert.equal(x.references[0].outcome,'tie');assert.equal(x.metrics.circles,1);
+});
+test('bounded local search reports partial results without inventing reasons',()=>{
+ const a=adapt({...input,rewardModel:REWARD_V2}),p=a.fromLegacy([{od:'Dawca A',do:'Krąg 134',talia:'Talia demo 1',karta:'Karta 1'}]);
+ const x=explainDecision(input,a,{next:p,v1:p,old:p},{maxChecks:0});
+ assert.equal(x.limited,true);assert.equal(x.decisions[0].inspected,0);assert.equal(x.decisions[0].replacement,null);assert.equal(x.decisions[0].removal.delta.circles,1);
+ assert.throws(()=>explainDecision(input,a,{next:[...p,...p],v1:p,old:p}),/Nielegalna/);
+});
+test('better legal replacement is reported and never applied to the original plan',()=>{
+ const a=adapt({...input,rewardModel:REWARD_V2}),p=a.fromLegacy([{od:'Dawca A',do:'Talie',talia:'Talia demo 2',karta:'Karta 1'}]),before=JSON.stringify(p);
+ const x=explainDecision(input,a,{next:p,v1:p,old:p},{timeMs:1000,perDonor:1000});
+ assert.equal(x.decisions[0].replacement.outcome,'worse');assert.equal(x.decisions[0].replacement.criterion,'circles');assert.equal(JSON.stringify(p),before);assert.equal(x.metrics.ammo,5000);
 });

@@ -32,18 +32,24 @@ export function explainDecision(input,a,plans,{maxChecks=400,timeMs=200,perDonor
  const donors={maximum,used:chosen.length,eligible:s.donors.size,unusedEligible:s.players.filter(p=>s.donors.has(p)&&!used.has(p)).map(p=>names.get(p)),noLegalEdge:s.players.filter(p=>!s.donors.has(p)).map(p=>names.get(p)),unservedEligible:s.players.filter(p=>s.eligible.has(p)&&!grouped.has(p)).map(p=>names.get(p))};
  // Local counterfactuals only: remove one edge, or replace it with a legal edge from the same donor.
  // Do not infer search provenance or claim that a better multi-edge plan is impossible.
- const start=performance.now();let checks=0;
  const edgesByDonor=new Map();for(const e of s.edges){if(!edgesByDonor.has(e[0]))edgesByDonor.set(e[0],[]);edgesByDonor.get(e[0]).push(e);}
- const decisions=chosen.map((e,i)=>{
+ const tasks=chosen.map((e,i)=>{
   const rest=chosen.filter((_,j)=>i!==j),removed=checked(s,rest),edges=(edgesByDonor.get(e[0])??[]).filter(x=>x[1]!==e[1]||x[2]!==e[2]);
-  let inspected=0,legal=0,best=null;
-  for(const edge of edges){
-   if(checks>=maxChecks||inspected>=perDonor||performance.now()-start>=timeMs)break;
-   checks++;inspected++;
-   const v=evaluate(s,[...rest,edge]);if(!v.valid)continue;legal++;
-   if(!best||difference(v,best.metrics).outcome==='better')best={row:a.toPreview([edge])[0],metrics:v};
-  }
-  return {row:a.toPreview([e])[0],removal:{metrics:removed,...difference(base,removed)},replacement:best?{...best,...difference(base,best.metrics)}:null,inspected,legal,total:edges.length,complete:inspected===edges.length};
+  return {e,rest,removed,edges,inspected:0,legal:0,best:null};
  });
+ // Allocate checks round-robin rather than exhausting the first donor's candidates.
+ const start=performance.now();let checks=0;
+ for(let round=0;round<perDonor;round++){
+  let progressed=false;
+  for(const t of tasks){
+   if(checks>=maxChecks||performance.now()-start>=timeMs)break;
+   if(t.inspected>=t.edges.length)continue;
+   const edge=t.edges[t.inspected++];checks++;progressed=true;
+   const v=evaluate(s,[...t.rest,edge]);if(!v.valid)continue;t.legal++;
+   if(!t.best||difference(v,t.best.metrics).outcome==='better')t.best={row:a.toPreview([edge])[0],metrics:v};
+  }
+  if(!progressed||checks>=maxChecks||performance.now()-start>=timeMs)break;
+ }
+ const decisions=tasks.map(t=>({row:a.toPreview([t.e])[0],removal:{metrics:t.removed,...difference(base,t.removed)},replacement:t.best?{...t.best,...difference(base,t.best.metrics)}:null,inspected:t.inspected,legal:t.legal,total:t.edges.length,complete:t.inspected===t.edges.length}));
  return {version:1,metrics:base,references,players,donors,decisions,checks,limited:decisions.some(d=>!d.complete)};
 }
