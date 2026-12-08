@@ -87,3 +87,77 @@ test('actual Auth + Firestore emulator: invite, concurrent activation, throttle,
   });
  }finally{await lab.close();}
 });
+
+test('owner and deputy credentials, recovery, old tokens and revoked accounts',async t=>{
+ let clock=Date.now();const lab=createAuthLab({now:()=>clock});
+ const {db,member,account,bootstrapOwner}=lab.fixture;
+ const first='Synthetic first passphrase',second='Synthetic second passphrase',third='Synthetic third passphrase';
+ let owner,ownerToken,deputy,deputyToken,player,playerToken;
+ try{
+  await db.collection('labShared').doc('fixture').set({demo:true});
+  await t.test('one-time offline owner bootstrap and actual password login',async()=>{
+   owner=await bootstrapOwner('Owner Synthetic');
+   await assert.rejects(bootstrapOwner('Another Owner'),/bootstrap-denied/);
+   await lab.activate('owner synthetic',owner.code,first);
+   ownerToken=await exchange(await lab.login('OWNER SYNTHETIC',first));
+   assert.equal((await lab.authorize(ownerToken,'admin')).uid,owner.uid);
+   assert.equal(await request('labAccounts/'+owner.uid,ownerToken),403);
+   await assert.rejects(lab.invite(ownerToken,'Extra Owner','admin'),/invalid-role/);
+  });
+  await t.test('deputy has independent identity and cannot manage accounts',async()=>{
+   deputy=await lab.invite(ownerToken,'Deputy Synthetic','deputy');
+   await lab.activate('deputy synthetic',deputy.code,first);
+   deputyToken=await exchange(await lab.login('Deputy Synthetic',first));
+   assert.equal((await lab.authorize(deputyToken,'deputy')).uid,deputy.uid);
+   await assert.rejects(lab.authorize(deputyToken,'admin'),/forbidden/);
+   await assert.rejects(lab.invite(deputyToken,'Illegal invite'),/forbidden/);
+   await assert.rejects(lab.reissue(deputyToken,deputy.uid),/forbidden/);
+   await assert.rejects(lab.revoke(ownerToken,owner.uid),/forbidden/);
+   await assert.rejects(lab.reissue(ownerToken,owner.uid),/forbidden/);
+  });
+  await t.test('reissue invalidates old password and token immediately',async()=>{
+   player=await lab.invite(ownerToken,'Player Synthetic');
+   await lab.activate('player synthetic',player.code,first);
+   playerToken=await exchange(await lab.login('player synthetic',first));
+   const one=await lab.reissue(ownerToken,player.uid),two=await lab.reissue(ownerToken,player.uid);
+   assert.equal(await request('labShared/fixture',playerToken),403);
+   await assert.rejects(lab.authorize(playerToken),/forbidden/);
+   await assert.rejects(lab.login('player synthetic',first),/login-denied/);
+   await assert.rejects(lab.activate('player synthetic',one.code,second),/activation-denied/);
+   await lab.activate('player synthetic',two.code,second);
+   await assert.rejects(lab.activate('player synthetic',two.code,third),/activation-denied/);
+   await assert.rejects(lab.login('player synthetic',first),/login-denied/);
+   playerToken=await exchange(await lab.login('player synthetic',second));
+   assert.equal((await lab.authorize(playerToken)).uid,player.uid);
+   await lab.invalidateSessions(playerToken);
+   assert.equal(await request('labShared/fixture',playerToken),403);
+   playerToken=await exchange(await lab.login('player synthetic',second));
+   assert.equal(await request('labShared/fixture',playerToken),200);
+  });
+  await t.test('revoked player and deputy cannot be reactivated with old invitation',async()=>{
+   const invite=await lab.reissue(ownerToken,player.uid);
+   await lab.revoke(ownerToken,player.uid);
+   await assert.rejects(lab.activate('player synthetic',invite.code,third),/activation-denied/);
+   await assert.rejects(lab.reissue(ownerToken,player.uid),/forbidden/);
+   await lab.revoke(ownerToken,deputy.uid);
+   await assert.rejects(lab.reissue(ownerToken,deputy.uid),/forbidden/);
+   assert.equal(await request('labShared/fixture',deputyToken),403);
+   await assert.rejects(lab.login('deputy synthetic',first),/login-denied/);
+  });
+  await t.test('offline owner recovery is single-use, concurrent-safe, and rotates recovery proof',async()=>{
+   await assert.rejects(lab.recoverOwner('a'.repeat(43),second),/recovery-denied/);
+   const attempts=await Promise.allSettled([lab.recoverOwner(owner.recoveryCode,second),lab.recoverOwner(owner.recoveryCode,second)]);
+   assert.equal(attempts.filter(x=>x.status==='fulfilled').length,1);
+   const recovered=attempts.find(x=>x.status==='fulfilled').value;
+   assert.equal(recovered.uid,owner.uid);assert.notEqual(recovered.recoveryCode,owner.recoveryCode);
+   assert.equal(await request('labShared/fixture',ownerToken),403);
+   await assert.rejects(lab.authorize(ownerToken,'admin'),/forbidden/);
+   await assert.rejects(lab.recoverOwner(owner.recoveryCode,third),/recovery-denied/);
+   await assert.rejects(lab.login('owner synthetic',first),/login-denied/);
+   ownerToken=await exchange(await lab.login('owner synthetic',second));
+   assert.equal((await lab.authorize(ownerToken,'admin')).uid,owner.uid);
+   assert.equal((await member(owner.uid).get()).data().version,2);
+   assert.notEqual((await account(owner.uid).get()).data().recoveryDigest,recovered.recoveryCode);
+  });
+ }finally{await lab.close();}
+});

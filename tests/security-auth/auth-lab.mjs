@@ -53,13 +53,14 @@ export function createAuthLab({now=Date.now}={}){
   if(!m||m.active!==true||m.version!==actor.familyVersion||(role&&m.role!==role))reject('forbidden');
   return m;
  }
- async function invite(idToken,nick){
+ async function invite(idToken,nick,role='member'){
+  if(!['member','deputy'].includes(role))reject('invalid-role');
   const actor=await identity(idToken),norm=normalizeNick(nick),uid=randomUUID(),code=randomBytes(32).toString('base64url'),expires=now()+INVITE_TTL;
   await db.runTransaction(async tx=>{
    await requireActor(tx,actor,'admin');
    if((await tx.get(nickRef(norm))).exists)reject('nick-unavailable');
    tx.create(nickRef(norm),{uid});
-   tx.create(member(uid),{active:false,role:'member',version:1,nick:norm});
+   tx.create(member(uid),{active:false,role,version:1,nick:norm,revoked:false});
    tx.create(account(uid),{inviteDigest:digest(code),expires,credential:null,attempts:0,windowStart:0});
   });
   return {uid,code,expires};
@@ -74,7 +75,7 @@ export function createAuthLab({now=Date.now}={}){
   const credential=await makeHash(password);
   await db.runTransaction(async tx=>{
    const n=(await tx.get(nr)).data(),m=(await tx.get(member(uid))).data(),a=(await tx.get(account(uid))).data();
-   if(n?.uid!==uid||!m||m.active||m.role!=='member'||m.version!==1||!a||a.expires<=now()||!eq(a.inviteDigest,proof)||a.credential)reject('activation-denied');
+   if(n?.uid!==uid||!m||m.active||!['admin','deputy','member'].includes(m.role)||m.revoked===true||!a||a.expires<=now()||!eq(a.inviteDigest,proof)||a.credential)reject('activation-denied');
    tx.update(account(uid),{credential,inviteDigest:null,expires:0,attempts:0,windowStart:0});
    tx.update(member(uid),{active:true});
   });
@@ -104,9 +105,66 @@ export function createAuthLab({now=Date.now}={}){
   return db.runTransaction(async tx=>{
    await requireActor(tx,actor,'admin');
    const m=(await tx.get(member(uid))).data();
-   if(!m||m.role!=='member')reject('forbidden');
-   if(!m.active&&m.version>1)return;
+   if(!m||!['member','deputy'].includes(m.role))reject('forbidden');
+   if(m.revoked===true)return;
+   const a=(await tx.get(account(uid))).data();
+   if(!a)reject('forbidden');
+   tx.update(member(uid),{active:false,revoked:true,version:m.version+1});
+   tx.update(account(uid),{inviteDigest:null,expires:0,credential:null});
+  });
+ }
+
+ // Lab setup is an offline trusted operation, not a callable production endpoint.
+ async function bootstrapOwner(nick){
+  const norm=normalizeNick(nick),uid=randomUUID(),code=randomBytes(32).toString('base64url'),recoveryCode=randomBytes(32).toString('base64url'),expires=now()+INVITE_TTL;
+  const marker=db.collection('labControl').doc('owner');
+  await db.runTransaction(async tx=>{
+   if((await tx.get(marker)).exists||(await tx.get(nickRef(norm))).exists)reject('bootstrap-denied');
+   tx.create(marker,{uid});
+   tx.create(nickRef(norm),{uid});
+   tx.create(member(uid),{active:false,role:'admin',version:1,nick:norm,revoked:false});
+   tx.create(account(uid),{inviteDigest:digest(code),expires,credential:null,attempts:0,windowStart:0,recoveryDigest:digest(recoveryCode)});
+  });
+  return {uid,code,recoveryCode,expires};
+ }
+ // Invalidate all old sessions before issuing a replacement invitation.
+ // Only the owner may reset deputy/member accounts; revoked accounts stay revoked.
+ async function reissue(idToken,uid){
+  const actor=await identity(idToken);
+  if(typeof uid!=='string'||!(/^[a-f0-9-]{36}$/).test(uid))reject('invalid-uid');
+  const code=randomBytes(32).toString('base64url'),expires=now()+INVITE_TTL;
+  await db.runTransaction(async tx=>{
+   await requireActor(tx,actor,'admin');
+   const m=(await tx.get(member(uid))).data(),a=(await tx.get(account(uid))).data();
+   if(!m||!a||!['member','deputy'].includes(m.role)||m.revoked===true)reject('forbidden');
    tx.update(member(uid),{active:false,version:m.version+1});
+   tx.update(account(uid),{credential:null,inviteDigest:digest(code),expires,attempts:0,windowStart:0});
+  });
+  return {uid,code,expires};
+ }
+ // Offline owner recovery proof, single use; returns a fresh recovery code.
+ // Never route this prototype through a public HTTP handler.
+ async function recoverOwner(code,password){
+  checkPassword(password);
+  if(typeof code!=='string'||!(/^[A-Za-z0-9_-]{43}$/).test(code))reject('recovery-denied');
+  const marker=db.collection('labControl').doc('owner'),proof=digest(code),owner=(await marker.get()).data();
+  if(!owner)reject('recovery-denied');
+  const initial=(await account(owner.uid).get()).data();
+  if(!initial||!eq(initial.recoveryDigest,proof))reject('recovery-denied');
+  const credential=await makeHash(password),newCode=randomBytes(32).toString('base64url');
+  await db.runTransaction(async tx=>{
+   const control=(await tx.get(marker)).data(),m=(await tx.get(member(owner.uid))).data(),a=(await tx.get(account(owner.uid))).data();
+   if(control?.uid!==owner.uid||m?.role!=='admin'||m.revoked===true||!a||!eq(a.recoveryDigest,proof))reject('recovery-denied');
+   tx.update(member(owner.uid),{active:true,version:m.version+1});
+   tx.update(account(owner.uid),{credential,recoveryDigest:digest(newCode),inviteDigest:null,expires:0,attempts:0,windowStart:0});
+  });
+  return {uid:owner.uid,recoveryCode:newCode};
+ }
+ async function invalidateSessions(idToken){
+  const actor=await identity(idToken);
+  await db.runTransaction(async tx=>{
+   const m=await requireActor(tx,actor);
+   tx.update(member(actor.uid),{version:m.version+1});
   });
  }
  async function authorize(idToken,role){
@@ -116,7 +174,7 @@ export function createAuthLab({now=Date.now}={}){
    return {uid:actor.uid,role:m.role};
   });
  }
- return {invite,activate,login,revoke,authorize,
+ return {invite,activate,login,revoke,authorize,reissue,recoverOwner,invalidateSessions,
   // Test setup only; no route exposes these handles or the seeded admin.
-  fixture:{db,auth,member,account,nickRef},close:()=>deleteApp(app)};
+  fixture:{db,auth,member,account,nickRef,bootstrapOwner},close:()=>deleteApp(app)};
 }
