@@ -6,6 +6,7 @@ import {demoDay,demoInventory,payloadBytes,scenarios,demoUsage,MAX_PREVIEW_FILE_
 import './SeasonRecorderPreview.css';
 import RewardEnginePreview from './RewardEnginePreview';
 import SeasonRecorderLifecyclePreview from './SeasonRecorderLifecyclePreview';
+import SeasonRecorderLocalSafePreview from './SeasonRecorderLocalSafePreview';
 import './RewardEnginePreview.css';
 const mib=n=>(n/1048576).toFixed(2)+' MiB';
 const ki=n=>(n/1024).toFixed(2)+' KiB';
@@ -56,6 +57,7 @@ function Panel(){
  {busy&&<p role="status">Sprawdzanie pliku…</p>}{result&&<p role="status" className={result.ok?'sr-green':'sr-gold'}>{result.message}</p>}
  <small>Brak kasowania i zerowania licznika. Potwierdzenie zgodności nie dowodzi kompletności historii ani autoryzacji usunięcia.</small></section>
  <SeasonRecorderLifecyclePreview/>
+ <SeasonRecorderLocalSafePreview/>
  <RewardEnginePreview/>
  <footer>PREVIEW • build {process.env.REACT_APP_BUILD_ID}</footer>
  </main>;

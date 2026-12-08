@@ -1,7 +1,7 @@
 name: RECORDER SAFETY (offline and emulator only)
 on:
   push:
-    branches: ['feature/season-recorder-core']
+    branches: ['feature/season-recorder-core','feature/recorder-local-safe']
     paths: ['public/v4/**','src/v4Analysis.mjs','src/rewardProfile.mjs','src/seasonRecorder*.mjs','tests/reward-engine*.mjs','tests/season-recorder*.mjs','.github/workflows/season-recorder-safety.yml']
   workflow_dispatch:
 permissions:
@@ -17,7 +17,7 @@ jobs:
       - uses: actions/setup-node@v4
         with:
           node-version: '24'
-      - run: node --test tests/season-recorder.test.mjs tests/season-recorder-safety.test.mjs tests/season-recorder-archive.test.mjs tests/season-recorder-integration.test.mjs tests/season-recorder-publication.test.mjs tests/season-recorder-lifecycle.test.mjs tests/reward-engine.test.mjs tests/time-machine.test.mjs tests/v4-analysis.test.mjs tests/circles.test.mjs
+      - run: node --test tests/season-recorder.test.mjs tests/season-recorder-safety.test.mjs tests/season-recorder-archive.test.mjs tests/season-recorder-integration.test.mjs tests/season-recorder-publication.test.mjs tests/season-recorder-lifecycle.test.mjs tests/reward-engine.test.mjs tests/time-machine.test.mjs tests/v4-analysis.test.mjs tests/circles.test.mjs tests/season-recorder-local-safe.test.mjs
   emulator:
     runs-on: ubuntu-24.04
     timeout-minutes: 12
