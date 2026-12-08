@@ -13,6 +13,7 @@ import {projectExchangeCore} from './exchange-projection.mjs';
 import {projectBattleCore} from './battle-projection.mjs';
 import {projectGangCore,seasonId} from './gang-projection.mjs';
 import {projectUtilityCore} from './utility-projection.mjs';
+import {projectDiagnosticCore,accountStatus} from './diagnostic-projection.mjs';
 const derive=promisify(scrypt);
 export const PROJECT='demo-family-auth';
 export const ATTEMPTS=5,WINDOW=15*60*1000,INVITE_TTL=24*60*60*1000;
@@ -441,6 +442,40 @@ export function createAuthLab({now=Date.now}={}){
    return {presence:views[0],...(calendar?{calendar:views[1]}:{})};
   });
  }
+ // Historical diagnostic read model; no device blocking or authentication by fingerprint.
+ const diagnosticSource=db.doc('labDiagnosticSource/current'),diagnosticView=db.doc('familyStaff/deviceLogsCore'),diagnosticPrivate=db.doc('labDiagnosticPrivate/current');
+ async function stageDiagnosticCore({data,expectedRevision}){
+  if(!Number.isSafeInteger(expectedRevision)||expectedRevision<0||expectedRevision===Number.MAX_SAFE_INTEGER)reject('invalid-revision');
+  const p=projectDiagnosticCore(data),revision=expectedRevision+1;
+  const source={revision,data},view={revision,diagnostics:p.staff},privateView={revision,diagnostics:p.private};
+  for(const d of [source,view,privateView])checkProjectionSize(d);
+  return db.runTransaction(async tx=>{
+   const old=(await tx.get(diagnosticSource)).data();
+   if((old?.revision??0)!==expectedRevision)reject('stale-projection');
+   tx.set(diagnosticSource,source);tx.set(diagnosticView,view);tx.set(diagnosticPrivate,privateView);
+   return revision;
+  });
+ }
+ async function readDiagnosticCore(idToken){
+  const actor=await identity(idToken);
+  return db.runTransaction(async tx=>{
+   const m=await requireActor(tx,actor);
+   if(!['admin','deputy'].includes(m.role))reject('forbidden');
+   const view=(await tx.get(diagnosticView)).data();
+   if(!view||!Number.isSafeInteger(view.revision)||view.revision<1||!Object.hasOwn(view,'diagnostics'))reject('projection-unavailable');
+   return view;
+  });
+ }
+ // Current status, not a stored projection which could lag activation/revocation.
+ async function readAccountStatus(idToken,uid){
+  const actor=await identity(idToken);
+  if(typeof uid!=='string'||!(/^[a-f0-9-]{36}$/).test(uid))reject('invalid-uid');
+  return db.runTransaction(async tx=>{
+   await requireActor(tx,actor,'admin');
+   const m=(await tx.get(member(uid))).data(),a=(await tx.get(account(uid))).data();
+   return accountStatus(uid,m,a,now());
+  });
+ }
  async function sessionProfile(idToken){
   const actor=await identity(idToken);
   return db.runTransaction(async tx=>{
@@ -456,7 +491,7 @@ export function createAuthLab({now=Date.now}={}){
    return {uid:actor.uid,role:m.role};
   });
  }
- return {invite,activate,login,revoke,authorize,reissue,recoverOwner,invalidateSessions,checkOperation,confirmExchange,reserveProvider,uploadCommand,sessionProfile,readCollectionCore,readExchangeCore,readBattleCore,readGangCore,readUtilityCore,
+ return {invite,activate,login,revoke,authorize,reissue,recoverOwner,invalidateSessions,checkOperation,confirmExchange,reserveProvider,uploadCommand,sessionProfile,readCollectionCore,readExchangeCore,readBattleCore,readGangCore,readUtilityCore,readDiagnosticCore,readAccountStatus,
   // Test setup only; no route exposes these handles or the seeded admin.
-  fixture:{db,auth,member,account,nickRef,bootstrapOwner,stageCollectionCore,stageExchangeCore,stageBattleCore,stageGangCore,stageUtilityCore},close:()=>deleteApp(app)};
+  fixture:{db,auth,member,account,nickRef,bootstrapOwner,stageCollectionCore,stageExchangeCore,stageBattleCore,stageGangCore,stageUtilityCore,stageDiagnosticCore},close:()=>deleteApp(app)};
 }

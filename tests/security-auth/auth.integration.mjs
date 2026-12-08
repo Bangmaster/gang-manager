@@ -964,3 +964,108 @@ test('SECURE DATA 1.4 presence, staff calendar and private retired chat',async t
   });
  }finally{await lab.close();}
 });
+
+test('SECURE DATA 1.5 sanitized legacy device diagnostics and owner-only live account status',async t=>{
+ const {projectDiagnosticCore}=await import('./diagnostic-projection.mjs');
+ const clone=v=>JSON.parse(JSON.stringify(v));
+ const first={nick:'Former Demo',rola:'czlonek',czas:1760000000000,fp:'abcdef01',typ:'login_nowe_urzadzenie',noweUrzadzenie:true};
+ const second={nick:'Démo',rola:'zastepca',czas:0,fp:'12345678',typ:'wejscie',noweUrzadzenie:false};
+ const third={nick:'Former Demo',rola:'czlonek',czas:1,typ:'old-event'};
+ const data={logi:[first,first,second,third],fingerprinty:{'Former Demo':['abcdef01','abcdef01'],'Démo':['12345678']},zablokowane:[{fp:'abcdef01',nick:'Former Demo',czas:2,powod:'Synthetic private reason'},{fp:'abcdef01',nick:'Former Demo',czas:3}]};
+ const staff={provenance:'legacy-unverified',logi:[first,first,second,third].map(({fp,...r})=>r),zablokowane:[{nick:'Former Demo',czas:2},{nick:'Former Demo',czas:3}]};
+ let clock=Date.now();
+ const lab=createAuthLab({now:()=>clock}),{db,auth,member,account,stageDiagnosticCore}=lab.fixture;
+ try{
+  await t.test('preserve raw history and redact structured device identifiers and blocking reasons from staff',()=>{
+   const before=clone(data),p=projectDiagnosticCore(data);
+   assert.deepEqual(p,{staff,private:data});
+   assert.deepEqual(data,before);
+   assert.ok(!JSON.stringify(p.staff).includes('abcdef01'));
+   assert.ok(!JSON.stringify(p.staff).includes('Synthetic private reason'));
+   assert.ok(!Object.hasOwn(p.staff,'fingerprinty'));
+  });
+  await t.test('absent document, absent fields and empty fields stay distinct',()=>{
+   assert.deepEqual(projectDiagnosticCore(null),{staff:null,private:null});
+   assert.deepEqual(projectDiagnosticCore({}),{staff:{provenance:'legacy-unverified'},private:{}});
+   assert.deepEqual(projectDiagnosticCore({logi:[],fingerprinty:{},zablokowane:[]}),{staff:{provenance:'legacy-unverified',logi:[],zablokowane:[]},private:{logi:[],fingerprinty:{},zablokowane:[]}});
+  });
+  await t.test('unexpected nested fields, PIN hashes and malformed diagnostics block staging',()=>{
+   for(const mutate of [x=>x.piny={'demo':'not-a-real-hash'},x=>x.logi[0].secret='x',x=>x.logi[0].noweUrzadzenie='true',x=>x.logi[0].czas='123',x=>x.fingerprinty.constructor=['x'],x=>x.fingerprinty['Former Demo']=[{fp:'x'}],x=>x.zablokowane[0].secret=true]){
+    const broken=clone(data);mutate(broken);const before=clone(broken);
+    assert.throws(()=>projectDiagnosticCore(broken),/diagnostic-schema-review/);assert.deepEqual(broken,before);
+   }
+  });
+  const actors=['diag-data-admin','diag-data-deputy','diag-data-member'],tokens=[];
+  for(const [i,role] of ['admin','deputy','member'].entries()){
+   await member(actors[i]).set({active:true,role,version:1,nick:'synthetic '+role});
+   tokens.push(await exchange(await auth.createCustomToken(actors[i],{familyVersion:1})));
+  }
+  await t.test('missing projection fails closed and private exact source staged atomically',async()=>{
+   await assert.rejects(lab.readDiagnosticCore(tokens[0]),/projection-unavailable/);
+   assert.equal(await stageDiagnosticCore({data,expectedRevision:0}),1);
+   assert.deepEqual(await lab.readDiagnosticCore(tokens[0]),{revision:1,diagnostics:staff});
+   assert.deepEqual((await db.doc('labDiagnosticSource/current').get()).data(),{revision:1,data});
+   assert.deepEqual((await db.doc('labDiagnosticPrivate/current').get()).data(),{revision:1,diagnostics:data});
+  });
+  await t.test('staff diagnostics only, no raw device data, PINs, direct writes or anonymous access',async()=>{
+   for(const [i,token] of tokens.entries()){
+    assert.equal(await request('familyStaff/deviceLogsCore',token),i<2?200:403);
+    assert.equal(await request('familyStaff/deviceLogsCore',token,'PATCH'),403);
+    for(const path of ['labDiagnosticSource/current','labDiagnosticPrivate/current','gang/logi','gang_data/piny']){
+     assert.equal(await request(path,token),403);assert.equal(await request(path,token,'PATCH'),403);
+    }
+    if(i<2)assert.deepEqual(await lab.readDiagnosticCore(token),{revision:1,diagnostics:staff});
+    else await assert.rejects(lab.readDiagnosticCore(token),/forbidden/);
+   }
+   assert.equal(await request('familyStaff/deviceLogsCore',null),403);
+  });
+  await t.test('invalid update and concurrent staging cannot partially replace diagnostics',async()=>{
+   await assert.rejects(stageDiagnosticCore({data:{logi:[{...first,secret:true}]},expectedRevision:1}),/diagnostic-schema-review/);
+   assert.equal((await lab.readDiagnosticCore(tokens[0])).revision,1);
+   const options=[null,{logi:[],fingerprinty:{},zablokowane:[]}];
+   const results=await Promise.allSettled(options.map(data=>stageDiagnosticCore({data,expectedRevision:1})));
+   assert.equal(results.filter(x=>x.status==='fulfilled').length,1);
+   assert.equal(results.filter(x=>x.status==='rejected'&&/stale-projection/.test(x.reason.message)).length,1);
+   const stored=(await db.doc('labDiagnosticSource/current').get()).data(),p=projectDiagnosticCore(stored.data);
+   assert.deepEqual(await lab.readDiagnosticCore(tokens[0]),{revision:2,diagnostics:p.staff});
+   assert.deepEqual((await db.doc('labDiagnosticPrivate/current').get()).data(),{revision:2,diagnostics:p.private});
+  });
+  await t.test('owner status follows actual invite, activation, reissue, expiry and revoke without secrets',async()=>{
+   const invited=await lab.invite(tokens[0],'Diagnostic Status Demo');
+   const expected=status=>({uid:invited.uid,nick:'diagnostic status demo',role:'member',status});
+   assert.deepEqual(await lab.readAccountStatus(tokens[0],invited.uid),expected('pending'));
+   await lab.activate('Diagnostic Status Demo',invited.code,'Synthetic diagnostics password 2026');
+   assert.deepEqual(await lab.readAccountStatus(tokens[0],invited.uid),expected('active'));
+   await lab.reissue(tokens[0],invited.uid);
+   assert.deepEqual(await lab.readAccountStatus(tokens[0],invited.uid),expected('pending'));
+   clock+=INVITE_TTL+1;
+   assert.deepEqual(await lab.readAccountStatus(tokens[0],invited.uid),expected('expired'));
+   await lab.revoke(tokens[0],invited.uid);
+   assert.deepEqual(await lab.readAccountStatus(tokens[0],invited.uid),expected('revoked'));
+  });
+  await t.test('status restricted to owner; missing or inconsistent account fails closed; raw records inaccessible',async()=>{
+   const invited=await lab.invite(tokens[0],'Diagnostic Broken Demo');
+   for(const token of tokens.slice(1))await assert.rejects(lab.readAccountStatus(token,invited.uid),/forbidden/);
+   await assert.rejects(lab.readAccountStatus('invalid-token',invited.uid),/unauthenticated/);
+   await assert.rejects(lab.readAccountStatus(tokens[0],'../private'),/invalid-uid/);
+   await assert.rejects(lab.readAccountStatus(tokens[0],'00000000-0000-0000-0000-000000000000'),/account-status-unavailable/);
+   await member(invited.uid).update({active:true});
+   await assert.rejects(lab.readAccountStatus(tokens[0],invited.uid),/account-status-unavailable/);
+   await account(invited.uid).delete();
+   await assert.rejects(lab.readAccountStatus(tokens[0],invited.uid),/account-status-unavailable/);
+   for(const token of tokens)for(const path of ['labAccounts/'+invited.uid,'labMembers/'+invited.uid]){
+    assert.equal(await request(path,token),403);assert.equal(await request(path,token,'PATCH'),403);
+   }
+  });
+  await t.test('stale role or revoked session cannot read diagnostic or account status',async()=>{
+   const invited=await lab.invite(tokens[0],'Diagnostic Revoked Demo');
+   await member(actors[1]).update({role:'member',version:2});
+   await assert.rejects(lab.readDiagnosticCore(tokens[1]),/forbidden/);
+   assert.equal(await request('familyStaff/deviceLogsCore',tokens[1]),403);
+   await member(actors[0]).update({active:false});
+   await assert.rejects(lab.readDiagnosticCore(tokens[0]),/forbidden/);
+   await assert.rejects(lab.readAccountStatus(tokens[0],invited.uid),/forbidden/);
+   assert.equal(await request('familyStaff/deviceLogsCore',tokens[0]),403);
+  });
+ }finally{await lab.close();}
+});
