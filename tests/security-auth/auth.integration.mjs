@@ -820,3 +820,75 @@ test('SECURE DATA 1.2 battle, activity, league, aliases and archive read project
   });
  }finally{await lab.close();}
 });
+
+test('SECURE DATA 1.3 GANGI index and season read projections',async t=>{
+ const {projectGangCore}=await import('./gang-projection.mjs');
+ const clone=v=>JSON.parse(JSON.stringify(v));
+ const snap={data:'2026-11-01',ts:1760000000123,moc:null,mocZLvl:0,dywizja:null,liczba:2,gracze:[{m:1,n:'Former Demo',l:100},{m:2,n:'Mob',l:0}],zgodnaSuma:false};
+ const gang={id:'demo_1',nazwa:'Démo',nasz:false,snapshoty:[snap,snap,{data:'2026-10-01',gracze:[{m:1,n:'Old Demo',l:null}]}],decyzjeNickow:[{a:'former',b:'old',typ:'same',nickA:'Former Demo',nickB:'Old Demo'},{a:'former',b:'other',typ:'different'}]};
+ const archived={gangi:{demo_1:gang}};
+ const data={index:{aktywny:'current_demo',rozpoczeto:1760000000123,historia:[{id:'legacy',zakonczono:1760000000123,gangow:1,importKey:'123:demo',odzyskany:true}]},seasons:{current_demo:{gangi:{}},legacy:archived}};
+ const lab=createAuthLab(),{db,auth,member,stageGangCore}=lab.fixture;
+ try{
+  await t.test('preserve raw snapshots, nickname decisions, duplicates, zero and false without recomputation',()=>{
+   const before=clone(data),p=projectGangCore(data);
+   assert.deepEqual(p,{index:data.index,activeId:'current_demo',seasonIds:['current_demo','legacy'],seasons:data.seasons});
+   assert.deepEqual(data,before);
+  });
+  await t.test('legacy missing index and season distinguished from existing empty documents',()=>{
+   assert.deepEqual(projectGangCore({index:null,seasons:{legacy:null}}),{index:null,activeId:'legacy',seasonIds:['legacy'],seasons:{legacy:null}});
+   assert.deepEqual(projectGangCore({index:null,seasons:{legacy:{gangi:{}}}}).seasons.legacy,{gangi:{}});
+  });
+  await t.test('unknown fields, missing archives, wrong index count and duplicate season IDs rejected',()=>{
+   for(const mutate of [x=>x.index.secret=true,x=>delete x.seasons.legacy,x=>x.index.historia[0].gangow=9,x=>x.index.historia.push(x.index.historia[0]),x=>x.seasons.orphan=archived,x=>x.seasons.legacy.gangi.demo_1.id='wrong',x=>x.seasons.legacy.gangi.demo_1.snapshoty[0].gracze[0].secret=true,x=>x.seasons.legacy.gangi.demo_1.decyzjeNickow[0].typ='unknown',x=>x.seasons.current_demo=null]){
+    const broken=clone(data);mutate(broken);const before=clone(broken);
+    assert.throws(()=>projectGangCore(broken),/gang-schema-review/);assert.deepEqual(broken,before);
+   }
+  });
+  const actors=['gang-data-admin','gang-data-deputy','gang-data-member'],tokens=[];
+  for(const [i,role] of ['admin','deputy','member'].entries()){
+   await member(actors[i]).set({active:true,role,version:1,nick:'synthetic '+role});
+   tokens.push(await exchange(await auth.createCustomToken(actors[i],{familyVersion:1})));
+  }
+  await t.test('fail closed before staging, atomic index and independent season projections',async()=>{
+   await assert.rejects(lab.readGangCore(tokens[0]),/projection-unavailable/);
+   assert.equal(await stageGangCore({data,expectedRevision:0}),1);
+   const p=projectGangCore(data),index={revision:1,index:p.index,activeId:p.activeId,seasonIds:p.seasonIds};
+   assert.deepEqual(await lab.readGangCore(tokens[0]),{index,season:{revision:1,id:'current_demo',season:data.seasons.current_demo}});
+   assert.deepEqual(await lab.readGangCore(tokens[1],{id:'legacy'}),{index,season:{revision:1,id:'legacy',season:archived}});
+   assert.deepEqual((await db.doc('labGangSource/current').get()).data(),{revision:1,data});
+  });
+  await t.test('staff only for index and seasons; no direct writes, raw source, anonymous or orphan reads',async()=>{
+   await db.doc('familyGangCoreSeasons/orphan').set({revision:1,id:'orphan',season:archived});
+   for(const [i,token] of tokens.entries()){
+    for(const path of ['familyStaff/gangCoreIndex','familyGangCoreSeasons/current_demo','familyGangCoreSeasons/legacy']){
+     assert.equal(await request(path,token),i<2?200:403);assert.equal(await request(path,token,'PATCH'),403);
+    }
+    for(const path of ['familyGangCoreSeasons/orphan','labGangSource/current','gang/porownanie','gang/porownanie_sezony','gang/porownanie_sezon_legacy'])assert.equal(await request(path,token),403);
+   }
+   await assert.rejects(lab.readGangCore(tokens[2]),/forbidden/);
+   await assert.rejects(lab.readGangCore(tokens[0],{id:'orphan'}),/projection-unavailable/);
+   assert.equal(await request('familyGangCoreSeasons/legacy',null),403);
+  });
+  await t.test('invalid stage cannot change data; concurrent revisions have exactly one winner',async()=>{
+   await assert.rejects(stageGangCore({data:{...data,seasons:{}},expectedRevision:1}),/gang-schema-review/);
+   assert.equal((await lab.readGangCore(tokens[0])).index.revision,1);
+   const a=clone(data),b=clone(data);a.seasons.current_demo=archived;b.seasons.current_demo={gangi:{}};
+   const results=await Promise.allSettled([a,b].map(data=>stageGangCore({data,expectedRevision:1})));
+   assert.equal(results.filter(x=>x.status==='fulfilled').length,1);
+   assert.equal(results.filter(x=>x.status==='rejected'&&/stale-projection/.test(x.reason.message)).length,1);
+   const stored=(await db.doc('labGangSource/current').get()).data();
+   assert.deepEqual((await lab.readGangCore(tokens[0])).season,{revision:2,id:'current_demo',season:stored.data.seasons.current_demo});
+  });
+  await t.test('mixed revision, stale membership and revoked account fail closed',async()=>{
+   await db.doc('familyGangCoreSeasons/legacy').update({revision:99});
+   await assert.rejects(lab.readGangCore(tokens[0],{id:'legacy'}),/projection-unavailable/);
+   assert.equal(await request('familyGangCoreSeasons/legacy',tokens[0]),403);
+   await member(actors[1]).update({role:'member',version:2});
+   await assert.rejects(lab.readGangCore(tokens[1]),/forbidden/);
+   assert.equal(await request('familyStaff/gangCoreIndex',tokens[1]),403);
+   await member(actors[0]).update({active:false});
+   await assert.rejects(lab.readGangCore(tokens[0]),/forbidden/);
+  });
+ }finally{await lab.close();}
+});

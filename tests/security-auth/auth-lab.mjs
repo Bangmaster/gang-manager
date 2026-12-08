@@ -11,6 +11,7 @@ import {validateUpload,uploadView,requireUpload,CHUNK_BYTES,UPLOAD_TTL,UPLOAD_BU
 import {projectCollectionCore,rosterLinks,checkProjectionSize} from './collection-projection.mjs';
 import {projectExchangeCore} from './exchange-projection.mjs';
 import {projectBattleCore} from './battle-projection.mjs';
+import {projectGangCore,seasonId} from './gang-projection.mjs';
 const derive=promisify(scrypt);
 export const PROJECT='demo-family-auth';
 export const ATTEMPTS=5,WINDOW=15*60*1000,INVITE_TTL=24*60*60*1000;
@@ -376,6 +377,40 @@ export function createAuthLab({now=Date.now}={}){
    return {current:views[0],archive:views[1],...(aliases?{aliases:views[2]}:{})};
   });
  }
+ // Independent GANGI projection, one projected document per indexed season.
+ const gangSource=db.doc('labGangSource/current'),gangIndex=db.doc('familyStaff/gangCoreIndex');
+ const gangSeason=id=>db.doc('familyGangCoreSeasons/'+id);
+ async function stageGangCore({data,expectedRevision}){
+  if(!Number.isSafeInteger(expectedRevision)||expectedRevision<0||expectedRevision===Number.MAX_SAFE_INTEGER)reject('invalid-revision');
+  const p=projectGangCore(data),revision=expectedRevision+1;
+  const source={revision,data},index={revision,index:p.index,activeId:p.activeId,seasonIds:p.seasonIds};
+  // Conservative lab bound; production needs per-season private sources and sizing.
+  if(p.seasonIds.length>101)reject('projection-size-review');
+  const views=p.seasonIds.map(id=>({revision,id,season:p.seasons[id]}));
+  for(const d of [source,index,...views])checkProjectionSize(d);
+  return db.runTransaction(async tx=>{
+   const old=(await tx.get(gangSource)).data();
+   if((old?.revision??0)!==expectedRevision)reject('stale-projection');
+   tx.set(gangSource,source);tx.set(gangIndex,index);
+   for(const v of views)tx.set(gangSeason(v.id),v);
+   return revision;
+  });
+ }
+ async function readGangCore(idToken,{id}={}){
+  if(id!==undefined&&!seasonId(id))reject('invalid-command');
+  const actor=await identity(idToken);
+  return db.runTransaction(async tx=>{
+   const m=await requireActor(tx,actor);
+   if(!['admin','deputy'].includes(m.role))reject('forbidden');
+   const index=(await tx.get(gangIndex)).data();
+   if(!index||!Number.isSafeInteger(index.revision)||index.revision<1||!Array.isArray(index.seasonIds))reject('projection-unavailable');
+   const selected=id??index.activeId;
+   if(!seasonId(selected)||!index.seasonIds.includes(selected))reject('projection-unavailable');
+   const season=(await tx.get(gangSeason(selected))).data();
+   if(!season||season.revision!==index.revision||season.id!==selected)reject('projection-unavailable');
+   return {index,season};
+  });
+ }
  async function sessionProfile(idToken){
   const actor=await identity(idToken);
   return db.runTransaction(async tx=>{
@@ -391,7 +426,7 @@ export function createAuthLab({now=Date.now}={}){
    return {uid:actor.uid,role:m.role};
   });
  }
- return {invite,activate,login,revoke,authorize,reissue,recoverOwner,invalidateSessions,checkOperation,confirmExchange,reserveProvider,uploadCommand,sessionProfile,readCollectionCore,readExchangeCore,readBattleCore,
+ return {invite,activate,login,revoke,authorize,reissue,recoverOwner,invalidateSessions,checkOperation,confirmExchange,reserveProvider,uploadCommand,sessionProfile,readCollectionCore,readExchangeCore,readBattleCore,readGangCore,
   // Test setup only; no route exposes these handles or the seeded admin.
-  fixture:{db,auth,member,account,nickRef,bootstrapOwner,stageCollectionCore,stageExchangeCore,stageBattleCore},close:()=>deleteApp(app)};
+  fixture:{db,auth,member,account,nickRef,bootstrapOwner,stageCollectionCore,stageExchangeCore,stageBattleCore,stageGangCore},close:()=>deleteApp(app)};
 }
