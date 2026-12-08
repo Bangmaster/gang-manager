@@ -38,6 +38,13 @@ test('RECORDER: responsive isolated preview, real download and read-back, no API
   await file.setInputFiles({name:'changed.json',mimeType:'application/json',buffer:Buffer.from(JSON.stringify({...JSON.parse(json),recordCount:92}))});
   await page.getByRole('status').filter({hasText:'Weryfikacja odrzucona'}).waitFor();
   await selector.selectOption('normal');assert.equal(await page.getByRole('status').count(),0);
+  const lab=page.getByRole('region',{name:'RECORDER LIFECYCLE LAB'}),scenario=lab.getByLabel('Scenariusz cyklu życia'),run=lab.getByRole('button',{name:'Uruchom symulację'}),res=lab.getByTestId('lifecycle-result');
+  for(const mode of ['normal','cancel','confirmed','edit','replace','offline','ack','unknown','crash','journal','permission','disabled','rollover','event']){
+   await scenario.selectOption(mode);await run.click();await res.waitFor();
+   assert.match(await res.textContent(),mode==='confirmed'?/Anulowanie odrzucone/:/Operacja domenowa/);
+   if(mode==='offline'||mode==='ack'||mode==='unknown'){await lab.getByRole('button',{name:'Symuluj ponowne uruchomienie'}).click();await lab.getByRole('button',{name:'Odzyskaj maks. 3 zapisy demo'}).click();await res.getByText('Historia zgodna',{exact:true}).waitFor();}
+   for(const width of [320,390,430]){await page.setViewportSize({width,height:844});assert.equal(await page.evaluate(()=>document.documentElement.scrollWidth>innerWidth),false);}
+  }
   assert.equal(await page.getByRole('button',{name:/usuń|kasuj|resetuj|przywróć/i}).count(),0);
   assert.deepEqual(errors,[]);assert.deepEqual(writes,[]);assert.deepEqual(api,[]);assert.deepEqual(external,[]);
  }finally{await browser?.close();await new Promise(r=>server.close(r));}
