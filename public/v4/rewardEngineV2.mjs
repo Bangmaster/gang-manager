@@ -21,8 +21,20 @@ export function runRewardV2(c,baseline,{references=[],budgetMs=2200}={}){
  if(!isRewardV2(c.rewardModel)||!Number.isFinite(budgetMs)||budgetMs<0||budgetMs>5000)throw Error('invalid reward v2 configuration');
  const s=prepare(c);if(!evaluate(s,baseline).valid)throw Error('invalid baseline');
  const candidates=[{name:'V1 baseline',plan:baseline},...references];
- const start=performance.now(),seed=selectRewardV2(c,candidates);
- if(budgetMs>0){const out=elite(c,{baseline:seed.plan,order:'reward-v2',diamondValue:0,timeMs:budgetMs,initialMs:budgetMs*.65});candidates.push({name:'V4 reward v2',plan:out.plan});}
+ const start=performance.now();
+ if(budgetMs>0){
+  // Replay the old selection and search as a reference using the original objective.
+  const oldRank=m=>rewardRank(m).filter((_,i)=>i!==5);
+  let oldSeed=null;
+  for(const candidate of candidates){const m=evaluate(s,candidate.plan);if(m.valid&&(!oldSeed||compare(oldRank(m),oldSeed.score)>0))oldSeed={plan:candidate.plan,score:oldRank(m)};}
+  const previous=elite(c,{baseline:oldSeed.plan,order:'reward-v2-before-donor',diamondValue:0,timeMs:budgetMs,initialMs:budgetMs*.65});
+  candidates.push({name:'V4 reward v2 previous objective',plan:previous.plan});
+  const newSeed=selectRewardV2(c,candidates);
+  // Total nominal search is bounded (up to 8 seconds, below preview timeout of 10s).
+  const extraBudget=Math.min(budgetMs,3000);
+  const out=elite(c,{baseline:newSeed.plan,order:'reward-v2',diamondValue:0,timeMs:extraBudget,initialMs:extraBudget*.65});
+  candidates.push({name:'V4 reward v2 donor objective',plan:out.plan});
+ }
  const chosen=selectRewardV2(c,candidates),guard=donorGuard(s,chosen.plan,{rank:rewardRank});
  return {...chosen,plan:guard.plan,metrics:guard.metrics,score:rewardRank(guard.metrics),donorUtilization:{maximum:guard.maximum,before:chosen.plan.length,added:guard.added,checks:guard.checks,limited:guard.limited},ms:performance.now()-start,optimal:false,rewardModel:REWARD_V2};
 }

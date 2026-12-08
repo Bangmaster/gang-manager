@@ -182,3 +182,14 @@ test('guard does not force raw matching maximum when it requires removing strate
  const a=[['D','A','1:1'],['E','A','1:2']],r=donorGuard(prepare(c),a,{rank:rewardRank});
  assert.equal(r.metrics.circles,1);assert.equal(r.metrics.valid,true);
 });
+
+test('previous objective stays available as a reference without send count',()=>{
+ const c=cfg({D:[],E:[],A:cards.slice(0,40)},{D:['1:1'],E:['1:2']});
+ const s=prepare(c),p=[['D','A','1:1'],['E','A','1:2']];
+ assert.deepEqual(model(s,{order:'reward-v2-before-donor'}).score(p),rewardRank(evaluate(s,p)).filter((_,i)=>i!==5));
+});
+test('a raw maximum requiring a strategic slot to be removed is not forced',()=>{
+ const c=cfg({D:[],E:[],A:['1:1','2:1','2:2'],B:['3:1','3:2']},{D:['1:1','3:1'],E:['2:1']},{limits:{A:1}});
+ const p=[['D','A','1:1']],r=donorGuard(prepare(c),p,{rank:rewardRank});
+ assert.equal(r.maximum,2);assert.equal(r.added,0);assert.equal(r.metrics.decks,1);assert.deepEqual(r.plan,p);
+});
