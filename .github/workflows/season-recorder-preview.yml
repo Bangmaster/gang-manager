@@ -2,7 +2,7 @@ name: RECORDER PREVIEW (isolated browser)
 on:
   push:
     branches: ['feature/season-recorder-core']
-    paths: ['src/SeasonRecorder*','src/seasonRecorder*.mjs','tests/season-recorder-preview*.mjs','scripts/build.cjs','.github/workflows/season-recorder-preview.yml']
+    paths: ['src/RewardEnginePreview*','src/rewardPreview*.mjs','public/v4/**','tests/reward-preview*.mjs','src/SeasonRecorder*','src/seasonRecorder*.mjs','tests/season-recorder-preview*.mjs','scripts/build.cjs','.github/workflows/season-recorder-preview.yml']
   workflow_dispatch:
 permissions:
   contents: read
@@ -17,7 +17,7 @@ jobs:
       - uses: actions/setup-node@v4
         with:
           node-version: '24'
-      - run: node --test tests/season-recorder-preview.test.mjs
+      - run: node --test tests/season-recorder-preview.test.mjs tests/reward-preview.test.mjs
       - run: npm install --ignore-scripts --no-package-lock --no-audit --no-fund
       - run: npm run build
         env:
@@ -26,4 +26,4 @@ jobs:
           VERCEL_GIT_COMMIT_REF: feature/season-recorder-core
       - run: npm install --no-save --package-lock=false --ignore-scripts playwright@1.56.1
       - run: npx playwright install --with-deps chromium
-      - run: node --test tests/season-recorder-preview-browser.test.mjs
+      - run: node --test tests/season-recorder-preview-browser.test.mjs tests/reward-preview-browser.test.mjs

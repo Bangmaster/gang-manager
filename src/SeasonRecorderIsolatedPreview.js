@@ -4,6 +4,8 @@ import ReactDOM from 'react-dom/client';
 import {buildSeasonExport,verifySeasonExport,WARN_BYTES,STOP_BYTES} from './seasonRecorderSafety.mjs';
 import {demoDay,demoInventory,payloadBytes,scenarios,demoUsage,MAX_PREVIEW_FILE_BYTES} from './seasonRecorderPreview.mjs';
 import './SeasonRecorderPreview.css';
+import RewardEnginePreview from './RewardEnginePreview';
+import './RewardEnginePreview.css';
 const mib=n=>(n/1048576).toFixed(2)+' MiB';
 const ki=n=>(n/1024).toFixed(2)+' KiB';
 function Panel(){
@@ -52,6 +54,7 @@ function Panel(){
  <label htmlFor="sr-file">Wybierz zapisany plik JSON do weryfikacji</label><input id="sr-file" type="file" accept=".json,application/json" disabled={!archive||busy} onChange={verify}/>
  {busy&&<p role="status">Sprawdzanie pliku…</p>}{result&&<p role="status" className={result.ok?'sr-green':'sr-gold'}>{result.message}</p>}
  <small>Brak kasowania i zerowania licznika. Potwierdzenie zgodności nie dowodzi kompletności historii ani autoryzacji usunięcia.</small></section>
+ <RewardEnginePreview/>
  <footer>PREVIEW • build {process.env.REACT_APP_BUILD_ID}</footer>
  </main>;
 }
