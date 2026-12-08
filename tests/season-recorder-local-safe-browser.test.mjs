@@ -11,6 +11,8 @@ test('LOCAL SAFE: real browser shutdown, restart, duplicate ack, concurrent tabs
  await new Promise(r=>server.listen(0,'127.0.0.1',r));const url='http://127.0.0.1:'+server.address().port;let ctx;const violations=[],errors=[];
  const start=async()=>{ctx=await chromium.launchPersistentContext(profile,{headless:true,viewport:{width:390,height:844},serviceWorkers:'block'});await ctx.route('**/*',r=>{if(!r.request().url().startsWith(url+'/')||r.request().method()!=='GET'||new URL(r.request().url()).pathname.startsWith('/api/')){violations.push(r.request().url());return r.abort();}return r.continue();});};
  const load=async(p)=>{p.on('pageerror',e=>errors.push(e.message));await p.goto(url);const lab=p.getByRole('region',{name:'FAMILY LOCAL SAFE LAB'});await lab.getByTestId('local-pending').waitFor();return lab;};
+ // Dispatch simultaneous clicks without switching focused browser tabs, which would trigger refresh.
+ const both=async(a,b,name)=>{const locs=[a,b].map(l=>l.getByRole('button',{name}));await Promise.all(locs.map(l=>l.evaluate(el=>{if(el.disabled)throw Error('button unexpectedly disabled');el.click();})));};
  const counts=async(lab,p,r)=>{await lab.getByText('Kolejka: '+p+'/32',{exact:true}).waitFor();await lab.getByText('Potwierdzenia demo: '+r,{exact:true}).waitFor();};
  try{
   await start();let p=ctx.pages()[0],lab=await load(p);
@@ -23,9 +25,9 @@ test('LOCAL SAFE: real browser shutdown, restart, duplicate ack, concurrent tabs
   await lab.getByRole('button',{name:'Odzyskaj maks. 3 rekordy lokalne'}).click();await counts(lab,0,1);assert.match(await lab.getByTestId('local-result').textContent(),/duplicate/);
   const p2=await ctx.newPage(),lab2=await load(p2);
   await lab.getByLabel('Rekord demo (dzień i faza)').selectOption('4');await lab2.getByLabel('Rekord demo (dzień i faza)').selectOption('4');
-  await Promise.all([lab.getByRole('button',{name:'Zapisz w trwałej kolejce'}).click(),lab2.getByRole('button',{name:'Zapisz w trwałej kolejce'}).click()]);
+  await both(lab,lab2,'Zapisz w trwałej kolejce');
   await counts(lab,1,1);await counts(lab2,1,1);
-  await Promise.all([lab.getByRole('button',{name:'Odzyskaj maks. 3 rekordy lokalne'}).click(),lab2.getByRole('button',{name:'Odzyskaj maks. 3 rekordy lokalne'}).click()]);
+  await both(lab,lab2,'Odzyskaj maks. 3 rekordy lokalne');
   await counts(lab,0,2);await counts(lab2,0,2);
   for(const width of [320,390,430]){await p.setViewportSize({width,height:844});assert.equal(await p.evaluate(()=>document.documentElement.scrollWidth>innerWidth),false);}
   await p2.close();

@@ -7,18 +7,25 @@ const TOTAL=9.5*1024*1024,MAX_RECORD=64*1024,MAX_SLOTS=93;
 const fail=m=>{throw new Error('LOCAL SAFE: '+m);};
 const same=(a,b)=>JSON.stringify(a)===JSON.stringify(b);
 const size=x=>new TextEncoder().encode(JSON.stringify(x)).length;
-export function fixture(slot){
+// Cache only canonical strings from the fixed synthetic generator, never stored user input.
+// A copy returned to callers cannot mutate the canonical fixture.
+const canonical=new Map();
+function fixtureText(slot){
  if(!Number.isInteger(slot)||slot<0||slot>=MAX_SLOTS)fail('nieprawidłowy identyfikator demo');
- const record=demoDay(Math.floor(slot/3))[slot%3];
- return {slot,record};
+ if(!canonical.has(slot)){
+  const day=Math.floor(slot/3);
+  demoDay(day).forEach((record,i)=>{const index=day*3+i;canonical.set(index,JSON.stringify({slot:index,record}));});
+ }
+ return canonical.get(slot);
 }
+export function fixture(slot){return JSON.parse(fixtureText(slot));}
 export function emptyLocal(){return {version:1,pending:[],receipts:[]};}
 export function verifyLocal(s){
  if(!s||s.version!==1||!Array.isArray(s.pending)||!Array.isArray(s.receipts)||Object.keys(s).length!==3||s.pending.length>LOCAL_COUNT||s.receipts.length>MAX_SLOTS)fail('nieprawidłowy magazyn; nie nadpisano');
  for(const list of [s.pending,s.receipts]){
   const ids=new Set();
   for(const entry of list){
-   if(!entry||!same(entry,fixture(entry.slot))||ids.has(entry.slot)||recordBytes(entry.record)>MAX_RECORD)fail('uszkodzony lub obcy rekord; nie nadpisano');
+   if(!entry||JSON.stringify(entry)!==fixtureText(entry.slot)||ids.has(entry.slot)||recordBytes(entry.record)>MAX_RECORD)fail('uszkodzony lub obcy rekord; nie nadpisano');
    ids.add(entry.slot);
   }
  }
