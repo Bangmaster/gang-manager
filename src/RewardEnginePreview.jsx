@@ -45,6 +45,7 @@ export default function RewardEnginePreview(){
  {result.next.ammo<result.old.ammo&&<p className="sr-gold">Niższa nagroda AMMO w zamian za więcej pełnych kręgów.</p>}
  <small>Wartości progów AMMO wyłączone we wszystkich kolumnach. Diamenty za 80/135 według obserwacji właściciela, nie gwarancja nagrody. Nowy wariant wykorzystuje starsze rozpiski jako kandydatów; czas obliczeń nie jest porównaniem wydajności.</small>
  <table className="reward-table"><thead><tr><th>Metryka</th><th>V1</th><th>V4</th><th>2.0</th></tr></thead><tbody>{metrics.map(([label,k])=><tr key={k}><th scope="row">{label}</th>{options.map(([,id])=><td key={id}>{fmt(result[id][k])}</td>)}</tr>)}</tbody></table>
+ {result.donorUtilization&&<p>Wykorzystanie dawców: {result.next.sends}/{result.donorUtilization.maximum} legalnie możliwych wysyłek. Kontrola końcowa: +{result.donorUtilization.added}. {result.next.sends<result.donorUtilization.maximum?'Pozostałe przydziały nie zostały znalezione bez pogorszenia ważniejszych celów w ograniczonym wyszukiwaniu.':''}</p>}
  <label htmlFor="reward-plan">Podgląd rozpiski</label><select id="reward-plan" value={plan} onChange={e=>setPlan(e.target.value)}>{options.map(([label,id])=><option key={id} value={id}>{label}</option>)}</select>
  <ol className="reward-rows">{result[active[2]].map((r,i)=><li key={i}><strong>{r.od} → {r.do}</strong><small>{r.talia} · {r.karta}</small></li>)}</ol>
  {!result[active[2]].length&&<p>Brak legalnych wysyłek w tej rozpisce.</p>}

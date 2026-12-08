@@ -7,6 +7,7 @@ import {REWARD_V2 as uiV2,LEGACY_REWARD_MODEL as uiLegacy,MILESTONE_AMMO_V2 as u
 import {readFileSync} from 'node:fs';
 import {rewardRank,selectRewardV2,runRewardV2,compareRewardV2} from '../public/v4/rewardEngineV2.mjs';
 import {adapt} from '../public/v4/adapter.mjs';
+import {donorGuard} from '../public/v4/donorGuard.mjs';
 import {demoDay} from '../src/seasonRecorderPreview.mjs';
 import {decodeSnapshot} from '../src/seasonRecorder.mjs';
 import {validateRecord} from '../src/seasonRecorderSafety.mjs';
@@ -147,4 +148,37 @@ test('React and static worker reward profiles are byte-identical and behavior ma
  assert.equal(uiV2,REWARD_V2);assert.equal(uiLegacy,LEGACY_REWARD_MODEL);assert.deepEqual(uiAmmo,MILESTONE_AMMO_V2);
  for(const model of [undefined,REWARD_V2,LEGACY_REWARD_MODEL])assert.equal(uiNormalize(model),normalizeRewardModel(model));
  for(let n=0;n<=135;n++){assert.equal(uiDiamond(n),diamondMilestone(n));assert.equal(uiCrosses(n-1,n,n),crosses(n-1,n,n));}
+});
+
+test('donor count before concentration: extra legal send is selected',()=>{
+ const c=cfg({D:[],E:[],A:cards.slice(0,40)},{D:['1:1'],E:['1:2']});
+ const a=[['D','A','1:1']],b=[...a,['E','A','1:2']];
+ assert.deepEqual(choose(c,a,b).plan,b);
+ const r=runRewardV2(c,a,{budgetMs:0});assert.equal(r.metrics.sends,2);assert.equal(r.donorUtilization.added,1);
+});
+test('guard rematches occupied donor to add a slot without removing existing recipient cards',()=>{
+ const c=cfg({D:[],E:[],A:cards.slice(0,40)},{D:['1:1','1:2'],E:['1:1']});
+ const a=[['D','A','1:1']],r=donorGuard(prepare(c),a,{rank:rewardRank});
+ assert.equal(r.maximum,2);assert.equal(r.added,1);assert.deepEqual(r.plan,[['E','A','1:1'],['D','A','1:2']]);assert.deepEqual(a,[['D','A','1:1']]);
+});
+test('more sends cannot replace a full circle with ordinary cards',()=>{
+ const c=cfg({D:[],E:[],A:['1:1','1:2'],B:cards.slice(0,40)},{D:['1:1','2:1'],E:['1:2','2:2']});
+ const a=[['D','A','1:1'],['E','A','1:2']],b=[['D','B','2:1'],['E','B','2:2']];
+ assert.deepEqual(choose(c,b,a).plan,a);
+});
+test('guard preserves receiver cap and rejects duplicate slots',()=>{
+ const c=cfg({D:[],E:[],A:cards.slice(0,40)},{D:['1:1'],E:['1:2']},{limits:{A:1}});
+ const r=donorGuard(prepare(c),[['D','A','1:1']],{rank:rewardRank});assert.equal(r.maximum,1);assert.equal(r.added,0);
+ const d={...c,limits:{A:20},dup:{D:['1:1'],E:['1:1']}};
+ assert.equal(donorGuard(prepare(d),[['D','A','1:1']],{rank:rewardRank}).maximum,1);
+});
+test('guard bounded budget preserves valid input and reports unresolved gap',()=>{
+ const c=cfg({D:[],E:[],A:cards.slice(0,40)},{D:['1:1'],E:['1:2']});
+ const a=[['D','A','1:1']],r=donorGuard(prepare(c),a,{rank:rewardRank,maxChecks:0});
+ assert.deepEqual(r.plan,a);assert.equal(r.maximum,2);assert.equal(r.limited,true);
+});
+test('guard does not force raw matching maximum when it requires removing strategic slots',()=>{
+ const c=cfg({D:[],E:[],F:[],A:['1:1','1:2'],B:cards.slice(0,40)},{D:['1:1','2:1'],E:['1:2'],F:['1:1']},{limits:{B:1}});
+ const a=[['D','A','1:1'],['E','A','1:2']],r=donorGuard(prepare(c),a,{rank:rewardRank});
+ assert.equal(r.metrics.circles,1);assert.equal(r.metrics.valid,true);
 });

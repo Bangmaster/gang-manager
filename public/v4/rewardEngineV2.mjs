@@ -3,9 +3,10 @@ import {prepare,evaluate} from './evaluator.mjs';
 import {adapt} from './adapter.mjs';
 import {elite,compare} from './elite.mjs';
 import {REWARD_V2,isRewardV2} from './rewardProfile.mjs';
+import {donorGuard} from './donorGuard.mjs';
 export function rewardRank(m){
  if(!m.valid||!Number.isFinite(m.diamond_rewards)||!Number.isFinite(m.prepared_decks))throw Error('invalid v2 metrics');
- return [m.circles,m.ammo,m.threshold80,m.decks,m.prepared_decks,m.long_wait,m.receivers,m.concentration===0?0:-m.concentration,m.engagement_credit];
+ return [m.circles,m.ammo,m.threshold80,m.decks,m.prepared_decks,m.sends,m.long_wait,m.receivers,m.concentration===0?0:-m.concentration,m.engagement_credit];
 }
 export function selectRewardV2(c,candidates){
  if(!isRewardV2(c.rewardModel)||!Array.isArray(candidates)||!candidates.length)throw Error('invalid reward v2 candidates');
@@ -22,7 +23,8 @@ export function runRewardV2(c,baseline,{references=[],budgetMs=2200}={}){
  const candidates=[{name:'V1 baseline',plan:baseline},...references];
  const start=performance.now(),seed=selectRewardV2(c,candidates);
  if(budgetMs>0){const out=elite(c,{baseline:seed.plan,order:'reward-v2',diamondValue:0,timeMs:budgetMs,initialMs:budgetMs*.65});candidates.push({name:'V4 reward v2',plan:out.plan});}
- return {...selectRewardV2(c,candidates),ms:performance.now()-start,optimal:false,rewardModel:REWARD_V2};
+ const chosen=selectRewardV2(c,candidates),guard=donorGuard(s,chosen.plan,{rank:rewardRank});
+ return {...chosen,plan:guard.plan,metrics:guard.metrics,score:rewardRank(guard.metrics),donorUtilization:{maximum:guard.maximum,before:chosen.plan.length,added:guard.added,checks:guard.checks,limited:guard.limited},ms:performance.now()-start,optimal:false,rewardModel:REWARD_V2};
 }
 // This entry point receives actual completed ordinary plans; does not execute V1 again.
 export function compareRewardV2(input,legacyRows,{oldV4Rows,budgetMs=2200}={}){
