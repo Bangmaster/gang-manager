@@ -25,29 +25,7 @@ service cloud.firestore {
   }
   // New read projections: only current revision and indexed season IDs are visible.
   match /familyGangCoreSeasons/{id} {
-   allow get: if staff() && id.matches('^[A-Za-z0-9_-]{1,128}
-   allow get: if staff() && id.matches('^[A-Za-z0-9_-]{1,128}$');
-  }
-  match /familyOwner/{id} {
-   allow get: if owner() && id in ['exchangeAudit','historyAudit','backupIndex','accountStatus','exchangeAuditCore','historyAuditCore'];
-  }
-  // Direct backup access owner only; never client restore/delete/create.
-  match /familyBackups/{id} { allow get: if owner(); }
-  // Feed query must be explicitly bounded; no unbounded collection scans.
-  match /familyNotifications/{id} {
-   allow get: if active();
-   allow list: if active() && request.query.limit != null && request.query.limit <= 50;
-  }
-  match /familyChat/{id} {
-   allow get: if active();
-   allow list: if active() && request.query.limit != null && request.query.limit <= 100;
-  }
-  // No legacy paths, wildcard reads, private credentials, raw device tokens,
-  // recorder internals, unknown collections, nested paths or client writes.
-  match /{document=**} { allow read, write: if false; }
- }
-}
-)
+   allow get: if staff() && id.matches('^[A-Za-z0-9_-]{1,128}$')
     && exists(/databases/$(database)/documents/familyStaff/gangCoreIndex)
     && id in get(/databases/$(database)/documents/familyStaff/gangCoreIndex).data.seasonIds
     && resource.data.id == id
