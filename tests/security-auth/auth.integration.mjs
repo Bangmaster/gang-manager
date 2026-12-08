@@ -892,3 +892,75 @@ test('SECURE DATA 1.3 GANGI index and season read projections',async t=>{
   });
  }finally{await lab.close();}
 });
+
+test('SECURE DATA 1.4 presence, staff calendar and private retired chat',async t=>{
+ const {projectUtilityCore}=await import('./utility-projection.mjs');
+ const clone=v=>JSON.parse(JSON.stringify(v));
+ const events={'2026-12-01':[{tekst:'Demo event',typ:'złote',id:1760000000000},{tekst:'Demo event',typ:'złote',id:1760000000000},{tekst:'Old type',typ:'legacy-type',id:0}],'2026-02-31':[], '2026-12-02':[{tekst:'Other',typ:'event6h_nie',id:1760000000001}]};
+ const chat={wiadomosci:[{id:1,nick:'Former Demo',tekst:'Synthetic private text',czas:2},{id:1,nick:'Former Demo',tekst:'Synthetic private text',czas:2}]};
+ const data={online:{'Démo':1760000000000,'Former Demo':0},calendar:{eventy:JSON.stringify(events,null,2)},chat};
+ const lab=createAuthLab(),{db,auth,member,stageUtilityCore}=lab.fixture;
+ try{
+  await t.test('preserve exact presence, calendar entries, historical unknown types and retired chat order',()=>{
+   const before=clone(data);
+   assert.deepEqual(projectUtilityCore(data),{presence:data.online,calendar:events,retiredChat:chat});
+   assert.deepEqual(data,before);
+  });
+  await t.test('absent documents distinct from existing empty documents',()=>{
+   assert.deepEqual(projectUtilityCore({online:null,calendar:null,chat:null}),{presence:null,calendar:null,retiredChat:null});
+   assert.deepEqual(projectUtilityCore({online:{},calendar:{eventy:'{}'},chat:{wiadomosci:[]}}),{presence:{},calendar:{},retiredChat:{wiadomosci:[]}});
+  });
+  await t.test('malformed or unexpected fields rejected without repair or accidental publication',()=>{
+   for(const mutate of [x=>x.online.Demo={secret:'x'},x=>x.online.constructor=1,x=>x.calendar.eventy='{',x=>x.calendar.eventy='[]',x=>x.calendar.eventy='{"constructor":[]}',x=>x.calendar.eventy='{"2026-01-01":[{"id":1,"tekst":"x","typ":"inne","secret":"x"}]}',x=>x.chat.wiadomosci[0].secret='x',x=>x.chat.wiadomosci[0].czas='2',x=>x.extra=true]){
+    const broken=clone(data);mutate(broken);const before=clone(broken);
+    assert.throws(()=>projectUtilityCore(broken),/utility-schema-review/);assert.deepEqual(broken,before);
+   }
+  });
+  const actors=['utility-data-admin','utility-data-deputy','utility-data-member'],tokens=[];
+  for(const [i,role] of ['admin','deputy','member'].entries()){
+   await member(actors[i]).set({active:true,role,version:1,nick:'synthetic '+role});
+   tokens.push(await exchange(await auth.createCustomToken(actors[i],{familyVersion:1})));
+  }
+  await t.test('missing views fail closed, atomic staging preserves private original and archive',async()=>{
+   await assert.rejects(lab.readUtilityCore(tokens[0],{calendar:true}),/projection-unavailable/);
+   assert.equal(await stageUtilityCore({data,expectedRevision:0}),1);
+   assert.deepEqual(await lab.readUtilityCore(tokens[0],{calendar:true}),{presence:{revision:1,online:data.online},calendar:{revision:1,eventy:events}});
+   assert.deepEqual((await db.doc('labUtilitySource/current').get()).data(),{revision:1,data});
+   assert.deepEqual((await db.doc('labUtilityArchive/retiredChat').get()).data(),{revision:1,chat});
+  });
+  await t.test('presence shared, calendar staff only, retired chat private even for owner, no direct writes',async()=>{
+   for(const [i,token] of tokens.entries()){
+    assert.equal(await request('familyShared/presenceCore',token),200);
+    assert.equal(await request('familyStaff/calendarCore',token),i<2?200:403);
+    for(const path of ['familyShared/presenceCore','familyStaff/calendarCore'])assert.equal(await request(path,token,'PATCH'),403);
+    for(const path of ['labUtilitySource/current','labUtilityArchive/retiredChat','gang/online','gang/kalendarz','gang_data/chat']){
+     assert.equal(await request(path,token),403);assert.equal(await request(path,token,'PATCH'),403);
+    }
+    assert.deepEqual(await lab.readUtilityCore(token),{presence:{revision:1,online:data.online}});
+   }
+   await assert.rejects(lab.readUtilityCore(tokens[2],{calendar:true}),/forbidden/);
+   assert.equal(await request('familyShared/presenceCore',null),403);
+  });
+  await t.test('failed validation and concurrent revisions cannot partially replace projections',async()=>{
+   await assert.rejects(stageUtilityCore({data:{...data,calendar:{eventy:'invalid'}},expectedRevision:1}),/utility-schema-review/);
+   assert.equal((await lab.readUtilityCore(tokens[0],{calendar:true})).presence.revision,1);
+   const options=[{online:null,calendar:null,chat:null},{online:{},calendar:{eventy:'{}'},chat:{wiadomosci:[]}}];
+   const results=await Promise.allSettled(options.map(data=>stageUtilityCore({data,expectedRevision:1})));
+   assert.equal(results.filter(x=>x.status==='fulfilled').length,1);
+   assert.equal(results.filter(x=>x.status==='rejected'&&/stale-projection/.test(x.reason.message)).length,1);
+   const stored=(await db.doc('labUtilitySource/current').get()).data(),p=projectUtilityCore(stored.data);
+   assert.deepEqual(await lab.readUtilityCore(tokens[0],{calendar:true}),{presence:{revision:2,online:p.presence},calendar:{revision:2,eventy:p.calendar}});
+   assert.deepEqual((await db.doc('labUtilityArchive/retiredChat').get()).data(),{revision:2,chat:p.retiredChat});
+  });
+  await t.test('stale projection and membership, revoked session rejected',async()=>{
+   await db.doc('familyStaff/calendarCore').update({revision:99});
+   await assert.rejects(lab.readUtilityCore(tokens[0],{calendar:true}),/projection-unavailable/);
+   await member(actors[1]).update({role:'member',version:2});
+   await assert.rejects(lab.readUtilityCore(tokens[1],{calendar:true}),/forbidden/);
+   assert.equal(await request('familyStaff/calendarCore',tokens[1]),403);
+   await member(actors[2]).update({active:false});
+   await assert.rejects(lab.readUtilityCore(tokens[2]),/forbidden/);
+   assert.equal(await request('familyShared/presenceCore',tokens[2]),403);
+  });
+ }finally{await lab.close();}
+});

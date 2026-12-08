@@ -12,6 +12,7 @@ import {projectCollectionCore,rosterLinks,checkProjectionSize} from './collectio
 import {projectExchangeCore} from './exchange-projection.mjs';
 import {projectBattleCore} from './battle-projection.mjs';
 import {projectGangCore,seasonId} from './gang-projection.mjs';
+import {projectUtilityCore} from './utility-projection.mjs';
 const derive=promisify(scrypt);
 export const PROJECT='demo-family-auth';
 export const ATTEMPTS=5,WINDOW=15*60*1000,INVITE_TTL=24*60*60*1000;
@@ -411,6 +412,35 @@ export function createAuthLab({now=Date.now}={}){
    return {index,season};
   });
  }
+ // Independent utility read projections; retired chat never exposed to clients.
+ const utilitySource=db.doc('labUtilitySource/current');
+ const utilityRefs=[db.doc('familyShared/presenceCore'),db.doc('familyStaff/calendarCore'),db.doc('labUtilityArchive/retiredChat')];
+ async function stageUtilityCore({data,expectedRevision}){
+  if(!Number.isSafeInteger(expectedRevision)||expectedRevision<0||expectedRevision===Number.MAX_SAFE_INTEGER)reject('invalid-revision');
+  const p=projectUtilityCore(data),revision=expectedRevision+1;
+  const source={revision,data};
+  const views=[{revision,online:p.presence},{revision,eventy:p.calendar},{revision,chat:p.retiredChat}];
+  for(const d of [source,...views])checkProjectionSize(d);
+  return db.runTransaction(async tx=>{
+   const old=(await tx.get(utilitySource)).data();
+   if((old?.revision??0)!==expectedRevision)reject('stale-projection');
+   tx.set(utilitySource,source);
+   for(let i=0;i<views.length;i++)tx.set(utilityRefs[i],views[i]);
+   return revision;
+  });
+ }
+ async function readUtilityCore(idToken,{calendar=false}={}){
+  if(typeof calendar!=='boolean')reject('invalid-command');
+  const actor=await identity(idToken);
+  return db.runTransaction(async tx=>{
+   const m=await requireActor(tx,actor);
+   if(!['admin','deputy','member'].includes(m.role)||calendar&&!['admin','deputy'].includes(m.role))reject('forbidden');
+   const views=[];
+   for(const ref of utilityRefs.slice(0,calendar?2:1))views.push((await tx.get(ref)).data());
+   if(views.some(v=>!v)||!Number.isSafeInteger(views[0].revision)||views[0].revision<1||views.some(v=>v.revision!==views[0].revision))reject('projection-unavailable');
+   return {presence:views[0],...(calendar?{calendar:views[1]}:{})};
+  });
+ }
  async function sessionProfile(idToken){
   const actor=await identity(idToken);
   return db.runTransaction(async tx=>{
@@ -426,7 +456,7 @@ export function createAuthLab({now=Date.now}={}){
    return {uid:actor.uid,role:m.role};
   });
  }
- return {invite,activate,login,revoke,authorize,reissue,recoverOwner,invalidateSessions,checkOperation,confirmExchange,reserveProvider,uploadCommand,sessionProfile,readCollectionCore,readExchangeCore,readBattleCore,readGangCore,
+ return {invite,activate,login,revoke,authorize,reissue,recoverOwner,invalidateSessions,checkOperation,confirmExchange,reserveProvider,uploadCommand,sessionProfile,readCollectionCore,readExchangeCore,readBattleCore,readGangCore,readUtilityCore,
   // Test setup only; no route exposes these handles or the seeded admin.
-  fixture:{db,auth,member,account,nickRef,bootstrapOwner,stageCollectionCore,stageExchangeCore,stageBattleCore,stageGangCore},close:()=>deleteApp(app)};
+  fixture:{db,auth,member,account,nickRef,bootstrapOwner,stageCollectionCore,stageExchangeCore,stageBattleCore,stageGangCore,stageUtilityCore},close:()=>deleteApp(app)};
 }
