@@ -7,6 +7,7 @@ import {getAuth} from 'firebase-admin/auth';
 import {getFirestore,FieldValue} from 'firebase-admin/firestore';
 import {requireOperation,validateConfirmation} from './permissions.mjs';
 import {BUDGETS,BUDGET_WINDOW} from './api-shield.mjs';
+import {validateUpload,uploadView,requireUpload,CHUNK_BYTES,UPLOAD_TTL,UPLOAD_BUDGET} from './upload-shield.mjs';
 const derive=promisify(scrypt);
 export const PROJECT='demo-family-auth';
 export const ATTEMPTS=5,WINDOW=15*60*1000,INVITE_TTL=24*60*60*1000;
@@ -208,8 +209,53 @@ export function createAuthLab({now=Date.now}={}){
   });
  }
 
+
+ // One metadata-only session per actor. No real content or provider URI is persisted.
+ const uploadRef=uid=>db.collection('labUploads').doc(digest(uid));
+ async function uploadCommand(idToken,body){
+  const b=validateUpload(body),actor=await identity(idToken),ref=uploadRef(actor.uid),handle=randomUUID();
+  return db.runTransaction(async tx=>{
+   const m=await requireActor(tx,actor);
+   if(!['admin','deputy'].includes(m.role))reject('forbidden');
+   const old=(await tx.get(ref)).data(),time=now();
+   if(b.action==='init'){
+    if(old&&old.version===actor.familyVersion&&old.expires>time&&old.state!=='cancelled'){
+     if(old.requestId===b.requestId&&old.fileSize===b.fileSize&&old.mimeType===b.mimeType&&old.displayName===b.displayName)return uploadView(old);
+     reject('upload-conflict');
+    }
+    const global=db.collection('labApiBudget').doc('global-upload');
+    const individual=db.collection('labApiBudget').doc('actor-upload-'+digest(actor.uid));
+    const g=(await tx.get(global)).data(),a=(await tx.get(individual)).data(),slot=Math.floor(time/BUDGET_WINDOW);
+    const count=(d,max)=>{
+     if(!d)return 0;
+     if(!Number.isSafeInteger(d.slot)||!Number.isSafeInteger(d.count)||d.count<0||d.count>max||d.slot>slot)reject('internal-error');
+     return d.slot===slot?d.count:0;
+    };
+    const gc=count(g,UPLOAD_BUDGET.global),ac=count(a,UPLOAD_BUDGET.actor);
+    if(gc>=UPLOAD_BUDGET.global||ac>=UPLOAD_BUDGET.actor)reject('rate-limit');
+    const next={uid:actor.uid,version:actor.familyVersion,handle,requestId:b.requestId,fileSize:b.fileSize,mimeType:b.mimeType,displayName:b.displayName,expires:time+UPLOAD_TTL,state:'uploading',offset:0,hashes:[]};
+    tx.set(global,{slot,count:gc+1});tx.set(individual,{slot,count:ac+1});tx.set(ref,next);
+    return uploadView(next);
+   }
+   const s=requireUpload(old,actor,b.handle,time);
+   if(b.action==='status')return uploadView(s);
+   if(b.action==='cancel'){
+    const next={...s,state:'cancelled',hashes:[]};tx.set(ref,next);return uploadView(next);
+   }
+   const expectedSize=Math.min(CHUNK_BYTES,s.fileSize-b.chunkOffset),index=b.chunkOffset/CHUNK_BYTES;
+   if(expectedSize<=0||b.chunkSize!==expectedSize||b.isLast!==(b.chunkOffset+b.chunkSize===s.fileSize))reject('invalid-command');
+   if(b.chunkOffset<s.offset){
+    if(s.hashes[index]!==b.hash)reject('upload-conflict');
+    return uploadView(s);
+   }
+   if(s.state!=='uploading'||b.chunkOffset!==s.offset||index!==s.hashes.length)reject('upload-conflict');
+   const offset=s.offset+b.chunkSize,next={...s,offset,state:offset===s.fileSize?'ready':'uploading',hashes:[...s.hashes,b.hash]};
+   tx.set(ref,next);return uploadView(next);
+  });
+ }
+
  // Only called by the isolated API boundary. Atomic per-actor and group budget.
- async function reserveProvider(idToken,kind){
+ async function reserveProvider(idToken,kind,uploadHandle){
   if(!Object.hasOwn(BUDGETS,kind))reject('invalid-command');
   const actor=await identity(idToken),limits=BUDGETS[kind];
   const global=db.collection('labApiBudget').doc('global-'+kind);
@@ -218,6 +264,11 @@ export function createAuthLab({now=Date.now}={}){
    const m=await requireActor(tx,actor);
    if(!['admin','deputy'].includes(m.role))reject('forbidden');
    const g=(await tx.get(global)).data(),a=(await tx.get(individual)).data(),time=now(),slot=Math.floor(time/BUDGET_WINDOW);
+   if(uploadHandle!==undefined){
+    if(kind!=='gemini')reject('invalid-command');
+    const s=requireUpload((await tx.get(uploadRef(actor.uid))).data(),actor,uploadHandle,time);
+    if(s.state!=='ready'||s.offset!==s.fileSize)reject('upload-conflict');
+   }
    function count(old,max){
     if(!old)return 0;
     if(!Number.isSafeInteger(old.slot)||!Number.isSafeInteger(old.count)||old.count<0||old.count>max||old.slot>slot)reject('internal-error');
@@ -237,7 +288,7 @@ export function createAuthLab({now=Date.now}={}){
    return {uid:actor.uid,role:m.role};
   });
  }
- return {invite,activate,login,revoke,authorize,reissue,recoverOwner,invalidateSessions,checkOperation,confirmExchange,reserveProvider,
+ return {invite,activate,login,revoke,authorize,reissue,recoverOwner,invalidateSessions,checkOperation,confirmExchange,reserveProvider,uploadCommand,
   // Test setup only; no route exposes these handles or the seeded admin.
   fixture:{db,auth,member,account,nickRef,bootstrapOwner},close:()=>deleteApp(app)};
 }

@@ -397,3 +397,89 @@ test('FAMILY API SHIELD authenticated request boundary and provider budgets',asy
   });
  }finally{await lab.close();}
 });
+
+test('API SHIELD 1.1 isolated upload lifecycle and video authorization',async t=>{
+ let clock=1800000000000;
+ const lab=createAuthLab({now:()=>clock}),{db,auth,member}=lab.fixture;
+ const {createApiShield,LAB_ORIGIN}=await import('./api-shield.mjs');
+ const {CHUNK_BYTES,MAX_UPLOAD,UPLOAD_TTL}=await import('./upload-shield.mjs');
+ const uids={admin:'upload-owner',deputy:'upload-deputy',member:'upload-member'};
+ const tokens={},calls=[];
+ const dispatch=createApiShield(lab,async(kind,body,actor)=>{calls.push({kind,body,actor});return {fixture:true};});
+ const req=(role,path,body)=>dispatch({method:'POST',path,origin:LAB_ORIGIN,contentType:'application/json',authorization:'Bearer '+tokens[role],body:JSON.stringify(body)});
+ const up=(role,body)=>req(role,'/lab/upload',body);
+ const init=(id='upload-request-0001',size=CHUNK_BYTES+3)=>({action:'init',requestId:id,fileSize:size,mimeType:'video/mp4',displayName:'fixture.mp4'});
+ const video=(role,handle)=>req(role,'/lab/video/analyze',{handle,prompt:'synthetic video OCR'});
+ const bytes=Buffer.alloc(CHUNK_BYTES,42),last=Buffer.from('abc');
+ const chunk=(handle,buffer,offset,isLast)=>({action:'chunk',handle,chunkData:buffer.toString('base64'),chunkOffset:offset,chunkSize:buffer.length,isLast});
+ let handle,dep;
+ try{
+  for(const [role,uid] of Object.entries(uids)){
+   await member(uid).set({active:true,role,version:1,nick:uid});
+   tokens[role]=await exchange(await auth.createCustomToken(uid,{familyVersion:1}));
+  }
+  await t.test('reject invalid metadata, untrusted upload destination and ordinary member',async()=>{
+   for(const body of [{...init(),fileSize:MAX_UPLOAD+1},{...init(),fileSize:0},{...init(),mimeType:'text/html'},{...init(),uploadUrl:'https://example.invalid'},{...init(),role:'admin'}])assert.equal((await up('admin',body)).status,400);
+   assert.equal((await up('member',init())).status,403);
+   assert.equal((await db.collection('labUploads').get()).size,0);
+  });
+  await t.test('concurrent init replay, one active session and opaque identity-bound handle',async()=>{
+   const r=await Promise.all([up('admin',init()),up('admin',init())]);
+   assert.ok(r.every(x=>x.status===200));assert.deepEqual(r[0].body,r[1].body);
+   handle=r[0].body.result.handle;
+   assert.equal(r[0].body.result.state,'uploading');
+   assert.equal((await up('admin',init('upload-request-0002'))).status,409);
+   assert.equal((await up('admin',{...init(),fileSize:4})).status,409);
+   assert.equal((await up('deputy',{action:'status',handle})).status,403);
+   dep=(await up('deputy',init('upload-deputy-0001',3))).body.result.handle;
+   assert.notEqual(dep,handle);
+   assert.equal((await up('deputy',{action:'cancel',handle})).status,403);
+   assert.equal((await video('deputy',handle)).status,403);
+   assert.equal((await video('admin',handle)).status,409);
+   assert.equal(calls.length,0);
+  });
+  await t.test('chunk sizes, offsets and completion validated before state changes',async()=>{
+   for(const body of [chunk(handle,last,CHUNK_BYTES,true),chunk(handle,last,0,true),chunk(handle,bytes,0,true),{...chunk(handle,bytes,0,false),chunkSize:1},{...chunk(handle,bytes,0,false),uploadUrl:'https://example.invalid'}])assert.ok([400,409].includes((await up('admin',body)).status));
+   assert.equal((await up('admin',{action:'status',handle})).body.result.offset,0);
+  });
+  await t.test('concurrent exact chunk replay and lost acknowledgement recovery',async()=>{
+   const first=chunk(handle,bytes,0,false);
+   const r=await Promise.all([up('admin',first),up('admin',first)]);
+   assert.ok(r.every(x=>x.status===200&&x.body.result.offset===CHUNK_BYTES));
+   assert.equal((await up('admin',chunk(handle,Buffer.alloc(CHUNK_BYTES,43),0,false))).status,409);
+   const done=chunk(handle,last,CHUNK_BYTES,true);
+   const end=await up('admin',done);assert.equal(end.status,200);assert.equal(end.body.result.state,'ready');
+   assert.deepEqual((await up('admin',done)).body,end.body);
+   assert.deepEqual((await up('admin',first)).body,end.body);
+   const docs=await db.collection('labUploads').get(),state=docs.docs.find(d=>d.data().uid===uids.admin).data();
+   assert.equal(state.hashes.length,2);assert.equal(state.offset,CHUNK_BYTES+3);
+   assert.ok(!Object.hasOwn(state,'chunkData'));assert.equal(await request(docs.docs[0].ref.path,tokens.admin),403);
+  });
+  await t.test('only complete own video can reserve Gemini budget, no external URI',async()=>{
+   const r=await video('admin',handle);assert.equal(r.status,200);assert.equal(calls.length,1);
+   assert.deepEqual(calls[0],{kind:'video',body:{handle,prompt:'synthetic video OCR'},actor:{uid:uids.admin,role:'admin'}});
+   assert.equal((await req('admin','/lab/video/analyze',{handle,prompt:'demo',fileUri:'https://example.invalid'})).status,400);
+   assert.equal((await video('deputy',handle)).status,403);
+   assert.equal((await video('deputy',dep)).status,409);
+   assert.equal((await db.doc('labApiBudget/global-gemini').get()).data().slot,Math.floor(clock/(15*60*1000)));
+   assert.equal((await db.doc('labApiBudget/global-gemini').get()).data().count,1);
+  });
+  await t.test('cancel, bounded starts, expiration and invalidated session',async()=>{
+   assert.equal((await up('admin',{action:'cancel',handle})).body.result.state,'cancelled');
+   assert.equal((await video('admin',handle)).status,409);
+   const second=await up('admin',init('upload-request-0002',3));assert.equal(second.status,200);
+   const h2=second.body.result.handle;
+   assert.equal((await up('admin',{action:'cancel',handle:h2})).status,200);
+   assert.equal((await up('admin',init('upload-request-0003',3))).status,429);
+   clock+=UPLOAD_TTL+1;
+   assert.equal((await up('deputy',{action:'status',handle:dep})).status,410);
+   const next=await up('admin',init('upload-request-0004',3));assert.equal(next.status,200);
+   await lab.invalidateSessions(tokens.admin);
+   assert.equal((await up('admin',{action:'status',handle:next.body.result.handle})).status,403);
+   const fresh=await exchange(await auth.createCustomToken(uids.admin,{familyVersion:2}));
+   tokens.admin=fresh;
+   assert.equal((await up('admin',{action:'status',handle:next.body.result.handle})).status,403);
+   assert.equal(calls.length,1);
+  });
+ }finally{await lab.close();}
+});

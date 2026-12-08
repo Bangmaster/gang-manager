@@ -1,4 +1,5 @@
 // EMULATOR-ONLY contract. No live HTTP endpoint, provider SDK, secrets, or outbound fetch.
+import {validateVideo} from './upload-shield.mjs';
 export const LAB_ORIGIN='https://family-lab.invalid';
 export const BUDGETS=Object.freeze({
  gemini:Object.freeze({actor:8,global:12}),
@@ -34,7 +35,7 @@ export function validateProviderBody(kind,body){
 }
 const headers=Object.freeze({'content-type':'application/json','cache-control':'no-store','x-content-type-options':'nosniff'});
 const response=(status,body)=>({status,headers:{...headers},body});
-const errors=Object.freeze({'invalid-command':400,unauthenticated:401,forbidden:403,'stale-round':409,'sender-not-in-round':409,'rate-limit':429});
+const errors=Object.freeze({'invalid-command':400,unauthenticated:401,forbidden:403,'stale-round':409,'sender-not-in-round':409,'rate-limit':429,'upload-conflict':409,'upload-expired':410});
 export function createApiShield(lab,provider){
  // provider is a deterministic fake passed by tests; no live transport here.
  if(!lab?.reserveProvider||!lab?.confirmExchange||typeof provider!=='function')throw Error('invalid-lab');
@@ -48,18 +49,20 @@ export function createApiShield(lab,provider){
   const token=req.authorization.slice(7);
   const kind=Object.hasOwn(routes,req.path)?routes[req.path]:null;
   const isConfirm=req.path==='/lab/exchange/confirm';
-  if(!kind&&!isConfirm)return response(404,{error:'not-found'});
+  const isUpload=req.path==='/lab/upload',isVideo=req.path==='/lab/video/analyze';
+  if(!kind&&!isConfirm&&!isUpload&&!isVideo)return response(404,{error:'not-found'});
   let body;
   try{body=JSON.parse(req.body);}catch{return response(400,{error:'invalid-command'});}
   try{
    if(isConfirm)return response(200,{result:await lab.confirmExchange(token,body)});
+   if(isUpload)return response(200,{result:await lab.uploadCommand(token,body)});
    // Validate before reserving quota; verify actor and reserve in a single transaction.
-   validateProviderBody(kind,body);
-   const actor=await lab.reserveProvider(token,kind);
+   if(isVideo)validateVideo(body);else validateProviderBody(kind,body);
+   const actor=await lab.reserveProvider(token,isVideo?'gemini':kind,isVideo?body.handle:undefined);
    // No provider retry inside Firestore transaction. A reserved unit remains spent on failure.
    // In-flight external side effects are not cancellable by membership revocation.
    let result;
-   try{result=await provider(kind,body,actor);}catch{return response(502,{error:'provider-unavailable'});}
+   try{result=await provider(isVideo?'video':kind,body,actor);}catch{return response(502,{error:'provider-unavailable'});}
    return response(200,{result});
   }catch(e){
    const code=Object.hasOwn(errors,e?.message)?e.message:'internal-error';
