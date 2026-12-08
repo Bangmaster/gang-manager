@@ -101,3 +101,21 @@ test('rollover after closed round preserves old complete evidence, never makes i
  const {lab}=await runLifecycleScenario('normal'),before=lab.inspect();await send(lab,'rollover','roll',Date.UTC(2026,1,1),{newSeasonId:NEXT});const v=lab.inspect();
  assert.equal(v.audit.coverage,'complete');assert.equal(v.audit.usableForPriority,false);assert.equal(v.headSequence,0);assert.equal(v.recordBytes,before.recordBytes);assert.equal(lab.auditFrozen(SEASON).coverage,'complete');assert.equal(lab.auditFrozen(SEASON).usableForPriority,false);
 });
+
+// Monthly mixed trace: no inferred daily expectation; three days deliberately have no events.
+test('28 active days, four cancellations, two recoveries and three quiet days fit LIGHT MODE',async()=>{
+ const l=fresh();let peak=0;const day=86400000;
+ for(let i=0;i<28;i++){
+  const data=JSON.parse(JSON.stringify(f.data));data.posiadane['p2_t1_Karta 2']=i%2===0;
+  const at=START+i*day+3600000;
+  const s=await send(l,'scan','scan'+i,at,{receipt:f.scanReceipt(data,at,SEASON,'s'+i),fault:i===10?'offline':'none'});assert.equal(s.domainStatus,'committed');
+  if(i===10){await l.restart();await l.recover();}
+  await send(l,'publish','pub'+i,at+1000,{receipt:f.publication('r'+i,at+1000,data),fault:i===5?'lost-recorder-ack':'none'});
+  if(i===5){await l.restart();await l.recover();}
+  if(i%7===6)await send(l,'cancel','end'+i,at+3000);
+  else {await send(l,'confirm','confirm'+i,at+2000,{roundId:'r'+i,sender:f.row.od,value:true});await send(l,'close','end'+i,at+3000);}
+  const v=l.inspect();assert.equal(v.audit.coverage,'complete');peak=Math.max(peak,v.totalBytes);
+ }
+ const v=l.inspect(),s=l.checkpoint();assert.equal(v.headSequence,84);assert.equal(v.recordCount,84);assert.equal(v.outboxCount,0);assert.equal(v.audit.observedRounds,24);assert.equal(s.records.filter(r=>r.phase==='cancelled').length,4);assert.ok(peak<8*1024*1024);
+ const old=l.checkpoint();await send(l,'rollover','roll',START+31*day,{newSeasonId:NEXT});assert.equal(l.auditFrozen(SEASON).coverage,'complete');assert.equal(l.inspect().audit.usableForPriority,false);assert.equal(l.inspect().recordBytes,old.control.usedBytes);
+});
