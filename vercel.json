@@ -24,5 +24,10 @@
         }
       ]
     }
-  ]
+  ],
+  "git": {
+    "deploymentEnabled": {
+      "docs/family-checkpoints": false
+    }
+  }
 }
