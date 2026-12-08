@@ -311,3 +311,89 @@ test('DATABASE SHIELD isolated split-schema read policies',async t=>{
   });
  }finally{await lab.close();}
 });
+
+test('FAMILY API SHIELD authenticated request boundary and provider budgets',async t=>{
+ let clock=Date.now();const lab=createAuthLab({now:()=>clock}),{db,auth,member}=lab.fixture;
+ const {createApiShield,LAB_ORIGIN,BUDGETS,BUDGET_WINDOW}=await import('./api-shield.mjs');
+ const uids={admin:'api-owner',deputy:'api-deputy',member:'api-member'};
+ const tokens={},calls=[];
+ let providerFails=false;
+ const dispatch=createApiShield(lab,async(kind,body,actor)=>{
+  calls.push({kind,actor});
+  if(providerFails)throw Error('synthetic private provider diagnostic');
+  return {fixture:true};
+ });
+ const make=(role,path,body,extra={})=>({method:'POST',path,origin:LAB_ORIGIN,contentType:'application/json',authorization:tokens[role]?'Bearer '+tokens[role]:undefined,body:JSON.stringify(body),...extra});
+ try{
+  for(const [role,uid] of Object.entries(uids)){
+   await member(uid).set({active:true,role,version:1,nick:uid});
+   tokens[role]=await exchange(await auth.createCustomToken(uid,{familyVersion:1}));
+  }
+  await t.test('reject invalid transport, missing identity, legacy key and unknown endpoint',async()=>{
+   const p={prompt:'synthetic OCR'};
+   assert.equal((await dispatch(make('admin','/api/gemini',p,{method:'GET'}))).status,405);
+   assert.equal((await dispatch(make('admin','/api/gemini',p,{origin:'https://other.invalid'}))).status,403);
+   assert.equal((await dispatch(make('admin','/api/gemini',p,{contentType:'text/plain'}))).status,415);
+   assert.equal((await dispatch(make('none','/api/gemini',p))).status,401);
+   assert.equal((await dispatch(make('admin','/api/gemini',p,{authorization:'Bearer invalid'}))).status,401);
+   assert.equal((await dispatch(make('admin','/api/send-notification',{title:'demo',body:'demo',adminKey:'synthetic'}))).status,400);
+   assert.equal((await dispatch(make('admin','/api/admin-login',p))).status,404);
+   assert.equal((await dispatch(make('admin','/api/gemini-upload',p))).status,404);
+   assert.equal(calls.length,0);
+  });
+  await t.test('strict body validation, no arbitrary external file references or identity override',async()=>{
+   const p={prompt:'demo'};
+   for(const body of [{...p,fileUri:'https://example.invalid/file'},{...p,role:'admin'},{...p,kluczIdx:5},{...p,base64:'bad!',mimeType:'image/jpeg'},{...p,base64:'ZGVtbw==',mimeType:'text/plain'},{...p,tryb:'unknown'}]){
+    assert.equal((await dispatch(make('admin','/api/gemini',body))).status,400);
+   }
+   assert.equal((await dispatch(make('admin','/api/gemini',p,{body:'{'}))).status,400);
+   assert.equal((await dispatch(make('admin','/api/gemini',p,{body:'x'.repeat(4*1024*1024+1)}))).status,413);
+   assert.equal(calls.length,0);
+  });
+  await t.test('role verified from current membership before any provider call',async()=>{
+   for(const [path,body] of [['/api/gemini',{prompt:'demo'}],['/api/send-notification',{title:'demo',body:'demo'}],['/api/generate-announcement',{prompt:'demo'}]]){
+    assert.equal((await dispatch(make('member',path,body))).status,403);
+   }
+   assert.equal(calls.length,0);
+   const r=await dispatch(make('deputy','/api/gemini',{prompt:'demo',base64:'ZGVtbw==',mimeType:'image/jpeg',tryb:'gangi-ocr',kluczIdx:0}));
+   assert.equal(r.status,200);assert.equal(r.headers['cache-control'],'no-store');
+   assert.deepEqual(calls[0],{kind:'gemini',actor:{uid:uids.deputy,role:'deputy'}});
+  });
+  await t.test('concurrent per-user and shared quota reservation, reset next window',async()=>{
+   const go=role=>dispatch(make(role,'/api/gemini',{prompt:'demo'}));
+   const a=await Promise.all(Array.from({length:10},()=>go('admin')));
+   assert.equal(a.filter(r=>r.status===200).length,BUDGETS.gemini.actor);
+   assert.equal(a.filter(r=>r.status===429).length,2);
+   const b=await Promise.all(Array.from({length:5},()=>go('deputy')));
+   assert.equal(b.filter(r=>r.status===200).length,BUDGETS.gemini.global-BUDGETS.gemini.actor-1);
+   assert.equal(calls.filter(x=>x.kind==='gemini').length,BUDGETS.gemini.global);
+   assert.equal(await request('labApiBudget/global-gemini',tokens.admin),403);
+   assert.equal(await request('labApiBudget/global-gemini',tokens.deputy,'PATCH'),403);
+   clock+=BUDGET_WINDOW+1;assert.equal((await go('admin')).status,200);
+  });
+  await t.test('provider errors sanitized; failed call consumes reservation; revoked token denied',async()=>{
+   providerFails=true;
+   const r=await dispatch(make('admin','/api/send-notification',{title:'demo',body:'demo'}));
+   assert.equal(r.status,502);assert.deepEqual(r.body,{error:'provider-unavailable'});
+   assert.equal((await db.doc('labApiBudget/global-push').get()).data().count,1);
+   providerFails=false;
+   await member(uids.deputy).update({active:false,version:2});
+   const before=calls.length;
+   assert.equal((await dispatch(make('deputy','/api/generate-announcement',{prompt:'demo'}))).status,403);
+   assert.equal(calls.length,before);
+  });
+  await t.test('exchange command uses transactional identity and no provider quota',async()=>{
+   const round=db.doc('labRounds/active'),cards=db.doc('labCards/current');
+   await round.set({id:'api-round',version:1,confirmed:{},plan:[{senderUid:uids.member,cardKey:'api-demo-card'}]});
+   await cards.set({owned:{}});
+   const input={roundId:'api-round',version:1,senderUid:uids.member,value:true};
+   const before=calls.length;
+   assert.equal((await dispatch(make('member','/lab/exchange/confirm',{...input,senderUid:uids.admin}))).status,403);
+   assert.equal((await dispatch(make('member','/lab/exchange/confirm',{...input,version:0}))).status,409);
+   assert.deepEqual((await dispatch(make('member','/lab/exchange/confirm',input))).body,{result:'committed'});
+   assert.deepEqual((await dispatch(make('member','/lab/exchange/confirm',input))).body,{result:'unchanged'});
+   assert.equal(calls.length,before);
+   assert.deepEqual((await cards.get()).data().owned,{'api-demo-card':true});
+  });
+ }finally{await lab.close();}
+});

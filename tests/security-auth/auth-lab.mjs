@@ -6,6 +6,7 @@ import {initializeApp,cert,deleteApp} from 'firebase-admin/app';
 import {getAuth} from 'firebase-admin/auth';
 import {getFirestore,FieldValue} from 'firebase-admin/firestore';
 import {requireOperation,validateConfirmation} from './permissions.mjs';
+import {BUDGETS,BUDGET_WINDOW} from './api-shield.mjs';
 const derive=promisify(scrypt);
 export const PROJECT='demo-family-auth';
 export const ATTEMPTS=5,WINDOW=15*60*1000,INVITE_TTL=24*60*60*1000;
@@ -206,6 +207,29 @@ export function createAuthLab({now=Date.now}={}){
    return 'committed';
   });
  }
+
+ // Only called by the isolated API boundary. Atomic per-actor and group budget.
+ async function reserveProvider(idToken,kind){
+  if(!Object.hasOwn(BUDGETS,kind))reject('invalid-command');
+  const actor=await identity(idToken),limits=BUDGETS[kind];
+  const global=db.collection('labApiBudget').doc('global-'+kind);
+  const individual=db.collection('labApiBudget').doc('actor-'+kind+'-'+digest(actor.uid));
+  return db.runTransaction(async tx=>{
+   const m=await requireActor(tx,actor);
+   if(!['admin','deputy'].includes(m.role))reject('forbidden');
+   const g=(await tx.get(global)).data(),a=(await tx.get(individual)).data(),time=now(),slot=Math.floor(time/BUDGET_WINDOW);
+   function count(old,max){
+    if(!old)return 0;
+    if(!Number.isSafeInteger(old.slot)||!Number.isSafeInteger(old.count)||old.count<0||old.count>max||old.slot>slot)reject('internal-error');
+    return old.slot===slot?old.count:0;
+   }
+   const gc=count(g,limits.global),ac=count(a,limits.actor);
+   if(gc>=limits.global||ac>=limits.actor)reject('rate-limit');
+   tx.set(global,{slot,count:gc+1});
+   tx.set(individual,{slot,count:ac+1});
+   return {uid:actor.uid,role:m.role};
+  });
+ }
  async function authorize(idToken,role){
   const actor=await identity(idToken);
   return db.runTransaction(async tx=>{
@@ -213,7 +237,7 @@ export function createAuthLab({now=Date.now}={}){
    return {uid:actor.uid,role:m.role};
   });
  }
- return {invite,activate,login,revoke,authorize,reissue,recoverOwner,invalidateSessions,checkOperation,confirmExchange,
+ return {invite,activate,login,revoke,authorize,reissue,recoverOwner,invalidateSessions,checkOperation,confirmExchange,reserveProvider,
   // Test setup only; no route exposes these handles or the seeded admin.
   fixture:{db,auth,member,account,nickRef,bootstrapOwner},close:()=>deleteApp(app)};
 }
