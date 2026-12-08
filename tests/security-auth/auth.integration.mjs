@@ -1245,3 +1245,52 @@ test('SECURE DATA 1.7 backup inventory, protected retention and owner-only inspe
   });
  }finally{await lab.close();}
 });
+
+test('SECURE DATA cross-domain audit: consistent fail-closed membership',async t=>{
+ const lab=createAuthLab(),{db,auth,member,account}=lab.fixture;
+ const uid='audit-guard-owner',valid={active:true,role:'admin',version:1,nick:'audit owner',revoked:false};
+ try{
+  await member(uid).set(valid);
+  const token=await exchange(await auth.createCustomToken(uid,{familyVersion:1}));
+  await db.doc('labShared/audit-guard-demo').set({synthetic:true});
+  await db.doc('familyStaff/deviceLogsCore').set({revision:1,diagnostics:null});
+  await db.doc('familyOwner/backupIndexCore').set({revision:1,entries:[],cleanupCandidates:[]});
+  await t.test('consistent valid actor can read and authorize',async()=>{
+   assert.equal(await request('labShared/audit-guard-demo',token),200);
+   assert.deepEqual(await lab.authorize(token),{uid,role:'admin'});
+   assert.equal((await lab.sessionProfile(token)).uid,uid);
+   assert.equal(await request('familyStaff/deviceLogsCore',token),200);
+   assert.equal(await request('familyOwner/backupIndexCore',token),200);
+   assert.deepEqual(await lab.readDiagnosticCore(token),{revision:1,diagnostics:null});
+   assert.equal((await lab.readBackupCore(token)).index.revision,1);
+  });
+  await t.test('contradictory revoked and malformed roles denied at rules and server boundary',async()=>{
+   for(const patch of [{revoked:true},{revoked:null},{revoked:'false'},{role:'unknown'},{role:null},{active:false}]){
+    await member(uid).set({...valid,...patch});
+    for(const path of ['labShared/audit-guard-demo','familyStaff/deviceLogsCore','familyOwner/backupIndexCore'])assert.equal(await request(path,token),403);
+    for(const run of [()=>lab.authorize(token),()=>lab.sessionProfile(token),()=>lab.readCollectionCore(token),()=>lab.readExchangeCore(token),()=>lab.readBattleCore(token),()=>lab.readDiagnosticCore(token),()=>lab.readBackupCore(token),()=>lab.invalidateSessions(token)])await assert.rejects(run(),/forbidden/);
+    assert.deepEqual((await member(uid).get()).data(),{...valid,...patch});
+   }
+   await member(uid).set({...valid,version:0});
+   const zero=await exchange(await auth.createCustomToken(uid,{familyVersion:0}));
+   await assert.rejects(lab.authorize(zero),/forbidden/);
+   assert.equal(await request('labShared/audit-guard-demo',zero),403);
+   await member(uid).set(valid);
+  });
+  await t.test('login cannot issue token from contradictory or malformed membership',async()=>{
+   const invite=await lab.invite(token,'Audit Guard Demo');
+   const pw='synthetic audit guard password 2026';
+   await lab.activate('Audit Guard Demo',invite.code,pw);
+   const before=(await member(invite.uid).get()).data();
+   for(const patch of [{revoked:true},{revoked:null},{role:'unknown'},{version:0}]){
+    await member(invite.uid).set({...before,...patch});
+    const old=(await account(invite.uid).get()).data();
+    await assert.rejects(lab.login('Audit Guard Demo',pw),/login-denied/);
+    assert.deepEqual((await account(invite.uid).get()).data(),old);
+   }
+   await member(invite.uid).set(before);
+   const restored=await exchange(await lab.login('Audit Guard Demo',pw));
+   assert.equal((await lab.sessionProfile(restored)).uid,invite.uid);
+  });
+ }finally{await lab.close();}
+});

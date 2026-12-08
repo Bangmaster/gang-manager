@@ -59,9 +59,15 @@ export function createAuthLab({now=Date.now}={}){
   if(!decoded.uid||!Number.isSafeInteger(decoded.familyVersion))reject('unauthenticated');
   return decoded;
  }
+ // Existing synthetic fixtures omit revoked; real AUTH records explicitly set false.
+ function activeMembership(m){
+  return !!m&&m.active===true&&['admin','deputy','member'].includes(m.role)
+   &&(!Object.hasOwn(m,'revoked')||m.revoked===false)
+   &&Number.isSafeInteger(m.version)&&m.version>0;
+ }
  async function requireActor(tx,actor,role){
   const m=(await tx.get(member(actor.uid))).data();
-  if(!m||m.active!==true||m.version!==actor.familyVersion||(role&&m.role!==role))reject('forbidden');
+  if(!activeMembership(m)||m.version!==actor.familyVersion||(role&&m.role!==role))reject('forbidden');
   return m;
  }
  async function invite(idToken,nick,role='member'){
@@ -98,7 +104,7 @@ export function createAuthLab({now=Date.now}={}){
   const reservation=await db.runTransaction(async tx=>{
    const n=(await tx.get(nr)).data();if(!n)return null;
    const uid=n.uid,m=(await tx.get(member(uid))).data(),a=(await tx.get(account(uid))).data();
-   if(!m?.active||!a?.credential)return null;
+   if(!activeMembership(m)||!a?.credential)return null;
    const t=now(),sameWindow=t-a.windowStart<WINDOW&&t>=a.windowStart;
    const count=sameWindow?a.attempts:0;
    if(count>=ATTEMPTS)return null;
@@ -107,7 +113,7 @@ export function createAuthLab({now=Date.now}={}){
   });
   if(!reservation||!await matches(password,reservation.credential))reject('login-denied');
   const m=(await member(reservation.uid).get()).data();
-  if(!m?.active||m.version!==reservation.version)reject('login-denied');
+  if(!activeMembership(m)||m.version!==reservation.version)reject('login-denied');
   return auth.createCustomToken(reservation.uid,{familyVersion:reservation.version});
  }
  async function revoke(idToken,uid){
