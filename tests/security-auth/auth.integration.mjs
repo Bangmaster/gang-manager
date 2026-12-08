@@ -540,3 +540,92 @@ test('SECURE SESSION controller with real Firebase Auth emulator',async t=>{
   });
  }finally{await signOut(ca);await deleteApp(app);await lab.close();}
 });
+
+test('SECURE DATA 1.0 collection projection, exact legacy values and isolated authenticated reads',async t=>{
+ const {projectCollectionCore,rosterLinks}=await import('./collection-projection.mjs');
+ const main={czlonkowie:[{id:1,nazwa:'Demo Żółć',krag:7,kragEvent:4},{id:'two',nazwa:'Demo B'}],
+  talie:[{id:'deck_1',numer:1,nazwa:'Talia demo',karty:[{nazwa:'Karta test',typ:'złota'}],nagroda_amunicja:500,nagroda_amunicja_k7:7000},{id:'empty',numer:2,nazwa:'',karty:[]}],
+  posiadane:{'1_deck_1_Karta test':true,'two_deck_1_Karta test':false},duplikaty:{'1_deck_1_Karta test':true},walki:[],aktywnaWymiana:{logiPotwierdzen:{private:'synthetic only'}},_rev:{talie:3}};
+ const event={talieEvent:[{id:'event',numer:1,nazwa:'Event demo',karty:[{nazwa:'Karta E',typ:'diamentowa'}],nagroda_amunicja_k4:1234}],posiadaneEvent:{'1_event_Karta E':true},duplikatyEvent:{},eventEpoch:'epoch-demo'};
+ const lab=createAuthLab(),{db,auth,member,stageCollectionCore}=lab.fixture;
+ const clone=x=>structuredClone(x);
+ try{
+  await t.test('preserve numeric and string IDs, missing circles, order, false flags, K7 and event K4',()=>{
+   const p=projectCollectionCore(main,event);
+   assert.deepEqual(p.core,{czlonkowie:main.czlonkowie,talie:main.talie,posiadane:main.posiadane,duplikaty:main.duplikaty});
+   assert.deepEqual(p.eventCore,event);
+   assert.equal(projectCollectionCore(main,null).eventCore,null);
+   assert.equal(projectCollectionCore(main,{...event,eventEpoch:'next'}).eventCore.eventEpoch,'next');
+   assert.ok(!JSON.stringify(p).includes('synthetic only'));
+  });
+  await t.test('unknown nested values, orphan keys and invalid rewards block without mutation',()=>{
+   for(const mutate of [
+    m=>m.czlonkowie[0].pin='synthetic',
+    m=>m.talie[0].karty[0].secret='synthetic',
+    m=>m.talie[0].nagroda_amunicja_k1001=1,
+    m=>m.duplikaty['missing']=true,
+    m=>m.posiadane['1_deck_1_Karta test']=false,
+    m=>m.czlonkowie[0].krag=0,
+    m=>m.talie[0].nagroda_amunicja=-1,
+    m=>m.unreviewed={},
+    m=>m.talie[1].numer=1,
+   ]){
+    const copy=clone(main);mutate(copy);const before=clone(copy);
+    assert.throws(()=>projectCollectionCore(copy,event));assert.deepEqual(copy,before);
+   }
+   assert.throws(()=>projectCollectionCore(main,{...event,talieEvent:[{...event.talieEvent[0],karty:[{nazwa:'x',typ:'złota'}]}]}));
+  });
+  await t.test('ambiguous nick and key collisions rejected; explicit UID pairing preserves display nick',()=>{
+   const m=clone(main);m.czlonkowie[1].nazwa='Demo Zolc';assert.throws(()=>projectCollectionCore(m,event),/ambiguous/);
+   const p=projectCollectionCore(main,event);
+   assert.deepEqual(rosterLinks(p.core.czlonkowie,[{uid:'data-member',legacyId:1,accountNick:'demo żółć'}]),[{uid:'data-member',legacyId:1,displayNick:'Demo Żółć'}]);
+   assert.throws(()=>rosterLinks(p.core.czlonkowie,[{uid:'data-member',legacyId:'1',accountNick:'demo żółć'}]));
+   assert.throws(()=>rosterLinks(p.core.czlonkowie,[{uid:'data-member',legacyId:1,accountNick:'demo b'}]));
+  });
+  const actorIds=['data-owner','data-deputy','data-member'];
+  const tokens=[];
+  for(const [i,role] of ['admin','deputy','member'].entries()){
+   const uid=actorIds[i];await member(uid).set({active:true,role,version:1,nick:i===2?'demo żółć':'data '+role});
+   tokens.push(await exchange(await auth.createCustomToken(uid,{familyVersion:1})));
+  }
+  const bindings=[{uid:actorIds[2],legacyId:1,accountNick:'demo żółć'}];
+  await t.test('missing projection fails closed; commit synthetic source and both views in one transaction',async()=>{
+   await assert.rejects(lab.readCollectionCore(tokens[2]),/projection-unavailable/);
+   assert.equal(await stageCollectionCore({main,event,bindings,expectedRevision:0}),1);
+   const out=await lab.readCollectionCore(tokens[2]);
+   assert.deepEqual(out,{main:{revision:1,...projectCollectionCore(main,event).core},event:{revision:1,present:true,...event}});
+   assert.equal((await db.doc('labCollectionSource/current').get()).data().main.aktywnaWymiana.logiPotwierdzen.private,'synthetic only');
+  });
+  await t.test('all active roles read only projected docs; source and UID links private; no client writes',async()=>{
+   for(const token of tokens){
+    assert.equal(await request('familyShared/collectionCore',token),200);
+    assert.equal(await request('familyShared/eventCore',token),200);
+    assert.equal(await request('labCollectionSource/current',token),403);
+    assert.equal(await request('labCollectionSource/links',token),403);
+    assert.equal(await request('familyShared/collectionCore',token,'PATCH'),403);
+   }
+   assert.equal(await request('familyShared/collectionCore',null),403);
+  });
+  await t.test('invalid update and stale concurrent stage leave source and projections consistent',async()=>{
+   const broken=clone(main);broken.posiadane.orphan=true;
+   await assert.rejects(stageCollectionCore({main:broken,event,bindings,expectedRevision:1}),/orphan/);
+   await assert.rejects(stageCollectionCore({main,event,bindings:[{...bindings[0],uid:'missing-account'}],expectedRevision:1}),/invalid-roster-link/);
+   assert.equal((await lab.readCollectionCore(tokens[2])).main.revision,1);
+   const next=clone(main);next.czlonkowie[0].krag=8;
+   const results=await Promise.allSettled([stageCollectionCore({main:next,event,bindings,expectedRevision:1}),stageCollectionCore({main:next,event:null,bindings,expectedRevision:1})]);
+   assert.equal(results.filter(x=>x.status==='fulfilled').length,1);
+   assert.equal(results.filter(x=>x.status==='rejected'&&/stale-projection/.test(x.reason.message)).length,1);
+   const out=await lab.readCollectionCore(tokens[2]);
+   assert.equal(out.main.revision,2);assert.equal(out.event.revision,2);assert.equal(out.main.czlonkowie[0].krag,8);
+   const stored=(await db.doc('labCollectionSource/current').get()).data();
+   assert.equal(stored.revision,2);assert.equal(out.event.present,stored.event!==null);
+  });
+  await t.test('inconsistent revision and stale membership rejected',async()=>{
+   await db.doc('familyShared/eventCore').update({revision:99});
+   await assert.rejects(lab.readCollectionCore(tokens[2]),/projection-unavailable/);
+   await member(actorIds[2]).update({version:2});
+   await assert.rejects(lab.readCollectionCore(tokens[2]),/forbidden/);
+   assert.equal(await request('familyShared/collectionCore',tokens[2]),403);
+  });
+ }finally{await lab.close();}
+});

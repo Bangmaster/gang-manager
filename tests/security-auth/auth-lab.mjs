@@ -8,6 +8,7 @@ import {getFirestore,FieldValue} from 'firebase-admin/firestore';
 import {requireOperation,validateConfirmation} from './permissions.mjs';
 import {BUDGETS,BUDGET_WINDOW} from './api-shield.mjs';
 import {validateUpload,uploadView,requireUpload,CHUNK_BYTES,UPLOAD_TTL,UPLOAD_BUDGET} from './upload-shield.mjs';
+import {projectCollectionCore,rosterLinks,checkProjectionSize} from './collection-projection.mjs';
 const derive=promisify(scrypt);
 export const PROJECT='demo-family-auth';
 export const ATTEMPTS=5,WINDOW=15*60*1000,INVITE_TTL=24*60*60*1000;
@@ -281,6 +282,40 @@ export function createAuthLab({now=Date.now}={}){
    return {uid:actor.uid,role:m.role};
   });
  }
+ // Offline emulator fixture only: stage validated synthetic source and partial projections atomically.
+ const sourceRef=db.collection('labCollectionSource').doc('current');
+ const coreRef=db.collection('familyShared').doc('collectionCore');
+ const eventCoreRef=db.collection('familyShared').doc('eventCore');
+ const linkRef=db.collection('labCollectionSource').doc('links');
+ async function stageCollectionCore({main,event,bindings,expectedRevision}){
+  if(!Number.isSafeInteger(expectedRevision)||expectedRevision<0)reject('invalid-revision');
+  const {core,eventCore}=projectCollectionCore(main,event),links=rosterLinks(core.czlonkowie,bindings);
+  const revision=expectedRevision+1;
+  const coreDoc={revision,...core},eventDoc={revision,present:eventCore!==null,...(eventCore||{})};
+  for(const d of [coreDoc,eventDoc,{revision,links},{revision,main,event}])checkProjectionSize(d);
+  return db.runTransaction(async tx=>{
+   const old=(await tx.get(sourceRef)).data();
+   if((old?.revision??0)!==expectedRevision)reject('stale-projection');
+   for(const link of links){
+    const m=(await tx.get(member(link.uid))).data();
+    const b=bindings.find(x=>x.uid===link.uid);
+    if(!m||m.revoked===true||m.nick!==b.accountNick)reject('invalid-roster-link');
+   }
+   tx.set(sourceRef,{revision,main,event});
+   tx.set(coreRef,coreDoc);tx.set(eventCoreRef,eventDoc);tx.set(linkRef,{revision,links});
+   return revision;
+  });
+ }
+ // One authenticated consistent snapshot; no default initialization or legacy fallback.
+ async function readCollectionCore(idToken){
+  const actor=await identity(idToken);
+  return db.runTransaction(async tx=>{
+   await requireActor(tx,actor);
+   const main=(await tx.get(coreRef)).data(),event=(await tx.get(eventCoreRef)).data();
+   if(!main||!event||!Number.isSafeInteger(main.revision)||main.revision<1||main.revision!==event.revision)reject('projection-unavailable');
+   return {main,event};
+  });
+ }
  async function sessionProfile(idToken){
   const actor=await identity(idToken);
   return db.runTransaction(async tx=>{
@@ -296,7 +331,7 @@ export function createAuthLab({now=Date.now}={}){
    return {uid:actor.uid,role:m.role};
   });
  }
- return {invite,activate,login,revoke,authorize,reissue,recoverOwner,invalidateSessions,checkOperation,confirmExchange,reserveProvider,uploadCommand,sessionProfile,
+ return {invite,activate,login,revoke,authorize,reissue,recoverOwner,invalidateSessions,checkOperation,confirmExchange,reserveProvider,uploadCommand,sessionProfile,readCollectionCore,
   // Test setup only; no route exposes these handles or the seeded admin.
-  fixture:{db,auth,member,account,nickRef,bootstrapOwner},close:()=>deleteApp(app)};
+  fixture:{db,auth,member,account,nickRef,bootstrapOwner,stageCollectionCore},close:()=>deleteApp(app)};
 }
