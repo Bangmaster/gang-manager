@@ -1,0 +1,14 @@
+// EMULATOR ONLY — fixture policy, not production collection rules.
+rules_version = '2';
+service cloud.firestore {
+ match /databases/{database}/documents {
+  function active() {
+   return request.auth != null
+    && exists(/databases/$(database)/documents/labMembers/$(request.auth.uid))
+    && get(/databases/$(database)/documents/labMembers/$(request.auth.uid)).data.active == true
+    && get(/databases/$(database)/documents/labMembers/$(request.auth.uid)).data.version == request.auth.token.familyVersion;
+  }
+  match /labShared/{id} { allow get: if active(); }
+  match /{document=**} { allow read, write: if false; }
+ }
+}

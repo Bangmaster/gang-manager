@@ -1,3 +1,4 @@
+if(process.env.VERCEL==="1" && process.env.VERCEL_GIT_COMMIT_REF==="feature/security-gate") throw Error("FAMILY AUTH is emulator-only; deployment refused");
 // Each deployment publishes the same unique ID in its bundle and version.json.
 const {randomUUID}=require("node:crypto");
 const {writeFileSync,readFileSync,readdirSync}=require("node:fs");

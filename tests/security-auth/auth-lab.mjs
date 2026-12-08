@@ -1,0 +1,122 @@
+// FAMILY AUTH lab only: synthetic identities, local emulators, no HTTP endpoint.
+// Never import this module into production or use live credentials.
+import {randomBytes,randomUUID,createHash,timingSafeEqual,scrypt,generateKeyPairSync} from 'node:crypto';
+import {promisify} from 'node:util';
+import {initializeApp,cert,deleteApp} from 'firebase-admin/app';
+import {getAuth} from 'firebase-admin/auth';
+import {getFirestore} from 'firebase-admin/firestore';
+const derive=promisify(scrypt);
+export const PROJECT='demo-family-auth';
+export const ATTEMPTS=5,WINDOW=15*60*1000,INVITE_TTL=24*60*60*1000;
+const digest=x=>createHash('sha256').update(x).digest('hex');
+const eq=(a,b)=>typeof a==='string'&&typeof b==='string'&&a.length===b.length&&timingSafeEqual(Buffer.from(a),Buffer.from(b));
+const reject=code=>{throw new Error(code);};
+export function normalizeNick(n){
+ if(typeof n!=='string')reject('invalid-nick');
+ const x=n.normalize('NFKC').trim().toLowerCase();
+ if(!/^[\p{L}\p{N}_. -]{2,40}$/u.test(x))reject('invalid-nick');
+ return x;
+}
+export function checkPassword(p){
+ if(typeof p!=='string'||[...p].length<15||Buffer.byteLength(p)>128)reject('invalid-password');
+}
+export async function makeHash(p){
+ checkPassword(p);
+ const salt=randomBytes(16).toString('hex');
+ const hash=(await derive(p,salt,64,{N:32768,r:8,p:3,maxmem:64*1024*1024})).toString('hex');
+ return {scheme:'scrypt-v1',salt,hash};
+}
+export async function matches(p,stored){
+ if(typeof p!=='string'||Buffer.byteLength(p)>128||stored?.scheme!=='scrypt-v1'||!(/^[a-f0-9]{32}$/).test(stored.salt)||!(/^[a-f0-9]{128}$/).test(stored.hash))return false;
+ const hash=(await derive(p,stored.salt,64,{N:32768,r:8,p:3,maxmem:64*1024*1024})).toString('hex');
+ return eq(hash,stored.hash);
+}
+export function createAuthLab({now=Date.now}={}){
+ if(process.env.FIREBASE_AUTH_EMULATOR_HOST!=='127.0.0.1:9099'||process.env.FIRESTORE_EMULATOR_HOST!=='127.0.0.1:8080')reject('emulator-only');
+ if(process.env.GCLOUD_PROJECT&&process.env.GCLOUD_PROJECT!==PROJECT)reject('emulator-only');
+ if(process.env.FIREBASE_CONFIG){let cfg;try{cfg=JSON.parse(process.env.FIREBASE_CONFIG);}catch{reject('emulator-only');}if(cfg.projectId!==PROJECT)reject('emulator-only');}
+ // Generated in memory solely to exercise the Admin custom-token path in the Auth emulator.
+ const {privateKey}=generateKeyPairSync('rsa',{modulusLength:2048,privateKeyEncoding:{type:'pkcs8',format:'pem'},publicKeyEncoding:{type:'spki',format:'pem'}});
+ const app=initializeApp({projectId:PROJECT,credential:cert({projectId:PROJECT,clientEmail:'lab-signer@demo-family-auth.iam.gserviceaccount.com',privateKey})},'auth-lab-'+randomUUID());
+ const auth=getAuth(app),db=getFirestore(app);
+ const member=uid=>db.collection('labMembers').doc(uid);
+ const account=uid=>db.collection('labAccounts').doc(uid);
+ const nickRef=n=>db.collection('labNicks').doc(digest(normalizeNick(n)));
+ async function identity(idToken){
+  if(typeof idToken!=='string'||!idToken||idToken.length>10000)reject('unauthenticated');
+  let decoded;try{decoded=await auth.verifyIdToken(idToken);}catch{reject('unauthenticated');}
+  if(!decoded.uid||!Number.isSafeInteger(decoded.familyVersion))reject('unauthenticated');
+  return decoded;
+ }
+ async function requireActor(tx,actor,role){
+  const m=(await tx.get(member(actor.uid))).data();
+  if(!m||m.active!==true||m.version!==actor.familyVersion||(role&&m.role!==role))reject('forbidden');
+  return m;
+ }
+ async function invite(idToken,nick){
+  const actor=await identity(idToken),norm=normalizeNick(nick),uid=randomUUID(),code=randomBytes(32).toString('base64url'),expires=now()+INVITE_TTL;
+  await db.runTransaction(async tx=>{
+   await requireActor(tx,actor,'admin');
+   if((await tx.get(nickRef(norm))).exists)reject('nick-unavailable');
+   tx.create(nickRef(norm),{uid});
+   tx.create(member(uid),{active:false,role:'member',version:1,nick:norm});
+   tx.create(account(uid),{inviteDigest:digest(code),expires,credential:null,attempts:0,windowStart:0});
+  });
+  return {uid,code,expires};
+ }
+ async function activate(nick,code,password){
+  checkPassword(password);
+  if(typeof code!=='string'||!(/^[A-Za-z0-9_-]{43}$/).test(code))reject('activation-denied');
+  const nr=nickRef(nick),lookup=(await nr.get()).data();
+  if(!lookup)reject('activation-denied');
+  const uid=lookup.uid,initial=(await account(uid).get()).data(),proof=digest(code);
+  if(!initial||initial.expires<=now()||!eq(initial.inviteDigest,proof)||initial.credential)reject('activation-denied');
+  const credential=await makeHash(password);
+  await db.runTransaction(async tx=>{
+   const n=(await tx.get(nr)).data(),m=(await tx.get(member(uid))).data(),a=(await tx.get(account(uid))).data();
+   if(n?.uid!==uid||!m||m.active||m.role!=='member'||m.version!==1||!a||a.expires<=now()||!eq(a.inviteDigest,proof)||a.credential)reject('activation-denied');
+   tx.update(account(uid),{credential,inviteDigest:null,expires:0,attempts:0,windowStart:0});
+   tx.update(member(uid),{active:true});
+  });
+  return {uid,activated:true};
+ }
+ async function login(nick,password){
+  if(typeof password!=='string'||Buffer.byteLength(password)>128)reject('login-denied');
+  let nr;try{nr=nickRef(nick);}catch{reject('login-denied');}
+  const reservation=await db.runTransaction(async tx=>{
+   const n=(await tx.get(nr)).data();if(!n)return null;
+   const uid=n.uid,m=(await tx.get(member(uid))).data(),a=(await tx.get(account(uid))).data();
+   if(!m?.active||!a?.credential)return null;
+   const t=now(),sameWindow=t-a.windowStart<WINDOW&&t>=a.windowStart;
+   const count=sameWindow?a.attempts:0;
+   if(count>=ATTEMPTS)return null;
+   tx.update(account(uid),{attempts:count+1,windowStart:sameWindow?a.windowStart:t});
+   return {uid,version:m.version,credential:a.credential};
+  });
+  if(!reservation||!await matches(password,reservation.credential))reject('login-denied');
+  const m=(await member(reservation.uid).get()).data();
+  if(!m?.active||m.version!==reservation.version)reject('login-denied');
+  return auth.createCustomToken(reservation.uid,{familyVersion:reservation.version});
+ }
+ async function revoke(idToken,uid){
+  const actor=await identity(idToken);
+  if(typeof uid!=='string'||!(/^[a-f0-9-]{36}$/).test(uid))reject('invalid-uid');
+  return db.runTransaction(async tx=>{
+   await requireActor(tx,actor,'admin');
+   const m=(await tx.get(member(uid))).data();
+   if(!m||m.role!=='member')reject('forbidden');
+   if(!m.active&&m.version>1)return;
+   tx.update(member(uid),{active:false,version:m.version+1});
+  });
+ }
+ async function authorize(idToken,role){
+  const actor=await identity(idToken);
+  return db.runTransaction(async tx=>{
+   const m=await requireActor(tx,actor,role);
+   return {uid:actor.uid,role:m.role};
+  });
+ }
+ return {invite,activate,login,revoke,authorize,
+  // Test setup only; no route exposes these handles or the seeded admin.
+  fixture:{db,auth,member,account,nickRef},close:()=>deleteApp(app)};
+}
