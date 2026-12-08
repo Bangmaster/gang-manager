@@ -12,20 +12,20 @@ const key=r=>JSON.stringify([r.od,r.do,r.talia,r.karta]);
 const equalRows=(a,b)=>JSON.stringify(a.map(key).sort())===JSON.stringify(b.map(key).sort());
 const bytes=rs=>rs.reduce((n,r)=>n+recordBytes(r),0);
 const accepted=new Set(['created','duplicate']);
-const metaSize=s=>recordBytes({journal:s.journal,operations:s.operations});
+const metaSize=s=>recordBytes({journal:s.journal,operations:s.operations,frozen:s.frozen});
 const queueSize=s=>bytes(s.outbox.map(x=>x.record));
 const budgetUsed=s=>s.control.usedBytes+queueSize(s)+metaSize(s);
 function makeState({seasonId,seasonStart,data,enabled=true}){
  check(id(seasonId)&&Number.isSafeInteger(time(seasonStart))&&time(seasonStart)>0,'błędny sezon');
  const at=time(seasonStart);
- return {version:1,revision:0,seasonId,seasonStart:at,lastAt:at,collection:data?encodeSnapshot(data):null,active:null,headSequence:0,sourceComplete:true,journal:[],operations:[],outbox:[],records:[],control:{archiveSeasonId:seasonId,enabled,usedBytes:0},lastResult:null};
+ return {version:1,revision:0,seasonId,seasonStart:at,lastAt:at,collection:data?encodeSnapshot(data):null,active:null,headSequence:0,sourceComplete:true,journal:[],operations:[],frozen:[],outbox:[],records:[],control:{archiveSeasonId:seasonId,enabled,usedBytes:0},lastResult:null};
 }
 function view(s){
  const pending=s.outbox.filter(x=>x.record.seasonId===s.seasonId),journal=s.journal.filter(x=>x.seasonId===s.seasonId);
  const a=auditIntegration({seasonId:s.seasonId,seasonStart:s.seasonStart,now:s.lastAt,journal,headSequence:s.headSequence,sourceComplete:s.sourceComplete,records:s.records});
  // Even reverted actual edits make original eligibility unreliable; no inferred opportunities.
  if(journal.some(x=>x.phase==='closed'&&x.edited)){a.gaps.push({reason:'edited-round'});a.coverage='incomplete';a.usableForPriority=false;a.observed=[];a.observedRounds=0;}
- return {revision:s.revision,seasonId:s.seasonId,archiveSeasonId:s.control.archiveSeasonId,active:copy(s.active),headSequence:s.headSequence,journal:copy(journal),recordCount:s.records.length,recordBytes:s.control.usedBytes,outboxCount:s.outbox.length,pendingCurrent:pending.length,metadataBytes:metaSize(s),outboxBytes:queueSize(s),totalBytes:budgetUsed(s),warning:budgetUsed(s)>=WARN_BYTES,archiveRequired:s.control.archiveSeasonId!==s.seasonId,audit:a,lastResult:copy(s.lastResult)};
+ return {revision:s.revision,seasonId:s.seasonId,archiveSeasonId:s.control.archiveSeasonId,active:copy(s.active),headSequence:s.headSequence,journal:copy(journal),recordCount:s.records.length,recordBytes:s.control.usedBytes,outboxCount:s.outbox.length,pendingCurrent:pending.length,metadataBytes:metaSize(s),outboxBytes:queueSize(s),totalBytes:budgetUsed(s),warning:budgetUsed(s)>=WARN_BYTES,archiveRequired:s.control.archiveSeasonId!==s.seasonId,frozenSeasons:s.frozen.map(f=>({...f})),audit:a,lastResult:copy(s.lastResult)};
 }
 // This local serialized store models atomic domain state plus independent metadata, not a production transaction.
 // Journal failure falls back to domain success with a sticky incomplete flag. In production that flag itself
@@ -73,10 +73,13 @@ export function createLifecycleLab(initial){
   }
   return statuses;
  }
+ function seenEvent(n,eventId,phase){
+  return n.journal.some(x=>x.seasonId===n.seasonId&&x.eventId===eventId&&x.phase===phase)||n.operations.some(x=>x.events?.some(e=>e.seasonId===n.seasonId&&e.eventId===eventId&&e.phase===phase));
+ }
  function publication(n,receipt,at){
   check(receipt?.status==='committed'&&receipt.category==='ordinary'&&receipt.event?.phase==='published'&&receipt.event.seasonId===n.seasonId&&time(receipt.event.at)===at,'błędna publikacja');
   check(n.collection&&snapshotKey(encodeSnapshot(receipt.payload.before))===snapshotKey(n.collection),'zmieniona kolekcja');
-  check(!n.journal.some(x=>x.seasonId===n.seasonId&&x.eventId===receipt.event.eventId&&x.phase==='published'),'powtórzone ID rundy');
+  check(!seenEvent(n,receipt.event.eventId,'published'),'powtórzone ID rundy');
   const r=buildCommittedRecord(receipt);n.active={roundId:r.eventId,kind:r.kind,rows:copy(r.plans[r.selected]),confirmed:[],everConfirmed:false,edited:false};
   return {event:{seasonId:n.seasonId,eventId:r.eventId,phase:'published',at,kind:r.kind},record:r};
  }
@@ -120,12 +123,12 @@ export function createLifecycleLab(initial){
       check(action.receipt?.status==='committed'&&action.receipt.category==='ordinary'&&action.receipt.event?.phase==='scan'&&action.receipt.event.seasonId===n.seasonId&&time(action.receipt.event.at)===at,'błędny import');
       const r=buildCommittedRecord(action.receipt);
       if(n.collection&&snapshotKey(r.snapshot)===snapshotKey(n.collection))return reject('no-change','not-committed');
-      check(!n.journal.some(x=>x.seasonId===n.seasonId&&x.eventId===r.eventId&&x.phase==='scan'),'powtórzone ID skanu');
+      check(!seenEvent(n,r.eventId,'scan'),'powtórzone ID skanu');
       n.collection=r.snapshot;events.push({event:{seasonId:n.seasonId,eventId:r.eventId,phase:'scan',at},record:r});break;
      }
      case 'event':break; // synthetic successful EVENT-only operation; ordinary collection unchanged.
      case 'rollover':
-      check(id(action.newSeasonId)&&action.newSeasonId!==n.seasonId&&action.newSeasonId!==n.control.archiveSeasonId&&!n.journal.some(x=>x.seasonId===action.newSeasonId),'nieprawidłowy nowy sezon');
+      check(id(action.newSeasonId)&&action.newSeasonId!==n.seasonId&&action.newSeasonId!==n.control.archiveSeasonId&&!n.journal.some(x=>x.seasonId===action.newSeasonId)&&!n.frozen.some(x=>x.seasonId===action.newSeasonId),'nieprawidłowy nowy sezon');
       if(n.active)events.push(terminal(n,at));
       roll=action.newSeasonId;break;
      default:throw Error('nieznana operacja');
@@ -138,15 +141,20 @@ export function createLifecycleLab(initial){
     const journalOk=appendEvent(n,e.event,action.opId,e.edited,action.fault);
     statuses.push({id:e.record.recordId,status:!journalOk?'journal-gap':action.fault==='capture-unavailable'||action.fault==='crash-after-domain'?'capture-gap':queue(n,e.record)});
    }
-   if(n.operations.length<LAB_EVENT_COUNT){n.operations.push({opId:action.opId,revision:n.revision});if(metaSize(n)>LAB_META_BYTES){n.operations.pop();n.sourceComplete=false;}}
+   if(n.operations.length<LAB_EVENT_COUNT){n.operations.push({opId:action.opId,revision:n.revision,events:events.map(e=>e.event)});if(metaSize(n)>LAB_META_BYTES){n.operations.pop();n.sourceComplete=false;}}
    else n.sourceComplete=false;
    // Domain rollover is committed BEFORE any recorder IO. Old closures cannot be written afterwards.
-   if(roll){n.seasonId=roll;n.seasonStart=at;n.collection=null;n.active=null;n.headSequence=0;n.sourceComplete=true;}
+   if(roll){
+    const frozen={seasonId:n.seasonId,seasonStart:n.seasonStart,end:at,headSequence:n.headSequence,sourceComplete:n.sourceComplete};
+    n.frozen.push(frozen);let preserved=true;
+    if(n.frozen.length>LAB_EVENT_COUNT||metaSize(n)>LAB_META_BYTES){n.frozen.pop();preserved=false;}
+    n.seasonId=roll;n.seasonStart=at;n.collection=null;n.active=null;n.headSequence=0;n.sourceComplete=preserved;
+   }
    s=n;
    if(action.fault==='crash-after-domain'||action.fault==='lost-domain-ack'){
     n.lastResult={domainStatus:'unknown',recordStatus:'reconcile-required',statuses,revision:n.revision};return copy(n.lastResult);
    }
-   const flushed=await drain(n,{fault:action.fault,limit:3});
+   const flushed=events.length?await drain(n,{fault:action.fault,limit:3}):[];
    n.lastResult={domainStatus:'committed',recordStatus:statuses.length?'tracked':'out-of-scope',statuses,flushed,revision:n.revision};return copy(n.lastResult);
   });
  }
@@ -154,5 +162,12 @@ export function createLifecycleLab(initial){
  function recover({fault='none'}={}){return serial(async()=>{const flushed=await drain(s,{fault,limit:3});s.lastResult={domainStatus:'unchanged',recordStatus:'recovery',flushed,revision:s.revision};return copy(s.lastResult);});}
  // Simulated restart round-trips the state, not localStorage, Firestore, or user-supplied JSON.
  function restart(){return serial(()=>{s=copy(s);return view(s);});}
- return {dispatch,recover,restart,inspect:()=>view(s),checkpoint:()=>copy(s),reconcile:opId=>{const op=s.operations.find(x=>x.opId===opId);return op?{status:'committed',revision:op.revision}:{status:'unknown'};}};
+ function auditFrozen(seasonId){
+  const f=s.frozen.find(x=>x.seasonId===seasonId);
+  if(!f)return {seasonId,coverage:'incomplete',usableForPriority:false,observed:[],gaps:[{reason:'missing-frozen-metadata'}]};
+  const journal=s.journal.filter(x=>x.seasonId===seasonId),a=auditIntegration({...f,now:f.end,journal,records:s.records});
+  if(journal.some(x=>x.phase==='closed'&&x.edited)){a.gaps.push({reason:'edited-round'});a.coverage='incomplete';}
+  return {...a,usableForPriority:false,observed:[],historicalOnly:true};
+ }
+ return {dispatch,recover,restart,auditFrozen,inspect:()=>view(s),checkpoint:()=>copy(s),reconcile:opId=>{const op=s.operations.find(x=>x.opId===opId);return op?{status:'committed',revision:op.revision}:{status:'unknown'};}};
 }
