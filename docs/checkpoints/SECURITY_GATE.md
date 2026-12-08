@@ -1,0 +1,8 @@
+# FAMILY SECURITY GATE 1.0 — design checkpoint
+2026-12-08. Owner START approved architecture planning only. Main 83edebb50bc6a5b7111861c8d732be32f67a5187. Recorder LOCAL SAFE branch 6352023b2d0b4f7f24377c065c43ffa360162cd1 remains unchanged. TRUSTED RECEIPT integration deferred until security gate acceptance.
+
+## Proposed design (owner approval pending)
+- Individual stable UID accounts, Firebase Auth, roles and membership checked independently of UI; invite-only enrollment and new credentials, no legacy credential migration. Preserve nick-based UX where feasible. Managed authentication preferred where suitable; custom-token path requires secure server-side credential storage, throttling and verification.
+- Default deny and allowlist per collection and operation; server-only protected transactions, membership revocation, per-user confirmation and chat/presence ownership; admin-only sensitive data, backup and reset. Review whole-document read boundaries; separate private metadata. Protect notification endpoints and rotate credentials in separate approved change window.
+- Isolated Auth/Firestore emulator, synthetic accounts, no production secrets, no real data, deny tests across roles and legacy clients, existing module regression. Verify preview cannot use live database. Plan owner-approved backup, credential enrollment, version cutover, safe rollback without reopening access. Consider controlled maintenance window. No production changes, Firebase rules/data changes, code changes or MASTER_CONTEXT update during design.
+- Next: owner approval of account activation UX and emulator-only implementation on a new branch from current main. Preserve independent recorder branch. No paid infrastructure approved.
