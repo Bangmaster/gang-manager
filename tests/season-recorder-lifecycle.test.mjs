@@ -3,6 +3,7 @@ import assert from 'node:assert/strict';
 import {createLifecycleLab,LAB_OUTBOX_COUNT,LAB_OUTBOX_BYTES,LAB_META_BYTES} from '../src/seasonRecorderLifecycleLab.mjs';
 import {lifecycleFixture,runLifecycleScenario,START,SEASON,NEXT} from '../src/seasonRecorderLifecycleDemo.mjs';
 import {buildCancelRecord,recordBytes} from '../src/seasonRecorder.mjs';
+import {auditIntegration} from '../src/seasonRecorderIntegrationLab.mjs';
 import {validateRecord,buildSeasonExport,verifySeasonExport,STOP_BYTES} from '../src/seasonRecorderSafety.mjs';
 const f=lifecycleFixture();
 const fresh=()=>createLifecycleLab({seasonId:SEASON,seasonStart:START,data:f.data});
@@ -73,4 +74,30 @@ test('bounded queue overflow preserves domain operations, missing records neutra
 });
 test('journal mismatch and capture gap cannot be masked by later successful closed round',async()=>{
  const l=fresh();await publish(l,'capture-unavailable');await send(l,'close','close',f.at+1000);assert.equal(l.inspect().recordCount,1);assert.equal(l.inspect().audit.coverage,'incomplete');assert.equal(l.inspect().audit.observedRounds,0);
+});
+
+test('cancelled round does not poison valid closed history; missing, altered or double terminal fails closed',async()=>{
+ const l=fresh();await publish(l);await send(l,'cancel','cancel',f.at+1000);await send(l,'publish','pub2',f.at+2000,{receipt:f.publication('r2',f.at+2000)});await send(l,'close','close2',f.at+3000);
+ const s=l.checkpoint(),v=l.inspect(),args={seasonId:SEASON,seasonStart:START,now:s.lastAt,journal:s.journal,headSequence:s.headSequence,sourceComplete:true,records:s.records};
+ assert.equal(v.audit.coverage,'complete');assert.equal(v.audit.observedRounds,1);assert.equal(v.audit.observed[0].roundId,'r2');
+ const cancel=s.records.find(r=>r.phase==='cancelled');
+ assert.equal(auditIntegration({...args,records:s.records.filter(r=>r!==cancel)}).usableForPriority,false);
+ assert.equal(auditIntegration({...args,records:s.records.map(r=>r===cancel?{...r,confirmedSenders:[f.row.od]}:r)}).usableForPriority,false);
+ const close=s.records.find(r=>r.phase==='closed');
+ assert.equal(auditIntegration({...args,journal:[...args.journal,{seasonId:SEASON,eventId:'r0',phase:'closed',kind:'złote',at:Date.parse(close.at),sequence:5}],headSequence:5}).usableForPriority,false);
+ assert.equal(auditIntegration({...args,journal:[{...args.journal[0],at:f.at+2000},...args.journal.slice(1)]}).usableForPriority,false);
+});
+test('new ordinary commits do not automatically retry older denied outbox entries',async()=>{
+ const l=fresh();await publish(l,'permission');const r=await send(l,'close','close',f.at+1000);
+ assert.equal(r.flushed.length,1);assert.equal(r.flushed[0].status,'created');assert.equal(l.inspect().outboxCount,1);assert.equal(l.inspect().audit.coverage,'incomplete');
+ await l.recover();assert.equal(l.inspect().audit.coverage,'complete');
+});
+test('journal must not contain concurrent ordinary rounds or nonmonotonic events',async()=>{
+ const {lab}=await runLifecycleScenario('replace'),s=lab.checkpoint(),args={seasonId:SEASON,seasonStart:START,now:s.lastAt,journal:s.journal,headSequence:s.headSequence,sourceComplete:true,records:s.records};
+ const overlapping=[s.journal[0],{...s.journal[2],sequence:2},{...s.journal[1],sequence:3}];
+ assert.ok(auditIntegration({...args,journal:overlapping}).gaps.some(g=>g.reason==='overlapping-rounds'));
+});
+test('rollover after closed round preserves old complete evidence, never makes it active history',async()=>{
+ const {lab}=await runLifecycleScenario('normal'),before=lab.inspect();await send(lab,'rollover','roll',Date.UTC(2026,1,1),{newSeasonId:NEXT});const v=lab.inspect();
+ assert.equal(v.audit.coverage,'complete');assert.equal(v.audit.usableForPriority,false);assert.equal(v.headSequence,0);assert.equal(v.recordBytes,before.recordBytes);assert.equal(lab.auditFrozen(SEASON).coverage,'complete');assert.equal(lab.auditFrozen(SEASON).usableForPriority,false);
 });

@@ -3,7 +3,7 @@ import test,{after,beforeEach} from 'node:test';
 import assert from 'node:assert/strict';
 import {initializeApp,deleteApp} from 'firebase-admin/app';
 import {getFirestore} from 'firebase-admin/firestore';
-import {buildScanRecord,recordBytes} from '../src/seasonRecorder.mjs';
+import {buildScanRecord,buildCancelRecord,recordBytes} from '../src/seasonRecorder.mjs';
 import {persistRecord} from '../src/seasonRecorderSafety.mjs';
 import {createRecorderStore,ACTIVE_SEASON_PATH,RECORDER_CONTROL_PATH,RECORDER_COLLECTION} from '../src/seasonRecorderStore.mjs';
 const project='demo-family-recorder';
@@ -31,3 +31,13 @@ test('authoritative season overrides stale metadata and freezes unarchived seaso
 test('real transaction aborted after staged writes rolls back both documents',async()=>{const r=scan(),s=setup(db,fn=>db.runTransaction(async tx=>{await fn(tx);throw err('permission-denied');}));assert.equal((await save(s,r)).status,'failed');assert.equal((await rows()).length,0);assert.equal((await read(control)).usedBytes,0);assert.deepEqual(await read(main),mainData);});
 test('lost acknowledgement after real commit does not create second record',async()=>{let first=true;const r=scan(),s=setup(db,async fn=>{const out=await db.runTransaction(fn);if(first){first=false;throw err('unavailable');}return out;});const result=await save(s,r);assert.equal(result.status,'duplicate');assert.equal(result.attempts,2);assert.equal((await rows()).length,1);assert.equal((await read(control)).usedBytes,recordBytes(r));});
 test('missing control or authoritative season cannot create any document',async()=>{await control.delete();assert.equal((await save(setup(db),scan())).status,'control-unavailable');await control.set({enabled:true,usedBytes:0,archiveSeasonId:'current'});await season.delete();assert.equal((await save(setup(db),scan())).status,'control-unavailable');assert.equal((await rows()).length,0);});
+
+test('cancellation record atomic, idempotent and frozen after rollover in actual emulator',async()=>{
+ const r=buildCancelRecord({seasonId:'current',roundId:'r1',at:START+1000,kind:'złote',finalRows:[],confirmedSenders:[]});
+ const x=await Promise.all([save(setup(db),r),save(setup(db2),r)]);
+ assert.deepEqual(x.map(x=>x.status).sort(),['created','duplicate']);assert.equal((await rows()).length,1);assert.equal((await read(control)).usedBytes,recordBytes(r));
+ await season.set({aktywny:'next',rozpoczeto:START+2000,historia:[]});
+ assert.equal((await save(setup(db),r)).status,'duplicate');
+ const old=buildCancelRecord({seasonId:'current',roundId:'r2',at:START+1500,kind:'złote',finalRows:[],confirmedSenders:[]});
+ assert.equal((await save(setup(db),old)).status,'stale-season');assert.equal((await rows()).length,1);assert.deepEqual(await read(main),mainData);
+});

@@ -23,8 +23,6 @@ function makeState({seasonId,seasonStart,data,enabled=true}){
 function view(s){
  const pending=s.outbox.filter(x=>x.record.seasonId===s.seasonId),journal=s.journal.filter(x=>x.seasonId===s.seasonId);
  const a=auditIntegration({seasonId:s.seasonId,seasonStart:s.seasonStart,now:s.lastAt,journal,headSequence:s.headSequence,sourceComplete:s.sourceComplete,records:s.records});
- // Even reverted actual edits make original eligibility unreliable; no inferred opportunities.
- if(journal.some(x=>x.phase==='closed'&&x.edited)){a.gaps.push({reason:'edited-round'});a.coverage='incomplete';a.usableForPriority=false;a.observed=[];a.observedRounds=0;}
  return {revision:s.revision,seasonId:s.seasonId,archiveSeasonId:s.control.archiveSeasonId,active:copy(s.active),headSequence:s.headSequence,journal:copy(journal),recordCount:s.records.length,recordBytes:s.control.usedBytes,outboxCount:s.outbox.length,pendingCurrent:pending.length,metadataBytes:metaSize(s),outboxBytes:queueSize(s),totalBytes:budgetUsed(s),warning:budgetUsed(s)>=WARN_BYTES,archiveRequired:s.control.archiveSeasonId!==s.seasonId,frozenSeasons:s.frozen.map(f=>({...f})),audit:a,lastResult:copy(s.lastResult)};
 }
 // This local serialized store models atomic domain state plus independent metadata, not a production transaction.
@@ -50,12 +48,13 @@ export function createLifecycleLab(initial){
   n.outbox.push({record:copy(record),lastStatus:'pending'});
   return 'pending';
  }
- async function drain(n,{fault='none',limit=3}={}){
+ async function drain(n,{fault='none',limit=3,ids=null}={}){
   const statuses=[];let attempted=0;
   // Old pending entries remain visible/frozen; do not retry into a new season.
   for(const item of [...n.outbox]){
    if(attempted>=limit)break;
    const r=item.record;
+   if(ids&&!ids.has(r.recordId))continue;
    if(r.seasonId!==n.seasonId){item.lastStatus='stale-season';continue;}
    attempted++;
    const store={transact:async fn=>{
@@ -154,7 +153,9 @@ export function createLifecycleLab(initial){
    if(action.fault==='crash-after-domain'||action.fault==='lost-domain-ack'){
     n.lastResult={domainStatus:'unknown',recordStatus:'reconcile-required',statuses,revision:n.revision};return copy(n.lastResult);
    }
-   const flushed=events.length?await drain(n,{fault:action.fault,limit:3}):[];
+   let flushed=[];
+   try{if(events.length)flushed=await drain(n,{fault:action.fault,limit:3,ids:new Set(statuses.filter(x=>x.status==='pending').map(x=>x.id))});}
+   catch{flushed=[{status:'failed'}];}
    n.lastResult={domainStatus:'committed',recordStatus:statuses.length?'tracked':'out-of-scope',statuses,flushed,revision:n.revision};return copy(n.lastResult);
   });
  }
@@ -166,7 +167,6 @@ export function createLifecycleLab(initial){
   const f=s.frozen.find(x=>x.seasonId===seasonId);
   if(!f)return {seasonId,coverage:'incomplete',usableForPriority:false,observed:[],gaps:[{reason:'missing-frozen-metadata'}]};
   const journal=s.journal.filter(x=>x.seasonId===seasonId),a=auditIntegration({...f,now:f.end,journal,records:s.records});
-  if(journal.some(x=>x.phase==='closed'&&x.edited)){a.gaps.push({reason:'edited-round'});a.coverage='incomplete';}
   return {...a,usableForPriority:false,observed:[],historicalOnly:true};
  }
  return {dispatch,recover,restart,auditFrozen,inspect:()=>view(s),checkpoint:()=>copy(s),reconcile:opId=>{const op=s.operations.find(x=>x.opId===opId);return op?{status:'committed',revision:op.revision}:{status:'unknown'};}};

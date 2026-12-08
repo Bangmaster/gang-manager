@@ -65,20 +65,26 @@ export function auditIntegration({seasonId,seasonStart,now,journal,headSequence,
    check(Number.isSafeInteger(raw.sequence)&&raw.sequence>=1&&raw.sequence<=headSequence&&!seenSeq.has(raw.sequence),'błędna sekwencja');
    check(!expected.has(key(e)),'powtórzone zdarzenie');
   }catch{gaps.push({reason:'invalid-journal-entry'});continue;}
+  if(raw.edited!==undefined&&(typeof raw.edited!=='boolean'||!['closed','cancelled'].includes(e.phase)))gaps.push({reason:'invalid-edit-marker',eventId:e.eventId});
+  if(raw.edited===true&&e.phase==='closed')gaps.push({reason:'edited-round',eventId:e.eventId});
   seenSeq.add(raw.sequence);expected.set(key(e),{...e,sequence:raw.sequence});
  }
  if(seenSeq.size!==headSequence)gaps.push({reason:'journal-sequence'});
  const ordered=[...expected.values()].sort((a,b)=>a.sequence-b.sequence);
+ let activeRound=null,lastAt=time(seasonStart);
  for(const e of ordered){
+  if(e.at<lastAt)gaps.push({reason:'nonmonotonic-journal-time',eventId:e.eventId});
+  lastAt=e.at;
   if(e.phase==='scan')continue;
   const prev=rounds.get(e.eventId);
   if(e.phase==='published'){
    if(prev){gaps.push({reason:'duplicate-publication',eventId:e.eventId});continue;}
+   if(activeRound!==null)gaps.push({reason:'overlapping-rounds',eventId:e.eventId});
+   activeRound=e.eventId;
    rounds.set(e.eventId,{seasonId,roundId:e.eventId,kind:e.kind,at:e.at,status:'open'});
-  }else if(!prev||prev.status!=='open'||prev.kind!==e.kind||e.at<prev.at){
+  }else if(!prev||prev.status!=='open'||prev.kind!==e.kind||e.at<prev.at||activeRound!==e.eventId){
    gaps.push({reason:'invalid-lifecycle',eventId:e.eventId});
-  }else if(e.phase==='closed')prev.status='closed';
-  else prev.status='cancelled';
+  }else {prev.status=e.phase==='closed'?'closed':'cancelled';activeRound=null;}
  }
  const actual=new Map(),valid=[];
  for(const raw of records){
