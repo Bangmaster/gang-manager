@@ -123,9 +123,15 @@ export function buildCloseRecord({seasonId,roundId,at,kind,finalRows,confirmedSe
  check(confirmedSenders.every(n=>donors.has(n))&&new Set(confirmedSenders).size===confirmedSenders.length,'błędne potwierdzenia');
  return bounded({...identity(seasonId,roundId,'closed',at),kind,rows,confirmedSenders:[...confirmedSenders].sort(),confirmationEvidence:'sender-declaration-only'});
 }
+// Immutable cancellation of an ordinary published round; no sender declarations allowed.
+export function buildCancelRecord({seasonId,roundId,at,kind,finalRows,confirmedSenders}){
+ check(Array.isArray(confirmedSenders)&&confirmedSenders.length===0,'anulowanie po potwierdzeniu niedozwolone');
+ const closed=buildCloseRecord({seasonId,roundId,at,kind,finalRows,confirmedSenders});
+ return bounded({...identity(seasonId,roundId,'cancelled',at),kind,rows:closed.rows,confirmedSenders:[],cancellationEvidence:'no-current-sender-declarations'});
+}
 // Storage adapter must apply this decision atomically. No IO in core.
 export function recordDecision(existing,incoming){
- check(obj(incoming)&&incoming.type==='family-season-recorder'&&incoming.version===RECORDER_VERSION&&['published','scan','closed'].includes(incoming.phase),'błędny rekord');
+ check(obj(incoming)&&incoming.type==='family-season-recorder'&&incoming.version===RECORDER_VERSION&&['published','scan','closed','cancelled'].includes(incoming.phase),'błędny rekord');
  const expected=identity(incoming.seasonId,incoming.eventId,incoming.phase,incoming.at);
  check(incoming.recordId===expected.recordId&&incoming.at===expected.at,'błędna tożsamość rekordu');
  bounded(incoming);

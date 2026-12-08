@@ -59,9 +59,9 @@ test('offline attempts bounded; domain success remains; same original receipt ca
  const s=store({},'unavailable'),r=await run(s,receipt(pub));assert.equal(r.domainStatus,'committed');assert.equal(r.recordStatus,'pending');assert.equal(s.calls(),3);
  assert.equal((await run(store(),receipt(pub))).recordStatus,'created');
 });
-test('unsupported committed cancellation is visible and never classified as closure',async()=>{
+test('malformed committed cancellation is visible and never classified as closure',async()=>{
  const s=store(),r=receipt(pub);r.event={...r.event,phase:'cancelled'};const out=await run(s,r);
- assert.equal(out.recordStatus,'unsupported');assert.equal(out.needsReview,true);assert.equal(s.calls(),0);
+ assert.equal(out.recordStatus,'invalid');assert.equal(out.needsReview,true);assert.equal(s.calls(),0);
 });
 test('no exchanges in final days: real journal complete, no artificial daily gaps',()=>{
  const rs=[scan,pub,close],a=audit(rs,journal(rs));assert.equal(a.coverage,'complete');assert.equal(a.observedRounds,1);assert.equal(a.usableForPriority,true);assert.deepEqual(a.gaps,[]);

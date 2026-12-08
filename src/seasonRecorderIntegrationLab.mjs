@@ -1,7 +1,7 @@
 // INTEGRATION CORE 1.0 — reference contract, synthetic data only.
 // No app imports, Firebase SDK, storage bootstrap, UI, or production authentication.
 // A trusted domain adapter must supply receipts AFTER commit; a boolean is not proof in production.
-import {buildRoundRecord,buildScanRecord,buildCloseRecord,recordDecision} from './seasonRecorder.mjs';
+import {buildRoundRecord,buildScanRecord,buildCloseRecord,buildCancelRecord,recordDecision} from './seasonRecorder.mjs';
 import {persistRecord,validateRecord,auditSeason} from './seasonRecorderSafety.mjs';
 const check=(v,m)=>{if(!v)throw Error('Integration LAB: '+m);};
 const id=x=>typeof x==='string'&&x.trim().length>0&&x.length<=200;
@@ -28,7 +28,8 @@ export function buildCommittedRecord(receipt){
  }
  if(e.phase==='scan')return buildScanRecord({seasonId:e.seasonId,scanId:e.eventId,at:e.at,data:p.after});
  if(e.phase==='closed')return buildCloseRecord({seasonId:e.seasonId,roundId:e.eventId,at:e.at,kind:e.kind,finalRows:p.finalRows,confirmedSenders:p.confirmedSenders});
- throw Error('Integration LAB: anulowanie wymaga odrębnego schematu');
+ if(e.phase==='cancelled')return buildCancelRecord({seasonId:e.seasonId,roundId:e.eventId,at:e.at,kind:e.kind,finalRows:p.finalRows,confirmedSenders:p.confirmedSenders});
+ throw Error('Integration LAB: nieobsługiwana faza');
 }
 // Deliberately separate result from ordinary domain operation. Never invoke domain writes,
 // throw a recorder error into the domain result, or reconstruct a committed event from a new UI snapshot.
@@ -37,7 +38,7 @@ export async function integrateCommittedEvent({receipt,store,now}={}){
  if(domainStatus!=='committed')return {domainStatus,recordStatus:'not-attempted',needsReview:domainStatus==='unknown'};
  if(receipt.category==='event')return {domainStatus,recordStatus:'out-of-scope',needsReview:false};
  let record;
- try{record=buildCommittedRecord(receipt);}catch(e){return {domainStatus,recordStatus:receipt?.event?.phase==='cancelled'?'unsupported':'invalid',needsReview:true,reason:e.message};}
+ try{record=buildCommittedRecord(receipt);}catch(e){return {domainStatus,recordStatus:'invalid',needsReview:true,reason:e.message};}
  try{
   const result=await persistRecord(store,record,{now,maxAttempts:3});
   return {domainStatus,recordId:record.recordId,recordStatus:result.status,needsReview:!saved.has(result.status),attempts:result.attempts};
@@ -47,7 +48,7 @@ export async function integrateCommittedEvent({receipt,store,now}={}){
 // A trusted source must provide the exhaustive season-start journal and independently read head.
 // sourceComplete is an explicit contract, NOT proof from an untrusted client or the last 50 rounds.
 // No assumed daily schedule; days without a publication are not gaps.
-// Cancelled records are not yet supported; fail closed rather than treating them as missed chances.
+// Cancelled rounds require independent publication and cancellation evidence, never count as missed chances.
 export function auditIntegration({seasonId,seasonStart,now,journal,headSequence,sourceComplete=false,records}={}){
  const gaps=[];
  const bad=reason=>({seasonId,coverage:'incomplete',usableForPriority:false,observed:[],gaps:[{reason}]});
@@ -77,7 +78,7 @@ export function auditIntegration({seasonId,seasonStart,now,journal,headSequence,
   }else if(!prev||prev.status!=='open'||prev.kind!==e.kind||e.at<prev.at){
    gaps.push({reason:'invalid-lifecycle',eventId:e.eventId});
   }else if(e.phase==='closed')prev.status='closed';
-  else {prev.status='cancelled';gaps.push({reason:'unsupported-cancellation',eventId:e.eventId});}
+  else prev.status='cancelled';
  }
  const actual=new Map(),valid=[];
  for(const raw of records){
@@ -95,7 +96,7 @@ export function auditIntegration({seasonId,seasonStart,now,journal,headSequence,
  }
  for(const [k,e] of expected)if(!actual.has(k))gaps.push({reason:'missing-record',eventId:e.eventId,phase:e.phase});
  let audit;
- try{audit=auditSeason({seasonId,seasonStart,now,records:valid,expectedRounds:[...rounds.values()].filter(r=>r.status!=='cancelled'),complete:gaps.length===0});}
+ try{audit=auditSeason({seasonId,seasonStart,now,records:valid,expectedRounds:[...rounds.values()],complete:gaps.length===0});}
  catch{return bad('audit-error');}
  const allGaps=[...gaps,...audit.gaps];
  const complete=allGaps.length===0&&audit.coverage==='complete';

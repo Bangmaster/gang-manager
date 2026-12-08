@@ -1,5 +1,5 @@
 // FAMILY RECORDER SAFETY v1. Storage-agnostic, no production IO.
-import {buildRoundRecord,buildScanRecord,buildCloseRecord,decodeSnapshot,recordBytes,recordDecision} from './seasonRecorder.mjs';
+import {buildRoundRecord,buildScanRecord,buildCloseRecord,buildCancelRecord,decodeSnapshot,recordBytes,recordDecision} from './seasonRecorder.mjs';
 export const WARN_BYTES=8*1024*1024;
 export const STOP_BYTES=10*1024*1024;
 const check=(v,m)=>{if(!v)throw Error('Recorder safety: '+m);};
@@ -30,6 +30,8 @@ export function validateRecord(r){
  }else if(r.phase==='scan'){
   out=buildScanRecord({seasonId:r.seasonId,scanId:r.eventId,at:r.at,data:decodeSnapshot(r.snapshot)});
   out.snapshot=clone(r.snapshot);
+ }else if(r.phase==='cancelled'){
+  out=buildCancelRecord({seasonId:r.seasonId,roundId:r.eventId,at:r.at,kind:r.kind,finalRows:r.rows,confirmedSenders:r.confirmedSenders});
  }else{
   out=buildCloseRecord({seasonId:r.seasonId,roundId:r.eventId,at:r.at,kind:r.kind,finalRows:r.rows,confirmedSenders:r.confirmedSenders});
  }
@@ -97,16 +99,18 @@ export function auditSeason({seasonId,seasonStart,now,records,expectedRounds=[],
   if(byId.has(r.recordId)&&!same(byId.get(r.recordId),r))conflicts.add(r.recordId);
   else byId.set(r.recordId,r);
  }
- const published=new Map(),closed=new Map(),manifest=new Map();
- for(const r of byId.values()){if(conflicts.has(r.recordId))continue;if(r.phase==='published')published.set(r.eventId,r);if(r.phase==='closed')closed.set(r.eventId,r);}
+ const published=new Map(),closed=new Map(),cancelled=new Map(),manifest=new Map();
+ for(const r of byId.values()){if(conflicts.has(r.recordId))continue;if(r.phase==='published')published.set(r.eventId,r);if(r.phase==='closed')closed.set(r.eventId,r);if(r.phase==='cancelled')cancelled.set(r.eventId,r);}
  for(const e of expectedRounds){
-  check(plain(e)&&e.seasonId===seasonId&&id(e.roundId)&&kindOk(e.kind)&&['open','closed'].includes(e.status)&&time(e.at)>=w.start&&time(e.at)<=w.end&&!manifest.has(e.roundId),'błędny manifest sezonu');
+  check(plain(e)&&e.seasonId===seasonId&&id(e.roundId)&&kindOk(e.kind)&&['open','closed','cancelled'].includes(e.status)&&time(e.at)>=w.start&&time(e.at)<=w.end&&!manifest.has(e.roundId),'błędny manifest sezonu');
   manifest.set(e.roundId,e);
  }
  const ordered=[...manifest.values()].sort((a,b)=>time(a.at)-time(b.at)||a.roundId.localeCompare(b.roundId));
  for(const e of ordered){
-  const p=published.get(e.roundId),c=closed.get(e.roundId);
+  const p=published.get(e.roundId),c=closed.get(e.roundId),x=cancelled.get(e.roundId);
   if(!p||p.kind!==e.kind||time(p.at)!==time(e.at)){gaps.push({roundId:e.roundId,kind:e.kind,reason:'missing-or-mismatched-publication'});continue;}
+  if(e.status==='cancelled'){if(c||!x||x.kind!==p.kind||time(x.at)<time(p.at))gaps.push({roundId:e.roundId,kind:e.kind,reason:'missing-or-mismatched-cancellation'});continue;}
+  if(x){gaps.push({roundId:e.roundId,kind:e.kind,reason:'unexpected-cancellation'});continue;}
   if(e.status==='open'){if(c)gaps.push({roundId:e.roundId,kind:e.kind,reason:'unexpected-closure'});continue;}
   if(!c||c.kind!==p.kind||time(c.at)<time(p.at)){gaps.push({roundId:e.roundId,kind:e.kind,reason:'missing-or-mismatched-closure'});continue;}
   // If the actual plan was edited after publication, original eligibility is not authoritative for it.
@@ -118,7 +122,7 @@ export function auditSeason({seasonId,seasonStart,now,records,expectedRounds=[],
   const eligible=new Set(p.eligible);
   observed.push({roundId:e.roundId,kind:e.kind,at:p.at,eligible:[...eligible],assigned:[...assigned],declaredRecipients:[...declared],skipped:[...eligible].filter(x=>!assigned.has(x)),unconfirmedAssigned:[...assigned].filter(x=>!declared.has(x))});
  }
- for(const r of [...published.values(),...closed.values()])if(!manifest.has(r.eventId))gaps.push({roundId:r.eventId,kind:r.kind,reason:'not-in-manifest',phase:r.phase});
+ for(const r of [...published.values(),...closed.values(),...cancelled.values()])if(!manifest.has(r.eventId))gaps.push({roundId:r.eventId,kind:r.kind,reason:'not-in-manifest',phase:r.phase});
  // Missing, conflicting or unknown evidence cannot become an actionable fairness signal.
  const coverage=complete&&!gaps.length&&!invalid.length&&!conflicts.size?'complete':'incomplete';
  return {seasonId,coverage,ignoredOtherSeason,invalid,conflicts:[...conflicts],gaps,observed,usableForPriority:coverage==='complete'};
