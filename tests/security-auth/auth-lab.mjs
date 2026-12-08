@@ -14,6 +14,7 @@ import {projectBattleCore} from './battle-projection.mjs';
 import {projectGangCore,seasonId} from './gang-projection.mjs';
 import {projectUtilityCore} from './utility-projection.mjs';
 import {projectDiagnosticCore,accountStatus} from './diagnostic-projection.mjs';
+import {projectNotificationCore} from './notification-projection.mjs';
 const derive=promisify(scrypt);
 export const PROJECT='demo-family-auth';
 export const ATTEMPTS=5,WINDOW=15*60*1000,INVITE_TTL=24*60*60*1000;
@@ -476,6 +477,33 @@ export function createAuthLab({now=Date.now}={}){
    return accountStatus(uid,m,a,now());
   });
  }
+ // Historical notifications, no registration, provider delivery or token cleanup.
+ const notificationSource=db.doc('labNotificationSource/current');
+ const notificationRefs=[db.doc('familyStaff/notificationDiagnosticsCore'),db.doc('familyStaff/notificationHistoryCore'),db.doc('labNotificationPrivate/current')];
+ async function stageNotificationCore({data,expectedRevision}){
+  if(!Number.isSafeInteger(expectedRevision)||expectedRevision<0||expectedRevision===Number.MAX_SAFE_INTEGER)reject('invalid-revision');
+  const p=projectNotificationCore(data),revision=expectedRevision+1;
+  const source={revision,data},views=[{revision,...p.diagnostics},{revision,...p.history},{revision,data:p.private}];
+  for(const d of [source,...views])checkProjectionSize(d);
+  return db.runTransaction(async tx=>{
+   const old=(await tx.get(notificationSource)).data();
+   if((old?.revision??0)!==expectedRevision)reject('stale-projection');
+   tx.set(notificationSource,source);
+   for(let i=0;i<views.length;i++)tx.set(notificationRefs[i],views[i]);
+   return revision;
+  });
+ }
+ async function readNotificationCore(idToken){
+  const actor=await identity(idToken);
+  return db.runTransaction(async tx=>{
+   const m=await requireActor(tx,actor);
+   if(!['admin','deputy'].includes(m.role))reject('forbidden');
+   const views=[];
+   for(const ref of notificationRefs.slice(0,2))views.push((await tx.get(ref)).data());
+   if(views.some(v=>!v)||!Number.isSafeInteger(views[0].revision)||views[0].revision<1||views.some(v=>v.revision!==views[0].revision||!Array.isArray(v.rows)))reject('projection-unavailable');
+   return {diagnostics:views[0],history:views[1]};
+  });
+ }
  async function sessionProfile(idToken){
   const actor=await identity(idToken);
   return db.runTransaction(async tx=>{
@@ -491,7 +519,7 @@ export function createAuthLab({now=Date.now}={}){
    return {uid:actor.uid,role:m.role};
   });
  }
- return {invite,activate,login,revoke,authorize,reissue,recoverOwner,invalidateSessions,checkOperation,confirmExchange,reserveProvider,uploadCommand,sessionProfile,readCollectionCore,readExchangeCore,readBattleCore,readGangCore,readUtilityCore,readDiagnosticCore,readAccountStatus,
+ return {invite,activate,login,revoke,authorize,reissue,recoverOwner,invalidateSessions,checkOperation,confirmExchange,reserveProvider,uploadCommand,sessionProfile,readCollectionCore,readExchangeCore,readBattleCore,readGangCore,readUtilityCore,readDiagnosticCore,readAccountStatus,readNotificationCore,
   // Test setup only; no route exposes these handles or the seeded admin.
-  fixture:{db,auth,member,account,nickRef,bootstrapOwner,stageCollectionCore,stageExchangeCore,stageBattleCore,stageGangCore,stageUtilityCore,stageDiagnosticCore},close:()=>deleteApp(app)};
+  fixture:{db,auth,member,account,nickRef,bootstrapOwner,stageCollectionCore,stageExchangeCore,stageBattleCore,stageGangCore,stageUtilityCore,stageDiagnosticCore,stageNotificationCore},close:()=>deleteApp(app)};
 }

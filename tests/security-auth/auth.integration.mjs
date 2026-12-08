@@ -1069,3 +1069,86 @@ test('SECURE DATA 1.5 sanitized legacy device diagnostics and owner-only live ac
   });
  }finally{await lab.close();}
 });
+
+test('SECURE DATA 1.6 private FCM exports, bounded staff diagnostics and notification history',async t=>{
+ const {projectNotificationCore}=await import('./notification-projection.mjs');
+ const clone=v=>JSON.parse(JSON.stringify(v));
+ const id=n=>String(n).padStart(20,'0');
+ const token={token:'synthetic-fcm-not-a-real-token',nick:'Former Demo',fingerprint:'abcdef01',timestamp:0,userAgent:'Synthetic private agent'};
+ const diag=(n,zdarzenie,dane)=>({id:id(n),data:{nick:'Former Demo',zdarzenie,dane,timestamp:n,userAgent:'Synthetic private agent',platforma:'mobile'}});
+ const history=Array.from({length:23},(_,n)=>({id:id(n),data:{title:'Demo '+n,body:'Synthetic notification',timestamp:{seconds:1760000000,nanoseconds:n===21?22:n},sent:n,failed:0}})).reverse();
+ const data={tokens:[{id:'demo_a',data:token},{id:'demo_b',data:token}],diagnostics:[...Array.from({length:51},(_,n)=>diag(n,'REJESTRACJA_OK',{})),diag(51,'TOKEN_POBRANY',{tokenPrefix:'synthetic-private-prefix'}),diag(52,'BŁĄD_REJESTRACJI',{error:'Synthetic private error'}),diag(53,'PERMISSION',{permission:'denied'})],history};
+ const lab=createAuthLab(),{db,auth,member,stageNotificationCore}=lab.fixture;
+ try{
+  await t.test('preserve complete source and duplicate registrations, exact timestamp precision, deterministic bounded views',()=>{
+   const before=clone(data),p=projectNotificationCore(data);
+   assert.deepEqual(p.private,data);assert.deepEqual(data,before);
+   assert.equal(p.diagnostics.rows.length,50);assert.equal(p.history.rows.length,20);
+   assert.deepEqual(p.history.rows.slice(0,2).map(x=>x.id),[id(22),id(21)]);
+   assert.equal(p.history.rows.at(-1).id,id(3));assert.equal(p.history.rows[0].data.timestamp.nanoseconds,22);
+   assert.equal(p.history.rows[0].data.failed,0);
+  });
+  await t.test('staff views omit token records, prefixes, UA, fingerprint, URL and raw errors',()=>{
+   const p=projectNotificationCore(data),serialized=JSON.stringify([p.diagnostics,p.history]);
+   for(const secret of ['synthetic-fcm-not-a-real-token','abcdef01','Synthetic private agent','synthetic-private-prefix','Synthetic private error'])assert.ok(!serialized.includes(secret));
+   assert.deepEqual(p.diagnostics.rows[0],{nick:'Former Demo',zdarzenie:'PERMISSION',timestamp:53,platforma:'mobile',permission:'denied'});
+   assert.ok(p.diagnostics.rows.every(x=>!Object.hasOwn(x,'dane')));
+   const sw=projectNotificationCore({...data,diagnostics:[diag(1,'SW_AKTYWNY',{activeScriptURL:'https://demo.invalid/private'})]});
+   assert.ok(!JSON.stringify(sw.diagnostics).includes('demo.invalid'));
+  });
+  await t.test('empty exports remain empty; malformed, unknown fields and duplicate document IDs reject',()=>{
+   assert.deepEqual(projectNotificationCore({tokens:[],diagnostics:[],history:[]}),{private:{tokens:[],diagnostics:[],history:[]},diagnostics:{provenance:'legacy-unverified',rows:[]},history:{provenance:'legacy-unverified',rows:[]}});
+   for(const mutate of [x=>x.tokens[0].data.extra='secret',x=>x.tokens[0].data.token='',x=>x.tokens.push(x.tokens[0]),x=>x.diagnostics[0].data.dane.secret='x',x=>x.diagnostics[0].data.zdarzenie='unknown',x=>x.history[0].data.timestamp.nanoseconds=1e9,x=>x.history[0].data.sent=-1,x=>x.history[0].data.token='x',x=>x.history.push(x.history[0]),x=>x.history=null]){
+    const broken=clone(data);mutate(broken);const before=clone(broken);
+    assert.throws(()=>projectNotificationCore(broken),/notification-schema-review/);assert.deepEqual(broken,before);
+   }
+  });
+  const actors=['notif-data-admin','notif-data-deputy','notif-data-member'],tokens=[];
+  for(const [i,role] of ['admin','deputy','member'].entries()){
+   await member(actors[i]).set({active:true,role,version:1,nick:'synthetic '+role});
+   tokens.push(await exchange(await auth.createCustomToken(actors[i],{familyVersion:1})));
+  }
+  await t.test('missing views fail closed, atomic staging preserves private export',async()=>{
+   await assert.rejects(lab.readNotificationCore(tokens[0]),/projection-unavailable/);
+   assert.equal(await stageNotificationCore({data,expectedRevision:0}),1);
+   const p=projectNotificationCore(data);
+   assert.deepEqual(await lab.readNotificationCore(tokens[0]),{diagnostics:{revision:1,...p.diagnostics},history:{revision:1,...p.history}});
+   assert.deepEqual((await db.doc('labNotificationSource/current').get()).data(),{revision:1,data});
+   assert.deepEqual((await db.doc('labNotificationPrivate/current').get()).data(),{revision:1,data:p.private});
+  });
+  await t.test('staff only for new views, private token exports denied even owner, no client writes',async()=>{
+   for(const [i,token] of tokens.entries()){
+    for(const path of ['familyStaff/notificationDiagnosticsCore','familyStaff/notificationHistoryCore']){
+     assert.equal(await request(path,token),i<2?200:403);assert.equal(await request(path,token,'PATCH'),403);
+    }
+    for(const path of ['labNotificationSource/current','labNotificationPrivate/current','fcm_tokens/demo_a','fcm_logi/'+id(0),'powiadomienia/'+id(0)]){
+     assert.equal(await request(path,token),403);assert.equal(await request(path,token,'PATCH'),403);
+    }
+    if(i<2)assert.equal((await lab.readNotificationCore(token)).history.rows.length,20);
+    else await assert.rejects(lab.readNotificationCore(token),/forbidden/);
+   }
+   assert.equal(await request('familyStaff/notificationHistoryCore',null),403);
+  });
+  await t.test('invalid export cannot partially replace projections; concurrent revisions one winner',async()=>{
+   await assert.rejects(stageNotificationCore({data:{...data,history:null},expectedRevision:1}),/notification-schema-review/);
+   assert.equal((await lab.readNotificationCore(tokens[0])).history.revision,1);
+   const options=[{tokens:[],diagnostics:[],history:[]},{...data,tokens:[]}];
+   const results=await Promise.allSettled(options.map(data=>stageNotificationCore({data,expectedRevision:1})));
+   assert.equal(results.filter(x=>x.status==='fulfilled').length,1);
+   assert.equal(results.filter(x=>x.status==='rejected'&&/stale-projection/.test(x.reason.message)).length,1);
+   const stored=(await db.doc('labNotificationSource/current').get()).data(),p=projectNotificationCore(stored.data);
+   assert.deepEqual(await lab.readNotificationCore(tokens[0]),{diagnostics:{revision:2,...p.diagnostics},history:{revision:2,...p.history}});
+   assert.deepEqual((await db.doc('labNotificationPrivate/current').get()).data(),{revision:2,data:p.private});
+  });
+  await t.test('mixed revision, stale staff role and revoked session fail closed',async()=>{
+   await db.doc('familyStaff/notificationHistoryCore').update({revision:99});
+   await assert.rejects(lab.readNotificationCore(tokens[0]),/projection-unavailable/);
+   await member(actors[1]).update({role:'member',version:2});
+   await assert.rejects(lab.readNotificationCore(tokens[1]),/forbidden/);
+   assert.equal(await request('familyStaff/notificationDiagnosticsCore',tokens[1]),403);
+   await member(actors[0]).update({active:false});
+   await assert.rejects(lab.readNotificationCore(tokens[0]),/forbidden/);
+   assert.equal(await request('familyStaff/notificationHistoryCore',tokens[0]),403);
+  });
+ }finally{await lab.close();}
+});
