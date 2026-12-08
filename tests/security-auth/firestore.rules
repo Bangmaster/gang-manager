@@ -35,7 +35,7 @@ service cloud.firestore {
    allow get: if staff() && id.matches('^[A-Za-z0-9_-]{1,128}$');
   }
   match /familyOwner/{id} {
-   allow get: if owner() && id in ['exchangeAudit','historyAudit','backupIndex','accountStatus','exchangeAuditCore','historyAuditCore'];
+   allow get: if owner() && id in ['exchangeAudit','historyAudit','backupIndex','accountStatus','exchangeAuditCore','historyAuditCore','backupIndexCore'];
   }
   // Direct backup access owner only; never client restore/delete/create.
   match /familyBackups/{id} { allow get: if owner(); }

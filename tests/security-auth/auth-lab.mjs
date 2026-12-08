@@ -15,6 +15,7 @@ import {projectGangCore,seasonId} from './gang-projection.mjs';
 import {projectUtilityCore} from './utility-projection.mjs';
 import {projectDiagnosticCore,accountStatus} from './diagnostic-projection.mjs';
 import {projectNotificationCore} from './notification-projection.mjs';
+import {projectBackupCore,inspectFullBackup,inspectGangBackup} from './backup-projection.mjs';
 const derive=promisify(scrypt);
 export const PROJECT='demo-family-auth';
 export const ATTEMPTS=5,WINDOW=15*60*1000,INVITE_TTL=24*60*60*1000;
@@ -504,6 +505,48 @@ export function createAuthLab({now=Date.now}={}){
    return {diagnostics:views[0],history:views[1]};
   });
  }
+ // Historical backup inventory and server-only read. Never restore or delete here.
+ const backupSource=db.doc('labBackupSource/current'),backupIndex=db.doc('familyOwner/backupIndexCore');
+ const backupContent=id=>db.doc('labBackupContent/'+id);
+ async function stageBackupCore({rows,expectedRevision}){
+  if(!Number.isSafeInteger(expectedRevision)||expectedRevision<0||expectedRevision===Number.MAX_SAFE_INTEGER)reject('invalid-revision');
+  const p=projectBackupCore(rows),revision=expectedRevision+1;
+  if(p.contents.length>100)reject('projection-size-review');
+  const source={revision,rows:p.raw},index={revision,entries:p.index,cleanupCandidates:p.cleanupCandidates};
+  const contents=p.contents.map(c=>({revision,...c}));
+  for(const d of [source,index,...contents])checkProjectionSize(d);
+  return db.runTransaction(async tx=>{
+   const old=(await tx.get(backupSource)).data();
+   if((old?.revision??0)!==expectedRevision)reject('stale-projection');
+   tx.set(backupSource,source);tx.set(backupIndex,index);
+   for(const c of contents)tx.set(backupContent(c.id),c);
+   return revision;
+  });
+ }
+ async function readBackupCore(idToken,{id}={}){
+  const actor=await identity(idToken);
+  if(id!==undefined&&(typeof id!=='string'||!(/^[A-Za-z0-9]{20}$/).test(id)))reject('invalid-command');
+  return db.runTransaction(async tx=>{
+   await requireActor(tx,actor,'admin');
+   const index=(await tx.get(backupIndex)).data();
+   if(!index||!Number.isSafeInteger(index.revision)||index.revision<1||!Array.isArray(index.entries))reject('projection-unavailable');
+   if(id===undefined)return {index};
+   if(!index.entries.some(e=>e.id===id))reject('projection-unavailable');
+   const c=(await tx.get(backupContent(id))).data();
+   if(!c||c.id!==id||c.revision!==index.revision)reject('projection-unavailable');
+   // Synthetic private inspection only; no route or live export.
+   return {index,backup:c};
+  });
+ }
+ async function inspectBackupFile(idToken,{kind,data}){
+  const actor=await identity(idToken);
+  return db.runTransaction(async tx=>{
+   await requireActor(tx,actor,'admin');
+   if(!['full','gangi'].includes(kind))reject('invalid-command');
+   checkProjectionSize(data);
+   return kind==='full'?inspectFullBackup(data):inspectGangBackup(data);
+  });
+ }
  async function sessionProfile(idToken){
   const actor=await identity(idToken);
   return db.runTransaction(async tx=>{
@@ -519,7 +562,7 @@ export function createAuthLab({now=Date.now}={}){
    return {uid:actor.uid,role:m.role};
   });
  }
- return {invite,activate,login,revoke,authorize,reissue,recoverOwner,invalidateSessions,checkOperation,confirmExchange,reserveProvider,uploadCommand,sessionProfile,readCollectionCore,readExchangeCore,readBattleCore,readGangCore,readUtilityCore,readDiagnosticCore,readAccountStatus,readNotificationCore,
+ return {invite,activate,login,revoke,authorize,reissue,recoverOwner,invalidateSessions,checkOperation,confirmExchange,reserveProvider,uploadCommand,sessionProfile,readCollectionCore,readExchangeCore,readBattleCore,readGangCore,readUtilityCore,readDiagnosticCore,readAccountStatus,readNotificationCore,readBackupCore,inspectBackupFile,
   // Test setup only; no route exposes these handles or the seeded admin.
-  fixture:{db,auth,member,account,nickRef,bootstrapOwner,stageCollectionCore,stageExchangeCore,stageBattleCore,stageGangCore,stageUtilityCore,stageDiagnosticCore,stageNotificationCore},close:()=>deleteApp(app)};
+  fixture:{db,auth,member,account,nickRef,bootstrapOwner,stageCollectionCore,stageExchangeCore,stageBattleCore,stageGangCore,stageUtilityCore,stageDiagnosticCore,stageNotificationCore,stageBackupCore},close:()=>deleteApp(app)};
 }

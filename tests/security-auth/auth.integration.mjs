@@ -1152,3 +1152,96 @@ test('SECURE DATA 1.6 private FCM exports, bounded staff diagnostics and notific
   });
  }finally{await lab.close();}
 });
+
+test('SECURE DATA 1.7 backup inventory, protected retention and owner-only inspection',async t=>{
+ const {projectBackupCore,inspectFullBackup,inspectGangBackup}=await import('./backup-projection.mjs');
+ const clone=v=>JSON.parse(JSON.stringify(v));
+ const id=n=>String(n).padStart(20,'0');
+ const main={czlonkowie:[{id:1,nazwa:'Demo'}],talie:[],posiadane:{},duplikaty:{},walki:[],_rev:{walki:0}};
+ const event={talieEvent:[],posiadaneEvent:{},duplikatyEvent:{}};
+ const root=(n,powod='auto',extras=false)=>({id:id(n),data:{timestamp:100+n,powod,data:'Demo date',main,eventBackupId:id(n)+'_event',...(extras?{extraBackupIds:{historia:id(n)+'_historia',chat:id(n)+'_chat'}}:{})}});
+ const pair=(n,powod,extras=false)=>[root(n,powod,extras),{id:id(n)+'_event',data:{timestamp:100+n,kind:'event',event}},...(extras?[{id:id(n)+'_historia',data:{timestamp:100+n,kind:'event',section:{wymiany:[]}}},{id:id(n)+'_chat',data:{timestamp:100+n,kind:'event',section:{wiadomosci:[]}}}]:[])];
+ const rows=[...Array.from({length:12},(_,i)=>pair(i+1)).flat(),...pair(20,'przed_importem_skanu'),...pair(21,'przed_przywracaniem',true)].reverse();
+ const full={wersja:'2.0',data:'2026-12-08T00:00:00.000Z',main,event,taktyka:{notatki:'Old synthetic note'}};
+ const gangi={typ:'family-gangi',wersja:1,data:1000,aktualny:{id:'legacy',gangi:{}},historia:[{id:'old',zakonczono:500,gangow:0,gangi:{},odzyskany:true}]};
+ const lab=createAuthLab(),{db,auth,member,stageBackupCore}=lab.fixture;
+ try{
+  await t.test('preserve private raw rows, optional sections, protection and exact retention pairs',()=>{
+   const before=clone(rows),p=projectBackupCore(rows);
+   assert.deepEqual(p.raw,rows);assert.deepEqual(rows,before);
+   assert.equal(p.index.length,14);
+   assert.deepEqual(p.index.slice(0,2).map(x=>[x.id,x.protected]),[[id(21),true],[id(20),true]]);
+   assert.deepEqual(p.cleanupCandidates,[[id(2),id(2)+'_event'],[id(1),id(1)+'_event']]);
+   assert.deepEqual(p.contents.find(x=>x.id===id(21)).content,{main,event,historia:{wymiany:[]},chat:{wiadomosci:[]}});
+   assert.ok(!Object.hasOwn(p.contents.find(x=>x.id===id(20)).content,'chat'));
+   assert.ok(p.index.every(x=>!Object.hasOwn(x,'main')));
+  });
+  await t.test('missing, orphan, cross-linked, malformed and duplicate documents reject',()=>{
+   for(const mutate of [x=>x.pop(),x=>x.push(x[0]),x=>x.find(r=>r.id===id(21)).data.eventBackupId=id(20)+'_event',x=>x.find(r=>r.id===id(21)+'_chat').data.timestamp=1,x=>x.find(r=>r.id===id(21)+'_chat').data.kind='other',x=>x.find(r=>r.id===id(21)).data.extraBackupIds.piny=id(21)+'_chat',x=>x.find(r=>r.id===id(21)).data.main.piny={},x=>x.push({id:id(99)+'_event',data:{timestamp:999,kind:'event',event}})]){
+    const broken=clone(rows);mutate(broken);const before=clone(broken);
+    assert.throws(()=>projectBackupCore(broken),/backup-schema-review/);assert.deepEqual(broken,before);
+   }
+   assert.deepEqual(projectBackupCore([]),{index:[],contents:[],cleanupCandidates:[],raw:[]});
+  });
+  await t.test('full JSON formats and GANGI file preserve content without restore',()=>{
+   assert.deepEqual(inspectFullBackup(full),{format:'main',sections:['main','event','taktyka'],raw:full});
+   const old={data:full.data,dane:main};
+   assert.deepEqual(inspectFullBackup(old),{format:'dane',sections:['dane'],raw:old});
+   assert.deepEqual(inspectGangBackup(gangi),{format:'family-gangi',mode:'append-archives-only',raw:gangi});
+   assert.throws(()=>inspectFullBackup({...full,dane:main}),/backup-schema-review/);
+   assert.throws(()=>inspectFullBackup({...full,piny:{}}),/backup-schema-review/);
+   assert.throws(()=>inspectGangBackup({...gangi,historia:[gangi.historia[0],gangi.historia[0]]}),/backup-schema-review/);
+  });
+  const actors=['backup-data-admin','backup-data-deputy','backup-data-member'],tokens=[];
+  for(const [i,role] of ['admin','deputy','member'].entries()){
+   await member(actors[i]).set({active:true,role,version:1,nick:'synthetic '+role});
+   tokens.push(await exchange(await auth.createCustomToken(actors[i],{familyVersion:1})));
+  }
+  await t.test('atomic staging, metadata-only index, exact private source and selected content',async()=>{
+   await assert.rejects(lab.readBackupCore(tokens[0]),/projection-unavailable/);
+   assert.equal(await stageBackupCore({rows,expectedRevision:0}),1);
+   const p=projectBackupCore(rows),index={revision:1,entries:p.index,cleanupCandidates:p.cleanupCandidates};
+   assert.deepEqual(await lab.readBackupCore(tokens[0]),{index});
+   assert.deepEqual(await lab.readBackupCore(tokens[0],{id:id(21)}),{index,backup:{revision:1,...p.contents.find(x=>x.id===id(21))}});
+   assert.deepEqual((await db.doc('labBackupSource/current').get()).data(),{revision:1,rows});
+  });
+  await t.test('owner only index and server inspection; raw content denied all direct clients',async()=>{
+   for(const [i,token] of tokens.entries()){
+    assert.equal(await request('familyOwner/backupIndexCore',token),i===0?200:403);
+    assert.equal(await request('familyOwner/backupIndexCore',token,'PATCH'),403);
+    for(const path of ['labBackupSource/current','labBackupContent/'+id(21),'gang_backupy/'+id(21)]){
+     assert.equal(await request(path,token),403);assert.equal(await request(path,token,'PATCH'),403);
+    }
+    if(i>0){
+     await assert.rejects(lab.readBackupCore(token,{id:id(21)}),/forbidden/);
+     await assert.rejects(lab.inspectBackupFile(token,{kind:'full',data:full}),/forbidden/);
+     await assert.rejects(lab.inspectBackupFile(token,{kind:'gangi',data:gangi}),/forbidden/);
+    }
+   }
+   assert.equal(await request('familyOwner/backupIndexCore',null),403);
+   assert.deepEqual(await lab.inspectBackupFile(tokens[0],{kind:'full',data:full}),inspectFullBackup(full));
+   assert.deepEqual(await lab.inspectBackupFile(tokens[0],{kind:'gangi',data:gangi}),inspectGangBackup(gangi));
+  });
+  await t.test('invalid stage cannot replace data; concurrent revisions exactly one winner',async()=>{
+   await assert.rejects(stageBackupCore({rows:rows.slice(1),expectedRevision:1}),/backup-schema-review/);
+   assert.equal((await lab.readBackupCore(tokens[0])).index.revision,1);
+   const options=[[],pair(21,'przed_przywracaniem',true)];
+   const results=await Promise.allSettled(options.map(rows=>stageBackupCore({rows,expectedRevision:1})));
+   assert.equal(results.filter(x=>x.status==='fulfilled').length,1);
+   assert.equal(results.filter(x=>x.status==='rejected'&&/stale-projection/.test(x.reason.message)).length,1);
+   const stored=(await db.doc('labBackupSource/current').get()).data(),p=projectBackupCore(stored.rows);
+   assert.deepEqual(await lab.readBackupCore(tokens[0]),{index:{revision:2,entries:p.index,cleanupCandidates:p.cleanupCandidates}});
+   await assert.rejects(lab.readBackupCore(tokens[0],{id:id(20)}),/projection-unavailable/);
+  });
+  await t.test('missing or stale content, unindexed IDs and revoked owner fail closed',async()=>{
+   await stageBackupCore({rows:pair(21,'przed_przywracaniem',true),expectedRevision:2});
+   await db.doc('labBackupContent/'+id(21)).update({revision:99});
+   await assert.rejects(lab.readBackupCore(tokens[0],{id:id(21)}),/projection-unavailable/);
+   await assert.rejects(lab.readBackupCore(tokens[0],{id:id(20)}),/projection-unavailable/);
+   await member(actors[0]).update({active:false});
+   await assert.rejects(lab.readBackupCore(tokens[0]),/forbidden/);
+   await assert.rejects(lab.inspectBackupFile(tokens[0],{kind:'full',data:full}),/forbidden/);
+   assert.equal(await request('familyOwner/backupIndexCore',tokens[0]),403);
+  });
+ }finally{await lab.close();}
+});
