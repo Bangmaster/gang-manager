@@ -9,6 +9,7 @@ import {requireOperation,validateConfirmation} from './permissions.mjs';
 import {BUDGETS,BUDGET_WINDOW} from './api-shield.mjs';
 import {validateUpload,uploadView,requireUpload,CHUNK_BYTES,UPLOAD_TTL,UPLOAD_BUDGET} from './upload-shield.mjs';
 import {projectCollectionCore,rosterLinks,checkProjectionSize} from './collection-projection.mjs';
+import {projectExchangeCore} from './exchange-projection.mjs';
 const derive=promisify(scrypt);
 export const PROJECT='demo-family-auth';
 export const ATTEMPTS=5,WINDOW=15*60*1000,INVITE_TTL=24*60*60*1000;
@@ -316,6 +317,35 @@ export function createAuthLab({now=Date.now}={}){
    return {main,event};
   });
  }
+ // Independent exchange projection fixture. Never join with collectionCore as a full snapshot yet.
+ const exchangeSource=db.doc('labExchangeSource/current');
+ const exchangeRefs=[db.doc('familyShared/exchangeCore'),db.doc('familyShared/exchangeHistoryCore'),db.doc('familyOwner/exchangeAuditCore'),db.doc('familyOwner/historyAuditCore')];
+ async function stageExchangeCore({active,historyDoc,expectedRevision}){
+  if(!Number.isSafeInteger(expectedRevision)||expectedRevision<0||expectedRevision===Number.MAX_SAFE_INTEGER)reject('invalid-revision');
+  const p=projectExchangeCore(active,historyDoc),revision=expectedRevision+1;
+  const source={revision,active,historyDoc};
+  const views=[{revision,active:p.active},{revision,history:p.history},{revision,audit:p.activeAudit},{revision,audit:p.historyAudit}];
+  for(const d of [source,...views])checkProjectionSize(d);
+  return db.runTransaction(async tx=>{
+   const old=(await tx.get(exchangeSource)).data();
+   if((old?.revision??0)!==expectedRevision)reject('stale-projection');
+   tx.set(exchangeSource,source);
+   for(let i=0;i<views.length;i++)tx.set(exchangeRefs[i],views[i]);
+   return revision;
+  });
+ }
+ async function readExchangeCore(idToken,{audit=false}={}){
+  if(typeof audit!=='boolean')reject('invalid-command');
+  const actor=await identity(idToken);
+  return db.runTransaction(async tx=>{
+   const m=await requireActor(tx,actor);
+   if(audit&&m.role!=='admin')reject('forbidden');
+   const views=[];
+   for(const ref of exchangeRefs.slice(0,audit?4:2))views.push((await tx.get(ref)).data());
+   if(views.some(v=>!v)||!Number.isSafeInteger(views[0].revision)||views[0].revision<1||views.some(v=>v.revision!==views[0].revision))reject('projection-unavailable');
+   return {active:views[0],history:views[1],...(audit?{activeAudit:views[2],historyAudit:views[3]}:{})};
+  });
+ }
  async function sessionProfile(idToken){
   const actor=await identity(idToken);
   return db.runTransaction(async tx=>{
@@ -331,7 +361,7 @@ export function createAuthLab({now=Date.now}={}){
    return {uid:actor.uid,role:m.role};
   });
  }
- return {invite,activate,login,revoke,authorize,reissue,recoverOwner,invalidateSessions,checkOperation,confirmExchange,reserveProvider,uploadCommand,sessionProfile,readCollectionCore,
+ return {invite,activate,login,revoke,authorize,reissue,recoverOwner,invalidateSessions,checkOperation,confirmExchange,reserveProvider,uploadCommand,sessionProfile,readCollectionCore,readExchangeCore,
   // Test setup only; no route exposes these handles or the seeded admin.
-  fixture:{db,auth,member,account,nickRef,bootstrapOwner,stageCollectionCore},close:()=>deleteApp(app)};
+  fixture:{db,auth,member,account,nickRef,bootstrapOwner,stageCollectionCore,stageExchangeCore},close:()=>deleteApp(app)};
 }

@@ -629,3 +629,97 @@ test('SECURE DATA 1.0 collection projection, exact legacy values and isolated au
   });
  }finally{await lab.close();}
 });
+
+test('SECURE DATA 1.1 exchange and history projection preserves declarations and isolates audit',async t=>{
+ const {projectExchangeCore}=await import('./exchange-projection.mjs');
+ const {Timestamp}=await import('firebase-admin/firestore');
+ const row={od:'Demo A',do:'Demo B',talia:'Talia demo',karta:'Karta test',nagroda:500,faza:100,brakTCount:1,brakOCount:0,trudna:false,progBonus:250,bliskoProg:true,doProgu:1};
+ const row2={od:'Demo C',do:'Demo B',talia:'Talia demo',karta:'Karta druga',nagroda:0,faza:2,brakTCount:0,brakOCount:1,trudna:false,zamknieTalie:false,brakujeDoProg:null,nastepnyProg:{prog:63,ammo:0,komplet:true}};
+ const minimal={od:'Former A',do:'Former B',talia:'Old deck',karta:'Old card'};
+ const stamp=new Timestamp(1760000000,123456000);
+ const log={typ:'potwierdzenie',kto:'private actor synthetic',nick:'Demo A',czas:stamp,przed:false,po:true};
+ const active={idRozpiski:'round-demo',wersjaRozpiski:2,data:'2026-12-01T10:00:00Z',typWymiany:'złote',wymiany:[row,row2],potwierdzone:{'Demo A':true,'Demo C':false,'Former member':true},potwierdzoneTs:{'Demo A':stamp},logiPotwierdzen:{l1:log}};
+ const h1={id:123,idRozpiski:'round-demo',data:active.data,typWymiany:'event',wymiany:[row2],potwierdzone:{'Demo C':false},potwierdzonychCount:3,lacznieWymian:9,logiPotwierdzen:[{...log,czas:1760000000123}],zamknietaPrzez:'private closer synthetic',powodZamkniecia:'zamkniecie'};
+ const h2={id:123,idRozpiski:'round-demo',data:'2026-11-30',typWymiany:'diamentowe',wymiany:[minimal],potwierdzone:{'Former A':true}};
+ const historyDoc={historia:JSON.stringify([h1,h2])};
+ const lab=createAuthLab(),{db,auth,member,stageExchangeCore}=lab.fixture;
+ try{
+  await t.test('legacy rows including manual replacements, false flags, private timestamps and historical counts preserved',()=>{
+   const p=projectExchangeCore(active,historyDoc);
+   const {logiPotwierdzen,potwierdzoneTs,...expected}=active;
+   assert.deepEqual(p.active,expected);
+   assert.deepEqual(p.activeAudit,{logiPotwierdzen,potwierdzoneTs});
+   const {logiPotwierdzen:logs,zamknietaPrzez,powodZamkniecia,...expectedHistory}=h1;
+   assert.deepEqual(p.history,[expectedHistory,h2]);
+   assert.deepEqual(p.historyAudit,[{index:0,id:123,idRozpiski:'round-demo',logiPotwierdzen:logs,zamknietaPrzez,powodZamkniecia},{index:1,id:123,idRozpiski:'round-demo'}]);
+   assert.ok(!JSON.stringify([p.active,p.history]).includes('private'));
+  });
+  await t.test('V4 minimal, legacy missing IDs, absent vs empty history, no invented audit or deduplication',()=>{
+   const v4={data:active.data,typWymiany:'diamentowe',wymiany:[minimal],algorytm:'v4',potwierdzone:{}};
+   assert.deepEqual(projectExchangeCore(v4,null),{active:v4,activeAudit:{},history:null,historyAudit:null});
+   assert.deepEqual(projectExchangeCore(null,{historia:'[]'}),{active:null,activeAudit:null,history:[],historyAudit:[]});
+   const old={data:active.data,typWymiany:'',wymiany:[]};
+   assert.deepEqual(projectExchangeCore(null,{historia:JSON.stringify([old,old])}).history,[old,old]);
+  });
+  await t.test('malformed nested fields and corrupt history block; do not convert into empty history',()=>{
+   for(const v of [
+    {...active,unknown:true},
+    {...active,wymiany:[{...row,secret:'synthetic'}]},
+    {...active,potwierdzone:{'Demo A':'true'}},
+    {...active,wymiany:[{...row2,nastepnyProg:{prog:1,ammo:2,unknown:true}}]},
+    {...active,logiPotwierdzen:{x:{...log,unexpected:true}}},
+    {...active,potwierdzoneTs:{'Demo A':{seconds:1,nanoseconds:1e9}}}
+   ])assert.throws(()=>projectExchangeCore(v,historyDoc),/exchange-schema-review/);
+   for(const h of [{historia:'invalid'},{historia:'{}'},{historia:'[]',extra:true}])assert.throws(()=>projectExchangeCore(active,h),/exchange-schema-review/);
+  });
+  const actors=['exchange-data-admin','exchange-data-deputy','exchange-data-member'],tokens=[];
+  for(const [i,role] of ['admin','deputy','member'].entries()){
+   const uid=actors[i];await member(uid).set({active:true,role,version:1,nick:'synthetic '+role});
+   tokens.push(await exchange(await auth.createCustomToken(uid,{familyVersion:1})));
+  }
+  await t.test('missing views fail closed, atomic staging and exact owner-only audit read',async()=>{
+   await assert.rejects(lab.readExchangeCore(tokens[2]),/projection-unavailable/);
+   assert.equal(await stageExchangeCore({active,historyDoc,expectedRevision:0}),1);
+   const p=projectExchangeCore(active,historyDoc);
+   const out=await lab.readExchangeCore(tokens[0],{audit:true});
+   assert.deepEqual(out,{active:{revision:1,active:p.active},history:{revision:1,history:p.history},activeAudit:{revision:1,audit:p.activeAudit},historyAudit:{revision:1,audit:p.historyAudit}});
+   assert.equal((await db.doc('labExchangeSource/current').get()).data().historyDoc.historia,historyDoc.historia);
+   assert.equal((await db.doc('labExchangeSource/current').get()).data().active.potwierdzoneTs['Demo A'].nanoseconds,123456000);
+  });
+  await t.test('shared round and history readable by active roles, audit owner only, no raw source or direct writes',async()=>{
+   for(const [i,token] of tokens.entries()){
+    for(const path of ['familyShared/exchangeCore','familyShared/exchangeHistoryCore']){
+     assert.equal(await request(path,token),200);assert.equal(await request(path,token,'PATCH'),403);
+    }
+    for(const path of ['familyOwner/exchangeAuditCore','familyOwner/historyAuditCore']){
+     assert.equal(await request(path,token),i===0?200:403);assert.equal(await request(path,token,'PATCH'),403);
+    }
+    assert.equal(await request('labExchangeSource/current',token),403);
+    assert.deepEqual(Object.keys(await lab.readExchangeCore(token)).sort(),['active','history']);
+    if(i>0)await assert.rejects(lab.readExchangeCore(token,{audit:true}),/forbidden/);
+   }
+   assert.equal(await request('familyShared/exchangeCore',null),403);
+  });
+  await t.test('corrupt history and concurrent revisions cannot partially replace projections',async()=>{
+   await assert.rejects(stageExchangeCore({active:null,historyDoc:{historia:'bad'},expectedRevision:1}),/exchange-schema-review/);
+   assert.equal((await lab.readExchangeCore(tokens[0],{audit:true})).active.revision,1);
+   const results=await Promise.allSettled([stageExchangeCore({active:null,historyDoc,expectedRevision:1}),stageExchangeCore({active,historyDoc:null,expectedRevision:1})]);
+   assert.equal(results.filter(x=>x.status==='fulfilled').length,1);
+   assert.equal(results.filter(x=>x.status==='rejected'&&/stale-projection/.test(x.reason.message)).length,1);
+   const out=await lab.readExchangeCore(tokens[0],{audit:true});
+   assert.ok(Object.values(out).every(v=>v.revision===2));
+   const stored=(await db.doc('labExchangeSource/current').get()).data();
+   assert.equal(stored.revision,2);assert.equal(out.active.active===null,stored.active===null);
+   assert.equal(out.history.history===null,stored.historyDoc===null);
+  });
+  await t.test('mixed revision, revoked membership and direct private access rejected',async()=>{
+   await db.doc('familyOwner/historyAuditCore').update({revision:99});
+   await assert.rejects(lab.readExchangeCore(tokens[0],{audit:true}),/projection-unavailable/);
+   await db.doc('familyShared/exchangeHistoryCore').update({revision:99});
+   await assert.rejects(lab.readExchangeCore(tokens[2]),/projection-unavailable/);
+   await member(actors[2]).update({version:2});
+   await assert.rejects(lab.readExchangeCore(tokens[2]),/forbidden/);
+   assert.equal(await request('familyShared/exchangeCore',tokens[2]),403);
+  });
+ }finally{await lab.close();}
+});
