@@ -281,6 +281,14 @@ export function createAuthLab({now=Date.now}={}){
    return {uid:actor.uid,role:m.role};
   });
  }
+ async function sessionProfile(idToken){
+  const actor=await identity(idToken);
+  return db.runTransaction(async tx=>{
+   const m=await requireActor(tx,actor);
+   if(!['admin','deputy','member'].includes(m.role)||typeof m.nick!=='string'||!m.nick.trim())reject('forbidden');
+   return {uid:actor.uid,login:m.nick,role:m.role};
+  });
+ }
  async function authorize(idToken,role){
   const actor=await identity(idToken);
   return db.runTransaction(async tx=>{
@@ -288,7 +296,7 @@ export function createAuthLab({now=Date.now}={}){
    return {uid:actor.uid,role:m.role};
   });
  }
- return {invite,activate,login,revoke,authorize,reissue,recoverOwner,invalidateSessions,checkOperation,confirmExchange,reserveProvider,uploadCommand,
+ return {invite,activate,login,revoke,authorize,reissue,recoverOwner,invalidateSessions,checkOperation,confirmExchange,reserveProvider,uploadCommand,sessionProfile,
   // Test setup only; no route exposes these handles or the seeded admin.
   fixture:{db,auth,member,account,nickRef,bootstrapOwner},close:()=>deleteApp(app)};
 }

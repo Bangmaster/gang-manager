@@ -2,7 +2,7 @@ name: FAMILY AUTH (local emulators only)
 on:
   push:
     branches: ['feature/security-gate']
-    paths: ['tests/security-auth/**','.github/workflows/family-auth.yml','vercel.json','scripts/build.cjs']
+    paths: ['src/security/**','tests/security-auth/**','.github/workflows/family-auth.yml','vercel.json','scripts/build.cjs']
   workflow_dispatch:
 permissions:
   contents: read

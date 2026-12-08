@@ -27,7 +27,7 @@ jobs:
       - run: npx --yes firebase-tools@13.35.1 emulators:exec --project demo-family-scanner --only firestore --config tests/firebase-emulator.json "node --test tests/firestore.integration.mjs"
   browser:
     runs-on: ubuntu-24.04
-    timeout-minutes: 15
+    timeout-minutes: 25
     steps:
       - uses: actions/checkout@11bd71901bbe5b1630ceea73d27597364c9af683
         with:
@@ -79,3 +79,10 @@ jobs:
           path: test-results/gangi-*.png
           retention-days: 3
           if-no-files-found: error
+
+      - name: Compile isolated secure login UI
+        run: node tests/security-auth/build-session-fixture.cjs
+        env:
+          CI: 'true'
+      - name: Test secure login UI with real local Auth and Firestore
+        run: npx --yes firebase-tools@13.35.1 emulators:exec --project demo-family-auth --only auth,firestore --config tests/security-auth/firebase.json "node --test tests/security-auth/session-browser.test.mjs"

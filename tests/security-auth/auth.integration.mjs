@@ -483,3 +483,60 @@ test('API SHIELD 1.1 isolated upload lifecycle and video authorization',async t=
   });
  }finally{await lab.close();}
 });
+
+test('SECURE SESSION controller with real Firebase Auth emulator',async t=>{
+ const lab=createAuthLab(),{auth,member}=lab.fixture;
+ const {initializeApp,deleteApp}=await import('firebase/app');
+ const {initializeAuth,inMemoryPersistence,connectAuthEmulator,signInWithCustomToken,signOut}=await import('firebase/auth');
+ const {createSessionController}=await import('../../src/security/sessionController.mjs');
+ const app=initializeApp({projectId:PROJECT,apiKey:'demo-key',authDomain:PROJECT+'.firebaseapp.com'},'session-node-client');
+ const ca=initializeAuth(app,{persistence:inMemoryPersistence});
+ connectAuthEmulator(ca,'http://127.0.0.1:9099',{disableWarnings:true});
+ const identity={signIn:token=>signInWithCustomToken(ca,token),signOut:()=>signOut(ca),current:async()=>ca.currentUser?{uid:ca.currentUser.uid,token:await ca.currentUser.getIdToken()}:null};
+ const pw='synthetic session password 2026';
+ const request=async(op,b,token)=>{
+  if(op==='login')return {token:await lab.login(b.nick,b.password)};
+  if(op==='activate')return lab.activate(b.nick,b.code,b.password);
+  if(op==='profile')return lab.sessionProfile(token);
+  throw Error('unknown');
+ };
+ const ctrl=createSessionController({identity,request});
+ let invited;
+ try{
+  await member('session-fixture-admin').set({active:true,role:'admin',version:1,nick:'fixture owner'});
+  const adminToken=await exchange(await auth.createCustomToken('session-fixture-admin',{familyVersion:1}));
+  invited=await lab.invite(adminToken,'session demo','member');
+  await t.test('signed out initially, activation does not authorize, wrong password rejected',async()=>{
+   assert.equal(ctrl.getSnapshot().status,'signed-out');
+   await ctrl.activate('session demo',invited.code,pw);
+   assert.equal(ctrl.getSnapshot().status,'signed-out');assert.equal(ctrl.getSnapshot().error,null);assert.equal(ca.currentUser,null);
+   await ctrl.login('session demo','incorrect password');
+   assert.equal(ctrl.getSnapshot().status,'signed-out');assert.ok(ctrl.getSnapshot().error);assert.equal(ca.currentUser,null);
+  });
+  await t.test('verified uid and role from server, no credential in public UI state',async()=>{
+   await ctrl.login('session demo',pw);
+   assert.deepEqual(ctrl.getSnapshot(),{status:'ready',user:{uid:invited.uid,login:'session demo',rola:'czlonek'},error:null});
+   assert.equal(ca.currentUser.uid,invited.uid);
+   await ctrl.refresh();assert.equal(ctrl.getSnapshot().status,'ready');
+  });
+  await t.test('late profile response cannot reopen logged out UI',async()=>{
+   let release,started;
+   const pending=new Promise(r=>{release=r;}),entered=new Promise(r=>{started=r;});
+   const race=createSessionController({identity,request:async(op,b,token)=>{
+    const x=await request(op,b,token);
+    if(op==='profile'){started();await pending;}
+    return x;
+   }});
+   const p=race.login('session demo',pw);
+   await entered;
+   const out=race.logout();assert.equal(race.getSnapshot().status,'signed-out');
+   release();await Promise.all([p,out]);assert.equal(race.getSnapshot().status,'signed-out');assert.equal(ca.currentUser,null);
+  });
+  await t.test('stale or revoked session closes on verification, no legacy fallback',async()=>{
+   await ctrl.login('session demo',pw);assert.equal(ctrl.getSnapshot().status,'ready');
+   await lab.revoke(adminToken,invited.uid);
+   await ctrl.refresh();
+   assert.equal(ctrl.getSnapshot().status,'signed-out');assert.equal(ctrl.getSnapshot().user,null);assert.equal(ca.currentUser,null);
+  });
+ }finally{await signOut(ca);await deleteApp(app);await lab.close();}
+});
