@@ -13,7 +13,7 @@ export function startRewardPreview(input,{WorkerClass=globalThis.Worker,startOld
    try{
     onStage('reward');
     const id=globalThis.crypto.randomUUID();
-    worker=new WorkerClass('/v4/reward-preview-worker.mjs?v=reward-live-1',{type:'module'});
+    worker=new WorkerClass('/v4/reward-preview-worker.mjs?v=decision-explainer-1',{type:'module'});
     worker.onmessage=({data})=>{
      if(settled||data?.id!==id)return;
      const r=data.result;

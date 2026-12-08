@@ -35,3 +35,20 @@ test('controller uses one isolated reward worker and terminates on completion',a
  const j=startRewardPreview(input,{WorkerClass:W,startOld:()=>({promise:Promise.resolve({status:'done',result:{phase:'final',rows1:[],rows4:[]}}),cancel(){}})});
  assert.equal((await j.promise).status,'done');assert.equal(terminated,1);
 });
+
+test('explainer uses actual alternatives and reconciles every player total',()=>{
+ const a=[{od:'Dawca A',do:'Krąg 134',talia:'Talia demo 1',karta:'Karta 1'}],b=[{od:'Dawca A',do:'Talie',talia:'Talia demo 2',karta:'Karta 1'}];
+ const r=comparePreview(input,b,a,0),x=r.explanation;
+ assert.ok(x,r.explanationError);assert.deepEqual(x.metrics,r.next);
+ assert.equal(x.references[0].criterion,'circles');assert.equal(x.references[0].delta.ammo,-4500);
+ assert.equal(x.players.reduce((n,p)=>n+p.metrics.ammo,0),r.next.ammo);
+ const p=x.players.find(p=>p.name==='Krąg 134');assert.equal(p.before,134);assert.equal(p.after,135);assert.equal(p.closed.length,1);assert.equal(p.closed[0].ammo,500);
+ const d=x.decisions.find(d=>d.row.do==='Krąg 134');assert.equal(d.removal.delta.circles,1);
+ assert.ok(d.replacement);assert.equal(d.replacement.criterion,'circles');
+ assert.equal(x.donors.used,r.next.sends);assert.equal(x.donors.maximum,r.donorUtilization.maximum);
+});
+test('joint deck reward is counted once, removal is counterfactual not additive',()=>{
+ const a=[{od:'Dawca A',do:'Krąg 132',talia:'Talia demo 1',karta:'Karta 2'},{od:'Dawca B',do:'Krąg 132',talia:'Talia demo 1',karta:'Karta 3'}];
+ const r=comparePreview(input,a,a,0);assert.ok(r.explanation,r.explanationError);
+ const p=r.explanation.players.find(p=>p.name==='Krąg 132');assert.equal(p.before,132);assert.equal(p.after,134);assert.equal(p.metrics.ammo,0);assert.equal(p.closed.length,0);
+});

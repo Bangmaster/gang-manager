@@ -14,6 +14,7 @@ test('REWARD preview actual workers, upload, invalidation, mobile layout and zer
   page.on('pageerror',e=>errors.push(e.message));await page.goto(url);const panel=page.getByRole('region',{name:'REWARD ENGINE LIVE PREVIEW'});await panel.getByRole('heading',{name:'REWARD ENGINE 2.0'}).waitFor();
   const go=panel.getByRole('button',{name:'Porównaj trzy algorytmy'}),status=panel.getByTestId('reward-status'),result=panel.getByTestId('reward-result'),kind=panel.getByLabel('Rodzaj wymiany'),file=panel.getByLabel('Wczytaj backup lub TIME MACHINE JSON');
   await go.click();await result.waitFor({timeout:65000});assert.match(await status.textContent(),/zakończone/);
+  const explainer=panel.getByRole('region',{name:'DECISION EXPLAINER 1.0'});await explainer.waitFor();await explainer.getByText('Analiza graczy (',{exact:false}).click();await explainer.getByText('Analiza decyzji (',{exact:false}).click();await explainer.getByText('Analiza dawców:',{exact:false}).click();assert.ok(await explainer.locator('details[open]').count()>=4);
   for(const w of [320,360,393,430]){await page.setViewportSize({width:w,height:844});assert.equal(await page.evaluate(()=>document.documentElement.scrollWidth>innerWidth),false);}
   await panel.getByLabel('Podgląd rozpiski').selectOption('v1');assert.ok(await panel.locator('.reward-rows li').count()>0);
   await kind.selectOption('diamentowe');assert.equal(await result.count(),0);await go.click();await result.waitFor({timeout:65000});
