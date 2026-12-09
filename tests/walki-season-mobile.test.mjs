@@ -18,7 +18,7 @@ test("WAR ROOM current and archived season role controls and mobile layout",asyn
    return route.continue();
   });
   const errors=[];page.on("pageerror",e=>errors.push(e.message));
-  await page.goto(base+"/?role="+role);await page.getByRole("button",{name:/Podsumowanie sezonu/}).click();
+  await page.goto(base+"/?reportTest=1&role="+role);await page.getByRole("button",{name:/Podsumowanie sezonu/}).click();
   const war=page.locator(".family-war-room");await war.waitFor();
   assert.equal(await war.locator(".war-kpi").count(),4);assert.equal(await war.locator(".war-podium-card").count(),3);
   assert.match(await war.locator(".war-kpi").nth(1).innerText(),/1 \/ 1/);
@@ -51,16 +51,20 @@ test("WAR ROOM current and archived season role controls and mobile layout",asyn
   if(cssMode==="blocked")assert.ok(blockedStyles>0,"A real CSS request must be blocked");
   const damage=war.locator(".war-summary-damage"),attendance=war.locator(".war-summary-attendance");
   const checkTables=async()=>{
-   assert.equal(await damage.locator("tbody tr").count(),19);assert.equal(await attendance.locator("tbody tr").count(),19);
+   assert.equal(await damage.locator("tbody tr").count(),19);assert.equal(await attendance.locator(".war-attendance tbody tr").count(),19);
    assert.ok(await damage.isVisible()&&await attendance.isVisible());
    const layout=await war.evaluate(e=>[".war-summary-damage",".war-summary-attendance",".war-podium",".war-social"].map(s=>e.querySelector(s).getBoundingClientRect().top));
    assert.ok(layout.every((v,i)=>!i||v>layout[i-1]),"tables before podium and export");
-   assert.deepEqual(await damage.locator('tbody tr[data-player="MarTur"] td').allTextContents(),["1","19,92M","9,96M","0"]);
-   assert.deepEqual(await attendance.locator('tbody tr[data-player="MarTur"] td').allTextContents(),["1","0","1","0","100%"]);
-   assert.deepEqual(await attendance.locator('tbody tr[data-player="Krystian"] td').allTextContents(),["0","1","0","1","0%"]);
-   assert.deepEqual(await attendance.locator('tbody tr[data-player="Ponton"] td').allTextContents(),["1","0","0","1","100%"]);
-   assert.ok(await attendance.locator("tbody tr").first().innerText().then(s=>s.includes("100%")));
+   assert.deepEqual(await damage.locator('tbody tr[data-player="MarTur"] td').allTextContents(),["1","19,92M","9,96M","+5"]);
+   assert.deepEqual(await attendance.locator('.war-attendance tbody tr[data-player="MarTur"] td').allTextContents(),["1","0","1","0","100%"]);
+   assert.deepEqual(await attendance.locator('.war-attendance tbody tr[data-player="Krystian"] td').allTextContents(),["0","1","0","1","0%"]);
+   assert.deepEqual(await attendance.locator('.war-attendance tbody tr[data-player="Ponton"] td').allTextContents(),["1","0","0","1","100%"]);
+   assert.ok(await attendance.locator(".war-attendance tbody tr").first().innerText().then(s=>s.includes("100%")));
+   assert.deepEqual(await attendance.locator('.war-attendance tbody tr[data-player="Fallven"] td').allTextContents(),["0","0","0","2","—"]);
+   assert.equal(await damage.locator('tbody tr[data-player="Fallven"] td').last().textContent(),"—");
+   assert.equal(await attendance.locator(".war-attendance tbody tr").last().getAttribute("data-player"),"Fallven");
    await damage.getByRole("button",{name:"Przyrost lvl"}).click();
+   assert.equal(await damage.locator("tbody tr").first().getAttribute("data-player"),"Krystian");
    assert.equal(await damage.getByRole("button",{name:"Przyrost lvl"}).getAttribute("aria-pressed"),"true");
    assert.equal(await damage.locator('thead th').last().getAttribute("aria-sort"),"descending");
    await damage.getByRole("button",{name:"Obrażenia",exact:true}).click();

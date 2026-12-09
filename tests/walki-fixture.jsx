@@ -13,7 +13,9 @@ const players=raw.map(([nazwa,poziom,obrazenia,minutTemu],i)=>({nazwa,poziom,poz
 const roster=players.map((g,i)=>({id:i+1,nazwa:g.nazwa}));
 const battles=[{id:"29",nazwa:"H_T - Walka 29",data:"2026-12-02T18:00:00Z",wygrana:true,wersjaAktywnosci:2,opoznienieAktywnosci:188,gracze:players},{id:"28",nazwa:"BardzoDługaNazwaPrzeciwnika - Walka 28",data:"2026-12-01T18:00:00Z",wygrana:false,wazna:true,gracze:players.map((g,i)=>({...g,statusAktywnosci:undefined,bylNaWalce:i===0?"U":i%2===0}))}];
 function Fixture(){
- const [walki,setWalki]=useState(new URLSearchParams(window.location.search).has("empty")?[]:battles);
+ const reportTest=new URLSearchParams(window.location.search).has("reportTest");
+ const reportBattles=reportTest?battles.map((w,i)=>({...w,gracze:w.gracze.map(g=>g.nazwa==="Fallven"?{...g,poziom:null,poziomAkt:null,bylNaWalce:null}:i===0&&["MarTur","Krystian"].includes(g.nazwa)?{...g,poziom:g.poziom+(g.nazwa==="Krystian"?30:5),poziomAkt:g.poziomAkt+(g.nazwa==="Krystian"?30:5)}:g)})):battles;
+ const [walki,setWalki]=useState(new URLSearchParams(window.location.search).has("empty")?[]:reportBattles);
  // Test fixture only: never use URL parameters as authorization in production.
  const isAdmin=new URLSearchParams(window.location.search).get("role")!=="member";
  const server=useRef(walki);
@@ -28,7 +30,7 @@ function Fixture(){
    if(result.status==="ok"){server.current=result.walki;const snapshot=result.walki;if(params.has("attendanceSlow"))setTimeout(()=>setWalki(snapshot),300);else setWalki(snapshot);}
    return result.status;
  });
- return <main style={{padding:14,boxSizing:"border-box",fontFamily:"Georgia,serif",color:"#ddd","--accent":"#ffd700"}}><style>{'input,select,button{font-family:Georgia,serif} input,select{font-size:14px!important}'}</style><AttendanceStatus queue={queue} showIdle/><WalkiView attendanceQueue={queue} czlonkowie={roster} walki={walki} archiwumWalk={[{sezon:"Testowy sezon",data:1796083200000,walki:battles}]} isAdmin={isAdmin} zapiszWalki={async rows=>{if(!isAdmin)throw Error("Unexpected member write");server.current=rows;setWalki(rows);return true;}} backupWalki={importTest?async()=>true:undefined} dodajWalke={async battle=>{if(!isAdmin||!importTest)throw Error("Unexpected write");setSavedBattle(battle);server.current=[...server.current,battle];setWalki(server.current);return true;}}/>{importTest&&<output hidden data-testid="saved-battle">{JSON.stringify(savedBattle)}</output>}</main>;
+ return <main style={{padding:14,boxSizing:"border-box",fontFamily:"Georgia,serif",color:"#ddd","--accent":"#ffd700"}}><style>{'input,select,button{font-family:Georgia,serif} input,select{font-size:14px!important}'}</style><AttendanceStatus queue={queue} showIdle/><WalkiView attendanceQueue={queue} czlonkowie={roster} walki={walki} archiwumWalk={[{sezon:"Testowy sezon",data:1796083200000,walki:reportBattles}]} isAdmin={isAdmin} zapiszWalki={async rows=>{if(!isAdmin)throw Error("Unexpected member write");server.current=rows;setWalki(rows);return true;}} backupWalki={importTest?async()=>true:undefined} dodajWalke={async battle=>{if(!isAdmin||!importTest)throw Error("Unexpected write");setSavedBattle(battle);server.current=[...server.current,battle];setWalki(server.current);return true;}}/>{importTest&&<output hidden data-testid="saved-battle">{JSON.stringify(savedBattle)}</output>}</main>;
 }
 const snaps=[{data:"2026-11-25",ts:1795564800000,moc:100,mocZLvl:100,liczba:1,gracze:[{m:1,n:"Tester",l:100}]},{data:"2026-12-01",ts:1796083200000,moc:110,mocZLvl:110,liczba:1,gracze:[{m:1,n:"Tester",l:110}]}];
 const family={id:"fam",nazwa:"FAMILY",nasz:true,snapshoty:snaps};
