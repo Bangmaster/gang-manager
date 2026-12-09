@@ -7,7 +7,7 @@ import { zapiszAutoBackup } from "./firebase";
 import { naglowekWalki, etykietaPoziomu, wskaznikWalki, herbPrzeciwnika, tloWalki, GANG_ART_PATH } from "./walkiPresentation";
 import { WALKI_PRESENTATION_STYLES } from "./walkiPresentationStyles";
 import { uporzadkujWalki, statystykiWarRoom, pozycjeWspolnychWalk, WAR_RANK_CRITERIA, formatWarDamage, archiveChronology, smartWarRanking, warCommandCenter, premiumWarAwards } from "./walkiSeason";
-import WarSocialReport from "./WarSocialReport";
+import WarSocialReport, {WarSummaryTables} from "./WarSocialReport";
 import { WarComparison, WarCommand, WarBadge, WarBadgeGallery } from "./WarRoomPremium";
 import { WAR_ROOM_STYLES } from "./walkiSeasonStyles";
 
@@ -2268,18 +2268,20 @@ Pisz konkretnie, z nickami, bez lania wody. Styl rzeczowy ale może być z lekki
         <div className="war-kpi"><strong>{formatWarDamage(war.obrazenia)}</strong><span>Łączne obrażenia</span></div>
       </div>
       {war.rozstrzygniete>0&&<div className="war-balance" role="img" aria-label={"Bilans: "+war.wygrane+" wygranych, "+war.przegrane+" przegranych"}><i style={{flex:war.wygrane}}/><i style={{flex:war.przegrane}}/></div>}
-      <WarComparison walki={walki} previous={previousSeason} readonly={readonly}/>
-      {isAdmin&&!readonly&&<WarCommand report={warCommandCenter(wszyscy,czlonkowie,walki)}/>}
+
       {war.nieznane>0&&<p className="war-note">Nieznany wynik: {war.nieznane} walk. Nie wliczamy ich do skuteczności.</p>}
+      {!lacznaWalka&&<><WarComparison walki={walki} previous={previousSeason} readonly={readonly}/>{isAdmin&&!readonly&&<WarCommand report={warCommandCenter(wszyscy,czlonkowie,walki)}/>}</>}
       {!lacznaWalka&&<div className="war-section war-empty"><h3>Nowy rozdział FAMILY</h3><p className="war-note">Brak zapisanych walk. Statystyki i podium pojawią się po dodaniu pierwszej walki.</p></div>}
       {lacznaWalka>0&&<>
-      <WarSocialReport players={wszyscy} war={war} caption={seasonCaption||"Aktualny sezon"}/>
+      <WarSummaryTables players={wszyscy} war={war}/>
       {wszyscy.length>0&&<section className="war-section">
         <h3>ELITA FAMILY · TOP 3</h3>
         <div className={"war-podium war-podium-"+Math.min(3,wszyscy.length)}>
           {wszyscy.slice(0,3).map((g,i)=><div key={g.nazwa} data-rank={i+1} className="war-podium-card"><BattleArtwork file={"medal-"+(i+1)+".webp"} fallback={["🥇","🥈","🥉"][i]} kind="medal"/><strong>#{i+1}</strong><b>{g.nazwa}</b><span>{formatLiczby(g.obrazeniaLacznie)}</span></div>)}
         </div>
       </section>}
+      <WarComparison walki={walki} previous={previousSeason} readonly={readonly}/>
+      {isAdmin&&!readonly&&<WarCommand report={warCommandCenter(wszyscy,czlonkowie,walki)}/>}
       <details className="war-section" open><summary>📈 Forma gangu <small>Ostatnie zapisane walki</small></summary>
         <div className="war-content"><p className="war-note">Obrażenia drużyny w ostatnich pięciu walkach (chronologicznie).</p>
           {war.ostatnie.map(w=><div className="war-trend-row" key={w.id}><span>{w.nazwa||w.id}</span><b>{formatLiczby(w.obrazenia)}</b><div className="war-bar"><i style={{width:100*w.obrazenia/Math.max(1,...war.ostatnie.map(x=>x.obrazenia))+"%"}}/></div><small>{w.wynik===true?"WYGRANA":w.wynik===false?"PRZEGRANA":"NIEZNANY WYNIK"}</small></div>)}
@@ -2317,39 +2319,6 @@ Pisz konkretnie, z nickami, bez lania wody. Styl rzeczowy ale może być z lekki
           );
         })}
       </div></details>
-
-      {/* Tabela obecności wszystkich członków */}
-      {wszyscy.length>0 && (
-        <details className="war-section"><summary>📊 Frekwencja na walkach</summary><div className="war-content"><div style={{fontSize:11,color:"#888",marginBottom:8}}>Obecność nowych walk jest wyznaczana z aktywności i może być ręcznie zmieniona. Starsze zapisane statusy nie są automatycznie zmieniane.</div><div style={{marginBottom:8,fontSize:11}}>{wszyscy.filter(g=>g.aktywnoscWProgu||g.aktywnoscPozaProgiem).map(g=><div key={g.nazwa}>{g.nazwa}: <span style={{color:"#0c6"}}>{g.aktywnoscWProgu||0} w progu</span> · <span style={{color:"#f55"}}>{g.aktywnoscPozaProgiem||0} poza progiem</span></div>)}</div>
-          <div className="war-attendance" style={{ display: "grid", gridTemplateColumns: "1fr auto auto auto auto auto", gap: "4px 6px", alignItems: "center" }}>
-            <div style={{ fontSize: 10, color: "#555", paddingBottom: 4, borderBottom: "1px solid #2a2a3a" }}>Gracz</div>
-            <div style={{ fontSize: 10, color: "#555", textAlign: "center", paddingBottom: 4, borderBottom: "1px solid #2a2a3a" }}>Był</div>
-            <div style={{ fontSize: 10, color: "#555", textAlign: "center", paddingBottom: 4, borderBottom: "1px solid #2a2a3a" }}>Nie był</div>
-            <div style={{fontSize:10}}>Usp.</div><div style={{fontSize:10}}>Brak</div>
-            <div style={{ fontSize: 10, color: "#555", textAlign: "center", paddingBottom: 4, borderBottom: "1px solid #2a2a3a" }}>% znanych</div>
-            {[...wszyscy].sort((a,b) => (b.obecnosciLacznie||0) - (a.obecnosciLacznie||0)).map(g => {
-              const fr=frekwencjaDane(g,lacznaWalka),byl=fr.byl,nieByl=fr.nieByl,proc=fr.procent;
-              const kolor=proc===null?"#888":proc>=80?"#0c6":proc>=50?"#fa0":"#f55";
-              return [
-                <div key={`n_${g.nazwa}`} style={{ fontSize: 11, color: "#ddd" }}>
-                  {g.nazwa.replace(/™FAM™|fAM™|FAM™/g, "")}
-                </div>,
-                <div key={`b_${g.nazwa}`} style={{ fontSize: 11, color: "#0c6", textAlign: "center", fontWeight: "bold" }}>
-                  🟢 {byl}
-                </div>,
-                <div key={`nb_${g.nazwa}`} style={{ fontSize: 11, color: "#f55", textAlign: "center" }}>
-                  {nieByl > 0 ? `🔴 ${nieByl}` : "—"}
-                </div>,
-                <div key={`u_${g.nazwa}`} style={{fontSize:11,color:"#fa0",textAlign:"center"}}>{fr.usp}</div>,
-                <div key={`x_${g.nazwa}`} style={{fontSize:11,color:"#aaa",textAlign:"center"}}>{fr.brak}</div>,
-                <div key={`p_${g.nazwa}`} style={{ fontSize: 11, color: kolor, textAlign: "center", fontWeight: "bold" }}>
-                  {proc===null?"—":proc+"%"}
-                </div>,
-              ];
-            })}
-          </div>
-        </div></details>
-      )}
 
       <WarBadgeGallery awards={odznakiSezonu}/>
       {/* Odznaki sezonu */}
@@ -2391,6 +2360,8 @@ Pisz konkretnie, z nickami, bez lania wody. Styl rzeczowy ale może być z lekki
           return <GraczRaport key={g.nazwa} g={g} i={i} linie={linie} kolor={kolor} odznaki={odznakiSezonu} />;
         })}
       </div></details>
+
+      <WarSocialReport players={wszyscy} war={war} caption={seasonCaption||"Aktualny sezon"}/>
 
       {/* Pełny ranking z edycją */}
       <details className="war-section"><summary>⚔️ Ranking sezonu</summary><div className="war-content">

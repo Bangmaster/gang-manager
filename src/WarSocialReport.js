@@ -1,5 +1,6 @@
 import {useState,useRef} from "react";
 import {smartWarRanking,formatWarDamage,warLevelProgress} from "./walkiSeason";
+import {frekwencjaDane} from "./walkiQuality";
 const modes=[["general","Raport ogólny"],["damage","Ranking obrażeń"],["priority","Ważne walki"],["attendance","Frekwencja"],["level","Progres poziomów"]];
 function reportData(players,war,mode,compact){
  const priority=new Map(war.priorytet.map(x=>[x.nazwa,x]));
@@ -11,6 +12,49 @@ function reportData(players,war,mode,compact){
   return {rank:rank??"—",name:g.nazwa,cells};
  });
  return {headers,rows:compact?rows.slice(0,12):rows,total:rows.length};
+}
+// Read-only live season overview; export controls and their state stay independent.
+export function WarSummaryTables({players,war}){
+ const [criterion,setCriterion]=useState("damage");
+ const ranking=smartWarRanking(players,criterion,war.priorytet);
+ const attendance=smartWarRanking(players,"attendance",war.priorytet);
+ if(!players.length)return null;
+ return <>
+ <section className="war-section war-summary-damage" aria-label="Ranking obrażeń i poziomów">
+  <h3>⚔ Ranking obrażeń i poziomów</h3>
+  <div className="war-summary-body">
+   <div className="war-summary-sort" role="group" aria-label="Sortowanie podsumowania">
+    <button type="button" aria-pressed={criterion==="damage"} onClick={()=>setCriterion("damage")}>Obrażenia</button>
+    <button type="button" aria-pressed={criterion==="level"} onClick={()=>setCriterion("level")}>Przyrost lvl</button>
+   </div>
+   <table className="war-overview-table war-damage-table" aria-label="Obrażenia i przyrost poziomów">
+    <thead><tr><th scope="col">#</th><th scope="col">Gracz</th><th scope="col" aria-sort={criterion==="damage"?"descending":"none"}>DMG</th><th scope="col">Śr./wpis</th><th scope="col" aria-sort={criterion==="level"?"descending":"none"}>Lvl +</th></tr></thead>
+    <tbody>{ranking.map(({g,rank})=>{const progress=warLevelProgress(g);return <tr key={g.nazwa} data-player={g.nazwa}>
+      <td>{rank??"—"}</td><th scope="row">{g.nazwa}</th><td className="war-damage-value">{formatWarDamage(g.obrazeniaLacznie)}</td><td>{g.uczestnictwa?formatWarDamage(g.obrazeniaLacznie/g.uczestnictwa):"—"}</td><td className={progress>0?"war-positive":progress<0?"war-negative":""}>{progress===null?"—":(progress>0?"+":"")+progress}</td>
+    </tr>;})}</tbody>
+   </table>
+   <p className="war-note">{players.length} graczy z zapisanymi wpisami · Śr. na wpis, nie na obecność · — = brak danych.</p>
+  </div>
+ </section>
+ <section className="war-section war-summary-attendance" aria-label="Aktywność na walkach">
+  <h3>📊 Frekwencja na walkach</h3>
+  <div className="war-summary-body">
+   <table className="war-overview-table war-attendance" aria-label="Frekwencja na walkach">
+    <thead><tr><th scope="col">Gracz</th><th scope="col">Był</th><th scope="col">Nie był</th><th scope="col">Usp.</th><th scope="col">Brak</th><th scope="col" aria-sort="descending">% zn.</th></tr></thead>
+    <tbody>{attendance.map(({g})=>{const fr=frekwencjaDane(g,war.walki);return <tr key={g.nazwa} data-player={g.nazwa}>
+     <th scope="row">{g.nazwa}</th><td className={fr.byl?"war-positive":""}>{fr.byl}</td><td className={fr.nieByl?"war-negative":""}>{fr.nieByl}</td><td className={fr.usp?"war-excused":""}>{fr.usp}</td><td>{fr.brak}</td><td className={fr.procent===null?"":fr.procent>=80?"war-positive":fr.procent>=50?"war-excused":"war-negative"}>{fr.procent===null?"—":fr.procent+"%"}</td>
+    </tr>;})}</tbody>
+   </table>
+   <p className="war-note">Frekwencja = Był / (Był + Nie był). Usp. i brak danych nie obniżają wyniku. Brak wpisu nie jest nieobecnością; nie znamy dat dołączenia wszystkich graczy.</p>
+   <details className="war-threshold-details"><summary>Aktywność czasowa · szczegóły</summary><p className="war-note">Odczyt czasu aktywności jest niezależny od zapisanego statusu obecności.</p>
+    <table className="war-overview-table war-threshold-table" aria-label="Aktywność czasowa">
+     <thead><tr><th scope="col">Gracz</th><th scope="col">W progu</th><th scope="col">Poza</th></tr></thead>
+     <tbody>{players.map(g=><tr key={g.nazwa}><th scope="row">{g.nazwa}</th><td className="war-positive">{g.aktywnoscWProgu||0}</td><td className="war-negative">{g.aktywnoscPozaProgiem||0}</td></tr>)}</tbody>
+    </table>
+   </details>
+  </div>
+ </section>
+ </>;
 }
 async function renderReport(data,war,caption,title,mode){
  const canvas=document.createElement("canvas"),width=1080,rowHeight=58,top=266,footer=96;

@@ -242,7 +242,7 @@ test("WALKI mobile cards, ranking and admin/member permissions fit 320, 360, 393
     await page.waitForFunction(()=>!document.querySelector('[data-attendance-pending="true"]'));
     assert.equal(await imported.locator('.family-attendance-manual [aria-label="Usprawiedliwiony"]').count(),1);
     await page.getByRole("button",{name:/Podsumowanie sezonu/}).click();
-    await page.getByText("📊 Frekwencja na walkach",{exact:true}).click();
+    assert.equal(await page.locator(".war-summary-attendance").isVisible(),true);
     assert.match(await page.locator(".war-attendance").innerText(),/100%/);
     page.off("dialog",dialogs);
     assert.deepEqual(errors,[]);
