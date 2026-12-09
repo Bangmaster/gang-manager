@@ -1,7 +1,6 @@
 import React, { useState, useEffect, useRef, useMemo, startTransition } from "react";
 import {validateSmartImport} from "./smartImport.mjs";
 import {useAttendanceQueue,AttendanceStatus} from "./walkiAttendanceUI";
-import {zapiszObecnoscAtomowo} from "./firebase";
 
 import { createPortal } from "react-dom";
 import TradeV4Live from "./TradeV4Live";
@@ -12,7 +11,7 @@ import "./gangStyles.css";
 import "./gameMirror.css";
 import { withConfirmationWrite, withProtectedOperation, measurePerformance, startProtectedBackup } from "./versionGuard";
 import {useEventSnapshot} from "./eventSync";
-import { resetEventAtomowo, epokaEventu, celTaliiSezonowej, polaNagrodTalii, zapiszTalieSezonowa, resetSezonAtomowo, subscribeSezonyGangow, loadGangData, saveGangData, subscribeGangData, setCardField, setStructure, ustawPotwierdzenie, ustawWymianyAktywnej, zapiszRozpiske, logiRozpiski, brakujaceLogiRozpiski, dodajWalkeAtomowo, edytujWalkiAtomowo, setOnline, setOffline, subscribeOnline, zapiszKalendarz, subscribeKalendarz, zapiszLog, subscribeLogi, getFingerprint, pobierzFingerprinty, zapiszFingerprint, zapiszHistorieWymian, pobierzHistorieWymian, subscribeHistoria, obliczLicznikOtrzymanych, zablokujUrządzenie, odblokujUrządzenie, pobierzZablokowane, subscribeZablokowane, zapiszArchiwumWalk, subscribeArchiwumWalk, zapiszWiadomosc, subscribeChat, pobierzPelnyBackup, przywrocPelnyBackup, zapiszAutoBackup, zapiszSmartImport, pobierzListeBackupow, przywrocAutoBackup, zapiszPin, sprawdzPin, maPin, resetujPin, pobierzStatusyPinow, registerFCMToken, unregisterFCMToken, onForegroundMessage, loadEventData, setEventCardField, setEventStructure, subscribeEventData } from "./firebase"; // eslint-disable-line no-unused-vars
+import { resetEventAtomowo, epokaEventu, celTaliiSezonowej, polaNagrodTalii, zapiszTalieSezonowa, resetSezonAtomowo, subscribeSezonyGangow, loadGangData, saveGangData, subscribeGangData, setCardField, setStructure, ustawPotwierdzenie, ustawWymianyAktywnej, zapiszRozpiske, logiRozpiski, brakujaceLogiRozpiski, dodajWalkeAtomowo, edytujWalkiAtomowo, zapiszObecnoscAtomowo, setOnline, setOffline, subscribeOnline, zapiszKalendarz, subscribeKalendarz, zapiszLog, subscribeLogi, getFingerprint, pobierzFingerprinty, zapiszFingerprint, zapiszHistorieWymian, pobierzHistorieWymian, subscribeHistoria, obliczLicznikOtrzymanych, zablokujUrządzenie, odblokujUrządzenie, pobierzZablokowane, subscribeZablokowane, zapiszArchiwumWalk, subscribeArchiwumWalk, zapiszWiadomosc, subscribeChat, pobierzPelnyBackup, przywrocPelnyBackup, zapiszAutoBackup, zapiszSmartImport, pobierzListeBackupow, przywrocAutoBackup, zapiszPin, sprawdzPin, maPin, resetujPin, pobierzStatusyPinow, registerFCMToken, unregisterFCMToken, onForegroundMessage, loadEventData, setEventCardField, setEventStructure, subscribeEventData } from "./firebase"; // eslint-disable-line no-unused-vars
 import WalkiView from "./WalkiView";
 import GangiView from "./GangiView";
 import RaportView from "./RaportView";
@@ -1113,7 +1112,7 @@ function App() {
         </div>
       </div>
 
-      {isAdmin&&<AttendanceStatus queue={attendanceQueue}/>}
+      {isAdmin&&<AttendanceStatus queue={attendanceQueue} showIdle={zakładka==="walki"}/>}
       {/* Pasek z cytatem nad zakładkami */}
       <div style={{
         background:"rgba(184,134,11,0.06)",borderBottom:"1px solid rgba(184,134,11,0.15)",

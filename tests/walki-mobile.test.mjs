@@ -94,6 +94,7 @@ test("WALKI mobile cards, ranking and admin/member permissions fit 320, 360, 393
     assert.match(await player.innerText(),/MarTur/);
    }
    assert.equal(await editor.getByText(/Zmiany zapisują się automatycznie/).count(),1);
+   await page.waitForFunction(()=>!document.querySelector('[data-attendance-pending="true"]'));
    for(const button of await editor.locator(".family-attendance-player").all())assert.ok(await button.evaluate(e=>{const r=e.getBoundingClientRect(),p=e.closest(".family-battle").getBoundingClientRect();return r.height>=44&&r.left>=p.left&&r.right<=p.right&&e.scrollWidth<=e.clientWidth+2;}));
    await fit();
    await loss.getByRole("button",{name:/Obecność/}).click();
@@ -150,6 +151,36 @@ test("WALKI mobile cards, ranking and admin/member permissions fit 320, 360, 393
    const long=members.last();const del=long.getByRole("button",{name:/Usuń/});assert.ok(await del.isVisible());assert.ok(await del.evaluate(e=>{const r=e.getBoundingClientRect();return r.left>=0&&r.right<=innerWidth&&r.width>=44&&r.height>=44;}));
    assert.ok(await page.evaluate(()=>document.documentElement.scrollWidth<=innerWidth+1));await long.getByRole("combobox",{name:/Krąg event/}).selectOption("2");assert.equal(await long.getByRole("combobox",{name:/Krąg event/}).inputValue(),"2");await long.getByRole("combobox",{name:/Krąg event/}).selectOption("5");assert.equal(await long.getByRole("combobox",{name:/Krąg event/}).inputValue(),"5");assert.equal(await long.getByRole("combobox",{name:"Krąg BardzoDługiNickBezSpacjiDoTestuTelefonu",exact:true}).inputValue(),"5");await long.getByRole("combobox",{name:/Krąg event/}).selectOption("7");assert.equal(await long.getByRole("combobox",{name:/Krąg event/}).inputValue(),"7");
    page.once("dialog",d=>d.accept());await del.click();assert.equal(await members.count(),19);assert.deepEqual(errors,[]);
+   if(width===393&&cssMode==="normal"){
+    await page.goto(base+"/?attendanceSlow=1");
+    await page.getByRole("button",{name:/Historia \(2\)/}).click();
+    await win.getByRole("button",{name:/Obecność/}).click();
+    const slow=win.locator(".family-attendance-editor");
+    const start=await page.evaluate(()=>performance.now());
+    await slow.getByRole("button",{name:/^MarTur ·/}).evaluate(b=>b.click());
+    await page.waitForFunction(()=>document.querySelector('.family-battle-win .family-attendance-player[aria-busy="true"] .family-attendance-manual [role=img]')?.getAttribute("aria-label")==="Nie był na walce",null,{timeout:650});
+    console.log("Attendance UI reaction including test overhead: "+Math.round(await page.evaluate(()=>performance.now())-start)+" ms");
+    await slow.locator(".family-attendance-player").evaluateAll(buttons=>buttons.filter(b=>!b.getAttribute("aria-label").startsWith("MarTur ·")).forEach(b=>b.click()));
+    assert.equal(await slow.locator('[data-attendance-pending="true"]').count(),19);
+    assert.equal(await slow.locator('.family-attendance-manual [aria-label="Był na walce"]').count(),18);
+    await page.waitForFunction(()=>!document.querySelector('[data-attendance-pending="true"]'),null,{timeout:10000});
+    assert.equal(await slow.locator('.family-attendance-manual [aria-label="Był na walce"]').count(),18);
+    assert.equal(await slow.locator('.family-attendance-manual [aria-label="Nie był na walce"]').count(),1);
+    assert.deepEqual(await win.locator(".family-battle-activity > span").allTextContents(),["13","6","0"]);
+    await win.locator(".family-battle-details-toggle").click();
+    assert.equal(await win.locator(".family-battle-ranking-row").first().getByRole("img",{name:"Nie był na walce"}).count(),1);
+    await page.goto(base+"/?attendanceFail=1");
+    await page.getByRole("button",{name:/Historia \(2\)/}).click();
+    await win.getByRole("button",{name:/Obecność/}).click();
+    await win.locator(".family-attendance-editor").getByRole("button",{name:/^MarTur ·/}).click();
+    await page.getByText(/Nie potwierdzono zapisu obecności/).waitFor();
+    assert.equal(await win.locator('[data-attendance-pending="true"]').count(),1);
+    page.once("dialog",d=>d.accept());await page.getByRole("button",{name:"Odrzuć zmiany"}).click();
+    assert.equal(await win.locator('[data-attendance-pending="true"]').count(),0);
+    assert.equal(await win.locator(".family-attendance-editor").getByRole("button",{name:/^MarTur ·/}).locator('.family-attendance-manual [aria-label="Był na walce"]').count(),1);
+    assert.deepEqual(errors,[]);
+    console.log("Attendance delayed ACK / 19 clicks / failed write review PASS");
+   }
    await page.close();
   }
  }finally{if(browser)await browser.close();await new Promise(r=>server.close(r));}

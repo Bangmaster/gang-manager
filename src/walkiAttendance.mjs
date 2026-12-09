@@ -62,16 +62,17 @@ export function createAttendanceQueue({save,onDirty=()=>{},batchDelay=180,syncDe
     if(syncTimer!==null){cancel(syncTimer);syncTimer=null;}
     if(acked.size)syncTimer=schedule(()=>{
       syncTimer=null;acked.clear();
+      if(pending.size)error="konflikt";
       warning="Zapis potwierdzony przez serwer, ale widok nie potwierdził synchronizacji. Sprawdź dane po odświeżeniu.";
       publish();
     },syncDelay);
   }
   function enqueue(){
-    if(running||error||timer!==null||(!flight.length&&!pending.size))return;
+    if(running||error||acked.size||timer!==null||(!flight.length&&!pending.size))return;
     timer=schedule(()=>{timer=null;void flush();},batchDelay);
   }
   async function flush(){
-    if(running||error)return;
+    if(running||error||acked.size)return;
     if(!flight.length){
       flight=[...pending.values()].slice(0,100);
       for(const p of flight)pending.delete(attendanceKey(p.walkaId,p.graczNazwa));
@@ -93,7 +94,7 @@ export function createAttendanceQueue({save,onDirty=()=>{},batchDelay=180,syncDe
     subscribe(fn){listeners.add(fn);return ()=>listeners.delete(fn);},
     snapshot:()=>view,
     isBusy:()=>view.busy,
-    sync(walki){base=Array.isArray(walki)?walki:[];if(reconcile())publish();},
+    sync(walki){base=Array.isArray(walki)?walki:[];if(reconcile()){enqueue();publish();}},
     toggle(id,nick){
       if(error)return false;
       const key=attendanceKey(id,nick),target=attendanceTarget(base,id,nick);

@@ -35,7 +35,8 @@ test("click during in-flight batch uses desired state, not stale snapshot",async
   q.sync(server);q.toggle("fixture","P0");c.run(180);
   q.toggle("fixture","P0");q.toggle("fixture","P1");
   assert.equal(q.snapshot().overlay.get(attendanceKey("fixture","P0")).value,false);
-  resolve();await tick();c.run(180);assert.equal(calls.length,2);
+  resolve();await tick();c.run(180);assert.equal(calls.length,1);
+  q.sync(server);c.run(180);assert.equal(calls.length,2);
   assert.deepEqual(calls[1],[p(0,true,false),p(1,null,true)]);
   resolve();await tick();q.sync(server);assert.equal(q.isBusy(),false);
   assert.deepEqual(server[0].gracze.slice(0,2).map(g=>g.bylNaWalce),[false,true]);
@@ -54,4 +55,20 @@ test("net zero clicks do not write; ACK timeout reports synchronization uncertai
   q.sync(initial());for(let i=0;i<4;i++)q.toggle("fixture","P0");c.run(180);assert.equal(calls,0);assert.equal(q.isBusy(),false);
   q.toggle("fixture","P0");c.run(180);await tick();assert.equal(q.isBusy(),true);
   c.run(15000);assert.equal(q.isBusy(),false);assert.match(q.snapshot().warning,/potwierdzony/);
+});
+
+test("queued edits wait for snapshot; synchronization timeout retains them for explicit review",async()=>{
+  const c=clock(),calls=[];
+  const q=createAttendanceQueue({...c,save:async ps=>{calls.push(ps);return "ok";}});
+  q.sync(initial());q.toggle("fixture","P0");c.run(180);await tick();
+  q.toggle("fixture","P1");c.run(180);assert.equal(calls.length,1);
+  c.run(15000);assert.equal(q.snapshot().error,"konflikt");assert.equal(q.snapshot().overlay.get(attendanceKey("fixture","P1")).value,true);
+  assert.equal(q.isBusy(),true);q.discard();assert.equal(q.isBusy(),false);
+});
+test("duplicate player and changed battle identity reject without changing inputs",()=>{
+  const base=initial();const dup={...base[0],gracze:[...base[0].gracze,base[0].gracze[0]]};
+  assert.equal(applyAttendancePatches([dup],[p(0,null,true)]).status,"konflikt");
+  assert.equal(applyAttendancePatches([{...base[0],data:"new"}],[p(0,null,true)]).status,"konflikt");
+  assert.equal(applyAttendancePatches([...base,base[0]],[p(0,null,true)]).status,"konflikt");
+  assert.equal(base[0].gracze[0].bylNaWalce,null);
 });
