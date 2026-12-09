@@ -2,7 +2,6 @@ import React, { useState, useEffect, useRef, useMemo, startTransition } from "re
 import {validateSmartImport} from "./smartImport.mjs";
 
 import {DaneView,normalizuj,TRUDNE_NUMERY} from "./DaneView";
-export {DaneView} from "./DaneView";
 import TradeV4Live from "./TradeV4Live";
 import HistoryExport from "./HistoryExport";
 import {validCircle,rewardFields,unknownReward,unknownRewards,seasonReward} from "./circleRewards.mjs";
@@ -16,6 +15,7 @@ import WalkiView from "./WalkiView";
 import GangiView from "./GangiView";
 import RaportView from "./RaportView";
 import { analyzeDeckStructure } from "./gemini";
+export {DaneView} from "./DaneView";
 
 // Static, local header artwork; applied only to the DANE tab.
 export const GAME_MIRROR_HEADER_IMAGE = 'url("/static/game-mirror/header-noir.webp")';
