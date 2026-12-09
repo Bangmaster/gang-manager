@@ -481,7 +481,10 @@ test('API SHIELD 1.1 isolated upload lifecycle and video authorization',async t=
    assert.equal((await up('admin',{...init(),fileSize:4})).status,409);
    assert.equal((await up('deputy',{action:'status',handle})).status,403);
    const competing=await Promise.all([up('deputy',init('upload-deputy-0001',3)),up('deputy',init('upload-deputy-0002',3))]);
+   const competingState={slots:(await db.collection('labUploads').get()).size,globalCount:(await db.doc('labApiBudget/global-upload').get()).data()?.count??0,actorCounts:(await db.collection('labApiBudget').get()).docs.filter(d=>d.id.startsWith('actor-upload-')).map(d=>d.data().count)};
+   console.info('API_UPLOAD_COMPETING_STATE',JSON.stringify(competingState));
    assert.deepEqual(competing.map(x=>x.status).sort((a,b)=>a-b),[200,409],statusSummary(competing));
+   assert.deepEqual(competingState,{slots:2,globalCount:2,actorCounts:[1,1]});
    dep=competing.find(x=>x.status===200).body.result.handle;
    assert.notEqual(dep,handle);
    assert.equal((await db.doc('labApiBudget/global-upload').get()).data().count,2);
@@ -533,6 +536,70 @@ test('API SHIELD 1.1 isolated upload lifecycle and video authorization',async t=
    tokens.admin=fresh;
    assert.equal((await up('admin',{action:'status',handle:next.body.result.handle})).status,403);
    assert.equal(calls.length,1);
+  });
+ }finally{await lab.close();}
+});
+
+
+test('API SHIELD BATCH READ repeated concurrency and exact quota accounting',async t=>{
+ // Synthetic fixtures only. Advance the test clock between rounds; no quota reset
+ // or deletion of actual persisted state. Existing lifecycle suite remains unchanged.
+ let clock=1800010000000;
+ const diagnostics=[],lab=createAuthLab({now:()=>clock,onApiTransactionError:d=>{diagnostics.push(d);console.info('API_TX_FAILURE',JSON.stringify(d));}});
+ const {db,auth,member}=lab.fixture;
+ const {createApiShield,LAB_ORIGIN,BUDGETS,BUDGET_WINDOW}=await import('./api-shield.mjs');
+ const {UPLOAD_TTL}=await import('./upload-shield.mjs');
+ const actors=['batch-read-owner','batch-read-deputy'],tokens=[];
+ let calls=0;
+ const dispatch=createApiShield(lab,async()=>{calls++;return {fixture:true};},{onInternalError:d=>console.info('API_SHIELD_INTERNAL',JSON.stringify(d))});
+ const req=(i,path,body)=>dispatch({method:'POST',path,origin:LAB_ORIGIN,contentType:'application/json',authorization:'Bearer '+tokens[i],body:JSON.stringify(body)});
+ const up=(i,body)=>req(i,'/lab/upload',body);
+ const init=id=>({action:'init',requestId:id,fileSize:3,mimeType:'video/mp4',displayName:'fixture.mp4'});
+ const summary=r=>r.map(x=>({status:x.status,error:x.body?.error??null}));
+ const sorted=r=>r.map(x=>x.status).sort((a,b)=>a-b);
+ const budget=async kind=>{
+  const slot=Math.floor(clock/BUDGET_WINDOW),docs=(await db.collection('labApiBudget').get()).docs.filter(d=>d.data().slot===slot);
+  const global=docs.find(d=>d.id==='global-'+kind)?.data().count??0;
+  const individual=docs.filter(d=>d.id.startsWith(kind==='upload'?'actor-upload-':'actor-'+kind+'-')).map(d=>d.data().count).sort((a,b)=>a-b);
+  return {global,individual};
+ };
+ try{
+  for(const [i,uid] of actors.entries()){
+   await member(uid).set({active:true,role:i===0?'admin':'deputy',version:1,nick:uid,revoked:false});
+   tokens.push(await exchange(await auth.createCustomToken(uid,{familyVersion:1})));
+  }
+  for(let round=0;round<6;round++)await t.test('upload concurrency round '+(round+1),async()=>{
+   clock+=UPLOAD_TTL+BUDGET_WINDOW+1;
+   const same=init('batch-same-'+String(round).padStart(6,'0'));
+   const r=await Promise.all([up(0,same),up(0,same)]);
+   const distinct=await Promise.all([up(1,init('batch-first-'+String(round).padStart(6,'0'))),up(1,init('batch-second-'+String(round).padStart(6,'0')))]);
+   const state=await budget('upload');
+   const slots=(await db.collection('labUploads').get()).docs.map(d=>d.data()).filter(d=>actors.includes(d.uid));
+   console.info('API_BATCH_UPLOAD_ROUND',JSON.stringify({round:round+1,same:summary(r),distinct:summary(distinct),budget:state,slots:slots.length}));
+   assert.deepEqual(sorted(r),[200,200],JSON.stringify(summary(r)));
+   assert.deepEqual(r[0].body,r[1].body);
+   assert.deepEqual(sorted(distinct),[200,409],JSON.stringify(summary(distinct)));
+   assert.deepEqual(state,{global:2,individual:[1,1]});
+   assert.equal(slots.length,2);
+   assert.equal(slots.find(s=>s.uid===actors[0]).handle,r[0].body.result.handle);
+   assert.equal(slots.find(s=>s.uid===actors[1]).handle,distinct.find(x=>x.status===200).body.result.handle);
+   assert.equal(calls,0);
+  });
+  for(let round=0;round<3;round++)await t.test('provider quota concurrency round '+(round+1),async()=>{
+   clock+=BUDGET_WINDOW+1;
+   const before=calls;
+   const go=i=>req(i,'/api/gemini',{prompt:'synthetic batch concurrency'});
+   const a=await Promise.all(Array.from({length:10},()=>go(0)));
+   const b=await Promise.all(Array.from({length:6},()=>go(1)));
+   const state=await budget('gemini');
+   console.info('API_BATCH_QUOTA_ROUND',JSON.stringify({round:round+1,first:summary(a),second:summary(b),budget:state,providerCalls:calls-before}));
+   assert.deepEqual(sorted(a),[...Array(BUDGETS.gemini.actor).fill(200),429,429]);
+   assert.deepEqual(sorted(b),[...Array(BUDGETS.gemini.global-BUDGETS.gemini.actor).fill(200),429,429]);
+   assert.deepEqual(state,{global:BUDGETS.gemini.global,individual:[4,8]});
+   assert.equal(calls-before,BUDGETS.gemini.global);
+  });
+  await t.test('no infrastructure failure in any stress round',()=>{
+   assert.deepEqual(diagnostics,[]);
   });
  }finally{await lab.close();}
 });

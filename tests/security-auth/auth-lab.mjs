@@ -79,10 +79,12 @@ export function createAuthLab({now=Date.now,onApiTransactionError=()=>{}}={}){
    &&(!Object.hasOwn(m,'revoked')||m.revoked===false)
    &&Number.isSafeInteger(m.version)&&m.version>0;
  }
- async function requireActor(tx,actor,role){
-  const m=(await tx.get(member(actor.uid))).data();
+ function validateActorMembership(m,actor,role){
   if(!activeMembership(m)||m.version!==actor.familyVersion||(role&&m.role!==role))reject('forbidden');
   return m;
+ }
+ async function requireActor(tx,actor,role){
+  return validateActorMembership((await tx.get(member(actor.uid))).data(),actor,role);
  }
  async function invite(idToken,nick,role='member'){
   if(!['member','deputy'].includes(role))reject('invalid-role');
@@ -260,24 +262,23 @@ export function createAuthLab({now=Date.now,onApiTransactionError=()=>{}}={}){
  }
  async function uploadCommand(idToken,body){
   const b=validateUpload(body),actor=await identity(idToken),ref=uploadRef(actor.uid),handle=randomUUID();
+  const global=db.collection('labApiBudget').doc('global-upload');
+  const individual=db.collection('labApiBudget').doc('actor-upload-'+digest(actor.uid));
   return runApiTransaction('upload-'+b.action,async(tx,mark)=>{
-   mark('membership-read');
-   const m=await requireActor(tx,actor);
+   // One transactional read RPC, including current membership. No result or write
+   // before authorization. Only init needs budget snapshots.
+   mark('batch-read');
+   const [membership,upload,gSnap,aSnap]=await tx.getAll(member(actor.uid),ref,...(b.action==='init'?[global,individual]:[]));
+   mark('validate-and-plan');
+   const m=validateActorMembership(membership.data(),actor);
    if(!['admin','deputy'].includes(m.role))reject('forbidden');
-   mark('upload-read');
-   const old=(await tx.get(ref)).data(),time=now();
+   const old=upload.data(),time=now();
    if(b.action==='init'){
     if(old&&old.version===actor.familyVersion&&old.expires>time&&old.state!=='cancelled'){
      if(old.requestId===b.requestId&&old.fileSize===b.fileSize&&old.mimeType===b.mimeType&&old.displayName===b.displayName)return uploadView(old);
      reject('upload-conflict');
     }
-    const global=db.collection('labApiBudget').doc('global-upload');
-    const individual=db.collection('labApiBudget').doc('actor-upload-'+digest(actor.uid));
-    mark('global-budget-read');
-    const g=(await tx.get(global)).data();
-    mark('actor-budget-read');
-    const a=(await tx.get(individual)).data(),slot=Math.floor(time/BUDGET_WINDOW);
-    mark('validate-and-plan');
+    const g=gSnap.data(),a=aSnap.data(),slot=Math.floor(time/BUDGET_WINDOW);
     const count=(d,max)=>{
      if(!d)return 0;
      if(!Number.isSafeInteger(d.slot)||!Number.isSafeInteger(d.count)||d.count<0||d.count>max||d.slot>slot)reject('internal-error');
@@ -315,17 +316,15 @@ export function createAuthLab({now=Date.now,onApiTransactionError=()=>{}}={}){
   const global=db.collection('labApiBudget').doc('global-'+kind);
   const individual=db.collection('labApiBudget').doc('actor-'+kind+'-'+digest(actor.uid));
   return runApiTransaction('provider-'+kind,async(tx,mark)=>{
-   mark('membership-read');
-   const m=await requireActor(tx,actor);
+   mark('batch-read');
+   const [membership,gSnap,aSnap,upload]=await tx.getAll(member(actor.uid),global,individual,...(uploadHandle!==undefined&&kind==='gemini'?[uploadRef(actor.uid)]:[]));
+   mark('validate-and-plan');
+   const m=validateActorMembership(membership.data(),actor);
    if(!['admin','deputy'].includes(m.role))reject('forbidden');
-   mark('global-budget-read');
-   const g=(await tx.get(global)).data();
-   mark('actor-budget-read');
-   const a=(await tx.get(individual)).data(),time=now(),slot=Math.floor(time/BUDGET_WINDOW);
+   const g=gSnap.data(),a=aSnap.data(),time=now(),slot=Math.floor(time/BUDGET_WINDOW);
    if(uploadHandle!==undefined){
-    mark('upload-read');
     if(kind!=='gemini')reject('invalid-command');
-    const s=requireUpload((await tx.get(uploadRef(actor.uid))).data(),actor,uploadHandle,time);
+    const s=requireUpload(upload.data(),actor,uploadHandle,time);
     if(s.state!=='ready'||s.offset!==s.fileSize)reject('upload-conflict');
    }
    mark('validate-and-plan');
