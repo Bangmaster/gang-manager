@@ -16,6 +16,7 @@ import {projectUtilityCore} from './utility-projection.mjs';
 import {projectDiagnosticCore,accountStatus} from './diagnostic-projection.mjs';
 import {projectNotificationCore} from './notification-projection.mjs';
 import {projectBackupCore,inspectFullBackup,inspectGangBackup} from './backup-projection.mjs';
+import {prepareCore,stageCore,readCoreViews,DEFAULT_CORE_VIEWS} from './secure-core.mjs';
 const derive=promisify(scrypt);
 export const PROJECT='demo-family-auth';
 export const ATTEMPTS=5,WINDOW=15*60*1000,INVITE_TTL=24*60*60*1000;
@@ -553,6 +554,29 @@ export function createAuthLab({now=Date.now}={}){
    return kind==='full'?inspectFullBackup(data):inspectGangBackup(data);
   });
  }
+ // Unified canonical core prototype. Only test setup can stage snapshots.
+ async function stageSecureCore({data,expectedRevision,abort=false}){
+  if(!Number.isSafeInteger(expectedRevision)||expectedRevision<0||expectedRevision===Number.MAX_SAFE_INTEGER||typeof abort!=='boolean')reject('invalid-revision');
+  const prepared=prepareCore(data);
+  return db.runTransaction(async tx=>{
+   const result=await stageCore(tx,db,prepared,expectedRevision,async(tx,bindings)=>{
+    for(const binding of bindings){
+     const m=(await tx.get(member(binding.uid))).data();
+     if(!m||m.nick!==binding.accountNick||!['admin','deputy','member'].includes(m.role)
+       ||typeof m.active!=='boolean'||(Object.hasOwn(m,'revoked')&&m.revoked!==false)||!Number.isSafeInteger(m.version)||m.version<1)reject('invalid-roster-link');
+    }
+   });
+   if(abort)reject('fixture-abort');
+   return result;
+  });
+ }
+ async function readSecureCore(idToken,{views=DEFAULT_CORE_VIEWS}={}){
+  const actor=await identity(idToken);
+  return db.runTransaction(async tx=>{
+   const m=await requireActor(tx,actor);
+   return readCoreViews(tx,db,m.role,views);
+  });
+ }
  async function sessionProfile(idToken){
   const actor=await identity(idToken);
   return db.runTransaction(async tx=>{
@@ -568,7 +592,7 @@ export function createAuthLab({now=Date.now}={}){
    return {uid:actor.uid,role:m.role};
   });
  }
- return {invite,activate,login,revoke,authorize,reissue,recoverOwner,invalidateSessions,checkOperation,confirmExchange,reserveProvider,uploadCommand,sessionProfile,readCollectionCore,readExchangeCore,readBattleCore,readGangCore,readUtilityCore,readDiagnosticCore,readAccountStatus,readNotificationCore,readBackupCore,inspectBackupFile,
+ return {invite,activate,login,revoke,authorize,reissue,recoverOwner,invalidateSessions,checkOperation,confirmExchange,reserveProvider,uploadCommand,sessionProfile,readCollectionCore,readExchangeCore,readBattleCore,readGangCore,readUtilityCore,readDiagnosticCore,readAccountStatus,readNotificationCore,readBackupCore,inspectBackupFile,readSecureCore,
   // Test setup only; no route exposes these handles or the seeded admin.
-  fixture:{db,auth,member,account,nickRef,bootstrapOwner,stageCollectionCore,stageExchangeCore,stageBattleCore,stageGangCore,stageUtilityCore,stageDiagnosticCore,stageNotificationCore,stageBackupCore},close:()=>deleteApp(app)};
+  fixture:{db,auth,member,account,nickRef,bootstrapOwner,stageCollectionCore,stageExchangeCore,stageBattleCore,stageGangCore,stageUtilityCore,stageDiagnosticCore,stageNotificationCore,stageBackupCore,stageSecureCore},close:()=>deleteApp(app)};
 }

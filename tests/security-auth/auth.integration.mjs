@@ -1294,3 +1294,132 @@ test('SECURE DATA cross-domain audit: consistent fail-closed membership',async t
   });
  }finally{await lab.close();}
 });
+
+test('SECURE CORE 1.0 canonical source, coherent transactions and scoped views',async t=>{
+ const {prepareCore,reconstructCore,DOMAINS,planCoreCommit}=await import('./secure-core.mjs');
+ const {Timestamp}=await import('firebase-admin/firestore');
+ const stamp=new Timestamp(1760000000,123456000);
+ const main={czlonkowie:[{id:1,nazwa:'Core Demo',krag:2,kragEvent:3},{id:'b',nazwa:'Other Demo'}],
+  talie:[{id:'d',numer:1,nazwa:'Deck',karty:[{nazwa:'Card',typ:'złota'}]}],posiadane:{'1_d_Card':true,'b_d_Card':false},duplikaty:{'1_d_Card':true},
+  aktywnaWymiana:{idRozpiski:'core-round',wersjaRozpiski:1,data:'2026-12-01',typWymiany:'złote',wymiany:[{od:'Core Demo',do:'Other Demo',karta:'Card',talia:'Deck'}],potwierdzone:{'Core Demo':false},potwierdzoneTs:{'Core Demo':stamp},logiPotwierdzen:{x:{typ:'demo',kto:'private core actor',nick:'Core Demo',czas:stamp}}},
+  walki:[{id:'battle',gracze:[{nazwa:'Former Demo',obrazenia:0,bylNaWalce:'U'}]}],archiwumWalk:[{sezon:'old',walki:[]}],walkiAliasy:{former:{id:99,nazwa:'Former Demo'}},_rev:{talie:0}};
+ const event={talieEvent:[{id:'e',numer:1,nazwa:'Event',karty:[{nazwa:'Event card',typ:'diamentowa'}]}],posiadaneEvent:{'1_e_Event card':true},duplikatyEvent:{},eventEpoch:'core-epoch',_rev:{talieEvent:3}};
+ const historyDoc={historia:JSON.stringify([{id:12,data:'2026-11-01',typWymiany:'event',wymiany:[],zamknietaPrzez:'private core closer'}])};
+ const data={main,event,historyDoc,bindings:[{uid:'core-data-member',legacyId:1,accountNick:'core demo'}]};
+ const copy=()=>({...data,main:{...main},event:{...event},bindings:data.bindings.map(x=>({...x}))});
+ const lab=createAuthLab(),{db,auth,member,stageSecureCore}=lab.fixture;
+ const ctl=db.doc('labSecureCoreControl/current');
+ const sources=async()=>Object.fromEntries(await Promise.all(DOMAINS.map(async d=>[d,(await db.doc('labSecureCoreSource/'+d).get()).data().value])));
+ try{
+  await t.test('lossless split/reconstruction of reviewed source and absence distinctions',()=>{
+   const p=prepareCore(data);
+   assert.deepEqual(reconstructCore(p.sources),data);
+   assert.equal(p.views.roundAudit.audit.potwierdzoneTs['Core Demo'].nanoseconds,123456000);
+   assert.ok(!JSON.stringify(p.views.round).includes('private core actor'));
+   assert.ok(!Object.hasOwn(p.views.collections,'_rev'));
+   const absent={...data,event:null,historyDoc:null,main:{czlonkowie:main.czlonkowie,talie:main.talie,posiadane:main.posiadane,duplikaty:main.duplikaty}};
+   assert.deepEqual(reconstructCore(prepareCore(absent).sources),absent);
+   assert.equal(prepareCore(absent).views.round.present,false);
+   assert.equal(prepareCore({...absent,main:{...absent.main,aktywnaWymiana:null}}).views.round.present,true);
+   assert.equal(prepareCore(absent).views.event.present,false);
+   assert.throws(()=>prepareCore({...data,main:{...main,_rev:{talie:-1}}}),/core-schema-review/);
+   assert.throws(()=>prepareCore({...data,bindings:[{...data.bindings[0],uid:'bad/path'}]}),/invalid-roster-link/);
+  });
+  const actors=['core-data-admin','core-data-deputy','core-data-member'],tokens=[];
+  for(const [i,role] of ['admin','deputy','member'].entries()){
+   await member(actors[i]).set({active:true,role,version:1,nick:i===2?'core demo':'core '+role,revoked:false});
+   tokens.push(await exchange(await auth.createCustomToken(actors[i],{familyVersion:1})));
+  }
+  await t.test('uninitialized or aborted bootstrap cannot create partial core',async()=>{
+   await assert.rejects(lab.readSecureCore(tokens[2]),/core-unavailable/);
+   await assert.rejects(stageSecureCore({data,expectedRevision:0,abort:true}),/fixture-abort/);
+   assert.equal((await ctl.get()).exists,false);
+   assert.equal((await db.doc('labSecureCoreSource/collections').get()).exists,false);
+   await db.doc('labSecureCoreView/event').set({revision:99,value:{}});
+   await assert.rejects(stageSecureCore({data,expectedRevision:0}));
+   assert.equal((await ctl.get()).exists,false);
+   assert.equal((await db.doc('labSecureCoreSource/collections').get()).exists,false);
+   await db.doc('labSecureCoreView/event').delete();
+  });
+  await t.test('one bootstrap commits every source and view and preserves exact source',async()=>{
+   const result=await stageSecureCore({data,expectedRevision:0});
+   assert.deepEqual(result,{revision:1,changed:19});
+   assert.deepEqual(reconstructCore(await sources()),data);
+   const p=prepareCore(data),out=await lab.readSecureCore(tokens[2]);
+   assert.deepEqual(out,{revision:1,views:Object.fromEntries(['collections','event','round','history','battles'].map(k=>[k,p.views[k]]))});
+   assert.deepEqual((await ctl.get()).data().versions,Object.fromEntries(DOMAINS.map(d=>[d,1])));
+  });
+  await t.test('role scoped server read, private documents inaccessible directly even to owner',async()=>{
+   for(const [i,token] of tokens.entries()){
+    for(const path of ['labSecureCoreControl/current','labSecureCoreSource/round','labSecureCoreSource/bindings','labSecureCoreView/collections','labSecureCoreView/roundAudit']){
+     assert.equal(await request(path,token),403);assert.equal(await request(path,token,'PATCH'),403);
+    }
+    assert.equal((await lab.readSecureCore(token,{views:['archive']})).revision,1);
+    if(i===2)await assert.rejects(lab.readSecureCore(token,{views:['aliases']}),/forbidden/);
+    else assert.deepEqual((await lab.readSecureCore(token,{views:['aliases']})).views.aliases,{walkiAliasy:main.walkiAliasy});
+    if(i!==0)await assert.rejects(lab.readSecureCore(token,{views:['collections','roundAudit']}),/forbidden/);
+   }
+   assert.deepEqual((await lab.readSecureCore(tokens[0],{views:['roundAudit','historyAudit']})).views, {roundAudit:prepareCore(data).views.roundAudit,historyAudit:prepareCore(data).views.historyAudit});
+   for(const views of [[],['collections','collections'],['bindings'],['__proto__'],['metadata']])await assert.rejects(lab.readSecureCore(tokens[0],{views}),/invalid-command/);
+   await assert.rejects(lab.readSecureCore('invalid-token'),/unauthenticated/);
+  });
+  await t.test('no-op costs zero writes and unrelated documents keep their revisions',async()=>{
+   assert.deepEqual(await stageSecureCore({data,expectedRevision:1}),{revision:1,changed:0});
+   const next=copy();next.main.walki=[...main.walki,{id:'next',gracze:[]}];
+   assert.deepEqual(await stageSecureCore({data:next,expectedRevision:1}),{revision:2,changed:3});
+   const m=(await ctl.get()).data();
+   assert.equal(m.versions.battles,2);assert.equal(m.versions.collections,1);assert.equal(m.versions.round,1);
+   assert.deepEqual(reconstructCore(await sources()),next);
+  });
+  await t.test('stale concurrent full snapshots one winner, no lost cross-domain change',async()=>{
+   const base=reconstructCore(await sources()),a={...base,main:{...base.main,posiadane:{...base.main.posiadane,'b_d_Card':true}}};
+   const z={...base,main:{...base.main,walki:[...base.main.walki,{id:'race',gracze:[]}]}};
+   const results=await Promise.allSettled([stageSecureCore({data:a,expectedRevision:2}),stageSecureCore({data:z,expectedRevision:2})]);
+   assert.equal(results.filter(x=>x.status==='fulfilled').length,1);
+   assert.equal(results.filter(x=>x.status==='rejected'&&/stale-projection/.test(x.reason.message)).length,1);
+   const current=reconstructCore(await sources());
+   assert.deepEqual(current,results[0].status==='fulfilled'?a:z);
+   // Explicit rebase of losing operation on latest canonical snapshot; no stale overwrite.
+   const rebased={...current,main:{...current.main,posiadane:a.main.posiadane,walki:z.main.walki}};
+   assert.equal((await stageSecureCore({data:rebased,expectedRevision:3})).revision,4);
+   assert.deepEqual(reconstructCore(await sources()),rebased);
+  });
+  await t.test('coupled event reset shaped fixture changes roster/event together; failures leave all data intact',async()=>{
+   const base=reconstructCore(await sources()),next={...base,main:{...base.main,czlonkowie:base.main.czlonkowie.map(c=>Object.hasOwn(c,'kragEvent')?{...c,kragEvent:1}:c)},event:{...base.event,eventEpoch:'next-epoch',posiadaneEvent:{},duplikatyEvent:{},talieEvent:base.event.talieEvent.map(d=>({...d,nazwa:'',karty:[]}))}};
+   const bad={...next,event:{...next.event,posiadaneEvent:{orphan:true}}};
+   await assert.rejects(stageSecureCore({data:bad,expectedRevision:4}),/orphan-card-key/);
+   await assert.rejects(stageSecureCore({data:{...next,bindings:[{...data.bindings[0],uid:'missing-core-account'}]},expectedRevision:4}),/invalid-roster-link/);
+   await assert.rejects(stageSecureCore({data:next,expectedRevision:4,abort:true}),/fixture-abort/);
+   assert.deepEqual(reconstructCore(await sources()),base);
+   assert.equal((await ctl.get()).data().revision,4);
+   assert.deepEqual(await stageSecureCore({data:next,expectedRevision:4}),{revision:5,changed:5});
+   const out=await lab.readSecureCore(tokens[2],{views:['collections','event']});
+   assert.equal(out.views.collections.czlonkowie[0].kragEvent,1);
+   assert.equal(out.views.collections.czlonkowie[0].krag,2);assert.equal(out.views.event.eventEpoch,'next-epoch');
+   assert.deepEqual(reconstructCore(await sources()),next);
+  });
+  await t.test('missing/mixed view revision and malformed manifest fail closed; no automatic repair',async()=>{
+   const base=reconstructCore(await sources());
+   await db.doc('labSecureCoreView/event').update({revision:99});
+   await assert.rejects(lab.readSecureCore(tokens[2]),/core-unavailable/);
+   await assert.rejects(stageSecureCore({data:base,expectedRevision:5}),/core-unavailable/);
+   assert.equal((await ctl.get()).data().revision,5);
+   const m=(await ctl.get()).data();
+   await db.doc('labSecureCoreView/event').set({revision:m.versions.event,value:prepareCore(base).views.event});
+   await db.doc('labSecureCoreView/event').delete();
+   await assert.rejects(lab.readSecureCore(tokens[2]),/core-unavailable/);
+   await db.doc('labSecureCoreView/event').set({revision:m.versions.event,value:prepareCore(base).views.event});
+   await ctl.update({'versions.event':999});
+   await assert.rejects(lab.readSecureCore(tokens[2]),/core-unavailable/);
+   await ctl.set(m);
+  });
+  await t.test('revocation and version change deny all selected reads without mutating source',async()=>{
+   const base=reconstructCore(await sources());
+   await member(actors[1]).update({version:2});
+   await member(actors[2]).update({active:false,revoked:true});
+   await assert.rejects(lab.readSecureCore(tokens[1]),/forbidden/);
+   await assert.rejects(lab.readSecureCore(tokens[2]),/forbidden/);
+   assert.deepEqual(reconstructCore(await sources()),base);
+  });
+ }finally{await lab.close();}
+});
