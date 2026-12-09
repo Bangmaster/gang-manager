@@ -36,9 +36,9 @@ export function validateProviderBody(kind,body){
 const headers=Object.freeze({'content-type':'application/json','cache-control':'no-store','x-content-type-options':'nosniff'});
 const response=(status,body)=>({status,headers:{...headers},body});
 const errors=Object.freeze({'invalid-command':400,unauthenticated:401,forbidden:403,'stale-round':409,'sender-not-in-round':409,'rate-limit':429,'upload-conflict':409,'upload-expired':410});
-export function createApiShield(lab,provider){
+export function createApiShield(lab,provider,{onInternalError=()=>{}}={}){
  // provider is a deterministic fake passed by tests; no live transport here.
- if(!lab?.reserveProvider||!lab?.confirmExchange||typeof provider!=='function')throw Error('invalid-lab');
+ if(!lab?.reserveProvider||!lab?.confirmExchange||typeof provider!=='function'||typeof onInternalError!=='function')throw Error('invalid-lab');
  return async function dispatch(req){
   if(req?.method!=='POST')return response(405,{error:'method-not-allowed'});
   if(req.origin!==undefined&&req.origin!==LAB_ORIGIN)return response(403,{error:'forbidden'});
@@ -66,6 +66,13 @@ export function createApiShield(lab,provider){
    return response(200,{result});
   }catch(e){
    const code=Object.hasOwn(errors,e?.message)?e.message:'internal-error';
+   if(code==='internal-error'){
+    // Lab diagnostic only: fixed operation and bounded numeric gRPC code.
+    // Never log the exception message, stack, body, token, UID, handle or provider data.
+    const operation=isUpload?(['init','status','cancel','chunk'].includes(body?.action)?'upload-'+body.action:'upload-invalid'):isVideo?'video':isConfirm?'confirm':kind;
+    const grpcCode=Number.isInteger(e?.code)&&e.code>=1&&e.code<=16?e.code:null;
+    try{onInternalError({operation,grpcCode});}catch{/* Diagnostic failure must not change the response. */}
+   }
    return response(errors[code]||500,{error:code});
   }
  };

@@ -334,7 +334,7 @@ test('FAMILY API SHIELD authenticated request boundary and provider budgets',asy
   calls.push({kind,actor});
   if(providerFails)throw Error('synthetic private provider diagnostic');
   return {fixture:true};
- });
+ },{onInternalError:diagnostic=>console.info('API_SHIELD_INTERNAL',JSON.stringify(diagnostic))});
  const make=(role,path,body,extra={})=>({method:'POST',path,origin:LAB_ORIGIN,contentType:'application/json',authorization:tokens[role]?'Bearer '+tokens[role]:undefined,body:JSON.stringify(body),...extra});
  try{
   for(const [role,uid] of Object.entries(uids)){
@@ -411,6 +411,26 @@ test('FAMILY API SHIELD authenticated request boundary and provider budgets',asy
  }finally{await lab.close();}
 });
 
+test('API SHIELD lab diagnostics expose only fixed operation and numeric gRPC code',async()=>{
+ const {createApiShield,LAB_ORIGIN}=await import('./api-shield.mjs');
+ const observed=[];
+ const transportError=Object.assign(new Error('synthetic sensitive exception text'),{code:10,details:'synthetic sensitive details'});
+ const lab={reserveProvider:async()=>{throw transportError;},confirmExchange:async()=>{throw Error('forbidden');},uploadCommand:async()=>{throw transportError;}};
+ const provider=async()=>{assert.fail('provider must not run after reservation failure');};
+ const dispatch=createApiShield(lab,provider,{onInternalError:value=>observed.push(value)});
+ const request=(path,body)=>({method:'POST',path,origin:LAB_ORIGIN,contentType:'application/json',authorization:'Bearer synthetic-token',body:JSON.stringify(body)});
+ const result=await dispatch(request('/lab/upload',{action:'init',requestId:'synthetic-request-id'}));
+ assert.equal(result.status,500);assert.deepEqual(result.body,{error:'internal-error'});
+ assert.deepEqual(observed,[{operation:'upload-init',grpcCode:10}]);
+ assert.equal((await dispatch(request('/lab/exchange/confirm',{}))).status,403);
+ assert.equal(observed.length,1);
+ transportError.code='synthetic-private-code';
+ assert.equal((await dispatch(request('/api/gemini',{prompt:'synthetic'}))).status,500);
+ assert.deepEqual(observed[1],{operation:'gemini',grpcCode:null});
+ const brokenReporter=createApiShield(lab,provider,{onInternalError:()=>{throw Error('reporter failure');}});
+ assert.deepEqual((await brokenReporter(request('/lab/upload',{action:'init'}))).body,{error:'internal-error'});
+});
+
 test('API SHIELD 1.1 isolated upload lifecycle and video authorization',async t=>{
  let clock=1800000000000;
  const lab=createAuthLab({now:()=>clock}),{db,auth,member}=lab.fixture;
@@ -418,7 +438,8 @@ test('API SHIELD 1.1 isolated upload lifecycle and video authorization',async t=
  const {CHUNK_BYTES,MAX_UPLOAD,UPLOAD_TTL}=await import('./upload-shield.mjs');
  const uids={admin:'upload-owner',deputy:'upload-deputy',member:'upload-member'};
  const tokens={},calls=[];
- const dispatch=createApiShield(lab,async(kind,body,actor)=>{calls.push({kind,body,actor});return {fixture:true};});
+ const dispatch=createApiShield(lab,async(kind,body,actor)=>{calls.push({kind,body,actor});return {fixture:true};},{onInternalError:diagnostic=>console.info('API_SHIELD_INTERNAL',JSON.stringify(diagnostic))});
+ const statusSummary=rows=>JSON.stringify(rows.map(r=>({status:r.status,error:r.body?.error??null})));
  const req=(role,path,body)=>dispatch({method:'POST',path,origin:LAB_ORIGIN,contentType:'application/json',authorization:'Bearer '+tokens[role],body:JSON.stringify(body)});
  const up=(role,body)=>req(role,'/lab/upload',body);
  const init=(id='upload-request-0001',size=CHUNK_BYTES+3)=>({action:'init',requestId:id,fileSize:size,mimeType:'video/mp4',displayName:'fixture.mp4'});
@@ -438,7 +459,7 @@ test('API SHIELD 1.1 isolated upload lifecycle and video authorization',async t=
   });
   await t.test('concurrent init replay, one active session and opaque identity-bound handle',async()=>{
    const r=await Promise.all([up('admin',init()),up('admin',init())]);
-   assert.ok(r.every(x=>x.status===200));assert.deepEqual(r[0].body,r[1].body);
+   assert.ok(r.every(x=>x.status===200),statusSummary(r));assert.deepEqual(r[0].body,r[1].body);
    handle=r[0].body.result.handle;
    assert.equal(r[0].body.result.state,'uploading');
    assert.equal((await up('admin',init('upload-request-0002'))).status,409);
@@ -458,7 +479,7 @@ test('API SHIELD 1.1 isolated upload lifecycle and video authorization',async t=
   await t.test('concurrent exact chunk replay and lost acknowledgement recovery',async()=>{
    const first=chunk(handle,bytes,0,false);
    const r=await Promise.all([up('admin',first),up('admin',first)]);
-   assert.ok(r.every(x=>x.status===200&&x.body.result.offset===CHUNK_BYTES));
+   assert.ok(r.every(x=>x.status===200&&x.body.result?.offset===CHUNK_BYTES),statusSummary(r));
    assert.equal((await up('admin',chunk(handle,Buffer.alloc(CHUNK_BYTES,43),0,false))).status,409);
    const done=chunk(handle,last,CHUNK_BYTES,true);
    const end=await up('admin',done);assert.equal(end.status,200);assert.equal(end.body.result.state,'ready');
@@ -1805,7 +1826,7 @@ test('LEDGER RETENTION 1.4 bounded admission generation, actual emulator',async 
  const {FENCE_RETAIN,makeFencedRequestId}=await import('./secure-commands.mjs');
  const ctl=db.doc('labSecureCoreControl/current');
  const owner={uid:'fence-owner',role:'admin',version:1,nick:'fence owner'};
- const sender={uid:'fence-member',role:'member',version:1,nick:'fence member'};
+ const sender={uid:'fence-member',role:'member',version:1,nick:'fence sender'};
  const roster=[{id:1,nazwa:'Fence Sender'},{id:2,nazwa:'Fence Receiver'}];
  const main={czlonkowie:roster,talie:[{id:'d',numer:1,nazwa:'Deck',karty:[{nazwa:'Gold',typ:'złota'}]}],posiadane:{'1_d_Gold':true,'2_d_Gold':true},duplikaty:{'1_d_Gold':true},aktywnaWymiana:{idRozpiski:'fence-main',wersjaRozpiski:1,data:'2026-12-01',typWymiany:'złote',wymiany:[{od:'Fence Sender',do:'Fence Receiver',talia:'Deck',karta:'Gold'}],potwierdzone:{}}};
  const event={talieEvent:[{id:'e',numer:1,nazwa:'Event',karty:[{nazwa:'Diamond',typ:'diamentowa'}]}],posiadaneEvent:{'1_e_Diamond':true},duplikatyEvent:{'1_e_Diamond':true},eventEpoch:'fence-epoch'};
