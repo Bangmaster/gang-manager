@@ -607,3 +607,22 @@ test("Attendance transactions merge distinct players and preserve concurrent fie
   assert.equal(await api.zapiszObecnoscAtomowo([p("A",true,false)]),"konflikt");
   assert.deepEqual((await read(mainRef)).walki,[]);
 });
+
+test("New battle persists automatically derived attendance; history and manual corrections remain independent",async()=>{
+ const code=await readFile(new URL("../src/walkiQuality.js",import.meta.url),"utf8");
+ const {dolaczAktywnosc,przygotujGraczaDoZapisu}=await import("data:text/javascript;base64,"+Buffer.from(code).toString("base64"));
+ const roster=[{id:1,nazwa:"A"},{id:2,nazwa:"B"},{id:3,nazwa:"C"}];
+ const historical={id:"old",data:"old",gracze:[{nazwa:"A",bylNaWalce:"U",statusAktywnosci:"mozliwa"}]};
+ await setDoc(mainRef,{...main,czlonkowie:roster,walki:[historical]});
+ const rank=roster.map(g=>({nazwa:g.nazwa,obrazenia:1,tarcze:0}));
+ const rows=dolaczAktywnosc(rank,[{nazwa:"A",minutTemu:218},{nazwa:"B",minutTemu:219}],188).map(g=>przygotujGraczaDoZapisu(g,true));
+ const battle={id:"auto",data:"new",gracze:rows,wersjaAktywnosci:2,opoznienieAktywnosci:188};
+ assert.equal(await api.dodajWalkeAtomowo(battle),true);
+ assert.equal(await api.dodajWalkeAtomowo(battle),"bez_zmian");
+ assert.deepEqual((await read(mainRef)).walki,[historical,battle]);
+ assert.equal(await api.zapiszObecnoscAtomowo([{walkaId:"auto",dataWalki:"new",graczNazwa:"A",expected:true,value:"U"},{walkaId:"auto",dataWalki:"new",graczNazwa:"B",expected:false,value:true}]),"ok");
+ const saved=(await read(mainRef)).walki;
+ assert.deepEqual(saved[0],historical);
+ assert.deepEqual(saved[1].gracze.map(g=>g.bylNaWalce),["U",true,null]);
+ assert.deepEqual(saved[1].gracze.map(g=>g.statusAktywnosci),["mozliwa","brak_oznak","brak_danych"]);
+});

@@ -65,17 +65,22 @@ export function statusAktywnosci(row,delay) {
   if(n===null||d===null)return "brak_danych";
   return n<=30+d?"mozliwa":"brak_oznak";
 }
+// Only for a NEW battle draft. Historical attendance is edited independently.
+function obecnoscZAktywnosci(status) {
+  return status==="mozliwa"?true:status==="brak_oznak"?false:null;
+}
 export function dolaczAktywnosc(gracze,aktywnosc,delay) {
   const a=new Map(aktywnosc.map(g=>[g.nazwa,g]));
   const previous=new Map(gracze.map(g=>[g.nazwa,g]));
   const rows=gracze.filter(g=>!g.tylkoAktywnosc).map(g=>{
     const v=a.get(g.nazwa);
     const status=statusAktywnosci({...g,minutTemu:v?.minutTemu??null},delay);
-    return {...g,bylNaWalce:null,statusAktywnosci:status,aktywnoscProg:liczbaNieujemna(delay)+30,minutTemu:v?.minutTemu??null,...polaPoziomuAkt(g,v)};
+    return {...g,bylNaWalce:obecnoscZAktywnosci(status),statusAktywnosci:status,aktywnoscProg:liczbaNieujemna(delay)+30,minutTemu:v?.minutTemu??null,...polaPoziomuAkt(g,v)};
   });
   const names=new Set(rows.map(g=>g.nazwa));
   for(const v of aktywnosc)if(!names.has(v.nazwa)){
-    rows.push({nazwa:v.nazwa,obrazenia:0,tarcze:0,miejsce:99,poziom:null,...polaPoziomuAkt(previous.get(v.nazwa),v),bylNaWalce:null,minutTemu:v.minutTemu??null,statusAktywnosci:statusAktywnosci(v,delay),aktywnoscProg:liczbaNieujemna(delay)+30,tylkoAktywnosc:true});
+    const status=statusAktywnosci(v,delay);
+    rows.push({nazwa:v.nazwa,obrazenia:0,tarcze:0,miejsce:99,poziom:null,...polaPoziomuAkt(previous.get(v.nazwa),v),bylNaWalce:obecnoscZAktywnosci(status),minutTemu:v.minutTemu??null,statusAktywnosci:status,aktywnoscProg:liczbaNieujemna(delay)+30,tylkoAktywnosc:true});
   }
   return rows;
 }

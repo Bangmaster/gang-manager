@@ -35,11 +35,11 @@ test("activity dedup and evidence classification",()=>{
   assert.equal(statusAktywnosci({minutTemu:60},120),"mozliwa");
   assert.equal(statusAktywnosci({minutTemu:180},120),"brak_oznak");
   const rows=dolaczAktywnosc([{nazwa:"Krime",obrazenia:7890,tarcze:0,poziom:1899}],[a,{nazwa:"B4stek",minutTemu:0,poziom:2607}],120);
-  assert.equal(rows[0].bylNaWalce,null);
+  assert.equal(rows[0].bylNaWalce,true);
   assert.equal(rows[0].statusAktywnosci,"mozliwa");
   assert.equal(rows[0].poziom,1899);
   assert.equal(rows[0].poziomAkt,1900);
-  assert.equal(rows[1].bylNaWalce,null);
+  assert.equal(rows[1].bylNaWalce,true);
 });
 test("completeness and damage shares",()=>{
   const c=kontrolaWalki([{nazwa:"Krime",poziom:1899,obrazenia:10,tarcze:0},{nazwa:"Krime",poziom:1899,obrazenia:10,tarcze:0},{nazwa:"Ghost",poziom:null,obrazenia:null,tarcze:0}],roster);
@@ -146,9 +146,9 @@ test("19 player regression: damage cannot override time threshold",()=>{
   const joined=dolaczAktywnosc(rank,data.map(([nazwa,minutTemu])=>({nazwa,minutTemu})),188);
   assert.deepEqual(aktywnoscDane(joined),{mozliwa:13,brak_oznak:6,brak_danych:0});
   assert.equal(joined[0].obrazenia,9960000);assert.equal(joined[0].statusAktywnosci,"brak_oznak");
-  assert.ok(joined.every(g=>g.bylNaWalce===null&&g.aktywnoscProg===218));
+  assert.ok(joined.every(g=>g.bylNaWalce===(g.minutTemu<=218)&&g.aktywnoscProg===218));
   const saved=joined.map(g=>przygotujGraczaDoZapisu(g,true));
-  assert.deepEqual(aktywnoscDane(saved),aktywnoscDane(joined));assert.ok(saved.every(g=>g.bylNaWalce===null));
+  assert.deepEqual(aktywnoscDane(saved),aktywnoscDane(joined));assert.equal(saved.filter(g=>g.bylNaWalce===true).length,13);assert.equal(saved.filter(g=>g.bylNaWalce===false).length,6);
 });
 test("Time boundary and no data are independent of damage and shields",()=>{
   assert.equal(statusAktywnosci({obrazenia:999,tarcze:1,minutTemu:218},188),"mozliwa");
@@ -163,4 +163,33 @@ test("confirmed duplicate rank alias never sums or merges mismatching numbers or
  const known={nazwa:"Krime",obrazenia:100,tarcze:2,poziom:100},unknown={...known,nazwa:"Krimx",poziom:101};
  const merged=polaczPotwierdzonyDuplikatRankingu([known,unknown],1,"Krime",roster);assert.equal(merged.length,1);assert.equal(merged[0].obrazenia,100);assert.equal(merged[0].poziomNiepewny,true);assert.deepEqual(merged[0].poziomOdczyty,[100,101]);
  for(const row of [{...unknown,obrazenia:101},{...unknown,tarcze:3},{...unknown,tylkoAktywnosc:true},{...unknown,nazwa:"B4stek"}])assert.equal(polaczPotwierdzonyDuplikatRankingu([known,row],1,"Krime",roster),null);
+});
+
+test("SMART ATTENDANCE 1.2: automatic statuses from threshold, never damage or missing evidence",()=>{
+ const ranking=["A","B","C","D"].map(nazwa=>({nazwa,obrazenia:999,tarcze:1}));
+ const evidence=[{nazwa:"A",minutTemu:218},{nazwa:"B",minutTemu:219},{nazwa:"C",minutTemu:null},{nazwa:"E",minutTemu:0},{nazwa:"F",minutTemu:420}];
+ const rows=dolaczAktywnosc(ranking,evidence,188);
+ assert.deepEqual(rows.map(g=>g.bylNaWalce),[true,false,null,null,true,false]);
+ assert.deepEqual(rows.map(g=>przygotujGraczaDoZapisu(g,true).bylNaWalce),[true,false,null,null,true,false]);
+ assert.equal(rows[4].tylkoAktywnosc,true);assert.equal(rows[4].obrazenia,0);
+ assert.ok(ranking.every(g=>!("bylNaWalce" in g)));
+ assert.equal(frekwencjaDane({obecnosciLacznie:1},1).procent,100);
+ assert.equal(frekwencjaDane({nieobecnosciLacznie:1},1).procent,0);
+ assert.equal(frekwencjaDane({},1).procent,null);
+});
+test("Rejoining a draft recalculates both indicators; removing activity never saves stale attendance",()=>{
+ const rank=[{nazwa:"A",obrazenia:0,tarcze:0},{nazwa:"B",obrazenia:10,tarcze:0}];
+ const evidence=[{nazwa:"A",minutTemu:218},{nazwa:"B",minutTemu:219}];
+ const first=dolaczAktywnosc(rank,evidence,188);
+ assert.deepEqual(first.map(g=>g.bylNaWalce),[true,false]);
+ const next=dolaczAktywnosc(first,evidence,189);
+ assert.deepEqual(next.map(g=>g.bylNaWalce),[true,true]);
+ assert.deepEqual(dolaczAktywnosc(next,[],189).map(g=>g.bylNaWalce),[null,null]);
+ assert.deepEqual(next.map(g=>przygotujGraczaDoZapisu(g,false).bylNaWalce),[null,null]);
+ assert.deepEqual(first.map(g=>g.bylNaWalce),[true,false]);
+});
+test("Conflicting OCR times and invalid readings do not become automatic absences",()=>{
+ const rank=["A","B","C"].map(nazwa=>({nazwa,obrazenia:1,tarcze:0}));
+ const evidence=scalAktywnosc([{nazwa:"A",minutTemu:20},{nazwa:"A",minutTemu:21},{nazwa:"B",minutTemu:-1},{nazwa:"C",minutTemu:"?"}]);
+ assert.deepEqual(dolaczAktywnosc(rank,evidence,0).map(g=>g.bylNaWalce),[null,null,null]);
 });

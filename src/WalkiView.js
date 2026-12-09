@@ -485,7 +485,7 @@ export default function WalkiView({ czlonkowie, walki, zapiszWalki, isAdmin, arc
             </div>
             <div style={{ fontSize: 11, color: "#555", marginBottom: 10, lineHeight: 1.6 }}>
               Wgraj screeny z zakładki <strong style={{ color: "#aaa" }}>Członkowie</strong> gangu zrobione zaraz po walce.
-              Ostatnia aktywność jest wskazówką, nie dowodem udziału w walce (30 min + opóźnienie).
+              Dołączenie aktywności automatycznie ustala obecność według progu (30 min + opóźnienie). To oznaczenie umowne, nie dowód udziału; po zapisie możesz je poprawić w historii.
             </div>
 
             {plikiAktywnosci.length>0&&<button type="button" disabled={analizujac||analizujacAktywnosc||zapisWalki} onClick={()=>handleAktywnosc({target:{files:[]}})} style={{minHeight:44,marginBottom:8,background:"#211a1a",color:"#f99",border:"1px solid #633",borderRadius:6}}>Usuń screeny aktywności</button>}
@@ -552,7 +552,7 @@ export default function WalkiView({ czlonkowie, walki, zapiszWalki, isAdmin, arc
                     border: "1px solid #0c633", borderRadius: 6,
                     color: "#0c6", fontSize: 12, fontWeight: "bold", cursor: "pointer",
                   }}>
-                    {aktDolaczona?"✓ Aktywność dołączona":"➕ Dołącz aktywność do wyników walki"}
+                    {aktDolaczona?"✓ Aktywność i obecność dołączone":"➕ Dołącz aktywność do wyników walki"}
                   </button>
                 )}
               </div>
@@ -569,6 +569,7 @@ export default function WalkiView({ czlonkowie, walki, zapiszWalki, isAdmin, arc
                 }}>{zapisWalki?"Zapisywanie…":"✓ Zapisz walkę"}</button>
               </div>
 
+              {aktDolaczona&&<div role="status" data-testid="draft-attendance" style={{padding:8,border:"1px solid #395c48",borderRadius:6,fontSize:12,marginBottom:8}}>Obecność do zapisu: 🟢 {wyniki.gracze.filter(g=>g.bylNaWalce===true).length} obecnych · 🔴 {wyniki.gracze.filter(g=>g.bylNaWalce===false).length} nieobecnych · ⚪ {wyniki.gracze.filter(g=>g.bylNaWalce==null).length} nieustalonych. Zapisz walkę, aby utrwalić te statusy.</div>}
               <div style={{padding:8,border:"1px solid #444",borderRadius:6,fontSize:12,marginBottom:8}}>
                 Rozpoznano {kontrola.rozpoznano}/{(czlonkowie||[]).length} członków.
                 {Object.entries({Brakujacy:kontrola.brakujacy,"Nierozpoznane nicki":kontrola.obcy,Duplikaty:kontrola.duplikaty,"Poziomy do sprawdzenia":kontrola.poziomy,"Liczby do sprawdzenia":kontrola.liczby}).map(([label,rows])=>rows.length>0&&<div key={label} style={{color:"#fa0"}}>{label}: {rows.join(", ")}</div>)}
@@ -752,7 +753,7 @@ function RankingTabelaEdycja({ gracze, edytowanyGracz, setEdytowanyGracz, onChan
                 <div style={{ position: "absolute", left: 0, top: 0, bottom: 0, width: `${(g.obrazenia / max) * 100}%`, background: `${kolor}08`, zIndex: 0 }} />
                 <span style={{ fontSize: 13, color: kolor, fontWeight: "bold", width: 24, zIndex: 1 }}>{i + 1}.</span>
                 <span style={{ flex: 1, fontSize: 12, color: "#ddd", fontWeight: i < 3 ? "bold" : "normal", zIndex: 1 }}>
-                  {g.bylNaWalce != null && (
+                  {aktywnoscDolaczona && g.bylNaWalce != null && (
                     <span title={g.bylNaWalce===true ? "Oznaczona obecność" : g.bylNaWalce==="U"?"Usprawiedliwiony":"Nieobecny"}
                       style={{ marginRight: 4, fontSize: 11 }}>
                       {g.bylNaWalce===true ? "🟢" : g.bylNaWalce==="U"?"⚠️":"🔴"}
@@ -800,7 +801,7 @@ function RankingTabela({ gracze, edytowalne, onChange }) {
             <div style={{ position: "absolute", left: 0, top: 0, bottom: 0, width: `${(g.obrazenia / max) * 100}%`, background: `${kolor}08`, zIndex: 0 }} />
             <span style={{ fontSize: 13, color: kolor, fontWeight: "bold", width: 24, zIndex: 1 }}>{i + 1}.</span>
             <BattleDot {...wskaznikWalki(g)}/>
-            {obecnosc!=null&&["mozliwa","brak_oznak","brak_danych"].includes(g.statusAktywnosci)&&<span className="family-battle-manual" title="Ręczna obecność"><BattleDot {...wskaznikWalki({...g,statusAktywnosci:null})}/></span>}
+            {obecnosc!=null&&["mozliwa","brak_oznak","brak_danych"].includes(g.statusAktywnosci)&&<span className="family-battle-manual" title="Zapisana obecność"><BattleDot {...wskaznikWalki({...g,statusAktywnosci:null})}/></span>}
             <span className="family-battle-player" style={{ flex: 1, fontSize: 12, color: "#ddd", fontWeight: i < 3 ? "bold" : "normal", zIndex: 1 }}>
               {g.nazwa} <span style={{fontSize:10,color:g.poziomNiepewny||g.poziomAktNiepewny?"#fa0":"#aaa"}}>{etykietaPoziomu(g)}</span>
             </span>
@@ -1100,7 +1101,7 @@ function HistoriaWalk({ walki, usunWalke, isAdmin, zapiszWalki, attendanceQueue 
       const prompt = `Jesteś komentatorem gangu ™FAM™ w grze mobilnej. Napisz jeden krótki, dramatyczny komentarz (max 2 zdania) po polsku do tej walki. Styl: gangsterski, z humorem, emoji.
 Walka: ${w.nazwa || "Walka gangów"}
 Wynik: ${w.wygrana === true ? "WYGRANA 🏆" : w.wygrana === false ? "PRZEGRANA 💀" : "NIEZNANY"}
-Oznaczona obecność: ${w.gracze.filter(g => g.bylNaWalce===true).length}/${w.gracze.length}; aktywność czasowa (tylko wskazówka): ${aktywnoscDane(w.gracze).mozliwa} w progu, ${aktywnoscDane(w.gracze).brak_oznak} poza progiem. Nie utożsamiaj jej z obecnością.
+Oznaczona obecność: ${w.gracze.filter(g => g.bylNaWalce===true).length}/${w.gracze.length}; aktywność czasowa (podstawa automatycznej klasyfikacji, nie dowód udziału): ${aktywnoscDane(w.gracze).mozliwa} w progu, ${aktywnoscDane(w.gracze).brak_oznak} poza progiem. Uwzględnij zapisane statusy obecności, które mogą być ręcznie skorygowane.
 ${top3.length > 0 ? `Top gracze: ${top3.map(g => `${g.nazwa} (${g.obrazenia || 0} pkt)`).join(", ")}` : ""}
 Napisz tylko komentarz, bez żadnego wstępu.`;
       const res = await fetch("/api/gemini", {
@@ -1315,7 +1316,7 @@ Napisz tylko komentarz, bez żadnego wstępu.`;
             {isAdmin && trybEdycji === w.id && (
               <div className="family-attendance-editor" style={{marginTop:10,padding:10,background:"rgba(100,150,255,0.06)",border:"1px solid #6496ff33",borderRadius:8,minWidth:0}}>
                 <div style={{fontSize:12,color:"#8eb5ff",marginBottom:8,fontWeight:"bold"}}>👥 Edycja obecności</div>
-                <div style={{fontSize:11,color:"#c4cbd7",lineHeight:1.55,marginBottom:10}}>Lewa kropka — aktywność ze screena (zielona: w progu, czerwona: poza progiem, szara: brak danych). Prawa kropka — ręczna obecność. Kliknij gracza, aby zmienić tylko obecność.</div>
+                <div style={{fontSize:11,color:"#c4cbd7",lineHeight:1.55,marginBottom:10}}>Lewa kropka — aktywność ze screena (zielona: w progu, czerwona: poza progiem, szara: brak danych). Prawa kropka — zapisana obecność (automatyczna lub ręcznie zmieniona). Kliknij gracza, aby zmienić tylko obecność.</div>
                 <div style={{display:"grid",gridTemplateColumns:"repeat(auto-fit,minmax(min(100%,130px),1fr))",gap:6}}>
                   {[...w.gracze].sort((a,b)=>a.nazwa.localeCompare(b.nazwa)).map(g=>{
                     const activity=wskaznikWalki({...g,statusAktywnosci:["mozliwa","brak_oznak"].includes(g.statusAktywnosci)?g.statusAktywnosci:"brak_danych"});
@@ -1338,7 +1339,7 @@ Napisz tylko komentarz, bez żadnego wstępu.`;
             </button>
             {rozwiniete === w.id && (
               <div className="family-battle-details" style={{ marginTop: 12 }}>
-                {w.wersjaAktywnosci===2&&<div className="family-battle-legend">Aktywność czasowa: zielona — w progu, czerwona — poza progiem, szara — brak danych. {w.opoznienieAktywnosci!=null?`Próg ${30+w.opoznienieAktywnosci} min.`:""} Ręczna obecność jest oznaczona osobno.</div>}
+                {w.wersjaAktywnosci===2&&<div className="family-battle-legend">Aktywność czasowa: zielona — w progu, czerwona — poza progiem, szara — brak danych. {w.opoznienieAktywnosci!=null?`Próg ${30+w.opoznienieAktywnosci} min.`:""} Zapisana obecność jest oznaczona osobno.</div>}
                 <RankingTabela gracze={w.gracze} edytowalne={false} />
               </div>
             )}
@@ -2319,7 +2320,7 @@ Pisz konkretnie, z nickami, bez lania wody. Styl rzeczowy ale może być z lekki
 
       {/* Tabela obecności wszystkich członków */}
       {wszyscy.length>0 && (
-        <details className="war-section"><summary>📊 Frekwencja na walkach</summary><div className="war-content"><div style={{fontSize:11,color:"#888",marginBottom:8}}>Obecność oddzielona od aktywności czasowej. Starsze zapisane statusy nie są automatycznie zmieniane.</div><div style={{marginBottom:8,fontSize:11}}>{wszyscy.filter(g=>g.aktywnoscWProgu||g.aktywnoscPozaProgiem).map(g=><div key={g.nazwa}>{g.nazwa}: <span style={{color:"#0c6"}}>{g.aktywnoscWProgu||0} w progu</span> · <span style={{color:"#f55"}}>{g.aktywnoscPozaProgiem||0} poza progiem</span></div>)}</div>
+        <details className="war-section"><summary>📊 Frekwencja na walkach</summary><div className="war-content"><div style={{fontSize:11,color:"#888",marginBottom:8}}>Obecność nowych walk jest wyznaczana z aktywności i może być ręcznie zmieniona. Starsze zapisane statusy nie są automatycznie zmieniane.</div><div style={{marginBottom:8,fontSize:11}}>{wszyscy.filter(g=>g.aktywnoscWProgu||g.aktywnoscPozaProgiem).map(g=><div key={g.nazwa}>{g.nazwa}: <span style={{color:"#0c6"}}>{g.aktywnoscWProgu||0} w progu</span> · <span style={{color:"#f55"}}>{g.aktywnoscPozaProgiem||0} poza progiem</span></div>)}</div>
           <div className="war-attendance" style={{ display: "grid", gridTemplateColumns: "1fr auto auto auto auto auto", gap: "4px 6px", alignItems: "center" }}>
             <div style={{ fontSize: 10, color: "#555", paddingBottom: 4, borderBottom: "1px solid #2a2a3a" }}>Gracz</div>
             <div style={{ fontSize: 10, color: "#555", textAlign: "center", paddingBottom: 4, borderBottom: "1px solid #2a2a3a" }}>Był</div>
