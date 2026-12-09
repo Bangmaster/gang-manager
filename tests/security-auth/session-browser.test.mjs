@@ -112,7 +112,7 @@ test('SECURE SESSION browser: real login screen, activation, trusted role, logou
    await page.getByRole('button',{name:'Wyloguj'}).click();await page.getByRole('heading',{name:'Logowanie'}).waitFor();holdData=false;releaseData();
    assert.equal(await page.locator('.gm-view').count(),0);
   });
-  assert.deepEqual(external.filter(u=>/firebase|googleapis|\\/api\\//i.test(u)),[]);
+  assert.deepEqual(external.filter(u=>/firebase|googleapis|\/api\//i.test(u)),[]);
   await context.close();
  }finally{await browser?.close();if(server){server.closeAllConnections();await new Promise(r=>server.close(r));}await lab.close();}
 });
