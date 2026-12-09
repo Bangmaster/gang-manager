@@ -5,13 +5,13 @@ const obj=x=>x!==null&&typeof x==='object'&&!Array.isArray(x);
 const rev=x=>Number.isSafeInteger(x?.revision)&&x.revision>0;
 const exact=(x,keys)=>obj(x)&&Object.keys(x).length===keys.length&&keys.every(k=>Object.hasOwn(x,k));
 function validateGang(x,id){
- if(!exact(x,['index','season'])||!rev(x.index)||x.season?.revision!==x.index.revision||!Array.isArray(x.index.seasonIds)||!x.index.seasonIds.includes(x.season.id)||x.season.id!==(id??x.index.activeId)||x.index.index!==null&&(!obj(x.index.index)||!Array.isArray(x.index.index.historia)||x.index.index.aktywny!==x.index.activeId)||x.season.season!==null&&!obj(x.season.season?.gangi))throw Error('projection-unavailable');
+ if(!exact(x,['index','season'])||!rev(x.index)||x.season?.revision!==x.index.revision||!Array.isArray(x.index.seasonIds)||!x.index.seasonIds.includes(x.season.id)||x.season.id!==(id??x.index.activeId)||(x.index.index!==null&&(!obj(x.index.index)||!Array.isArray(x.index.index.historia)||x.index.index.aktywny!==x.index.activeId))||(x.season.season!==null&&!obj(x.season.season?.gangi)))throw Error('projection-unavailable');
  return x;
 }
 function validate(section,x){
  if(section==='gangi')return validateGang(x);
  if(section==='calendar'&&exact(x,['calendar'])&&rev(x.calendar)&&(x.calendar.eventy===null||obj(x.calendar.eventy)))return x;
- if(section==='diagnostics'&&exact(x,['revision','diagnostics'])&&rev(x)&&(x.diagnostics===null||x.diagnostics.provenance==='legacy-unverified'&&(!Object.hasOwn(x.diagnostics,'logi')||Array.isArray(x.diagnostics.logi))&&(!Object.hasOwn(x.diagnostics,'zablokowane')||Array.isArray(x.diagnostics.zablokowane))))return x;
+ if(section==='diagnostics'&&exact(x,['revision','diagnostics'])&&rev(x)&&(x.diagnostics===null||(x.diagnostics.provenance==='legacy-unverified'&&(!Object.hasOwn(x.diagnostics,'logi')||Array.isArray(x.diagnostics.logi))&&(!Object.hasOwn(x.diagnostics,'zablokowane')||Array.isArray(x.diagnostics.zablokowane)))))return x;
  if(section==='backups'&&exact(x,['index'])&&rev(x.index)&&Array.isArray(x.index.entries)&&x.index.entries.every(e=>typeof e.id==='string'&&typeof e.data==='string'&&typeof e.powod==='string'&&Array.isArray(e.sections)&&typeof e.protected==='boolean'))return x;
  throw Error('projection-unavailable');
 }
@@ -33,7 +33,7 @@ function SecureGangi({snapshot,load}){
  return <GangiViewContent readOnly isAdmin={false} subscriptions={subscriptions}/>;
 }
 export default function SecureStaffPanel({section,user,load}){
- const permitted=user.rola==='admin'||user.rola==='zastepca'&&section!=='backups';
+ const permitted=user.rola==='admin'||(user.rola==='zastepca'&&section!=='backups');
  const [data,setData]=useState(null),[error,setError]=useState(false),[retry,setRetry]=useState(0);
  useEffect(()=>{
   if(!permitted)return;
