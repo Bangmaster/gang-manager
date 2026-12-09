@@ -41,7 +41,7 @@ function readRecord(record,uid){
  if((!v1&&!v2)||record.uid!==uid||!exact(record.actor,scopeKeys))fail('journal-corrupt');
  let actor,intent;
  try{actor=scope(record.actor);intent=canonical(record.intent);}catch{fail('journal-corrupt');}
- if(actor.uid!==uid||v2&&!fencedId(intent.requestId))fail('journal-corrupt');
+ if(actor.uid!==uid||(v2&&!fencedId(intent.requestId)))fail('journal-corrupt');
  return Object.freeze({uid,actor,intent,recordVersion:v2?2:1,nonce:v2?record.nonce:null});
 }
 const sameRecord=(a,b)=>a.recordVersion===2&&b.recordVersion===2&&a.uid===b.uid&&a.nonce===b.nonce&&sameScope(a.actor,b.actor)&&JSON.stringify(a.intent)===JSON.stringify(b.intent);
@@ -53,11 +53,11 @@ function releaseProof(out,intent){
  const hasRevision=out.status==='committed'||out.status==='unchanged';
  if(!exact(out,hasRevision?[...proofKeys,'outcomeRevision']:proofKeys))fail('proof-invalid');
  if(hasRevision&&(!positive(out.outcomeRevision)||out.outcomeRevision!==intent.expectedRevision+(out.status==='committed'?1:0)))fail('proof-invalid');
- if(!terminal&&out.releaseConfirmed||out.releaseConfirmed&&out.slotState==='same'||terminal&&!out.releaseConfirmed&&out.slotState!=='same')fail('proof-invalid');
+ if((!terminal&&out.releaseConfirmed)||(out.releaseConfirmed&&out.slotState==='same')||(terminal&&!out.releaseConfirmed&&out.slotState!=='same'))fail('proof-invalid');
  const eligible=terminal&&out.releaseConfirmed&&out.slotState==='empty';
  if(out.nextIntentPossible!==eligible)fail('proof-invalid');
  if(!eligible){if(out.snapshot!==null)fail('proof-invalid');return null;}
- if(!exact(out.snapshot,['revision','views'])||!positive(out.snapshot.revision)||!exact(out.snapshot.views,sharedViews)||sharedViews.some(k=>out.snapshot.views[k]!==null&&typeof out.snapshot.views[k]!=='object')||hasRevision&&out.snapshot.revision<out.outcomeRevision)fail('proof-invalid');
+ if(!exact(out.snapshot,['revision','views'])||!positive(out.snapshot.revision)||!exact(out.snapshot.views,sharedViews)||sharedViews.some(k=>out.snapshot.views[k]!==null&&typeof out.snapshot.views[k]!=='object')||(hasRevision&&out.snapshot.revision<out.outcomeRevision))fail('proof-invalid');
  return Object.freeze({status:'released',requestId:intent.requestId,revision:out.snapshot.revision});
 }
 export const JOURNAL_NAME='family-secure-journal-lab-v1';
