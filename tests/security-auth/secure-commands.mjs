@@ -4,7 +4,7 @@ import {isDeepStrictEqual} from 'node:util';
 import {Timestamp,FieldValue} from 'firebase-admin/firestore';
 import {projectCollectionCore,rosterLinks} from './collection-projection.mjs';
 import {projectExchangeCore} from './exchange-projection.mjs';
-import {validateManifest,requireCoreDocument,planCoreCommit} from './secure-core.mjs';
+import {validateManifest,requireCoreDocument,planCoreCommit,readCoreViews,DEFAULT_CORE_VIEWS} from './secure-core.mjs';
 import {requireOperation} from './permissions.mjs';
 const fail=code=>{throw Error(code);};
 const own=(o,k)=>Object.hasOwn(o,k);
@@ -387,4 +387,78 @@ export async function recoverCoreAdmission(tx,db,actor,{action,requestId}){
  if(state&&p?.namespace===state.namespace&&p.sequence>=state.next)fail('fence-corrupt');
  const outcome=historicalRecord(ledger.data(),actor,requestId);
  return {status:outcome.status,requestId};
+}
+
+// BROWSER RECONCILIATION 1.5B. Laboratory service only; no route or local unlock.
+// All reads share the caller's current-membership transaction. A proof is a
+// snapshot, not an offer, a lease, a write permission, or a retry instruction.
+export function validateCoreProofRequest(body){
+ if(!exact(body,['requestId','input'])||
+ !(body.requestId===null||typeof body.requestId==='string'&&parseFenceId(body.requestId))||
+ (body.requestId===null&&body.input!==null))fail('invalid-command');
+ const input=body.input===null?null:validateCoreCommand(body.input);
+ if(input&&input.requestId!==body.requestId)fail('invalid-command');
+ return {requestId:body.requestId,input};
+}
+export async function readCoreServerProof(tx,db,actor,body){
+ const {requestId:requested,input}=validateCoreProofRequest(body);
+ const {state}=await readFence(tx,db,actor);
+ if(!state)fail('fence-required');
+ if(state.next>=Number.MAX_SAFE_INTEGER)fail('fence-exhausted');
+ const {record}=await readAdmission(tx,db,actor);
+ validateFenceSlot(state,record);
+ const requestId=requested??record?.input.requestId??null;
+ const slotState=!record?'empty':record.input.requestId===requestId?'same':'other';
+ const blocked=(status)=>({status,requestId,releaseConfirmed:false,slotState,nextIntentPossible:false,snapshot:null});
+ // No local ID and no server slot does NOT prove any previous operation.
+ if(requestId===null)return blocked('empty');
+ const kind=classifyFence(state,requestId);
+ const parsed=parseFenceId(requestId);
+ const offer={namespace:state.namespace,sequence:parsed.sequence};
+ const row=(await tx.get(ledgerRef(db,actor,{requestId}))).data();
+ if(kind==='retired'){
+  // A pruned or competing ID is not a terminal result. An unexpected surviving
+  // ledger for an ID outside the retained ring is an integrity fault.
+  if(row!==undefined)fail('fence-corrupt');
+  return blocked('retired');
+ }
+ let outcome,exactScope=false;
+ if(kind==='current'){
+  if(slotState!=='same'){
+   if(row!==undefined)fail('fence-corrupt');
+   if(input&&makeFencedRequestId(offer,actor,input)!==requestId)fail('command-conflict');
+   return blocked('unknown');
+  }
+  exactScope=same(record.actor,admissionScope(actor));
+  if(input&&!exactScope)fail('admission-quarantined');
+  if(input&&!same(record.input,input))fail('command-conflict');
+  if(row===undefined)return blocked('unknown');
+  outcome=storedOutcome(row,record.actor,record.input);
+ }else{
+  // Exact retained ring entry MUST have its ledger. Never turn loss into retired.
+  if(row===undefined)fail('fence-corrupt');
+  outcome=historicalRecord(row,actor,requestId);
+  exactScope=row.actorRole===actor.role&&row.actorVersion===actor.version;
+  if(exactScope){
+   // The old schema did not store actor nick separately. Recompute the digest
+   // under the current nick; disagreement is ambiguous and must fail closed.
+   if(makeFencedRequestId(offer,actor,row.input)!==requestId)fail('fence-corrupt');
+   if(input&&!same(validateCoreCommand(row.input),input))fail('command-conflict');
+  }else if(input)fail('admission-quarantined');
+ }
+ const releaseConfirmed=kind==='historical';
+ // An exact terminal result alone never implies release. A newer slot blocks
+ // new intent even when the requested older ID is authoritatively released.
+ const nextIntentPossible=releaseConfirmed&&slotState==='empty';
+ // All canonical shared views must be read coherently, with their own manifest
+ // domain revisions, and cover the historical committed/unchanged revision.
+ // Verify this even when a slot is still occupied; never return stale proof.
+ const current=await readCoreViews(tx,db,actor.role,DEFAULT_CORE_VIEWS);
+ if(outcome.status!=='cancelled'&&current.revision<outcome.revision)fail('core-unavailable');
+ const result={status:outcome.status,requestId,releaseConfirmed,slotState,nextIntentPossible,
+  snapshot:nextIntentPossible?current:null};
+ // Only exact original scope + supplied canonical input receives historical
+ // revision; ID-only recovery and changed scope get minimal historical status.
+ if(exactScope&&input&&outcome.status!=='cancelled')result.outcomeRevision=outcome.revision;
+ return result;
 }

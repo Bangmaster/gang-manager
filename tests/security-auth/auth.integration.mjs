@@ -2071,3 +2071,124 @@ test('LEDGER RETENTION 1.4 bounded admission generation, actual emulator',async 
   });
  }finally{await lab.close();}
 });
+
+test('BROWSER RECONCILIATION 1.5B server proof, actual emulator',async t=>{
+ const lab=createAuthLab(),{db,auth,member,stageSecureCore,provisionSecureFence}=lab.fixture;
+ const {FENCE_RETAIN,makeFencedRequestId}=await import('./secure-commands.mjs');
+ const ctl=db.doc('labSecureCoreControl/current');
+ const owner={uid:'proof-owner',role:'admin',version:1,nick:'proof owner'};
+ const other={uid:'proof-other',role:'member',version:1,nick:'proof other'};
+ const main={czlonkowie:[{id:1,nazwa:'Proof Owner'},{id:2,nazwa:'Proof Other'}],talie:[{id:'d',numer:1,nazwa:'Deck',karty:[{nazwa:'Gold',typ:'złota'}]}],posiadane:{'1_d_Gold':true,'2_d_Gold':true},duplikaty:{}};
+ const event={talieEvent:[],posiadaneEvent:{},duplikatyEvent:{},eventEpoch:'proof-epoch'};
+ const data={main,event,historyDoc:null,bindings:[]};
+ let token,otherToken,first,committed,unchanged,retained,competing;
+ const revision=async()=>((await ctl.get()).data()).revision;
+ const make=async(value=true,offer)=>{const input={type:'card',requestId:'proof-placeholder-0001',expectedRevision:await revision(),collection:'main',memberId:2,deckId:'d',cardName:'Gold',field:'owned',value,eventEpoch:null};return {...input,requestId:makeFencedRequestId(offer??await lab.readSecureFence(token),owner,input)};};
+ const proof=(input,tok=token)=>lab.readSecureServerProof(tok,{requestId:input?.requestId??null,input:input??null});
+ const byId=(requestId,tok=token)=>lab.readSecureServerProof(tok,{requestId,input:null});
+ const ledger=async input=>{const q=await db.collection('labCoreCommandLedger').where('actorUid','==',owner.uid).get();const d=q.docs.find(d=>d.data().input.requestId===input.requestId);assert.ok(d);return d;};
+ const allState=async()=>{const out={};for(const name of ['labCoreCommandFence','labCoreCommandAdmission','labCoreCommandLedger','labCoreCommandAudit','labCoreBackupIntents','labSecureCoreControl','labSecureCoreSource','labSecureCoreView']){const q=await db.collection(name).get();out[name]=q.docs.map(d=>[d.id,d.data(),d.updateTime]);}return out;};
+ const blocked=(p,status,slotState)=>{assert.equal(p.status,status);assert.equal(p.slotState,slotState);assert.equal(p.nextIntentPossible,false);assert.equal(p.snapshot,null);};
+ try{
+  for(const a of [owner,other])await member(a.uid).set({active:true,role:a.role,version:a.version,nick:a.nick,revoked:false});
+  token=await exchange(await auth.createCustomToken(owner.uid,{familyVersion:1}));
+  otherToken=await exchange(await auth.createCustomToken(other.uid,{familyVersion:1}));
+  await stageSecureCore({data,expectedRevision:(await ctl.get()).data()?.revision??0});
+  await t.test('missing fence, malformed requests, empty server and unknown cannot prove release',async()=>{
+   await assert.rejects(proof(null),/fence-required/);
+   await provisionSecureFence(token);await provisionSecureFence(otherToken);
+   blocked(await proof(null),'empty','empty');
+   first=await make(false);
+   const p=await proof(first);blocked(p,'unknown','empty');assert.equal(p.releaseConfirmed,false);
+   await assert.rejects(lab.readSecureServerProof(token,{requestId:first.requestId,input:null,views:['roundAudit']}),/invalid-command/);
+   await assert.rejects(byId('legacy-proof-00000001'),/invalid-command/);
+   await assert.rejects(proof({...first,value:true}),/command-conflict/);
+   await assert.rejects(proof(first,otherToken),/fence-generation/);
+   await assert.rejects(proof(first,'invalid-token'),/unauthenticated/);
+   const offer=await lab.readSecureFence(token);
+   await assert.rejects(proof(await make(true,{...offer,sequence:offer.sequence+1})),/fence-future/);
+  });
+  await t.test('lost reservation response: exact pending intent, competing ID, terminal cancellation not release',async()=>{
+   competing=await make(true);
+   await lab.reserveSecureAdmission(token,first);
+   let p=await proof(first);blocked(p,'unknown','same');assert.equal(p.releaseConfirmed,false);
+   blocked(await proof(competing),'unknown','other');
+   blocked(await proof(null),'unknown','same');
+   await lab.cancelSecureAdmission(token,first);
+   p=await proof(first);blocked(p,'cancelled','same');assert.equal(p.releaseConfirmed,false);
+   assert.equal((await proof(null)).status,'cancelled');
+   await lab.acknowledgeSecureAdmission(token,first);
+   p=await proof(first);assert.equal(p.status,'cancelled');assert.equal(p.releaseConfirmed,true);assert.equal(p.nextIntentPossible,true);assert.equal(p.slotState,'empty');assert.equal(p.snapshot.revision,await revision());assert.equal(Object.hasOwn(p,'outcomeRevision'),false);
+   blocked(await proof(competing),'retired','empty');
+  });
+  await t.test('committed and unchanged require explicit release and coherent current revision',async()=>{
+   committed=await make(false);
+   await lab.reserveSecureAdmission(token,committed);
+   const out=await lab.commandAdmittedSecureCore(token,committed);assert.equal(out.status,'committed');
+   let p=await proof(committed);blocked(p,'committed','same');assert.equal(p.outcomeRevision,out.revision);
+   await lab.acknowledgeSecureAdmission(token,committed);
+   p=await proof(committed);assert.equal(p.releaseConfirmed,true);assert.equal(p.nextIntentPossible,true);assert.equal(p.snapshot.revision,out.revision);assert.equal(p.snapshot.views.collections.posiadane['2_d_Gold'],false);
+   unchanged=await make(false);await lab.reserveSecureAdmission(token,unchanged);
+   const noOp=await lab.commandAdmittedSecureCore(token,unchanged);assert.equal(noOp.status,'unchanged');
+   p=await proof(unchanged);blocked(p,'unchanged','same');assert.equal(p.outcomeRevision,noOp.revision);
+   await lab.acknowledgeSecureAdmission(token,unchanged);
+   p=await proof(unchanged);assert.equal(p.releaseConfirmed,true);assert.equal(p.nextIntentPossible,true);assert.equal(p.snapshot.revision,noOp.revision);
+  });
+  await t.test('older released outcome never unlocks newer reservation; lost ACK retry cannot remove it',async()=>{
+   retained=await make(true);await lab.reserveSecureAdmission(token,retained);
+   await lab.acknowledgeSecureAdmission(token,committed);
+   const p=await proof(committed);blocked(p,'committed','other');assert.equal(p.releaseConfirmed,true);
+   blocked(await proof(retained),'unknown','same');
+   await lab.commandAdmittedSecureCore(token,retained);await lab.acknowledgeSecureAdmission(token,retained);
+   const newer=await proof(committed);assert.equal(newer.nextIntentPossible,true);assert.ok(newer.snapshot.revision>newer.outcomeRevision);assert.equal(newer.snapshot.views.collections.posiadane['2_d_Gold'],true);
+  });
+  await t.test('missing retained ledger, corrupt ledger and current terminal without slot fail closed',async()=>{
+   const saved=await ledger(retained);
+   await saved.ref.delete();try{await assert.rejects(proof(retained),/fence-corrupt/);}finally{await saved.ref.set(saved.data());}
+   await saved.ref.update({result:{status:'committed',revision:retained.expectedRevision+9}});
+   try{await assert.rejects(proof(retained),/core-unavailable/);}finally{await saved.ref.set(saved.data());}
+   await assert.rejects(proof({...retained,value:false}),/command-conflict/);
+   const pending=await make(false);await lab.cancelSecureAdmission(token,pending);
+   const slotQuery=await db.collection('labCoreCommandAdmission').where('actor.uid','==',owner.uid).get();assert.equal(slotQuery.size,1);
+   const slot=slotQuery.docs[0];await slot.ref.delete();
+   try{await assert.rejects(proof(pending),/fence-corrupt/);}finally{await slot.ref.set(slot.data());}
+   await lab.acknowledgeSecureAdmission(token,pending);
+  });
+  await t.test('missing or mixed view and rolled-back manifest cannot validate a terminal write',async()=>{
+   const view=db.doc('labSecureCoreView/collections'),saved=await view.get(),manifest=await ctl.get();
+   await view.delete();try{await assert.rejects(proof(retained),/core-unavailable/);}finally{await view.set(saved.data());}
+   await view.update({revision:saved.data().revision+1});try{await assert.rejects(proof(retained),/core-unavailable/);}finally{await view.set(saved.data());}
+   const previous=retained.expectedRevision,docs=[];
+   // Coherent-looking revision rollback, not simply a mismatched projection.
+   for(const name of ['collections','event','round','history','battles']){
+    const ref=db.doc('labSecureCoreView/'+name),snap=await ref.get();docs.push(snap);
+    await ref.update({revision:Math.min(snap.data().revision,previous)});
+   }
+   await ctl.set({...manifest.data(),revision:previous,versions:Object.fromEntries(Object.entries(manifest.data().versions).map(([k,v])=>[k,Math.min(v,previous)]))});
+   try{await assert.rejects(proof(retained),/core-unavailable/);}finally{await ctl.set(manifest.data());for(const snap of docs)await snap.ref.set(snap.data());}
+  });
+  await t.test('bounded retention and read-only proof do not recreate or modify any data',async()=>{
+   for(let i=0;i<FENCE_RETAIN;i++){const input=await make(true);await lab.cancelSecureAdmission(token,input);await lab.acknowledgeSecureAdmission(token,input);retained=input;}
+   const before=await allState();
+   blocked(await proof(first),'retired','empty');blocked(await proof(committed),'retired','empty');
+   const p=await proof(retained);assert.equal(p.releaseConfirmed,true);assert.equal(p.nextIntentPossible,true);
+   const idOnly=await byId(retained.requestId);assert.equal(idOnly.releaseConfirmed,true);assert.equal(Object.hasOwn(idOnly,'outcomeRevision'),false);
+   assert.deepEqual(await allState(),before);
+  });
+  await t.test('changed scope only ID/status and current shared snapshot; old tokens and revoked accounts denied',async()=>{
+   const input=await make(false);await lab.reserveSecureAdmission(token,input);const out=await lab.commandAdmittedSecureCore(token,input);assert.equal(out.status,'committed');
+   await member(owner.uid).update({role:'member',version:2});
+   const fresh=await exchange(await auth.createCustomToken(owner.uid,{familyVersion:2}));
+   await assert.rejects(proof(input),/forbidden/);
+   await assert.rejects(proof(input,fresh),/admission-quarantined/);
+   let p=await byId(input.requestId,fresh);blocked(p,'committed','same');assert.equal(Object.hasOwn(p,'outcomeRevision'),false);
+   await lab.recoverSecureAdmission(fresh,{action:'acknowledge',requestId:input.requestId});
+   p=await byId(input.requestId,fresh);assert.equal(p.releaseConfirmed,true);assert.equal(p.nextIntentPossible,true);assert.equal(p.snapshot.revision,out.revision);
+   assert.deepEqual(Object.keys(p).sort(),['nextIntentPossible','releaseConfirmed','requestId','slotState','snapshot','status']);
+   assert.deepEqual(Object.keys(p.snapshot.views).sort(),['battles','collections','event','history','round']);
+   await assert.rejects(proof(input,fresh),/admission-quarantined/);
+   await member(owner.uid).update({active:false,revoked:true});
+   await assert.rejects(byId(input.requestId,fresh),/forbidden/);
+  });
+ }finally{await lab.close();}
+});
