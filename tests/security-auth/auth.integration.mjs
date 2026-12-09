@@ -1671,6 +1671,83 @@ test('SECURE COMMANDS 1.0 canonical confirmation and card writes',async t=>{
    assert.deepEqual(await lab.acknowledgeSecureAdmission(tokens[0],noop),{status:'unchanged',revision:noop.expectedRevision});
    assert.deepEqual(await views(),before);assert.deepEqual(await counters(),[after[0]+1,after[1],after[2]]);
   });
+  await t.test('terminal fence cancels before execution and survives release and delayed reserve',async()=>{
+   const r=await revision(),input=card(301,r,{value:false}),before=await views(),n=await counters();
+   await lab.reserveSecureAdmission(tokens[0],input);
+   assert.deepEqual(await lab.cancelSecureAdmission(tokens[0],input),{status:'cancelled'});
+   assert.deepEqual(await lab.inspectSecureCommand(tokens[0],input),{status:'cancelled'});
+   assert.deepEqual(await lab.cancelSecureAdmission(tokens[0],input),{status:'cancelled'});
+   await assert.rejects(async()=>lab.commandAdmittedSecureCore(tokens[0],input),/command-cancelled/);
+   await assert.rejects(async()=>lab.reserveSecureAdmission(tokens[0],input),/command-cancelled/);
+   assert.deepEqual(await lab.acknowledgeSecureAdmission(tokens[0],input),{status:'cancelled'});
+   assert.deepEqual(await lab.acknowledgeSecureAdmission(tokens[0],input),{status:'cancelled'});
+   await assert.rejects(async()=>lab.reserveSecureAdmission(tokens[0],input),/command-cancelled/);
+   await assert.rejects(async()=>lab.reserveSecureAdmission(tokens[0],{...input,value:true}),/command-conflict/);
+   await assert.rejects(async()=>command(tokens[0],input),/command-cancelled/);
+   const delayed=card(302,r,{value:false});
+   assert.deepEqual(await lab.cancelSecureAdmission(tokens[0],delayed),{status:'cancelled'});
+   await assert.rejects(async()=>lab.reserveSecureAdmission(tokens[0],delayed),/command-cancelled/);
+   assert.deepEqual(await views(),before);assert.deepEqual(await counters(),[n[0]+2,n[1],n[2]]);
+  });
+  await t.test('execution wins before cancellation; lost release retry preserves newer slot',async()=>{
+   const r=await revision(),input=card(303,r,{value:false}),n=await counters();
+   await lab.reserveSecureAdmission(tokens[0],input);
+   const result=await lab.commandAdmittedSecureCore(tokens[0],input);
+   assert.deepEqual(result,{status:'committed',revision:r+1,replayed:false});
+   const before=await views();
+   assert.deepEqual(await lab.cancelSecureAdmission(tokens[0],input),{status:'committed',revision:r+1});
+   await lab.acknowledgeSecureAdmission(tokens[0],input);
+   const next=card(304,r+1,{value:true});
+   await lab.reserveSecureAdmission(tokens[0],next);
+   assert.deepEqual(await lab.acknowledgeSecureAdmission(tokens[0],input),{status:'committed',revision:r+1});
+   assert.deepEqual(await lab.readSecureAdmission(tokens[0]),{status:'unknown',input:next});
+   await lab.cancelSecureAdmission(tokens[0],next);
+   await lab.acknowledgeSecureAdmission(tokens[0],next);
+   assert.deepEqual(await views(),before);
+   assert.deepEqual(await counters(),[n[0]+2,n[1]+1,n[2]]);
+  });
+  await t.test('concurrent cancellation and execution have exactly one authoritative outcome',async()=>{
+   const r=await revision(),input=card(305,r,{value:true}),n=await counters(),before=await views();
+   await lab.reserveSecureAdmission(tokens[0],input);
+   const [execution,cancellation]=await Promise.allSettled([lab.commandAdmittedSecureCore(tokens[0],input),lab.cancelSecureAdmission(tokens[0],input)]);
+   assert.equal(cancellation.status,'fulfilled');
+   const out=await lab.inspectSecureCommand(tokens[0],input);
+   assert.deepEqual(cancellation.value,out);
+   if(out.status==='cancelled'){
+    assert.equal(execution.status,'rejected');assert.match(execution.reason.message,/command-cancelled/);
+    assert.deepEqual(await views(),before);assert.deepEqual(await counters(),[n[0]+1,n[1],n[2]]);
+   }else{
+    assert.equal(out.status,'committed');assert.equal(execution.status,'fulfilled');
+    assert.equal(await revision(),r+1);assert.deepEqual(await counters(),[n[0]+1,n[1]+1,n[2]]);
+   }
+   await lab.acknowledgeSecureAdmission(tokens[0],input);
+   if(out.status==='cancelled'){
+    const restore=card(307,await revision(),{value:true});
+    await lab.reserveSecureAdmission(tokens[0],restore);
+    await lab.commandAdmittedSecureCore(tokens[0],restore);
+    await lab.acknowledgeSecureAdmission(tokens[0],restore);
+   }
+  });
+  await t.test('changed scope can only recover minimal own status; cannot execute old intent',async()=>{
+   const input=card(306,await revision(),{value:false}),before=await views(),n=await counters();
+   const recover=(token,action,requestId=null)=>lab.recoverSecureAdmission(token,{action,requestId});
+   await lab.reserveSecureAdmission(tokens[1],input);
+   await member(actors[1]).update({version:2,role:'member'});
+   const fresh=await exchange(await auth.createCustomToken(actors[1],{familyVersion:2}));
+   await assert.rejects(async()=>recover(tokens[1],'inspect'),/forbidden/);
+   assert.deepEqual(await recover(tokens[0],'inspect',input.requestId),{status:'unknown',requestId:input.requestId});
+   assert.deepEqual(await recover(fresh,'inspect'),{status:'unknown',requestId:input.requestId});
+   await assert.rejects(async()=>lab.commandAdmittedSecureCore(fresh,input),/admission-quarantined/);
+   await assert.rejects(async()=>recover(fresh,'acknowledge',input.requestId),/outcome-unresolved/);
+   assert.deepEqual(await recover(fresh,'cancel',input.requestId),{status:'cancelled',requestId:input.requestId});
+   assert.deepEqual(await recover(fresh,'acknowledge',input.requestId),{status:'cancelled',requestId:input.requestId});
+   assert.deepEqual(await recover(fresh,'acknowledge',input.requestId),{status:'cancelled',requestId:input.requestId});
+   await assert.rejects(async()=>lab.reserveSecureAdmission(fresh,input),/command-conflict/);
+   await member(actors[1]).update({active:false,revoked:true});
+   await assert.rejects(async()=>recover(fresh,'inspect',input.requestId),/forbidden/);
+   await member(actors[1]).update({version:1,role:'deputy',active:true,revoked:false});
+   assert.deepEqual(await views(),before);assert.deepEqual(await counters(),[n[0]+1,n[1],n[2]]);
+  });
   await t.test('stale operation stays reserved; membership version change quarantines without revealing intent',async()=>{
    const r=await revision(),input=card(208,r,{value:true});
    await lab.reserveSecureAdmission(tokens[0],input);

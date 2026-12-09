@@ -17,7 +17,7 @@ import {projectDiagnosticCore,accountStatus} from './diagnostic-projection.mjs';
 import {projectNotificationCore} from './notification-projection.mjs';
 import {projectBackupCore,inspectFullBackup,inspectGangBackup} from './backup-projection.mjs';
 import {prepareCore,stageCore,readCoreViews,DEFAULT_CORE_VIEWS} from './secure-core.mjs';
-import {validateCoreCommand,executeCoreCommand,readCoreCommandOutcome,assertNoCoreAdmission,reserveCoreAdmission,inspectCoreAdmission,executeAdmittedCoreCommand,acknowledgeCoreAdmission} from './secure-commands.mjs';
+import {validateCoreCommand,executeCoreCommand,readCoreCommandOutcome,assertNoCoreAdmission,reserveCoreAdmission,inspectCoreAdmission,executeAdmittedCoreCommand,acknowledgeCoreAdmission,cancelCoreAdmission,recoverCoreAdmission} from './secure-commands.mjs';
 const derive=promisify(scrypt);
 export const PROJECT='demo-family-auth';
 export const ATTEMPTS=5,WINDOW=15*60*1000,INVITE_TTL=24*60*60*1000;
@@ -648,6 +648,14 @@ export function createAuthLab({now=Date.now}={}){
   const input=validateCoreCommand(body);
   return withCoreActor(token,(tx,actor)=>acknowledgeCoreAdmission(tx,db,actor,input));
  };
+ const cancelSecureAdmission=(token,body)=>{
+  const input=validateCoreCommand(body);
+  return withCoreActor(token,(tx,actor)=>cancelCoreAdmission(tx,db,actor,input));
+ };
+ const recoverSecureAdmission=(token,body)=>{
+  if(!body||typeof body!=='object'||Array.isArray(body)||Object.keys(body).length!==2||!Object.hasOwn(body,'action')||!Object.hasOwn(body,'requestId'))reject('invalid-command');
+  return withCoreActor(token,(tx,actor)=>recoverCoreAdmission(tx,db,actor,body));
+ };
  async function readSecureApp(idToken,{section='collections'}={}){
   const sections={collections:['collections','event'],round:['collections','event','round','history'],battles:['collections','event','battles','archive'],report:['collections','event','battles']};
   if(typeof section!=='string'||!Object.hasOwn(sections,section))reject('invalid-command');
@@ -695,7 +703,7 @@ export function createAuthLab({now=Date.now}={}){
    return {uid:actor.uid,role:m.role};
   });
  }
- return {invite,activate,login,revoke,authorize,reissue,recoverOwner,invalidateSessions,checkOperation,confirmExchange,reserveProvider,uploadCommand,sessionProfile,readCollectionCore,readExchangeCore,readBattleCore,readGangCore,readUtilityCore,readDiagnosticCore,readAccountStatus,readNotificationCore,readBackupCore,inspectBackupFile,readSecureCore,readSecureApp,readSecureStaff,commandSecureCore,inspectSecureCommand,reserveSecureAdmission,readSecureAdmission,commandAdmittedSecureCore,acknowledgeSecureAdmission,
+ return {invite,activate,login,revoke,authorize,reissue,recoverOwner,invalidateSessions,checkOperation,confirmExchange,reserveProvider,uploadCommand,sessionProfile,readCollectionCore,readExchangeCore,readBattleCore,readGangCore,readUtilityCore,readDiagnosticCore,readAccountStatus,readNotificationCore,readBackupCore,inspectBackupFile,readSecureCore,readSecureApp,readSecureStaff,commandSecureCore,inspectSecureCommand,reserveSecureAdmission,readSecureAdmission,commandAdmittedSecureCore,acknowledgeSecureAdmission,cancelSecureAdmission,recoverSecureAdmission,
   // Test setup only; no route exposes these handles or the seeded admin.
   fixture:{db,auth,member,account,nickRef,bootstrapOwner,stageCollectionCore,stageExchangeCore,stageBattleCore,stageGangCore,stageUtilityCore,stageDiagnosticCore,stageNotificationCore,stageBackupCore,stageSecureCore},close:()=>deleteApp(app)};
 }

@@ -99,6 +99,7 @@ export async function readCoreCommandOutcome(tx,db,actor,input){
  const previous=snapshot.data();
  if(!previous||previous.actorUid!==actor.uid||previous.actorVersion!==actor.version||previous.actorRole!==actor.role||!same(previous.input,input))fail('command-conflict');
  const result=previous.result;
+ if(exact(result,['status'])&&result.status==='cancelled')return {status:'cancelled'};
  if(!exact(result,['status','revision'])||!['committed','unchanged'].includes(result.status)||!Number.isSafeInteger(result.revision)||result.revision!==input.expectedRevision+(result.status==='committed'?1:0))fail('core-unavailable');
  return {status:result.status,revision:result.revision};
 }
@@ -131,6 +132,7 @@ export async function executeCoreCommand(tx,db,actor,input,now){
  const ledger=ledgerRef(db,actor,input);
  if(input.type==='card')requireOperation(actor,input.collection==='event'?'event.edit':'collections.edit');
  const historical=await readCoreCommandOutcome(tx,db,actor,input);
+ if(historical.status==='cancelled')fail('command-cancelled');
  if(historical.status!=='unknown')return {...historical,replayed:true};
  const {manifest,proposed,plan,result,logId}=await prepareCommand(tx,db,actor,input,now);
  for(const w of plan.writes)tx.set(db.doc(w.path),w.data);
@@ -144,7 +146,7 @@ export async function executeCoreCommand(tx,db,actor,input,now){
 }
 
  // Emulator only. One server-owned pending slot per authenticated UID.
- // No expiry, cancellation, automatic rebase or removal of historical ledger.
+ // Terminal cancellation below shares the same ledger as execution. No expiry or pruning.
 function admissionScope(actor){return {uid:actor.uid,role:actor.role,version:actor.version,nick:actor.nick};}
 async function readAdmission(tx,db,actor){
  const ref=admissionRef(db,actor),snapshot=await tx.get(ref);
@@ -169,9 +171,12 @@ export async function reserveCoreAdmission(tx,db,actor,input,now){
  const {ref,record}=await readAdmission(tx,db,actor);
  if(record){
   requireAdmission(record,actor,input);
+  if((await readCoreCommandOutcome(tx,db,actor,input)).status==='cancelled')fail('command-cancelled');
   return {status:'reserved',requestId:input.requestId};
  }
- if((await readCoreCommandOutcome(tx,db,actor,input)).status!=='unknown')fail('command-already-recorded');
+ const outcome=await readCoreCommandOutcome(tx,db,actor,input);
+ if(outcome.status==='cancelled')fail('command-cancelled');
+ if(outcome.status!=='unknown')fail('command-already-recorded');
  await prepareCommand(tx,db,actor,input,now);
  tx.create(ref,{actor:admissionScope(actor),input});
  return {status:'reserved',requestId:input.requestId};
@@ -190,10 +195,54 @@ export async function executeAdmittedCoreCommand(tx,db,actor,input,now){
 }
 export async function acknowledgeCoreAdmission(tx,db,actor,input){
  const {ref,record}=await readAdmission(tx,db,actor);
- requireAdmission(record,actor,input);
+ if(record?.input.requestId===input.requestId)requireAdmission(record,actor,input);
  const outcome=await readCoreCommandOutcome(tx,db,actor,input);
  if(outcome.status==='unknown')fail('outcome-unresolved');
- // Explicit acknowledgment of terminal server ledger only. Ledger stays intact.
- tx.delete(ref);
+ // Exact retry after lost acknowledgment cannot delete a newer slot.
+ if(record?.input.requestId===input.requestId)tx.delete(ref);
  return outcome;
+}
+// Cancel even before a delayed reservation arrives. Never undo a committed command.
+export async function cancelCoreAdmission(tx,db,actor,input){
+ const {record}=await readAdmission(tx,db,actor);
+ if(record?.input.requestId===input.requestId)requireAdmission(record,actor,input);
+ const outcome=await readCoreCommandOutcome(tx,db,actor,input);
+ if(outcome.status!=='unknown')return outcome;
+ if(record)requireAdmission(record,actor,input);
+ const result={status:'cancelled'};
+ tx.create(ledgerRef(db,actor,input),{actorUid:actor.uid,actorRole:actor.role,actorVersion:actor.version,input,result,createdAt:FieldValue.serverTimestamp()});
+ return result;
+}
+// Recovery is intentionally not an execution path. The current authenticated UID
+// identifies the slot, the original scope is taken from the server, not the client.
+// A changed scope sees only status/request ID, never the former command payload.
+export async function recoverCoreAdmission(tx,db,actor,{action,requestId}){
+ if(!['inspect','cancel','acknowledge'].includes(action)||
+ !(requestId===null||typeof requestId==='string'&&/^[A-Za-z0-9_-]{16,80}$/.test(requestId))||
+ (action!=='inspect'&&requestId===null))fail('invalid-command');
+ const {ref,record}=await readAdmission(tx,db,actor);
+ if(record&&(requestId===null||record.input.requestId===requestId)){
+  const input=record.input,original=record.actor;
+  const outcome=await readCoreCommandOutcome(tx,db,original,input);
+  if(action==='inspect')return {status:outcome.status,requestId:input.requestId};
+  if(action==='cancel'){
+   if(outcome.status==='unknown'){
+    tx.create(ledgerRef(db,original,input),{actorUid:original.uid,actorRole:original.role,actorVersion:original.version,input,result:{status:'cancelled'},createdAt:FieldValue.serverTimestamp()});
+    return {status:'cancelled',requestId:input.requestId};
+   }
+   return {status:outcome.status,requestId:input.requestId};
+  }
+  if(outcome.status==='unknown')fail('outcome-unresolved');
+  tx.delete(ref);
+  return {status:outcome.status,requestId:input.requestId};
+ }
+ // Historical retry after release: verify the exact server record within own UID.
+ if(requestId===null)return {status:'empty'};
+ const ledger=await tx.get(ledgerRef(db,actor,{requestId}));
+ if(!ledger.exists)return {status:'unknown',requestId};
+ const row=ledger.data(),input=validateCoreCommand(row.input);
+ if(row.actorUid!==actor.uid||input.requestId!==requestId||
+ !['admin','deputy','member'].includes(row.actorRole)||!Number.isSafeInteger(row.actorVersion)||row.actorVersion<1)fail('core-unavailable');
+ const outcome=await readCoreCommandOutcome(tx,db,{uid:actor.uid,role:row.actorRole,version:row.actorVersion},input);
+ return {status:outcome.status,requestId};
 }
