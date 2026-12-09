@@ -215,7 +215,7 @@ async function odczytajWalki(files,roster,aliases,activity,onProgress){
   return {rows,errors};
 }
 // Główny komponent
-export default function WalkiView({ czlonkowie, walki, zapiszWalki, isAdmin, archiwumWalk=[], talie=[], posiadane={}, duplikaty={}, aliases={}, dodajWalke, attendanceQueue }) {
+export default function WalkiView({ czlonkowie, walki, zapiszWalki, isAdmin, archiwumWalk=[], talie=[], posiadane={}, duplikaty={}, aliases={}, dodajWalke, attendanceQueue, backupWalki=zapiszAutoBackup }) {
   const [pliki, setPliki] = useState([]);
   const [podgladURL, setPodgladURL] = useState([]);
   const [ostatnioUsunieta, setOstatnioUsunieta] = useState(null); // {walka, idx} — do cofnięcia
@@ -329,7 +329,7 @@ export default function WalkiView({ czlonkowie, walki, zapiszWalki, isAdmin, arc
       const walka={id:wyniki.id,nazwa:nazwaWalki.trim(),data:wyniki.dataAnalizy,gracze:wyniki.gracze.map(g=>przygotujGraczaDoZapisu(g,aktDolaczona)),wygrana:wynikWalki,wazna:waznaWalka,wersjaAktywnosci:2,opoznienieAktywnosci:aktDolaczona?liczbaNieujemna(opoznienie):null};
       const ok=await measurePerformance("walki.zapis",()=>dodajWalke(walka,noweAliasy),result=>result===true||result==="bez_zmian");
       if(ok!==true&&ok!=="bez_zmian"){alert("Nie zapisano walki. Dane pozostają w formularzu.");return;}
-      void startProtectedBackup("walki.backup",()=>zapiszAutoBackup("zapis_walki"),()=>alert("⚠️ Walka została zapisana, ale nie udało się wykonać kopii zapasowej. Nie dodawaj walki ponownie. Wykonaj kopię w panelu administracyjnym."));
+      void startProtectedBackup("walki.backup",()=>backupWalki("zapis_walki"),()=>alert("⚠️ Walka została zapisana, ale nie udało się wykonać kopii zapasowej. Nie dodawaj walki ponownie. Wykonaj kopię w panelu administracyjnym."));
       podgladURL.forEach(u=>URL.revokeObjectURL(u));podgladAktywnosci.forEach(u=>URL.revokeObjectURL(u));
       setWyniki(null);setPliki([]);setPodgladURL([]);setPlikiAktywnosci([]);setPodgladAktywnosci([]);setWynikiAktywnosci(null);setAktDolaczona(false);setNoweAliasy({});
       setNazwaWalki("");setWynikWalki(null);setWaznaWalka(false);

@@ -180,6 +180,61 @@ test("WALKI mobile cards, ranking and admin/member permissions fit 320, 360, 393
     assert.equal(await win.locator(".family-attendance-editor").getByRole("button",{name:/^MarTur ·/}).locator('.family-attendance-manual [aria-label="Był na walce"]').count(),1);
     assert.deepEqual(errors,[]);
     console.log("Attendance delayed ACK / 19 clicks / failed write review PASS");
+    await page.goto(base+"/?attendanceImport=1&empty=1");
+    const rankRows=[{miejsce:1,nazwa:"MarTur",poziom:3087,obrazenia:9960000,tarcze:0},{miejsce:2,nazwa:"Krystian",poziom:1983,obrazenia:100,tarcze:0},{miejsce:3,nazwa:"Ponton",poziom:1934,obrazenia:100,tarcze:0}];
+    const actRows=rankRows.slice(0,2).map((g,j)=>({miejsce:g.miejsce,nazwa:g.nazwa,poziom:g.poziom,minutTemu:218+j}));
+    let currentRows=rankRows;
+    await page.route("**/api/gemini",async route=>{
+     const prompt=route.request().postDataJSON().prompt;
+     let value;
+     if(prompt.includes("Odczytaj TYLKO"))value={gracze:currentRows};
+     else if(prompt.includes('{"czlonkowie"')){currentRows=actRows;value={czlonkowie:actRows};}
+     else {currentRows=rankRows;value={gracze:rankRows};}
+     await route.fulfill({json:{candidates:[{content:{parts:[{text:JSON.stringify(value)}]}}]}});
+    });
+    const png=Buffer.from("iVBORw0KGgoAAAANSUhEUgAAABAAAAAQCAIAAACQkWg2AAAAGUlEQVR4nGP8//8/AymAiSTVoxpGNQwpDQBVbQMdPVIhQwAAAABJRU5ErkJggg==","base64");
+    const file={name:"fixture.png",mimeType:"image/png",buffer:png};
+    await page.getByPlaceholder(/Nazwa\/data walki/).fill("AUTO - Walka 30");
+    await page.getByRole("button",{name:/Wygrana/}).click();
+    await page.locator('input[type="file"]').nth(0).setInputFiles(file);
+    await page.getByRole("button",{name:/Analizuj screen/}).click();
+    await page.getByText("📊 Ranking — 3 graczy",{exact:true}).waitFor();
+    await page.locator('input[type="file"]').nth(1).setInputFiles(file);
+    await page.locator('input[type="number"]').first().fill("188");
+    await page.getByRole("button",{name:/Analizuj aktywność/}).click();
+    await page.getByRole("button",{name:/Dołącz aktywność/}).click();
+    const draft=page.getByTestId("draft-attendance");
+    assert.match(await draft.innerText(),/1 obecnych.*1 nieobecnych.*1 nieustalonych/);
+    await page.locator('input[type="number"]').first().fill("189");
+    assert.equal(await draft.count(),0);
+    page.once("dialog",d=>d.accept());await page.getByRole("button",{name:/Zapisz walkę/}).click();
+    assert.equal(await page.getByTestId("saved-battle").innerText(),"null");
+    await page.getByRole("button",{name:/Dołącz aktywność/}).click();
+    assert.match(await draft.innerText(),/2 obecnych.*0 nieobecnych.*1 nieustalonych/);
+    await page.locator('input[type="number"]').first().fill("188");
+    await page.getByRole("button",{name:/Dołącz aktywność/}).click();
+    assert.match(await draft.innerText(),/1 obecnych.*1 nieobecnych.*1 nieustalonych/);
+    const dialogs=d=>d.accept();page.on("dialog",dialogs);
+    await page.getByRole("button",{name:/Zapisz walkę/}).click();
+    await page.waitForFunction(()=>document.querySelector('[data-testid="saved-battle"]')?.textContent!=="null");
+    const saved=JSON.parse(await page.getByTestId("saved-battle").innerText());
+    assert.deepEqual(saved.gracze.map(g=>g.bylNaWalce),[true,false,null]);
+    assert.deepEqual(saved.gracze.map(g=>g.statusAktywnosci),["mozliwa","brak_oznak","brak_danych"]);
+    await page.getByRole("button",{name:/Historia \(1\)/}).click();
+    await page.getByRole("button",{name:/Obecność/}).click();
+    const imported=page.locator(".family-attendance-editor");
+    assert.equal(await imported.locator('.family-attendance-manual [aria-label="Był na walce"]').count(),1);
+    assert.equal(await imported.locator('.family-attendance-manual [aria-label="Nie był na walce"]').count(),1);
+    assert.equal(await imported.locator('.family-attendance-manual [aria-label="Obecność nieznana"]').count(),1);
+    await imported.getByRole("button",{name:/^Krystian ·/}).click();
+    await page.waitForFunction(()=>!document.querySelector('[data-attendance-pending="true"]'));
+    assert.equal(await imported.locator('.family-attendance-manual [aria-label="Usprawiedliwiony"]').count(),1);
+    await page.getByRole("button",{name:/Podsumowanie sezonu/}).click();
+    await page.getByText("📊 Frekwencja na walkach",{exact:true}).click();
+    assert.match(await page.locator(".war-attendance").innerText(),/100%/);
+    page.off("dialog",dialogs);
+    assert.deepEqual(errors,[]);
+    console.log("SMART ATTENDANCE 1.2 import, stale threshold guard, saved statuses, season and manual correction PASS");
    }
    await page.close();
   }
