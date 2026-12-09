@@ -11,7 +11,7 @@ const configPattern = /const firebaseConfig = \{[\s\S]*?\};/g;
 if ([...src.matchAll(configPattern)].length !== 1 || src.split("export const db = getFirestore(app);").length !== 2) throw new Error("Firebase initialization changed; refusing to run.");
 const logicSrc=await readFile(new URL("../src/gangiLogika.js",import.meta.url),"utf8");
 const logicUrl="data:text/javascript;base64,"+Buffer.from(logicSrc).toString("base64");
-const isolated = src.replace('"./gangiLogika.js"',JSON.stringify(logicUrl)).replace('"./v4Safety.mjs"','"../src/v4Safety.mjs"').replace('"./smartImport.mjs"','"../src/smartImport.mjs"').replace('"./circleRewards.mjs"','"../src/circleRewards.mjs"').replace(configPattern, 'const firebaseConfig = {projectId:"demo-family-scanner",apiKey:"fake-key",appId:"1:123:web:test"};')
+const isolated = src.replace('"./gangiLogika.js"',JSON.stringify(logicUrl)).replace('"./v4Safety.mjs"','"../src/v4Safety.mjs"').replace('"./smartImport.mjs"','"../src/smartImport.mjs"').replace('"./circleRewards.mjs"','"../src/circleRewards.mjs"').replace('"./walkiAttendance.mjs"','"../src/walkiAttendance.mjs"').replace(configPattern, 'const firebaseConfig = {projectId:"demo-family-scanner",apiKey:"fake-key",appId:"1:123:web:test"};')
   .replace("export const db = getFirestore(app);", 'export const db = getFirestore(app);\nconnectFirestoreEmulator(db, "127.0.0.1", 8080);');
 if (isolated.includes("gang-wymiana")) throw new Error("Production configuration remains in test module.");
 const temp = new URL("./firebase-isolated.generated.mjs", import.meta.url);
@@ -589,4 +589,21 @@ test("Regression reproduction: own preceding attendance edit makes stale full hi
   assert.equal(await api.edytujWalkiAtomowo(before,change("A")),true);
   assert.equal(await api.edytujWalkiAtomowo(before,change("B")),"konflikt");
   assert.deepEqual((await read(mainRef)).walki[0].gracze.map(g=>g.bylNaWalce),[true,null]);
+});
+
+test("Attendance transactions merge distinct players and preserve concurrent fields",async()=>{
+  const battle={id:"attendance",data:"fixture",gracze:[{nazwa:"A",bylNaWalce:null,poziom:100,statusAktywnosci:"mozliwa"},{nazwa:"B",bylNaWalce:null,obrazenia:30}]};
+  await setDoc(mainRef,{...main,walki:[battle]});
+  const p=(nick,expected,value)=>({walkaId:"attendance",graczNazwa:nick,dataWalki:"fixture",expected,value});
+  const results=await Promise.all([api.zapiszObecnoscAtomowo([p("A",null,true)]),api.zapiszObecnoscAtomowo([p("B",null,false)])]);
+  assert.deepEqual(results,["ok","ok"]);
+  const d=await read(mainRef);
+  assert.deepEqual(d.walki,[{...battle,gracze:[{...battle.gracze[0],bylNaWalce:true},{...battle.gracze[1],bylNaWalce:false}]}]);
+  assert.deepEqual(d.posiadane,main.posiadane);
+  assert.equal(await api.zapiszObecnoscAtomowo([p("A",null,false),p("B",false,"U")]),"konflikt");
+  assert.deepEqual(await read(mainRef),d);
+  assert.equal(await api.zapiszObecnoscAtomowo([p("A",null,true)]),"ok");
+  await setDoc(mainRef,{...d,walki:[]});
+  assert.equal(await api.zapiszObecnoscAtomowo([p("A",true,false)]),"konflikt");
+  assert.deepEqual((await read(mainRef)).walki,[]);
 });

@@ -1,4 +1,6 @@
 import { useState, useEffect, useRef, useLayoutEffect, useMemo } from "react";
+import {attendanceKey} from "./walkiAttendance.mjs";
+import {useAttendanceView} from "./walkiAttendanceUI";
 import { withProtectedOperation, setBattleDraft, measurePerformance, startProtectedBackup } from "./versionGuard";
 import { dopasujNick, sugestiaNicku, normNick, poziomLiczba, liczbaNieujemna, kontrolaPoziomu, dopasujDrugiOdczyt, opisPoziomu, obszarPoziomow, scalGraczy, scalAktywnosc, statusAktywnosci, dolaczAktywnosc, kontrolaWalki, udzialProcent, formaPieciu, poprawPoziomHistoryczny, frekwencjaDane, przygotujGraczaDoZapisu, aktywnoscDane, polaczPotwierdzonyDuplikatRankingu } from "./walkiQuality";
 import { zapiszAutoBackup } from "./firebase";
@@ -213,7 +215,7 @@ async function odczytajWalki(files,roster,aliases,activity,onProgress){
   return {rows,errors};
 }
 // Główny komponent
-export default function WalkiView({ czlonkowie, walki, zapiszWalki, isAdmin, archiwumWalk=[], talie=[], posiadane={}, duplikaty={}, aliases={}, dodajWalke }) {
+export default function WalkiView({ czlonkowie, walki, zapiszWalki, isAdmin, archiwumWalk=[], talie=[], posiadane={}, duplikaty={}, aliases={}, dodajWalke, attendanceQueue }) {
   const [pliki, setPliki] = useState([]);
   const [podgladURL, setPodgladURL] = useState([]);
   const [ostatnioUsunieta, setOstatnioUsunieta] = useState(null); // {walka, idx} — do cofnięcia
@@ -621,7 +623,7 @@ export default function WalkiView({ czlonkowie, walki, zapiszWalki, isAdmin, arc
       )}
 
       {podglad === "historia" && (
-        <HistoriaWalk walki={walki || []} usunWalke={usunWalke} isAdmin={isAdmin} zapiszWalki={zapiszWalki} />
+        <HistoriaWalk walki={walki || []} usunWalke={usunWalke} isAdmin={isAdmin} zapiszWalki={zapiszWalki} attendanceQueue={attendanceQueue} />
       )}
 
       {podglad === "sezon" && (
@@ -1033,7 +1035,8 @@ function LigaView({ isAdmin, walki, zapiszWalki }) {
   );
 }
 
-function HistoriaWalk({ walki, usunWalke, isAdmin, zapiszWalki }) {
+function HistoriaWalk({ walki, usunWalke, isAdmin, zapiszWalki, attendanceQueue }) {
+  const attendance=useAttendanceView(attendanceQueue);
   const [rozwiniete, setRozwiniete] = useState(null);
   const [trybEdycji, setTrybEdycji] = useState(null); // id walki w trybie edycji obecności
   const [trybEdycjiLvl, setTrybEdycjiLvl] = useState(null); // id walki w trybie edycji lvl
@@ -1071,27 +1074,9 @@ function HistoriaWalk({ walki, usunWalke, isAdmin, zapiszWalki }) {
     await zapiszWalki(noweWalki);
   };
 
-  const toggleObecnosc = async (walkaId, graczNazwa) => {
-    if (!isAdmin) return;
-    const noweWalki = walki.map(w => {
-      if (w.id !== walkaId) return w;
-      return {
-        ...w,
-        gracze: w.gracze.map(g => {
-          if (g.nazwa !== graczNazwa) return g;
-          const obecny = g.bylNaWalce;
-          // Cykl: ⚪ nieznana → 🟢 był → 🔴 nie był → ⚠️ usprawiedliwiony → ⚪
-          let nowa;
-          // Cykl: null/undefined → true(był) → false(nieobecny) → "U"(usprawiedliwiony) → null
-          if (!obecny && obecny !== false) nowa = true;       // null/undefined → był
-          else if (obecny === true) nowa = false;              // był → nieobecny
-          else if (obecny === false) nowa = "U";              // nieobecny → usprawiedliwiony
-          else nowa = null;                                    // usprawiedliwiony → reset
-          return { ...g, bylNaWalce: nowa };
-        })
-      };
-    });
-    await zapiszWalki(noweWalki);
+  const toggleObecnosc = (walkaId, graczNazwa) => {
+    if(!isAdmin||!attendanceQueue)return;
+    if(!attendanceQueue.toggle(walkaId,graczNazwa))alert("Nie można zmienić obecności. Sprawdź stan zapisu i aktualne dane.");
   };
 
   if (walki.length === 0) {
@@ -1334,10 +1319,11 @@ Napisz tylko komentarz, bez żadnego wstępu.`;
                 <div style={{display:"grid",gridTemplateColumns:"repeat(auto-fit,minmax(min(100%,130px),1fr))",gap:6}}>
                   {[...w.gracze].sort((a,b)=>a.nazwa.localeCompare(b.nazwa)).map(g=>{
                     const activity=wskaznikWalki({...g,statusAktywnosci:["mozliwa","brak_oznak"].includes(g.statusAktywnosci)?g.statusAktywnosci:"brak_danych"});
-                    const manual=wskaznikWalki({...g,statusAktywnosci:null});
-                    return <button type="button" key={g.nazwa} className="family-attendance-player" aria-label={g.nazwa+" · "+activity.label+" · "+manual.label} onClick={()=>toggleObecnosc(w.id,g.nazwa)} style={{display:"grid",gridTemplateColumns:"16px minmax(0,1fr) 16px",alignItems:"center",gap:5,minWidth:0,minHeight:44,padding:"6px 8px",boxSizing:"border-box",borderRadius:8,background:"#151c28",border:"1px solid "+activity.color,color:"#e5e8ef",fontSize:12,textAlign:"left",cursor:"pointer"}}>
+                    const pending=attendance.overlay.get(attendanceKey(w.id,g.nazwa));
+                    const manual=wskaznikWalki({...g,bylNaWalce:pending?pending.value:g.bylNaWalce,statusAktywnosci:null});
+                    return <button type="button" key={g.nazwa} className="family-attendance-player" data-attendance-pending={pending?"true":undefined} disabled={!attendanceQueue||!!attendance.error} aria-label={g.nazwa+" · "+activity.label+" · "+manual.label} onClick={()=>toggleObecnosc(w.id,g.nazwa)} style={{display:"grid",gridTemplateColumns:"16px minmax(0,1fr) 16px",alignItems:"center",gap:5,minWidth:0,minHeight:44,padding:"6px 8px",boxSizing:"border-box",borderRadius:8,background:"#151c28",border:"1px solid "+activity.color,color:"#e5e8ef",fontSize:12,textAlign:"left",cursor:"pointer"}}>
                       <span className="family-attendance-activity"><BattleDot {...activity}/></span>
-                      <span style={{minWidth:0,overflowWrap:"anywhere"}}>{g.nazwa}</span>
+                      <span style={{minWidth:0,overflowWrap:"anywhere"}}>{g.nazwa}{pending&&<small style={{display:"block",color:attendance.error?"#f99":"#8eb5ff",fontSize:9}}>{attendance.error?"Niezatwierdzone":"Zapisywanie…"}</small>}</span>
                       <span className="family-attendance-manual" style={{display:"grid",placeItems:"center",border:"1px solid #b5bdcc",borderRadius:"50%",width:16,height:16,boxSizing:"border-box"}}><span role="img" aria-label={manual.label} title={manual.label} style={{width:10,height:10,borderRadius:"50%",background:manual.color}}/></span>
                     </button>;
                   })}

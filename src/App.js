@@ -1,5 +1,7 @@
 import React, { useState, useEffect, useRef, useMemo, startTransition } from "react";
 import {validateSmartImport} from "./smartImport.mjs";
+import {useAttendanceQueue,AttendanceStatus} from "./walkiAttendanceUI";
+import {zapiszObecnoscAtomowo} from "./firebase";
 
 import { createPortal } from "react-dom";
 import TradeV4Live from "./TradeV4Live";
@@ -630,6 +632,7 @@ function App() {
   const [historiaPush, setHistoriaPush] = useState([]); // eslint-disable-line no-unused-vars
 
   const [dane, setDane] = useState(null); // null = loading
+  const attendanceQueue=useAttendanceQueue(dane?.walki,zapiszObecnoscAtomowo);
   const [zakładka, setZakładka] = useState(() => {
     // Jeśli jest aktywna wymiana — otwórz od razu rozpiskę
     // (sprawdzimy po załadowaniu danych przez useEffect)
@@ -1106,10 +1109,11 @@ function App() {
             borderRadius:6,color:zakładka==="wyglad"?motyw.accent:"var(--muted)",
             fontSize:16,cursor:"pointer",lineHeight:1,
           }}>⚙️</button>
-          <FamilySessionActions isAdmin={isAdmin} onBackup={openBackup} onLogout={()=>setZalogowany(null)}/>
+          <FamilySessionActions isAdmin={isAdmin} onBackup={openBackup} onLogout={()=>{if(attendanceQueue.isBusy()){alert("Zakończ zapis lub rozwiąż błąd obecności przed wylogowaniem.");return;}setZalogowany(null);}}/>
         </div>
       </div>
 
+      {isAdmin&&<AttendanceStatus queue={attendanceQueue}/>}
       {/* Pasek z cytatem nad zakładkami */}
       <div style={{
         background:"rgba(184,134,11,0.06)",borderBottom:"1px solid rgba(184,134,11,0.15)",
@@ -1175,7 +1179,7 @@ function App() {
         {zakładka==="raport"&&isAdmin&&<RaportView czlonkowie={dane.czlonkowie} walki={dane.walki||[]} talie={dane.talie} posiadane={dane.posiadane} duplikaty={dane.duplikaty}/>}
         {zakładka==="walki"&&<WalkiView
           czlonkowie={dane.czlonkowie} walki={dane.walki||[]}
-          aliases={dane.walkiAliasy||{}} dodajWalke={dodajWalkeAtomowo}
+          aliases={dane.walkiAliasy||{}} dodajWalke={dodajWalkeAtomowo} attendanceQueue={attendanceQueue}
           zapiszWalki={async(now)=>{if(!isAdmin)throw new Error("Brak uprawnień do edycji walk");const ok=await edytujWalkiAtomowo(dane.walki||[],now);if(ok!==true){alert("Nie zapisano zmian walki. Dane mogły zmienić się na innym urządzeniu.");throw new Error("Nie zapisano zmian walki");}return true;}}
           archiwumWalk={archiwumWalk}
           isAdmin={isAdmin}

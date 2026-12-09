@@ -1,5 +1,6 @@
 import { initializeApp } from "firebase/app";
 import {validateSmartWrites} from "./smartImport.mjs";
+import {applyAttendancePatches} from "./walkiAttendance.mjs";
 import {validCircle,rewardFields} from "./circleRewards.mjs";
 import {zmienDecyzjeNickow} from "./gangiLogika.js";
 import {publicationPayload,signals} from "./v4Safety.mjs";
@@ -531,6 +532,19 @@ export async function edytujWalkiAtomowo(przed,po){
       return true;
     });
   }catch(e){console.error("Błąd edycji walk:",e);return false;}
+}
+// Attendance changes use the latest transaction snapshot, not an old full history.
+export async function zapiszObecnoscAtomowo(patches){
+  try{
+    return await runTransaction(db,async tx=>{
+      const snap=await tx.get(GANG_DOC);
+      if(!snap.exists())return "konflikt";
+      const result=applyAttendancePatches(snap.data().walki||[],patches);
+      if(result.status!=="ok")return result.status;
+      if(result.changed)tx.update(GANG_DOC,"walki",result.walki);
+      return "ok";
+    });
+  }catch(e){console.error("Błąd zapisu obecności:",e);return "blad";}
 }
 export async function setStructure(pole, wartosc) {
   try {
