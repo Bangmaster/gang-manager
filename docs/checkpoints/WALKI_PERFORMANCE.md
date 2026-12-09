@@ -1,0 +1,27 @@
+# WALKI PERFORMANCE 1.1 — checkpoint migracyjny
+Data: 2026-12-09, zgłoszenie właściciela ok. 20:02–20:03 CET.
+Status: OTWARTY — zgłoszenie i wstępna lokalizacja ścieżki zapisu; brak implementacji i reprodukcji laboratoryjnej.
+## Stan zweryfikowany
+- Repo Bangmaster/gang-manager; main HEAD 83edebb50bc6a5b7111861c8d732be32f67a5187.
+- Produkcja Vercel alias gang-manager-beta.vercel.app wskazuje dpl_3997DpFJN7aU6uhHHbRJi1U1bYb2, READY, target production, Git SHA identyczny z main. READY nie potwierdza poprawności zapisu obecności.
+- CI push dla main: 47933367335 i 47930412024, completed/success, Firestore integration (emulator only). Nie uruchomiono nowych testów PERFORMANCE 1.1.
+- Nie utworzono gałęzi roboczej. Proponowana po migracji: fix/walki-performance-1-1 od ponownie zweryfikowanego main. Historyczna feature/family-performance-1-0 istnieje; nie używać jej jako aktualnej bazy.
+- MASTER_CONTEXT dostępny w tej rozmowie kończy się na sekcji 36 FAMILY PERFORMANCE 1.0; należy odczytać najnowszy plik projektu po migracji. Brak aktualizacji MASTER_CONTEXT na etapie samego zgłoszenia. Zachować pozostałe moduły.
+## Zgłoszenie właściciela (bez danych graczy)
+- Moduł WALKI, edycja ręcznej obecności (prawa kropka, nie lewa aktywność OCR). Na telefonie ok. 6 s od kliknięcia do potwierdzenia pojedynczego gracza. Przy próbie kliknięcia kolejnego komunikat: „Nie zapisano zmian walki. Dane mogły zmienić się na innym urządzeniu.”
+- Dwa zrzuty od właściciela potwierdzają widok edycji i komunikat; czas 6 s jest zgłoszeniem, nie niezależnym pomiarem. Widoczne 1 online nie dowodzi braku innych klientów ani własnych współbieżnych operacji. Nie ustalono, czy kliknięcia nakładają się czasowo, czy po zakończonym zapisie. Nie zapisano screenshotów ani nicków w GitHub.
+## Wstępny odczyt kodu na main SHA powyżej
+- src/WalkiView.js blob 34fafce8b1eefd2f065a0b7ccf5425720e15d078, linie 1074–1097: toggleObecnosc sprawdza isAdmin, mapuje listę walk i graczy, modyfikuje wyłącznie bylNaWalce wybranego gracza, cykl null/undefined -> true -> false -> "U" -> null, następnie await zapiszWalki(noweWalki). Przycisk około linii 1338 wywołuje toggleObecnosc.
+- src/App.js linia 1179: zapiszWalki async sprawdza isAdmin, await edytujWalkiAtomowo(dane.walki||[],now); gdy ok!==true pokazuje dokładnie zgłoszony alert i rzuca Error. Nie ustalono, dlaczego funkcja zwraca wynik inny niż true. Nie dowodzi to faktycznej zmiany na innym urządzeniu.
+- Hipotezy: stale snapshot / własne nakładające się zapisy / konflikt CAS / opóźniona synchronizacja / nadmiar operacji Firebase lub backup. Nie potwierdzono żadnej. Nie wnioskować o backupie tylko na podstawie wcześniejszej optymalizacji.
+- Historyczne PERFORMANCE 1.0 (MASTER_CONTEXT §36) odseparowało backup po dodajWalke i publikacji rozpiski, nie gwarantuje optymalizacji edycji obecności. Zachować mechanizmy versionGuard, ochronę aktualizacji i rzeczywiste konflikty.
+## Następny etap — HIGH, diagnostyka przed implementacją
+1. Odczytać aktualny MASTER_CONTEXT, ten checkpoint, README, aktualny main i produkcję; sprawdzić zmiany od powyższego SHA. Przejrzeć istniejące testy oraz historię fix/walki-2-5-2-attendance i innych zabezpieczeń, nie używać starych gałęzi jako bazy.
+2. Prześledzić edytujWalkiAtomowo w src/firebase.js i callerów, transakcję/CAS, snapshoty, przyczyny false/throw, backup, ochronę wersji, stan i uprawnienia. Rozdzielić czas renderowania, zapisu, potwierdzenia i synchronizacji. Sprawdzić dostępne logi wyłącznie do odczytu. Odtworzyć na izolowanym fixture/emulatorze: pojedyncze kliknięcie, szybkie kliknięcia wielu graczy, kolejne kliknięcie po potwierdzeniu, wielokrotne kliknięcie tego samego, rzeczywisty konflikt dwóch adminów, opóźnienie/błąd/offline i ponowne odczytanie.
+3. Po ustaleniu przyczyny zaproponować najmniejszą bezpieczną poprawkę (potencjalnie optymistyczny UI ze stanem zapisu i kolejką lub ograniczona aktualizacja; nie decyzja implementacyjna). Nie wyłączać CAS/ochrony konfliktów. Nie dopuścić do cichej utraty zapisów ani nadpisania innych pól. Zachować cykl obecności, OCR, aktywność, wyniki, poziomy, algorytmy i uprawnienia. Chronić dane przy odświeżaniu; jawne błędy/pending/retry bez duplikacji. Rozważyć limity Firebase, bez zmian danych/reguł bez zgody.
+4. Cele zaproponowane w rozmowie, nie wyniki: reakcja wizualna <100 ms, możliwość zaznaczenia 20 graczy bez oczekiwania na każdy zapis, wszystkie potwierdzone zmiany zachowane po odświeżeniu, brak fałszywych konfliktów, rzeczywiste konflikty bez utraty danych, brak regresji. Zmierzyć rzeczywistą latencję osobno od reakcji UI. Testy jednostkowe, emulator i browser; potem izolowany preview, weryfikacja na telefonie po uzgodnieniu; produkcja wyłącznie po wyraźnej zgodzie właściciela.
+5. Zapisywać checkpoint po istotnej diagnozie, implementacji/testach i przed ryzykowną operacją; końcowy checkpoint oraz MASTER_CONTEXT po akceptacji produkcji i potwierdzeniu właściciela zgodnie z instrukcją 3.1.
+## Decyzje i ograniczenia
+- Właściciel zlecił MIGRACJA, nie zatwierdził implementacji, zmiany Firebase ani produkcji. Nie zmieniano kodu, gałęzi funkcjonalnych, danych, reguł ani wdrożeń podczas migracji.
+- Do czasu naprawy nie traktować niepotwierdzonych zmian jako zapisanych, po błędzie zweryfikować stan po bezpiecznym zakończeniu operacji i odświeżeniu; nie powtarzać kliknięć w ciemno (cykl statusów).
+- Dalsze decyzje o rozwiązaniu po rzeczywistej diagnozie. FAMILY WATCHDOG był tylko rozważaną koncepcją, nie częścią tego zgłoszenia.
