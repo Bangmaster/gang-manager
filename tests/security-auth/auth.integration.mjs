@@ -1799,3 +1799,168 @@ test('SECURE COMMANDS 1.0 canonical confirmation and card writes',async t=>{
   });
  }finally{await lab.close();}
 });
+
+test('LEDGER RETENTION 1.4 bounded admission generation, actual emulator',async t=>{
+ const lab=createAuthLab(),{db,auth,member,stageSecureCore,provisionSecureFence}=lab.fixture;
+ const {FENCE_RETAIN,makeFencedRequestId}=await import('./secure-commands.mjs');
+ const ctl=db.doc('labSecureCoreControl/current');
+ const owner={uid:'fence-owner',role:'admin',version:1,nick:'fence owner'};
+ const sender={uid:'fence-member',role:'member',version:1,nick:'fence member'};
+ const roster=[{id:1,nazwa:'Fence Sender'},{id:2,nazwa:'Fence Receiver'}];
+ const main={czlonkowie:roster,talie:[{id:'d',numer:1,nazwa:'Deck',karty:[{nazwa:'Gold',typ:'złota'}]}],posiadane:{'1_d_Gold':true,'2_d_Gold':true},duplikaty:{'1_d_Gold':true},aktywnaWymiana:{idRozpiski:'fence-main',wersjaRozpiski:1,data:'2026-12-01',typWymiany:'złote',wymiany:[{od:'Fence Sender',do:'Fence Receiver',talia:'Deck',karta:'Gold'}],potwierdzone:{}}};
+ const event={talieEvent:[{id:'e',numer:1,nazwa:'Event',karty:[{nazwa:'Diamond',typ:'diamentowa'}]}],posiadaneEvent:{'1_e_Diamond':true},duplikatyEvent:{'1_e_Diamond':true},eventEpoch:'fence-epoch'};
+ const data={main,event,historyDoc:null,bindings:[{uid:sender.uid,legacyId:1,accountNick:sender.nick}]};
+ let token,memberToken,legacy,first,committed;
+ const revision=async()=>((await ctl.get()).data()).revision;
+ const views=()=>lab.readSecureCore(token,{views:['collections','event','round','roundAudit']});
+ const card=async(value=true)=>({type:'card',requestId:'fence-legacy-placeholder',expectedRevision:await revision(),collection:'main',memberId:2,deckId:'d',cardName:'Gold',field:'owned',value,eventEpoch:null});
+ const confirm=async(value,eventMode=false)=>({type:'confirm',requestId:'fence-confirm-placeholder',expectedRevision:await revision(),roundId:eventMode?'fence-event':'fence-main',roundVersion:eventMode?2:1,memberId:1,value,eventEpoch:eventMode?'fence-epoch':null});
+ const intent=async(tok,actor,input,offer)=>{
+  const o=offer??await lab.readSecureFence(tok);
+  assert.equal(o.status,'ready');
+  return {...input,requestId:makeFencedRequestId(o,actor,input)};
+ };
+ const count=async(name,uid=owner.uid)=>(await db.collection(name).where('actorUid','==',uid).get()).size;
+ const recover=(tok,action,requestId=null)=>lab.recoverSecureAdmission(tok,{action,requestId});
+ const submit=async(tok,input)=>{
+  await lab.reserveSecureAdmission(tok,input);
+  const out=await lab.commandAdmittedSecureCore(tok,input);
+  await lab.acknowledgeSecureAdmission(tok,input);
+  return out;
+ };
+ try{
+  for(const a of [owner,sender])await member(a.uid).set({active:true,role:a.role,version:a.version,nick:a.nick,revoked:false});
+  token=await exchange(await auth.createCustomToken(owner.uid,{familyVersion:1}));
+  memberToken=await exchange(await auth.createCustomToken(sender.uid,{familyVersion:1}));
+  await stageSecureCore({data,expectedRevision:(await ctl.get()).data()?.revision??0});
+  await t.test('explicit one-way bootstrap; legacy records retained, private fence and old mutation route denied',async()=>{
+   assert.deepEqual(await lab.readSecureFence(token),{status:'unprovisioned'});
+   legacy=await card();
+   assert.equal((await lab.commandSecureCore(token,legacy)).status,'unchanged');
+   const offer=await provisionSecureFence(token);
+   assert.equal(offer.status,'ready');assert.equal(offer.sequence,1);
+   assert.deepEqual(await provisionSecureFence(token),offer);
+   assert.deepEqual(await lab.readSecureFence(token),offer);
+   const other=await provisionSecureFence(memberToken);
+   assert.notEqual(other.namespace,offer.namespace);
+   assert.equal((await lab.inspectSecureCommand(token,legacy)).status,'unchanged');
+   await assert.rejects(async()=>lab.commandSecureCore(token,await card()),/fence-admission-required/);
+   await assert.rejects(async()=>lab.reserveSecureAdmission(token,await card()),/fence-generation/);
+   await assert.rejects(async()=>lab.cancelSecureAdmission(token,await card()),/fence-generation/);
+   const good=await intent(token,owner,await card(false),offer);
+   await assert.rejects(async()=>lab.reserveSecureAdmission(token,{...good,value:true}),/command-conflict/);
+   const future={...good,requestId:makeFencedRequestId({...offer,sequence:2},owner,good)};
+   await assert.rejects(async()=>lab.reserveSecureAdmission(token,future),/fence-future/);
+   await assert.rejects(async()=>lab.cancelSecureAdmission(token,future),/fence-future/);
+   const docs=await db.collection('labCoreCommandFence').get();
+   assert.ok(docs.size>=2);
+   for(const d of docs.docs)for(const tok of [token,memberToken]){
+    assert.equal(await request(d.ref.path,tok),403);assert.equal(await request(d.ref.path,tok,'PATCH'),403);
+   }
+   assert.equal(await count('labCoreCommandLedger'),1);
+  });
+  await t.test('cancel before reserve occupies generation; two intents cannot share an outcome; lost ack preserves next slot',async()=>{
+   const before=await views(),offer=await lab.readSecureFence(token);
+   first=await intent(token,owner,await card(false),offer);
+   const alternative=await intent(token,owner,await card(true),offer);
+   assert.notEqual(first.requestId,alternative.requestId);
+   assert.deepEqual(await lab.cancelSecureAdmission(token,first),{status:'cancelled'});
+   assert.deepEqual(await lab.readSecureFence(token),{status:'pending',requestId:first.requestId});
+   assert.deepEqual(await provisionSecureFence(token),{status:'pending',requestId:first.requestId});
+   await assert.rejects(async()=>lab.reserveSecureAdmission(token,first),/command-cancelled/);
+   await assert.rejects(async()=>lab.cancelSecureAdmission(token,alternative),/pending-exists/);
+   assert.deepEqual(await lab.acknowledgeSecureAdmission(token,first),{status:'cancelled'});
+   const next=await lab.readSecureFence(token);
+   assert.equal(next.sequence,2);assert.equal(next.namespace,offer.namespace);
+   assert.deepEqual(await recover(token,'inspect',alternative.requestId),{status:'retired',requestId:alternative.requestId});
+   committed=await intent(token,owner,await card(false),next);
+   await lab.reserveSecureAdmission(token,committed);
+   assert.deepEqual(await lab.acknowledgeSecureAdmission(token,first),{status:'cancelled'});
+   assert.deepEqual(await lab.readSecureFence(token),{status:'pending',requestId:committed.requestId});
+   assert.equal((await lab.commandAdmittedSecureCore(token,committed)).status,'committed');
+   await lab.acknowledgeSecureAdmission(token,committed);
+   assert.equal((await views()).views.collections.posiadane['2_d_Gold'],false);
+   assert.equal((await views()).views.collections.duplikaty['1_d_Gold'],before.views.collections.duplikaty['1_d_Gold']);
+  });
+  await t.test('compaction stays bounded and cannot reopen either cancelled or committed retired requests',async()=>{
+   const before=await views(),n=await count('labCoreCommandAudit'),backup=await count('labCoreBackupIntents');
+   for(let i=0;i<FENCE_RETAIN+1;i++){
+    const input=await intent(token,owner,await card(false));
+    if(i%2===0){
+     await lab.cancelSecureAdmission(token,input);
+    }else{
+     await lab.reserveSecureAdmission(token,input);
+     assert.equal((await lab.commandAdmittedSecureCore(token,input)).status,'unchanged');
+    }
+    await lab.acknowledgeSecureAdmission(token,input);
+    assert.ok(await count('labCoreCommandLedger')<=FENCE_RETAIN+1); // retained + untouched legacy
+   }
+   assert.equal(await count('labCoreCommandLedger'),FENCE_RETAIN+1);
+   for(const old of [first,committed]){
+    assert.deepEqual(await lab.inspectSecureCommand(token,old),{status:'retired'});
+    assert.deepEqual(await recover(token,'inspect',old.requestId),{status:'retired',requestId:old.requestId});
+    await assert.rejects(async()=>lab.reserveSecureAdmission(token,old),/command-retired/);
+    await assert.rejects(async()=>lab.commandAdmittedSecureCore(token,old),/command-retired/);
+    await assert.rejects(async()=>lab.cancelSecureAdmission(token,old),/command-retired/);
+    await assert.rejects(async()=>lab.acknowledgeSecureAdmission(token,old),/command-retired/);
+    await assert.rejects(async()=>lab.commandSecureCore(token,old),/fence-admission-required/);
+   }
+   assert.deepEqual(await views(),before);
+   assert.equal(await count('labCoreCommandAudit'),n);assert.equal(await count('labCoreBackupIntents'),backup);
+   assert.equal((await lab.inspectSecureCommand(token,legacy)).status,'unchanged');
+  });
+  await t.test('admitted main confirmation and undo preserve ownership, donor duplicate, and audit',async()=>{
+   const n=await count('labCoreCommandAudit',sender.uid),backup=await count('labCoreBackupIntents',sender.uid);
+   const input=await intent(memberToken,sender,await confirm(true));
+   assert.equal((await submit(memberToken,input)).status,'committed');
+   let v=(await views()).views;
+   assert.equal(v.round.active.potwierdzone['Fence Sender'],true);
+   assert.equal(v.collections.posiadane['2_d_Gold'],true);
+   assert.equal(v.collections.duplikaty['1_d_Gold'],true);
+   assert.equal((await submit(memberToken,await intent(memberToken,sender,await confirm(false)))).status,'committed');
+   v=(await views()).views;
+   assert.equal(v.round.active.potwierdzone['Fence Sender'],false);
+   assert.equal(v.collections.posiadane['2_d_Gold'],true);
+   assert.equal(await count('labCoreCommandAudit',sender.uid),n+2);
+   assert.equal(await count('labCoreBackupIntents',sender.uid),backup+1);
+   await assert.rejects(async()=>lab.reserveSecureAdmission(memberToken,input),/command-retired/);
+  });
+  await t.test('admitted event confirmation and undo keep ordinary collection unchanged',async()=>{
+   const {reconstructCore,DOMAINS}=await import('./secure-core.mjs');
+   const sources=Object.fromEntries(await Promise.all(DOMAINS.map(async d=>[d,(await db.doc('labSecureCoreSource/'+d).get()).data().value])));
+   const current=reconstructCore(sources),next={...current,main:{...current.main,aktywnaWymiana:{idRozpiski:'fence-event',wersjaRozpiski:2,data:'2026-12-02',typWymiany:'event',wymiany:[{od:'Fence Sender',do:'Fence Receiver',talia:'Event',karta:'Diamond'}],potwierdzone:{}}}};
+   await stageSecureCore({data:next,expectedRevision:await revision()});
+   const before=(await views()).views.collections;
+   const bad=await intent(memberToken,sender,{...await confirm(true,true),eventEpoch:'wrong'});
+   await assert.rejects(async()=>lab.reserveSecureAdmission(memberToken,bad),/stale-event/);
+   const input=await intent(memberToken,sender,await confirm(true,true));
+   assert.equal((await submit(memberToken,input)).status,'committed');
+   let v=(await views()).views;
+   assert.equal(v.event.posiadaneEvent['2_e_Diamond'],true);assert.equal(v.event.duplikatyEvent['1_e_Diamond'],true);
+   assert.deepEqual(v.collections,before);
+   assert.equal((await submit(memberToken,await intent(memberToken,sender,await confirm(false,true)))).status,'committed');
+   v=(await views()).views;
+   assert.equal(v.round.active.potwierdzone['Fence Sender'],false);
+   assert.equal(v.event.posiadaneEvent['2_e_Diamond'],true);assert.deepEqual(v.collections,before);
+  });
+  await t.test('changed scope recovery advances bounded fence without revealing intent or reviving old privileges',async()=>{
+   const offer=await lab.readSecureFence(token);
+   const input=await intent(token,owner,await card(false),offer);
+   await lab.reserveSecureAdmission(token,input);
+   await member(owner.uid).update({role:'member',version:2});
+   const fresh=await exchange(await auth.createCustomToken(owner.uid,{familyVersion:2}));
+   await assert.rejects(async()=>lab.readSecureFence(token),/forbidden/);
+   assert.deepEqual(await recover(memberToken,'inspect',input.requestId),{status:'unknown',requestId:input.requestId});
+   assert.deepEqual(await recover(fresh,'inspect'),{status:'unknown',requestId:input.requestId});
+   await assert.rejects(async()=>lab.commandAdmittedSecureCore(fresh,input),/admission-quarantined/);
+   assert.deepEqual(await recover(fresh,'cancel',input.requestId),{status:'cancelled',requestId:input.requestId});
+   assert.deepEqual(await recover(fresh,'acknowledge',input.requestId),{status:'cancelled',requestId:input.requestId});
+   assert.equal((await lab.readSecureFence(fresh)).sequence,offer.sequence+1);
+   assert.deepEqual(await recover(fresh,'acknowledge',input.requestId),{status:'cancelled',requestId:input.requestId});
+   assert.equal(await count('labCoreCommandLedger'),FENCE_RETAIN+1);
+   await assert.rejects(async()=>lab.reserveSecureAdmission(fresh,input),/command-retired/);
+   await member(owner.uid).update({active:false,revoked:true});
+   await assert.rejects(async()=>recover(fresh,'inspect',input.requestId),/forbidden/);
+  });
+ }finally{await lab.close();}
+});

@@ -1,5 +1,5 @@
 // Emulator-only canonical commands. No arbitrary field patch or full snapshot input.
-import {createHash} from 'node:crypto';
+import {createHash,randomBytes} from 'node:crypto';
 import {isDeepStrictEqual} from 'node:util';
 import {Timestamp,FieldValue} from 'firebase-admin/firestore';
 import {projectCollectionCore,rosterLinks} from './collection-projection.mjs';
@@ -96,7 +96,9 @@ export async function readCoreCommandOutcome(tx,db,actor,input){
  const ledger=db.doc('labCoreCommandLedger/'+hash([actor.uid,input.requestId]));
  const snapshot=await tx.get(ledger);
  if(!snapshot.exists)return {status:'unknown'};
- const previous=snapshot.data();
+ return storedOutcome(snapshot.data(),actor,input);
+}
+function storedOutcome(previous,actor,input){
  if(!previous||previous.actorUid!==actor.uid||previous.actorVersion!==actor.version||previous.actorRole!==actor.role||!same(previous.input,input))fail('command-conflict');
  const result=previous.result;
  if(exact(result,['status'])&&result.status==='cancelled')return {status:'cancelled'};
@@ -146,7 +148,7 @@ export async function executeCoreCommand(tx,db,actor,input,now){
 }
 
  // Emulator only. One server-owned pending slot per authenticated UID.
- // Terminal cancellation below shares the same ledger as execution. No expiry or pruning.
+ // Cancellation shares the execution ledger. Bounded mode additionally retires sequences.
 function admissionScope(actor){return {uid:actor.uid,role:actor.role,version:actor.version,nick:actor.nick};}
 async function readAdmission(tx,db,actor){
  const ref=admissionRef(db,actor),snapshot=await tx.get(ref);
@@ -163,17 +165,128 @@ function requireAdmission(record,actor,input){
  if(!same(record.actor,admissionScope(actor)))fail('admission-quarantined');
  if(!same(record.input,input))fail('pending-exists');
 }
-export async function assertNoCoreAdmission(tx,db,actor){
+
+ // Opt-in laboratory generation fence. The legacy fixture is not a production route.
+ // Every admitted request in this mode binds a server namespace, monotonic sequence,
+ // verified actor scope and exact canonical intent. A closed sequence is never reused.
+export const FENCE_RETAIN=8;
+const fenceRef=(db,actor)=>db.doc('labCoreCommandFence/'+hash([actor.uid]));
+const namespacePattern=/^[A-Za-z0-9_-]{22}$/;
+const fencePrefix='F_';
+function parseFenceId(requestId){
+ const match=/^F_([A-Za-z0-9_-]{22})_([0-9a-z]{1,11})_([A-Za-z0-9_-]{43})$/.exec(requestId);
+ if(!match)return null;
+ const sequence=parseInt(match[2],36);
+ if(!Number.isSafeInteger(sequence)||sequence<1||sequence.toString(36)!==match[2])return null;
+ return {namespace:match[1],sequence};
+}
+export function makeFencedRequestId(offer,actor,input){
+ if(!offer||!namespacePattern.test(offer.namespace)||!Number.isSafeInteger(offer.sequence)||offer.sequence<1||offer.sequence>=Number.MAX_SAFE_INTEGER)fail('fence-exhausted');
+ const {requestId,...intent}=validateCoreCommand(input);
+ const fingerprint=createHash('sha256').update(JSON.stringify([offer.namespace,offer.sequence,admissionScope(actor),intent])).digest('base64url');
+ return fencePrefix+offer.namespace+'_'+offer.sequence.toString(36)+'_'+fingerprint;
+}
+async function readFence(tx,db,actor){
+ const ref=fenceRef(db,actor),snapshot=await tx.get(ref);
+ if(!snapshot.exists)return {ref,state:null};
+ const state=snapshot.data();
+ if(!exact(state,['namespace','next','recent'])||typeof state.namespace!=='string'||!namespacePattern.test(state.namespace)||
+ !Number.isSafeInteger(state.next)||state.next<1||!Array.isArray(state.recent)||state.recent.length!==Math.min(FENCE_RETAIN,state.next-1))fail('fence-corrupt');
+ for(const [i,id] of state.recent.entries()){
+  const p=typeof id==='string'?parseFenceId(id):null;
+  if(!p||p.namespace!==state.namespace||p.sequence!==state.next-state.recent.length+i)fail('fence-corrupt');
+ }
+ return {ref,state};
+}
+function classifyFence(state,requestId){
+ if(!state){
+  if(requestId.startsWith(fencePrefix))fail('fence-required');
+  return 'legacy';
+ }
+ const parsed=parseFenceId(requestId);
+ if(!parsed||parsed.namespace!==state.namespace)fail('fence-generation');
+ if(parsed.sequence>state.next)fail('fence-future');
+ if(parsed.sequence<state.next)return state.recent.includes(requestId)?'historical':'retired';
+ if(state.next>=Number.MAX_SAFE_INTEGER)fail('fence-exhausted');
+ return 'current';
+}
+function currentFence(state,actor,input){
+ const kind=classifyFence(state,input.requestId);
+ if(kind==='historical'||kind==='retired')fail('command-retired');
+ if(kind==='current'&&makeFencedRequestId({namespace:state.namespace,sequence:state.next},actor,input)!==input.requestId)fail('command-conflict');
+ return kind;
+}
+function validateFenceSlot(state,record){
+ if(state&&record&&currentFence(state,record.actor,record.input)!=='current')fail('fence-corrupt');
+}
+function fenceOffer(state,record){
+ if(!state)return {status:'unprovisioned'};
+ validateFenceSlot(state,record);
+ if(record)return {status:'pending',requestId:record.input.requestId};
+ if(state.next>=Number.MAX_SAFE_INTEGER)return {status:'exhausted'};
+ return {status:'ready',namespace:state.namespace,sequence:state.next};
+}
+export async function inspectCoreFence(tx,db,actor){
+ const {state}=await readFence(tx,db,actor);
+ const {record}=await readAdmission(tx,db,actor);
+ return fenceOffer(state,record);
+}
+// Explicit synthetic bootstrap, never a recovery fallback, never resets an existing fence.
+export async function provisionCoreFence(tx,db,actor){
+ const {ref,state}=await readFence(tx,db,actor);
+ const {record}=await readAdmission(tx,db,actor);
+ if(state)return fenceOffer(state,record);
+ if(record)fail('pending-exists');
+ const fresh={namespace:randomBytes(16).toString('base64url'),next:1,recent:[]};
+ tx.create(ref,fresh);
+ return fenceOffer(fresh,null);
+}
+function historicalRecord(row,actor,requestId){
+ const input=validateCoreCommand(row?.input);
+ if(row.actorUid!==actor.uid||input.requestId!==requestId||
+ !['admin','deputy','member'].includes(row.actorRole)||!Number.isSafeInteger(row.actorVersion)||row.actorVersion<1)fail('core-unavailable');
+ const original={uid:actor.uid,role:row.actorRole,version:row.actorVersion};
+ return storedOutcome(row,original,input);
+}
+async function releaseAdmission(tx,db,actor,slotRef,fence,record){
+ const {ref,state}=fence;
+ if(state){
+  validateFenceSlot(state,record);
+  const recent=[...state.recent,record.input.requestId];
+  if(recent.length>FENCE_RETAIN){
+   const oldest=recent.shift(),oldRef=ledgerRef(db,actor,{requestId:oldest}),old=await tx.get(oldRef);
+   if(!old.exists)fail('fence-corrupt');
+   historicalRecord(old.data(),actor,oldest);
+   tx.delete(oldRef);
+  }
+  tx.set(ref,{namespace:state.namespace,next:state.next+1,recent});
+ }
+ tx.delete(slotRef);
+}
+export async function inspectCoreCommandOutcome(tx,db,actor,input){
+ const {state}=await readFence(tx,db,actor);
+ const outcome=await readCoreCommandOutcome(tx,db,actor,input);
+ const p=parseFenceId(input.requestId);
+ if(outcome.status==='unknown'&&state&&p?.namespace===state.namespace&&p.sequence<state.next)return {status:'retired'};
+ return outcome;
+}
+export async function assertNoCoreAdmission(tx,db,actor,input){
  // Legacy direct callable remains regression-fixture only, never expose as transport.
+ if((await readFence(tx,db,actor)).state)fail('fence-admission-required');
+ if(input.requestId.startsWith(fencePrefix))fail('fence-required');
  if((await readAdmission(tx,db,actor)).record)fail('pending-exists');
 }
 export async function reserveCoreAdmission(tx,db,actor,input,now){
+ const {state}=await readFence(tx,db,actor);
  const {ref,record}=await readAdmission(tx,db,actor);
+ validateFenceSlot(state,record);
  if(record){
   requireAdmission(record,actor,input);
+  currentFence(state,actor,input);
   if((await readCoreCommandOutcome(tx,db,actor,input)).status==='cancelled')fail('command-cancelled');
   return {status:'reserved',requestId:input.requestId};
  }
+ currentFence(state,actor,input);
  const outcome=await readCoreCommandOutcome(tx,db,actor,input);
  if(outcome.status==='cancelled')fail('command-cancelled');
  if(outcome.status!=='unknown')fail('command-already-recorded');
@@ -182,34 +295,59 @@ export async function reserveCoreAdmission(tx,db,actor,input,now){
  return {status:'reserved',requestId:input.requestId};
 }
 export async function inspectCoreAdmission(tx,db,actor){
+ const {state}=await readFence(tx,db,actor);
  const {record}=await readAdmission(tx,db,actor);
+ validateFenceSlot(state,record);
  if(!record)return {status:'empty'};
  if(!same(record.actor,admissionScope(actor)))return {status:'quarantined'};
  const outcome=await readCoreCommandOutcome(tx,db,actor,record.input);
  return {...outcome,input:record.input};
 }
 export async function executeAdmittedCoreCommand(tx,db,actor,input,now){
+ const {state}=await readFence(tx,db,actor);
  const {record}=await readAdmission(tx,db,actor);
+ validateFenceSlot(state,record);
+ if(!record&&state)currentFence(state,actor,input);
  requireAdmission(record,actor,input);
+ currentFence(state,actor,input);
  return executeCoreCommand(tx,db,actor,input,now);
 }
 export async function acknowledgeCoreAdmission(tx,db,actor,input){
+ const fence=await readFence(tx,db,actor),{state}=fence;
  const {ref,record}=await readAdmission(tx,db,actor);
- if(record?.input.requestId===input.requestId)requireAdmission(record,actor,input);
+ validateFenceSlot(state,record);
+ const kind=classifyFence(state,input.requestId);
+ if(kind==='retired')fail('command-retired');
+ if(kind==='current'){
+  requireAdmission(record,actor,input);
+  currentFence(state,actor,input);
+ }else if(record?.input.requestId===input.requestId)requireAdmission(record,actor,input);
  const outcome=await readCoreCommandOutcome(tx,db,actor,input);
  if(outcome.status==='unknown')fail('outcome-unresolved');
  // Exact retry after lost acknowledgment cannot delete a newer slot.
- if(record?.input.requestId===input.requestId)tx.delete(ref);
+ if(record?.input.requestId===input.requestId)await releaseAdmission(tx,db,actor,ref,fence,record);
  return outcome;
 }
 // Cancel even before a delayed reservation arrives. Never undo a committed command.
 export async function cancelCoreAdmission(tx,db,actor,input){
- const {record}=await readAdmission(tx,db,actor);
+ const {state}=await readFence(tx,db,actor);
+ const {ref,record}=await readAdmission(tx,db,actor);
+ validateFenceSlot(state,record);
+ const kind=classifyFence(state,input.requestId);
+ if(kind==='retired')fail('command-retired');
  if(record?.input.requestId===input.requestId)requireAdmission(record,actor,input);
+ if(kind==='current')currentFence(state,actor,input);
  const outcome=await readCoreCommandOutcome(tx,db,actor,input);
- if(outcome.status!=='unknown')return outcome;
+ if(outcome.status!=='unknown'){
+  if(kind==='current'&&!record)fail('fence-corrupt');
+  return outcome;
+ }
+ if(kind==='historical')fail('fence-corrupt');
  if(record)requireAdmission(record,actor,input);
  const result={status:'cancelled'};
+ // In bounded mode cancellation before reservation still occupies this sequence.
+ // No further marker can be created until authoritative acknowledgment advances it.
+ if(state&&!record)tx.create(ref,{actor:admissionScope(actor),input});
  tx.create(ledgerRef(db,actor,input),{actorUid:actor.uid,actorRole:actor.role,actorVersion:actor.version,input,result,createdAt:FieldValue.serverTimestamp()});
  return result;
 }
@@ -220,7 +358,9 @@ export async function recoverCoreAdmission(tx,db,actor,{action,requestId}){
  if(!['inspect','cancel','acknowledge'].includes(action)||
  !(requestId===null||typeof requestId==='string'&&/^[A-Za-z0-9_-]{16,80}$/.test(requestId))||
  (action!=='inspect'&&requestId===null))fail('invalid-command');
+ const fence=await readFence(tx,db,actor),{state}=fence;
  const {ref,record}=await readAdmission(tx,db,actor);
+ validateFenceSlot(state,record);
  if(record&&(requestId===null||record.input.requestId===requestId)){
   const input=record.input,original=record.actor;
   const outcome=await readCoreCommandOutcome(tx,db,original,input);
@@ -233,16 +373,18 @@ export async function recoverCoreAdmission(tx,db,actor,{action,requestId}){
    return {status:outcome.status,requestId:input.requestId};
   }
   if(outcome.status==='unknown')fail('outcome-unresolved');
-  tx.delete(ref);
+  await releaseAdmission(tx,db,actor,ref,fence,record);
   return {status:outcome.status,requestId:input.requestId};
  }
  // Historical retry after release: verify the exact server record within own UID.
  if(requestId===null)return {status:'empty'};
  const ledger=await tx.get(ledgerRef(db,actor,{requestId}));
- if(!ledger.exists)return {status:'unknown',requestId};
- const row=ledger.data(),input=validateCoreCommand(row.input);
- if(row.actorUid!==actor.uid||input.requestId!==requestId||
- !['admin','deputy','member'].includes(row.actorRole)||!Number.isSafeInteger(row.actorVersion)||row.actorVersion<1)fail('core-unavailable');
- const outcome=await readCoreCommandOutcome(tx,db,{uid:actor.uid,role:row.actorRole,version:row.actorVersion},input);
+ const p=parseFenceId(requestId);
+ if(!ledger.exists){
+  if(state&&p?.namespace===state.namespace&&p.sequence<state.next)return {status:'retired',requestId};
+  return {status:'unknown',requestId};
+ }
+ if(state&&p?.namespace===state.namespace&&p.sequence>=state.next)fail('fence-corrupt');
+ const outcome=historicalRecord(ledger.data(),actor,requestId);
  return {status:outcome.status,requestId};
 }
