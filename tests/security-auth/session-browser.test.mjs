@@ -1,7 +1,9 @@
 import {test} from 'node:test';
 import assert from 'node:assert/strict';
 import {createServer} from 'node:http';
-import {readFile} from 'node:fs/promises';
+import {readFile,mkdtemp,rm} from 'node:fs/promises';
+import {tmpdir} from 'node:os';
+import {makeFencedRequestId,FENCE_RETAIN} from './secure-commands.mjs';
 import {resolve,extname} from 'node:path';
 import {chromium} from 'playwright';
 import {createAuthLab} from './auth-lab.mjs';
@@ -330,6 +332,251 @@ test('SECURE SESSION browser: real login screen, activation, trusted role, logou
     assert.deepEqual(result,{changed:{status:'quarantined'},other:{status:'empty-blocked'},stale:'session-changed',retained:true,corrupt:'journal-corrupt',calls:0,listeners:0});
    }finally{await p.close();}
   });
+  // 1.5D: real emulator proof through a Playwright-only binding. No new HTTP
+  // endpoint, no browser token, no write bridge. Explicit server actions below
+  // run in this Node test harness, never in the application or in recovery.
+  const recoveryDb=lab.fixture.db,recoveryCtl=recoveryDb.doc('labSecureCoreControl/current');
+  const recoveryActors=[],recoveryContexts=[];
+  const recoveryUrl=base+'/lab/journal-test';
+  const recoveryProfile=async token=>{
+   const p=await lab.sessionProfile(token);
+   return {uid:p.uid,login:p.login,rola:{admin:'admin',deputy:'zastepca',member:'czlonek'}[p.role],membershipVersion:p.membershipVersion};
+  };
+  const recoveryToken=async(actor,version=actor.version)=>{
+   const custom=await auth.createCustomToken(actor.uid,{familyVersion:version});
+   const r=await fetch('http://127.0.0.1:9099/identitytoolkit.googleapis.com/v1/accounts:signInWithCustomToken?key=demo-key',{method:'POST',headers:{'content-type':'application/json'},body:JSON.stringify({token:custom,returnSecureToken:true})});
+   assert.equal(r.status,200);return (await r.json()).idToken;
+  };
+  const recoveryActor=async label=>{
+   const a={uid:'recovery-'+label,nick:'recovery '+label,role:'admin',version:1};
+   recoveryActors.push(a);
+   await lab.fixture.member(a.uid).set({active:true,revoked:false,nick:a.nick,role:a.role,version:a.version});
+   a.token=await recoveryToken(a);await lab.fixture.provisionSecureFence(a.token);
+   return a;
+  };
+  const recoveryIntent=async(a,value=true,memberId=1,offer)=>{
+   const input={type:'card',requestId:'recovery-placeholder-0001',expectedRevision:(await recoveryCtl.get()).data().revision,collection:'main',memberId,deckId:'d',cardName:'Demo Card',field:'owned',value,eventEpoch:null};
+   const actual=offer??await lab.readSecureFence(a.token);assert.equal(actual.status,'ready');
+   return {...input,requestId:makeFencedRequestId(actual,a,input)};
+  };
+  const recoveryContext=async(dir)=>{
+   const options={viewport:{width:360,height:800},serviceWorkers:'block'};
+   const ctx=dir?await chromium.launchPersistentContext(dir,options):await browser.newContext(options);
+   recoveryContexts.push(ctx);
+   await ctx.route('**/*',route=>route.request().url().startsWith(base+'/')?route.continue():route.abort());
+   return ctx;
+  };
+  const recoveryPage=async(ctx,a,name,expected)=>{
+   const p=await ctx.newPage(),bridge={calls:0,drop:false,hold:null,last:null,token:a.token,expected};
+   await p.exposeBinding('recoveryProofRead',async(source,body)=>{
+    assert.equal(source.page,p);assert.equal(source.frame,p.mainFrame());assert.equal(source.frame.url(),recoveryUrl);
+    assert.deepEqual(body,{requestId:bridge.expected.requestId,input:bridge.expected});
+    bridge.calls++;
+    try{
+     const proof=await lab.readSecureServerProof(bridge.token,body);bridge.last=proof;
+     if(bridge.hold)await bridge.hold(proof);
+     if(bridge.drop)return {error:'test-response-lost'};
+     return {proof};
+    }catch(e){return {error:e.message};}
+   });
+   await p.goto(recoveryUrl);
+   await p.evaluate(async({user,name})=>{
+    const {createBrowserJournal}=await import('/lab/journal-module.mjs');
+    let state=Object.freeze({status:'ready',user:Object.freeze(user)});
+    const listeners=new Set(),controller={getSnapshot:()=>state,subscribe:fn=>{listeners.add(fn);return()=>listeners.delete(fn);}};
+    const setState=s=>{state=Object.freeze(s);for(const fn of listeners)fn();};
+    const j=createBrowserJournal({controller,name,releaseLab:true});
+    const read=()=>j.reconcileRelease(async(body,s)=>{
+     if(s!==state)throw Error('test-session-mismatch');
+     const r=await window.recoveryProofRead(body);if(r.error)throw Error(r.error);return r.proof;
+    });
+    window.recovery={j,read,setState,state:()=>state,listeners};
+   },{user:await recoveryProfile(a.token),name});
+   return {p,bridge};
+  };
+  const reserveLocal=async(h,input,provision=false)=>h.p.evaluate(async({input,provision})=>{
+   const {j}=window.recovery;if(provision)await j.provision();return j.reserve(input);
+  },{input,provision});
+  const readLocal=h=>h.p.evaluate(()=>window.recovery.read().catch(e=>e.message));
+  const pendingLocal=(h,input)=>h.p.evaluate(async input=>{
+   try{await window.recovery.j.reserve(input);return 'unexpected-reservation';}catch(e){return e.message;}
+  },input);
+  const assertBlocked=async(h,input)=>{
+   assert.deepEqual(await readLocal(h),{status:'blocked'});
+   assert.equal(await pendingLocal(h,input),'pending-exists');
+  };
+  const assertReleased=async(h,input,revision)=>{
+   assert.deepEqual(await readLocal(h),{status:'released',requestId:input.requestId,revision});
+   const calls=h.bridge.calls;assert.deepEqual(await readLocal(h),{status:'empty-blocked'});assert.equal(h.bridge.calls,calls);
+  };
+  const cancelAck=async(a,input)=>{await lab.cancelSecureAdmission(a.token,input);await lab.acknowledgeSecureAdmission(a.token,input);};
+  try{
+   await t.test('1.5D real commit with lost reserve/result/ACK replies survives Chromium process restart',async()=>{
+    const a=await recoveryActor('restart'),input=await recoveryIntent(a,true,3),dir=await mkdtemp(resolve(tmpdir(),'family-recovery-'));
+    let ctx;
+    try{
+     ctx=await recoveryContext(dir);let h=await recoveryPage(ctx,a,'recovery-restart',input);
+     await reserveLocal(h,input,true);
+     await assertBlocked(h,input);assert.equal(h.bridge.last.status,'unknown');assert.equal(h.bridge.last.slotState,'empty');
+     // Discard the real server reserve response, then the real command response.
+     await lab.reserveSecureAdmission(a.token,input);
+     h.bridge.drop=true;assert.equal(await readLocal(h),'test-response-lost');assert.equal(await pendingLocal(h,input),'pending-exists');h.bridge.drop=false;
+     await assertBlocked(h,input);assert.equal(h.bridge.last.slotState,'same');
+     await lab.commandAdmittedSecureCore(a.token,input);
+     await assertBlocked(h,input);assert.equal(h.bridge.last.status,'committed');assert.equal(h.bridge.last.releaseConfirmed,false);
+     const rev=input.expectedRevision+1;assert.equal((await recoveryCtl.get()).data().revision,rev);
+     await lab.acknowledgeSecureAdmission(a.token,input); // ACK response deliberately ignored.
+     h.bridge.drop=true;assert.equal(await readLocal(h),'test-response-lost');assert.equal(await pendingLocal(h,input),'pending-exists');
+     await ctx.close();ctx=await recoveryContext(dir);h=await recoveryPage(ctx,a,'recovery-restart',input);
+     await assertReleased(h,input,rev);
+     assert.equal(h.bridge.last.snapshot.views.collections.posiadane['3_d_Demo Card'],true);
+     await assert.rejects(lab.commandAdmittedSecureCore(a.token,input),/command-retired/);
+     // Explicit new fixture operation restores the original missing flag.
+     const restore=await recoveryIntent(a,null,3);await lab.reserveSecureAdmission(a.token,restore);await lab.commandAdmittedSecureCore(a.token,restore);await lab.acknowledgeSecureAdmission(a.token,restore);
+     assert.equal((await lab.readSecureCore(a.token,{views:['collections']})).views.collections.posiadane['3_d_Demo Card'],undefined);
+    }finally{if(ctx)await ctx.close();await rm(dir,{recursive:true,force:true});}
+   });
+   await t.test('1.5D two independent browser stores compete; cancelled winner releases, retired loser cannot',async()=>{
+    const a=await recoveryActor('devices'),offer=await lab.readSecureFence(a.token);
+    const first=await recoveryIntent(a,true,1,offer),other=await recoveryIntent(a,false,1,offer);
+    const c1=await recoveryContext(),c2=await recoveryContext(),h1=await recoveryPage(c1,a,'recovery-devices',first),h2=await recoveryPage(c2,a,'recovery-devices',other);
+    await Promise.all([reserveLocal(h1,first,true),reserveLocal(h2,other,true)]);
+    const before=(await recoveryCtl.get()).data().revision;
+    await lab.reserveSecureAdmission(a.token,first);
+    await assert.rejects(lab.reserveSecureAdmission(a.token,other),/pending|conflict|admission/);
+    await assertBlocked(h2,other);assert.equal(h2.bridge.last.slotState,'other');
+    await lab.cancelSecureAdmission(a.token,first); // explicit cancel, lost reply
+    await assertBlocked(h1,first);assert.equal(h1.bridge.last.status,'cancelled');
+    await assert.rejects(lab.commandAdmittedSecureCore(a.token,first),/command-cancelled/);
+    await lab.acknowledgeSecureAdmission(a.token,first);
+    await assertReleased(h1,first,before);
+    await assertBlocked(h2,other);assert.equal(h2.bridge.last.status,'retired');
+    assert.equal((await recoveryCtl.get()).data().revision,before);
+    await assert.rejects(lab.reserveSecureAdmission(a.token,other),/command-retired/);
+    await c1.close();await c2.close();
+   });
+   await t.test('1.5D actual unchanged proof held across two tabs cannot erase a newer local or server reservation',async()=>{
+    const a=await recoveryActor('tabs'),first=await recoveryIntent(a),ctx=await recoveryContext(),h1=await recoveryPage(ctx,a,'recovery-tabs',first),h2=await recoveryPage(ctx,a,'recovery-tabs',first);
+    await reserveLocal(h1,first,true);await lab.reserveSecureAdmission(a.token,first);
+    assert.equal((await lab.commandAdmittedSecureCore(a.token,first)).status,'unchanged');
+    await assertBlocked(h1,first);await lab.acknowledgeSecureAdmission(a.token,first);
+    let enter,deliver;const entered=new Promise(r=>enter=r),hold=new Promise(r=>deliver=r);
+    h1.bridge.hold=async proof=>{enter(proof);await hold;};
+    const late=readLocal(h1);
+    try{
+     const oldProof=await entered;assert.equal(oldProof.nextIntentPossible,true);
+     await assertReleased(h2,first,first.expectedRevision);
+     const next=await recoveryIntent(a,false);h2.bridge.expected=next;
+     await reserveLocal(h2,next);await lab.reserveSecureAdmission(a.token,next);
+     const oldNow=await lab.readSecureServerProof(a.token,{requestId:first.requestId,input:first});
+     assert.equal(oldNow.releaseConfirmed,true);assert.equal(oldNow.slotState,'other');assert.equal(oldNow.nextIntentPossible,false);
+     await lab.acknowledgeSecureAdmission(a.token,first);
+     assert.equal((await lab.readSecureFence(a.token)).requestId,next.requestId);
+     deliver();assert.equal(await late,'journal-changed');
+     await assertBlocked(h2,next);
+     await cancelAck(a,next);await assertReleased(h2,next,next.expectedRevision);
+    }finally{deliver();await late;}
+    await ctx.close();
+   });
+   await t.test('1.5D actual proof denied after role/version change, stale session and revocation',async()=>{
+    const a=await recoveryActor('scope'),input=await recoveryIntent(a),ctx=await recoveryContext(),h=await recoveryPage(ctx,a,'recovery-scope',input);
+    await reserveLocal(h,input,true);await cancelAck(a,input);
+    let enter,deliver;const entered=new Promise(r=>enter=r),hold=new Promise(r=>deliver=r);
+    h.bridge.hold=async proof=>{enter(proof);await hold;};
+    const late=readLocal(h);
+    try{
+     assert.equal((await entered).nextIntentPossible,true);
+     await h.p.evaluate(()=>{const r=window.recovery;r.setState({status:'signed-out',user:null});});
+     deliver();assert.equal(await late,'session-changed');
+    }finally{deliver();await late;}
+    h.bridge.hold=null;
+    const original=await recoveryProfile(a.token);
+    await h.p.evaluate(user=>window.recovery.setState({status:'ready',user:Object.freeze(user)}),original);
+    assert.equal(await pendingLocal(h,input),'pending-exists');
+    await lab.fixture.member(a.uid).update({role:'member',version:2});
+    const fresh=await recoveryToken(a,2),freshUser=await recoveryProfile(fresh);
+    assert.equal(await readLocal(h),'forbidden');
+    h.bridge.token=fresh;const calls=h.bridge.calls;
+    await h.p.evaluate(user=>window.recovery.setState({status:'ready',user:Object.freeze(user)}),freshUser);
+    assert.deepEqual(await readLocal(h),{status:'quarantined'});assert.equal(h.bridge.calls,calls);assert.equal(await pendingLocal(h,input),'pending-exists');
+    await h.p.evaluate(user=>window.recovery.setState({status:'ready',user:Object.freeze({...user,uid:'other-recovery-uid'})}),freshUser);
+    assert.deepEqual(await readLocal(h),{status:'empty-blocked'});assert.equal(h.bridge.calls,calls);
+    await lab.fixture.member(a.uid).update({active:false,revoked:true});
+    await assert.rejects(lab.readSecureServerProof(fresh,{requestId:input.requestId,input:null}),/forbidden/);
+    await ctx.close();
+   });
+   await t.test('1.5D actual IDB deletion abort and commit-time session invalidation never publish readiness',async()=>{
+    const a=await recoveryActor('transaction'),input=await recoveryIntent(a),ctx=await recoveryContext(),h=await recoveryPage(ctx,a,'recovery-transaction',input);
+    await reserveLocal(h,input,true);await cancelAck(a,input);
+    const aborted=await h.p.evaluate(async()=>{
+     const r=window.recovery,original=r.state(),native=IDBObjectStore.prototype.delete;
+     let reached=false;
+     IDBObjectStore.prototype.delete=function(key){
+      const request=native.call(this,key);
+      request.addEventListener('success',()=>{reached=true;r.setState({status:'signed-out',user:null});},{once:true});
+      return request;
+     };
+     try{
+      const result=await r.read().catch(e=>e.message);
+      r.setState({status:'ready',user:original.user});
+      return {result,reached,listeners:r.listeners.size};
+     }finally{IDBObjectStore.prototype.delete=native;}
+    });
+    assert.deepEqual(aborted,{result:'session-changed',reached:true,listeners:0});
+    assert.equal(await pendingLocal(h,input),'pending-exists');
+    const committed=await h.p.evaluate(async()=>{
+     const r=window.recovery,original=r.state(),native=IDBDatabase.prototype.transaction;
+     let reached=false;
+     IDBDatabase.prototype.transaction=function(names,mode,options){
+      const tx=native.call(this,names,mode,options);
+      if(mode==='readwrite')tx.addEventListener('complete',()=>{reached=true;r.setState({status:'signed-out',user:null});},{once:true});
+      return tx;
+     };
+     try{
+      const result=await r.read().catch(e=>e.message);
+      r.setState({status:'ready',user:original.user});
+      return {result,reached,listeners:r.listeners.size,after:await r.read()};
+     }finally{IDBDatabase.prototype.transaction=native;}
+    });
+    assert.deepEqual(committed,{result:'session-changed',reached:true,listeners:0,after:{status:'empty-blocked'}});
+    await assert.rejects(lab.reserveSecureAdmission(a.token,input),/command-retired/);
+    await ctx.close();
+   });
+   await t.test('1.5D missing retained ledger, broken snapshot and pruned outcomes never release real journal',async()=>{
+    const a=await recoveryActor('integrity'),input=await recoveryIntent(a),ctx=await recoveryContext(),h=await recoveryPage(ctx,a,'recovery-integrity',input);
+    await reserveLocal(h,input,true);await cancelAck(a,input);
+    const q=await recoveryDb.collection('labCoreCommandLedger').where('actorUid','==',a.uid).get(),row=q.docs.find(d=>d.data().input.requestId===input.requestId);assert.ok(row);
+    await row.ref.delete();try{assert.equal(await readLocal(h),'fence-corrupt');assert.equal(await pendingLocal(h,input),'pending-exists');}finally{await row.ref.set(row.data());}
+    const view=recoveryDb.doc('labSecureCoreView/collections'),saved=await view.get();
+    await view.delete();try{assert.equal(await readLocal(h),'core-unavailable');assert.equal(await pendingLocal(h,input),'pending-exists');}finally{await view.set(saved.data());}
+    for(let i=0;i<FENCE_RETAIN;i++){const next=await recoveryIntent(a);await cancelAck(a,next);}
+    await assertBlocked(h,input);assert.equal(h.bridge.last.status,'retired');
+    assert.equal((await row.ref.get()).exists,false);
+    await ctx.close();
+   });
+   await t.test('1.5D cleared local storage cannot bypass authoritative slot or replay a retired ID',async()=>{
+    const a=await recoveryActor('storage'),input=await recoveryIntent(a),ctx=await recoveryContext(),h=await recoveryPage(ctx,a,'recovery-storage',input);
+    await reserveLocal(h,input,true);await lab.reserveSecureAdmission(a.token,input);
+    // Deliberate external storage eviction in this synthetic browser only.
+    await h.p.evaluate(()=>new Promise((resolve,reject)=>{const r=indexedDB.deleteDatabase('recovery-storage');r.onsuccess=()=>resolve();r.onerror=()=>reject(r.error);r.onblocked=()=>reject(Error('eviction-blocked'));}));
+    const calls=h.bridge.calls;assert.equal(await readLocal(h),'journal-unavailable');assert.equal(h.bridge.calls,calls);
+    const otherCtx=await recoveryContext(),other=await recoveryPage(otherCtx,a,'recovery-storage',input);
+    await other.p.evaluate(()=>window.recovery.j.provision()); // explicit fixture provision, not recovery fallback
+    assert.deepEqual(await readLocal(other),{status:'empty-blocked'});assert.equal(other.bridge.calls,0);
+    const server=await lab.readSecureServerProof(a.token,{requestId:null,input:null});
+    assert.equal(server.requestId,input.requestId);assert.equal(server.slotState,'same');assert.equal(server.nextIntentPossible,false);
+    assert.equal((await lab.readSecureFence(a.token)).status,'pending');
+    const parsed=/^F_([A-Za-z0-9_-]{22})_([0-9a-z]+)_/.exec(input.requestId);
+    const competing=await recoveryIntent(a,false,1,{status:'ready',namespace:parsed[1],sequence:parseInt(parsed[2],36)});
+    await assert.rejects(lab.reserveSecureAdmission(a.token,competing),/pending|conflict|admission/);
+    await cancelAck(a,input);await assert.rejects(lab.reserveSecureAdmission(a.token,input),/command-retired/);
+    assert.deepEqual(await readLocal(other),{status:'empty-blocked'});
+    await ctx.close();await otherCtx.close();
+   });
+  }finally{
+   for(const ctx of recoveryContexts)await ctx.close().catch(()=>{});
+   for(const a of recoveryActors)await lab.fixture.member(a.uid).delete();
+  }
   assert.equal(await page.getByText('fake admin',{exact:true}).count(),0);
   assert.equal(await page.evaluate(()=>document.documentElement.scrollWidth>innerWidth),false);
   await page.getByRole('button',{name:'Wyloguj'}).click();
