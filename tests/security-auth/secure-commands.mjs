@@ -91,6 +91,17 @@ function nextConfirmation(s,input,actor,logId,stamp){
  }
  return {sources:next,self,backup:input.value&&self};
 }
+// Read-only reconciliation for the original verified actor. Absence is not a failure verdict.
+export async function readCoreCommandOutcome(tx,db,actor,input){
+ const ledger=db.doc('labCoreCommandLedger/'+hash([actor.uid,input.requestId]));
+ const snapshot=await tx.get(ledger);
+ if(!snapshot.exists)return {status:'unknown'};
+ const previous=snapshot.data();
+ if(!previous||previous.actorUid!==actor.uid||previous.actorVersion!==actor.version||previous.actorRole!==actor.role||!same(previous.input,input))fail('command-conflict');
+ const result=previous.result;
+ if(!exact(result,['status','revision'])||!['committed','unchanged'].includes(result.status)||!Number.isSafeInteger(result.revision)||result.revision!==input.expectedRevision+(result.status==='committed'?1:0))fail('core-unavailable');
+ return {status:result.status,revision:result.revision};
+}
 export async function executeCoreCommand(tx,db,actor,input,now){
  const ledger=db.doc('labCoreCommandLedger/'+hash([actor.uid,input.requestId]));
  // Current actor is checked by caller in this same transaction, even for retries.

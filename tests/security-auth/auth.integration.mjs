@@ -1489,6 +1489,16 @@ test('SECURE COMMANDS 1.0 canonical confirmation and card writes',async t=>{
     assert.equal(await request(path,token),403);assert.equal(await request(path,token,'PATCH'),403);
    }
   });
+  const outcome=(token,input)=>lab.inspectSecureCommand(token,input);
+  const counters=async()=>[await count('labCoreCommandLedger'),await count('labCoreCommandAudit'),await count('labCoreBackupIntents')];
+  await t.test('outcome read validates identity and input; missing ledger is unknown and read-only',async()=>{
+   const before=await views(),n=await counters(),input=confirm(101,base);
+   assert.deepEqual(await outcome(tokens[2],input),{status:'unknown'});
+   await assert.rejects(outcome('not-a-token',input),/unauthenticated/);
+   await assert.rejects(outcome(tokens[2],{...input,actorUid:actors[0]}),/invalid-command/);
+   assert.deepEqual(await counters(),n);
+   assert.deepEqual(await views(),before);
+  });
   let first;
   await t.test('self confirmation atomically records recipient ownership, audit, intent and retry',async()=>{
    const before=[await count('labCoreCommandAudit'),await count('labCoreBackupIntents'),await count('labCoreCommandLedger')];
@@ -1505,6 +1515,24 @@ test('SECURE COMMANDS 1.0 canonical confirmation and card writes',async t=>{
    assert.deepEqual([await count('labCoreCommandAudit'),await count('labCoreBackupIntents'),await count('labCoreCommandLedger')],before.map(x=>x+1));
    await assert.rejects(command(tokens[2],{...first,value:false}),/command-conflict/);
   });
+  await t.test('inspect exact committed intent without replay or exposing another actor ledger',async()=>{
+   const before=await views(),n=await counters();
+   assert.deepEqual(await outcome(tokens[2],first),{status:'committed',revision:base+1});
+   for(const token of tokens.slice(0,2))assert.deepEqual(await outcome(token,first),{status:'unknown'});
+   await assert.rejects(outcome(tokens[2],{...first,value:false}),/command-conflict/);
+   await assert.rejects(outcome(tokens[2],{...first,expectedRevision:base+1}),/command-conflict/);
+   assert.deepEqual(await counters(),n);
+   assert.deepEqual(await views(),before);
+  });
+  await t.test('concurrent outcome read may be unknown; no-op ledger resolves lost response without writing again',async()=>{
+   const r=await revision(),input=confirm(102,r),n=await counters(),before=await views();
+   const [observed]=await Promise.all([outcome(tokens[2],input),command(tokens[2],input)]);
+   assert.ok(['unknown','unchanged'].includes(observed.status));
+   if(observed.status==='unchanged')assert.deepEqual(observed,{status:'unchanged',revision:r});
+   assert.deepEqual(await outcome(tokens[2],input),{status:'unchanged',revision:r});
+   assert.deepEqual(await counters(),[n[0]+1,n[1],n[2]]);
+   assert.deepEqual(await views(),before);
+  });
   await t.test('undo preserves received cards; delayed replay cannot re-confirm',async()=>{
    const rev=await revision(),result=await command(tokens[2],confirm(7,rev,1,false));
    assert.equal(result.status,'committed');
@@ -1515,6 +1543,13 @@ test('SECURE COMMANDS 1.0 canonical confirmation and card writes',async t=>{
    const n=await count('labCoreCommandAudit'),r=await revision();
    assert.deepEqual(await command(tokens[2],confirm(8,r,1,false)),{status:'unchanged',revision:r,replayed:false});
    assert.equal(await count('labCoreCommandAudit'),n);
+  });
+  await t.test('historical outcome stays committed after undo and does not reconfirm',async()=>{
+   const before=await views(),n=await counters();
+   assert.equal(before.views.round.active.potwierdzone['Command Member'],false);
+   assert.deepEqual(await outcome(tokens[2],first),{status:'committed',revision:base+1});
+   assert.deepEqual(await views(),before);
+   assert.deepEqual(await counters(),n);
   });
   await t.test('simultaneous commands reject stale revision, explicit rebase retains both',async()=>{
    const r=await revision(),inputs=[confirm(9,r,1,true),confirm(10,r,3,true)];
@@ -1564,6 +1599,19 @@ test('SECURE COMMANDS 1.0 canonical confirmation and card writes',async t=>{
    assert.deepEqual(await views(),before);assert.equal(await count('labCoreCommandLedger'),n);
    await member(actors[2]).update({active:false,revoked:true,version:2});
    await assert.rejects(command(tokens[2],first),/forbidden/);
+  });
+  await t.test('revoked or changed session cannot inspect prior intent, even with new token',async()=>{
+   const n=await counters(),before=await views();
+   await assert.rejects(outcome(tokens[2],first),/forbidden/);
+   const input=card(103,await revision(),{value:false});
+   await command(tokens[1],input);
+   assert.equal((await outcome(tokens[1],input)).status,'unchanged');
+   await member(actors[1]).update({version:2});
+   await assert.rejects(outcome(tokens[1],input),/forbidden/);
+   const fresh=await exchange(await auth.createCustomToken(actors[1],{familyVersion:2}));
+   await assert.rejects(outcome(fresh,input),/command-conflict/);
+   assert.deepEqual(await counters(),[n[0]+1,n[1],n[2]]);
+   assert.deepEqual(await views(),before);
   });
  }finally{await lab.close();}
 });
