@@ -485,6 +485,33 @@ export function createAuthLab({now=Date.now}={}){
    return accountStatus(uid,m,a,now());
   });
  }
+ // Bounded live directory of credential-backed accounts; no legacy PINs or secrets in DTO.
+ async function readAccountDirectory(idToken){
+  const actor=await identity(idToken);
+  return db.runTransaction(async tx=>{
+   await requireActor(tx,actor,'admin');
+   const records=await tx.get(db.collection('labAccounts').limit(101));
+   if(records.size>100)reject('account-directory-size-review');
+   const rows=[],time=now();
+   for(const record of records.docs){
+    if(!/^[a-f0-9-]{36}$/.test(record.id))reject('account-status-unavailable');
+    const m=(await tx.get(member(record.id))).data();
+    const row=accountStatus(record.id,m,record.data(),time);
+    const lookup=(await tx.get(nickRef(row.nick))).data();
+    if(lookup?.uid!==record.id||normalizeNick(row.nick)!==row.nick)reject('account-status-unavailable');
+    rows.push(row);
+   }
+   return {rows:rows.sort((a,b)=>a.nick.localeCompare(b.nick)||a.uid.localeCompare(b.uid))};
+  });
+ }
+ // Existing audit records are historical app evidence, not proof of receipt or trusted actor attribution.
+ async function readSecureAudit(idToken){
+  const actor=await identity(idToken);
+  return db.runTransaction(async tx=>{
+   const m=await requireActor(tx,actor,'admin');
+   return readCoreViews(tx,db,m.role,['roundAudit','historyAudit']);
+  });
+ }
  // Historical notifications, no registration, provider delivery or token cleanup.
  const notificationSource=db.doc('labNotificationSource/current');
  const notificationRefs=[db.doc('familyStaff/notificationDiagnosticsCore'),db.doc('familyStaff/notificationHistoryCore'),db.doc('labNotificationPrivate/current')];
@@ -599,12 +626,15 @@ export function createAuthLab({now=Date.now}={}){
   });
  }
  // Narrow UI-only dispatcher for independent already-tested read projections.
- // No raw backup, audit, token, or device identity endpoints.
+ // No raw backup, credentials, token, or device identity endpoints. Audit is owner-only.
  async function readSecureStaff(idToken,{section,id}={}){
-  if(typeof section!=='string'||!['gangi','calendar','diagnostics','backups'].includes(section)||id!==undefined&&(section!=='gangi'||!seasonId(id)))reject('invalid-command');
+  if(typeof section!=='string'||!['gangi','calendar','diagnostics','backups','accounts','audit','notifications'].includes(section)||id!==undefined&&(section!=='gangi'||!seasonId(id)))reject('invalid-command');
   if(section==='gangi')return readGangCore(idToken,{id});
   if(section==='calendar')return {calendar:(await readUtilityCore(idToken,{calendar:true})).calendar};
   if(section==='diagnostics')return readDiagnosticCore(idToken);
+  if(section==='accounts')return readAccountDirectory(idToken);
+  if(section==='audit')return readSecureAudit(idToken);
+  if(section==='notifications')return readNotificationCore(idToken);
   return readBackupCore(idToken);
  }
  async function sessionProfile(idToken){

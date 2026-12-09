@@ -6,7 +6,7 @@ import {resolve,extname} from 'node:path';
 import {chromium} from 'playwright';
 import {createAuthLab} from './auth-lab.mjs';
 test('SECURE SESSION browser: real login screen, activation, trusted role, logout and no legacy fallback',async t=>{
- const lab=createAuthLab(),{auth,bootstrapOwner,stageSecureCore,stageGangCore,stageUtilityCore,stageDiagnosticCore,stageBackupCore}=lab.fixture;
+ const lab=createAuthLab(),{auth,bootstrapOwner,stageSecureCore,stageGangCore,stageUtilityCore,stageDiagnosticCore,stageBackupCore,stageNotificationCore}=lab.fixture;
  const root=resolve('build'),pw='synthetic mobile passphrase 2026',requests=[],dataSections=[],dataResponses=[];
  let browser,server;
  const exact=(b,keys)=>b&&typeof b==='object'&&!Array.isArray(b)&&Object.keys(b).length===keys.length&&keys.every(k=>Object.hasOwn(b,k)&&typeof b[k]==='string');
@@ -20,6 +20,9 @@ test('SECURE SESSION browser: real login screen, activation, trusted role, logou
   const deputy=await lab.invite(ownerToken,'browser deputy','deputy');await lab.activate('browser deputy',deputy.code,pw);
   const data={main:{czlonkowie:[{id:1,nazwa:'Browser Member',krag:2,kragEvent:3},{id:2,nazwa:'Browser Deputy'},{id:3,nazwa:'Browser Owner'}],talie:[{id:'d',numer:1,nazwa:'Demo Deck',karty:[{nazwa:'Demo Card',typ:'złota'}]}],posiadane:{'1_d_Demo Card':true},duplikaty:{'1_d_Demo Card':true},aktywnaWymiana:{idRozpiski:'demo-round',wersjaRozpiski:1,data:'2026-12-01',typWymiany:'złote',wymiany:[{od:'Browser Member',do:'Browser Deputy',karta:'Demo Card',talia:'Demo Deck'}],potwierdzone:{'Browser Member':false},logiPotwierdzen:{demo:{typ:'demo',kto:'private demo audit',nick:'Browser Member',czas:123}}},walki:[{id:'demo-battle',nazwa:'Demo Battle',data:'2026-12-01',gracze:[{nazwa:'Browser Member',obrazenia:12345,tarcze:2,bylNaWalce:true}]}],archiwumWalk:[{sezon:'Demo Archive',data:'2026-11-01',walki:[]}],walkiAliasy:{demo:{id:1,nazwa:'Browser Member'}}},event:{talieEvent:[{id:'e',numer:1,nazwa:'Demo Event',karty:[{nazwa:'Event Card',typ:'diamentowa'}]}],posiadaneEvent:{'1_e_Event Card':true},duplikatyEvent:{},eventEpoch:'demo'},historyDoc:{historia:JSON.stringify([{id:1,data:'2026-11-01',typWymiany:'złote',wymiany:[],potwierdzone:{'Browser Member':true},zamknietaPrzez:'private demo closer'}])},bindings:[{uid:invitation.uid,legacyId:1,accountNick:'browser member'},{uid:deputy.uid,legacyId:2,accountNick:'browser deputy'},{uid:owner.uid,legacyId:3,accountNick:'browser owner'}]};
   await stageSecureCore({data,expectedRevision:0});
+  await lab.invite(ownerToken,'browser pending');
+  const revoked=await lab.invite(ownerToken,'browser revoked');await lab.revoke(ownerToken,revoked.uid);
+  await stageNotificationCore({data:{tokens:[{id:'demo-token',data:{token:'PRIVATE-TOKEN',nick:'Demo Push',fingerprint:'PRIVATE-PUSH-FP',timestamp:123,userAgent:'PRIVATE-UA'}}],diagnostics:[{id:'D1234567890123456789',data:{nick:'Demo Push',zdarzenie:'TOKEN_POBRANY',dane:{tokenPrefix:'PRIVATE-PREFIX'},timestamp:123,userAgent:'PRIVATE-UA',platforma:'mobile'}}],history:[{id:'H1234567890123456789',data:{title:'Demo Notification',body:'Demo Message',timestamp:{seconds:1767225600,nanoseconds:1},sent:1,failed:0}}]},expectedRevision:0});
   const snap={data:'2026-12-01',gracze:[{m:1,n:'Synthetic Rival',l:500}]};
   await stageGangCore({data:{index:{aktywny:'demo-active',historia:[{id:'demo-old',zakonczono:1767225600000,gangow:1}]},seasons:{'demo-active':{gangi:{rival:{id:'rival',nazwa:'Demo Rival',snapshoty:[snap]}}},'demo-old':{gangi:{old:{id:'old',nazwa:'Demo Old Rival',snapshoty:[snap]}}}}},expectedRevision:0});
   const now=new Date(),date=[now.getFullYear(),String(now.getMonth()+1).padStart(2,'0'),String(now.getDate()).padStart(2,'0')].join('-');
@@ -115,9 +118,9 @@ test('SECURE SESSION browser: real login screen, activation, trusted role, logou
    assert.equal(await page.evaluate(()=>localStorage.getItem('gang_historia_wymian')),'synthetic old history');
   });
   await t.test('member cannot open staff views or request staff or owner data directly',async()=>{
-   for(const name of ['GANGI','Historia wymian','RAPORT','Kalendarz','Diagnostyka','Backup'])assert.equal(await page.getByRole('button',{name,exact:true}).count(),0);
+   for(const name of ['GANGI','Historia wymian','RAPORT','Kalendarz','Diagnostyka','Backup','Powiadomienia','Członkowie i katalog','Konta','Audyt wymian'])assert.equal(await page.getByRole('button',{name,exact:true}).count(),0);
    assert.ok(memberBearer);
-   for(const section of ['gangi','calendar','diagnostics','backups']){
+   for(const section of ['gangi','calendar','diagnostics','backups','accounts','audit','notifications']){
     const r=await fetch(base+'/lab/session/staff',{method:'POST',headers:{'content-type':'application/json',authorization:memberBearer},body:JSON.stringify({section})});assert.equal(r.status,403);
    }
    const r=await fetch(base+'/lab/session/data',{method:'POST',headers:{'content-type':'application/json',authorization:memberBearer},body:JSON.stringify({section:'report'})});assert.equal(r.status,403);
@@ -159,16 +162,27 @@ test('SECURE SESSION browser: real login screen, activation, trusted role, logou
     await page.getByRole('button',{name:'Diagnostyka',exact:true}).click();await page.getByText('🔒 Logi logowań',{exact:true}).waitFor();await page.getByText('Demo Login',{exact:true}).first().waitFor();
     assert.ok(!JSON.stringify(staffResponses.at(-1)).includes('PRIVATE-'));
     assert.equal(await page.getByRole('button',{name:/Zablokuj|Odblokuj/}).count(),0);
+    await page.getByRole('button',{name:'Powiadomienia',exact:true}).click();await page.getByText('Demo Notification',{exact:true}).waitFor();await page.getByText('Demo Push',{exact:true}).waitFor();
+    assert.ok(!JSON.stringify(staffResponses.at(-1)).includes('PRIVATE-'));
+    await page.getByRole('button',{name:'Członkowie i katalog',exact:true}).click();await page.getByRole('heading',{name:'Członkowie i katalog – podgląd'}).waitFor();await page.getByText('1. Browser Member',{exact:true}).waitFor();
+    await page.getByText('1. Demo Deck (1 kart)',{exact:true}).click();await page.getByText('Demo Card · złota',{exact:true}).waitFor();
+    assert.equal(await page.getByRole('button',{name:/Edytuj|Usuń|Dodaj|Zapisz/}).count(),0);
     if(role==='admin'){
+     await page.getByRole('button',{name:'Konta',exact:true}).click();await page.getByRole('heading',{name:'Konta użytkowników – lider'}).waitFor();await page.getByText('browser pending',{exact:true}).waitFor();await page.getByText('browser revoked',{exact:true}).waitFor();
+     assert.ok(staffResponses.at(-1).result.rows.every(r=>Object.keys(r).sort().join(',')==='nick,role,status,uid'));
+     assert.equal(staffResponses.at(-1).result.rows.find(r=>r.nick==='browser pending').status,'pending');
+     assert.equal(staffResponses.at(-1).result.rows.find(r=>r.nick==='browser revoked').status,'revoked');
+     await page.getByRole('button',{name:'Audyt wymian',exact:true}).click();await page.getByRole('heading',{name:'Audyt wymian – lider'}).waitFor();await page.getByText('private demo audit — Browser Member',{exact:true}).waitFor();
+     await page.locator('summary').filter({hasText:'Wpis 1'}).click();await page.getByText('Zamknął: private demo closer',{exact:true}).waitFor();
      await page.getByRole('button',{name:'Backup',exact:true}).click();await page.getByText('Demo Backup',{exact:true}).waitFor();
      assert.ok(!JSON.stringify(staffResponses.at(-1)).includes('PRIVATE_BACKUP'));
      assert.equal(await page.getByRole('button',{name:/Przywróć|Pobierz kopię|Usuń/}).count(),0);
     }else{
-     assert.equal(await page.getByRole('button',{name:'Backup',exact:true}).count(),0);
+     for(const name of ['Backup','Konta','Audyt wymian'])assert.equal(await page.getByRole('button',{name,exact:true}).count(),0);
      const custom=await lab.login('browser deputy',pw);
      const r=await fetch('http://127.0.0.1:9099/identitytoolkit.googleapis.com/v1/accounts:signInWithCustomToken?key=demo-key',{method:'POST',headers:{'content-type':'application/json'},body:JSON.stringify({token:custom,returnSecureToken:true})});
      assert.equal(r.status,200);const token=(await r.json()).idToken;
-     const denied=await fetch(base+'/lab/session/staff',{method:'POST',headers:{'content-type':'application/json',authorization:'Bearer '+token},body:JSON.stringify({section:'backups'})});assert.equal(denied.status,403);
+     for(const section of ['backups','accounts','audit']){const denied=await fetch(base+'/lab/session/staff',{method:'POST',headers:{'content-type':'application/json',authorization:'Bearer '+token},body:JSON.stringify({section})});assert.equal(denied.status,403);}
     }
     await page.getByRole('button',{name:'Wyloguj'}).click();await page.getByRole('heading',{name:'Logowanie'}).waitFor();
     assert.equal(await page.locator('.gm-view').count(),0);

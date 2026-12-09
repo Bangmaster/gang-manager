@@ -66,6 +66,7 @@ test('actual Auth + Firestore emulator: invite, concurrent activation, throttle,
    assert.equal((await lab.authorize(memberToken)).uid,invite.uid);
   });
   await t.test('member cannot invite, escalate or alter protected docs',async()=>{
+   await assert.rejects(lab.readSecureStaff(memberToken,{section:'accounts'}),/forbidden/);
    await assert.rejects(lab.invite(memberToken,'Other demo'),/forbidden/);
    await assert.rejects(lab.revoke(memberToken,invite.uid),/forbidden/);
    assert.equal(await request('labShared/fixture',memberToken),200);
@@ -84,6 +85,17 @@ test('actual Auth + Firestore emulator: invite, concurrent activation, throttle,
    await assert.rejects(lab.login('demo member',password),/login-denied/);
    assert.equal((await member(invite.uid).get()).data().version,2);
    assert.equal((await nickRef('demo member').get()).data().uid,invite.uid);
+  });
+  await t.test('owner account directory returns only current safe status and fails closed on broken identity',async()=>{
+   const before=await lab.readSecureStaff(adminToken,{section:'accounts'});
+   assert.deepEqual(before.rows.map(r=>[r.nick,r.status]),[['demo expiry','expired'],['demo member','revoked']]);
+   assert.ok(before.rows.every(r=>Object.keys(r).sort().join(',')==='nick,role,status,uid'));
+   await assert.rejects(lab.readSecureStaff('invalid-token',{section:'accounts'}),/unauthenticated/);
+   await assert.rejects(lab.readSecureStaff(adminToken,{section:'accounts',id:invite.uid}),/invalid-command/);
+   await nickRef('demo member').set({uid:'broken'});
+   try{await assert.rejects(lab.readSecureStaff(adminToken,{section:'accounts'}),/account-status-unavailable/);}
+   finally{await nickRef('demo member').set({uid:invite.uid});}
+   assert.deepEqual(await lab.readSecureStaff(adminToken,{section:'accounts'}),before);
   });
  }finally{await lab.close();}
 });
@@ -1428,6 +1440,8 @@ test('SECURE CORE 1.0 canonical source, coherent transactions and scoped views',
     assert.ok(!Object.hasOwn(battles.views,'aliases'));
     if(i===2)await assert.rejects(lab.readSecureApp(token,{section:'report'}),/forbidden/);
     else assert.deepEqual(Object.keys((await lab.readSecureApp(token,{section:'report'})).views).sort(),['battles','collections','event']);
+    if(i===0){const audit=await lab.readSecureStaff(token,{section:'audit'});assert.deepEqual(Object.keys(audit.views).sort(),['historyAudit','roundAudit']);assert.ok(JSON.stringify(audit).includes('private core actor'));assert.ok(JSON.stringify(audit).includes('private core closer'));}
+    else await assert.rejects(lab.readSecureStaff(token,{section:'audit'}),/forbidden/);
     for(const section of ['aliases','roundAudit','historyAudit','bindings','__proto__',null])await assert.rejects(lab.readSecureApp(token,{section}),/invalid-command/);
    }
   });

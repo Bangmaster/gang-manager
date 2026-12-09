@@ -1,6 +1,7 @@
 import React,{useEffect,useMemo,useState} from 'react';
 import GangiViewContent from '../GangiViewContent';
 import {KalendarzEventowContent,LogiLogowanContent} from '../StaffReadViews';
+import {RestrictedPanel,validateRestrictedPanel} from './RestrictedReadPanels';
 const obj=x=>x!==null&&typeof x==='object'&&!Array.isArray(x);
 const rev=x=>Number.isSafeInteger(x?.revision)&&x.revision>0;
 const exact=(x,keys)=>obj(x)&&Object.keys(x).length===keys.length&&keys.every(k=>Object.hasOwn(x,k));
@@ -9,6 +10,7 @@ function validateGang(x,id){
  return x;
 }
 function validate(section,x){
+ if(['accounts','audit','notifications'].includes(section))return validateRestrictedPanel(section,x);
  if(section==='gangi')return validateGang(x);
  if(section==='calendar'&&exact(x,['calendar'])&&rev(x.calendar)&&(x.calendar.eventy===null||obj(x.calendar.eventy)))return x;
  if(section==='diagnostics'&&exact(x,['revision','diagnostics'])&&rev(x)&&(x.diagnostics===null||(x.diagnostics.provenance==='legacy-unverified'&&(!Object.hasOwn(x.diagnostics,'logi')||Array.isArray(x.diagnostics.logi))&&(!Object.hasOwn(x.diagnostics,'zablokowane')||Array.isArray(x.diagnostics.zablokowane)))))return x;
@@ -33,7 +35,7 @@ function SecureGangi({snapshot,load}){
  return <GangiViewContent readOnly isAdmin={false} subscriptions={subscriptions}/>;
 }
 export default function SecureStaffPanel({section,user,load}){
- const permitted=user.rola==='admin'||(user.rola==='zastepca'&&section!=='backups');
+ const permitted=user.rola==='admin'||(user.rola==='zastepca'&&!['backups','accounts','audit'].includes(section));
  const [data,setData]=useState(null),[error,setError]=useState(false),[retry,setRetry]=useState(0);
  useEffect(()=>{
   if(!permitted)return;
@@ -45,6 +47,7 @@ export default function SecureStaffPanel({section,user,load}){
  if(!permitted)return <p role="alert">Brak uprawnień.</p>;
  if(error)return <div role="alert">Nie udało się bezpiecznie pobrać danych. <button onClick={()=>setRetry(x=>x+1)}>Ponów odczyt</button></div>;
  if(!data)return <div role="status">Pobieranie zabezpieczonych danych…</div>;
+ if(['accounts','audit','notifications'].includes(section))return <RestrictedPanel section={section} data={data}/>;
  if(section==='gangi')return <SecureGangi snapshot={data} load={load}/>;
  if(section==='calendar')return data.calendar.eventy===null?<p>Brak źródła kalendarza.</p>:<KalendarzEventowContent readOnly eventy={data.calendar.eventy}/>;
  if(section==='diagnostics')return data.diagnostics===null?<p>Brak źródła diagnostyki.</p>:<LogiLogowanContent readOnly logi={data.diagnostics.logi||[]} zablokowane={data.diagnostics.zablokowane||[]}/>;

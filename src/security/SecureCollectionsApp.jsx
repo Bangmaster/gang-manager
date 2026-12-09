@@ -7,6 +7,7 @@ import '../gangStyles.css';
 import RaportView from '../RaportView';
 import {HistoriaWymianContent} from '../StaffReadViews';
 import SecureStaffPanel from './SecureStaffPanel';
+import {AdminCatalog} from './RestrictedReadPanels';
 const roles={admin:'admin',deputy:'zastepca',member:'czlonek'};
 const style={'--bg':'#0a0a12','--card':'rgba(255,215,0,0.06)','--border':'rgba(255,215,0,0.18)','--accent':'#ffd700','--text':'#f0e6d3','--muted':'#aaa','--card-solid':'#28282d',background:'var(--bg)',color:'var(--text)',fontFamily:'Georgia,serif',minHeight:'100dvh',boxSizing:'border-box',padding:10};
 const deny=()=>{throw Error('read-only-stage');};
@@ -28,7 +29,7 @@ export function validateAppSnapshot(snapshot,user,section='collections'){
 export default function SecureCollectionsApp({user,logout,load,loadStaff}){
  const [result,setResult]=useState(null),[error,setError]=useState(null),[retry,setRetry]=useState(0),[tab,setTab]=useState('collections');
  const staff=user.rola==='admin'||user.rola==='zastepca',owner=user.rola==='admin';
- const independent=['gangi','calendar','diagnostics','backups'].includes(tab);
+ const independent=['gangi','calendar','diagnostics','backups','accounts','audit','notifications'].includes(tab);
  const section=independent?null:tab==='round'||tab==='history'?'round':tab==='battles'?'battles':tab==='report'?'report':'collections';
  const state=result?.section===section?result.snapshot:null;
  useEffect(()=>{
@@ -43,7 +44,7 @@ export default function SecureCollectionsApp({user,logout,load,loadStaff}){
  },[user,load,retry,section]);
  const c=state?.views.collections,e=state?.views.event,isEvent=tab==='event';
  const round=state?.views.round?.active,roundEvent=round?.typWymiany==='event';
- const nav=[['collections','Dane gangu'],['event','EVENT'],['duplicates','Duplikaty'],['round','ROZPISKA'],['battles','Walki'],...(staff?[['gangi','GANGI'],['history','Historia wymian'],['report','RAPORT'],['calendar','Kalendarz'],['diagnostics','Diagnostyka']]:[]),...(owner?[['backups','Backup']]:[])];
+ const nav=[['collections','Dane gangu'],['event','EVENT'],['duplicates','Duplikaty'],['round','ROZPISKA'],['battles','Walki'],...(staff?[['gangi','GANGI'],['history','Historia wymian'],['report','RAPORT'],['calendar','Kalendarz'],['diagnostics','Diagnostyka'],['notifications','Powiadomienia'],['catalog','Członkowie i katalog']]:[]),...(owner?[['backups','Backup'],['accounts','Konta'],['audit','Audyt wymian']]:[])];
  return <main style={style}>
   <header style={{display:'flex',flexWrap:'wrap',alignItems:'center',justifyContent:'space-between',gap:8}}>
    <div><h1 style={{fontSize:19,margin:'4px 0'}}>FAMILY GANG MANAGER</h1><p style={{margin:4}}>{state?.profile.displayNick??user.login}</p><p style={{margin:4}}>{user.rola}</p></div>
@@ -58,6 +59,7 @@ export default function SecureCollectionsApp({user,logout,load,loadStaff}){
    {(tab==='collections'||isEvent)&&(isEvent&&!e.present?<p>Brak danych eventu.</p>:<DaneView key={tab} readOnly selfLegacyId={state.profile.selfLegacyId} talie={[...(isEvent?e.talieEvent:c.talie)].sort((a,b)=>a.numer-b.numer)} czlonkowie={isEvent?c.czlonkowie.map(p=>({...p,krag:p.kragEvent||1})):c.czlonkowie} czlonkowieOryg={c.czlonkowie} typWymiany={isEvent?'event':'złote'} posiadane={isEvent?e.posiadaneEvent:c.posiadane} duplikaty={isEvent?e.duplikatyEvent:c.duplikaty} zalogowany={user} zapiszKarte={deny}/>)}
    {tab==='duplicates'&&<DuplikatyView talie={[...c.talie].sort((a,b)=>a.numer-b.numer)} czlonkowie={c.czlonkowie} duplikaty={c.duplikaty}/>}
    {tab==='round'&&<>{state.views.history.history===null&&<p>Brak dostępnej historii wymian.</p>}<AktywnaWymianaView readOnly selfDisplayNick={state.profile.selfLegacyId===null?null:state.profile.displayNick} secureHistory={state.views.history.history} aktywnaWymiana={round} zalogowany={user} isAdmin={false} czlonkowie={roundEvent?c.czlonkowie.map(p=>({...p,krag:p.kragEvent||1})):c.czlonkowie} talie={roundEvent?(e.talieEvent||[]):c.talie} posiadane={roundEvent?(e.posiadaneEvent||{}):c.posiadane} duplikaty={roundEvent?(e.duplikatyEvent||{}):c.duplikaty} typWymiany={round?.typWymiany||'złote'}/></>}
+   {tab==='catalog'&&staff&&<AdminCatalog collections={c} event={e}/>}
    {tab==='history'&&staff&&(state.views.history.history===null?<p>Brak dostępnej historii wymian.</p>:<HistoriaWymianContent readOnly historia={state.views.history.history} czlonkowie={c.czlonkowie}/>)}
    {tab==='report'&&staff&&<RaportView persistPreferences={false} czlonkowie={c.czlonkowie} walki={state.views.battles.walki||[]} talie={c.talie} posiadane={c.posiadane} duplikaty={c.duplikaty}/>}
    {tab==='battles'&&<>{!Object.hasOwn(state.views.battles,'walki')&&<p>Brak zapisanych danych walk.</p>}<WalkiViewContent initialView="historia" isAdmin={false} czlonkowie={c.czlonkowie} walki={state.views.battles.walki||[]} archiwumWalk={state.views.archive.archiwumWalk||[]} talie={c.talie} posiadane={c.posiadane} duplikaty={c.duplikaty} zapiszWalki={deny} dodajWalke={deny} zapiszAutoBackup={deny}/></>}
