@@ -1413,6 +1413,21 @@ test('SECURE CORE 1.0 canonical source, coherent transactions and scoped views',
    await assert.rejects(lab.readSecureCore(tokens[2]),/core-unavailable/);
    await ctl.set(m);
   });
+  await t.test('secure app sections expose only selected read models and explicit own binding',async()=>{
+   for(const [i,token] of tokens.entries()){
+    const out=await lab.readSecureApp(token);
+    assert.deepEqual(Object.keys(out.views).sort(),['collections','event']);
+    assert.equal(out.profile.uid,actors[i]);assert.equal(out.profile.role,['admin','deputy','member'][i]);
+    assert.equal(out.profile.selfLegacyId,i===2?1:null);
+    const round=await lab.readSecureApp(token,{section:'round'});
+    assert.deepEqual(Object.keys(round.views).sort(),['collections','event','history','round']);
+    assert.ok(!JSON.stringify(round).includes('private core actor'));assert.ok(!JSON.stringify(round).includes('private core closer'));
+    const battles=await lab.readSecureApp(token,{section:'battles'});
+    assert.deepEqual(Object.keys(battles.views).sort(),['archive','battles','collections','event']);
+    assert.ok(!Object.hasOwn(battles.views,'aliases'));
+    for(const section of ['aliases','roundAudit','historyAudit','bindings','__proto__',null])await assert.rejects(lab.readSecureApp(token,{section}),/invalid-command/);
+   }
+  });
   await t.test('revocation and version change deny all selected reads without mutating source',async()=>{
    const base=reconstructCore(await sources());
    await member(actors[1]).update({version:2});

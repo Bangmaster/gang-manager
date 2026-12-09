@@ -578,12 +578,14 @@ export function createAuthLab({now=Date.now}={}){
   });
  }
  // Narrow authenticated startup DTO; explicit own roster binding, never infer from nick.
- async function readSecureApp(idToken){
+ async function readSecureApp(idToken,{section='collections'}={}){
+  const sections={collections:['collections','event'],round:['collections','event','round','history'],battles:['collections','event','battles','archive']};
+  if(typeof section!=='string'||!Object.hasOwn(sections,section))reject('invalid-command');
   const actor=await identity(idToken);
   return db.runTransaction(async tx=>{
    const m=await requireActor(tx,actor);
    if(typeof m.nick!=='string'||!m.nick.trim())reject('forbidden');
-   const out=await readCoreViews(tx,db,m.role,['collections','event']);
+   const out=await readCoreViews(tx,db,m.role,sections[section]);
    const manifest=(await tx.get(db.doc('labSecureCoreControl/current'))).data();
    const bindingDoc=(await tx.get(db.doc('labSecureCoreSource/bindings'))).data();
    if(!bindingDoc||bindingDoc.revision!==manifest.versions.bindings||!Array.isArray(bindingDoc.value?.bindings)||!Array.isArray(bindingDoc.value?.links))reject('core-unavailable');

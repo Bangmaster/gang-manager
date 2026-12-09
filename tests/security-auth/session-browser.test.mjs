@@ -7,7 +7,7 @@ import {chromium} from 'playwright';
 import {createAuthLab} from './auth-lab.mjs';
 test('SECURE SESSION browser: real login screen, activation, trusted role, logout and no legacy fallback',async t=>{
  const lab=createAuthLab(),{auth,bootstrapOwner,stageSecureCore}=lab.fixture;
- const root=resolve('build'),pw='synthetic mobile passphrase 2026',requests=[];
+ const root=resolve('build'),pw='synthetic mobile passphrase 2026',requests=[],dataSections=[],dataResponses=[];
  let browser,server;
  const exact=(b,keys)=>b&&typeof b==='object'&&!Array.isArray(b)&&Object.keys(b).length===keys.length&&keys.every(k=>Object.hasOwn(b,k)&&typeof b[k]==='string');
  try{
@@ -18,7 +18,7 @@ test('SECURE SESSION browser: real login screen, activation, trusted role, logou
   const ownerToken=(await response.json()).idToken;
   const invitation=await lab.invite(ownerToken,'browser member','member');
   const deputy=await lab.invite(ownerToken,'browser deputy','deputy');await lab.activate('browser deputy',deputy.code,pw);
-  const data={main:{czlonkowie:[{id:1,nazwa:'Browser Member',krag:2,kragEvent:3},{id:2,nazwa:'Browser Deputy'},{id:3,nazwa:'Browser Owner'}],talie:[{id:'d',numer:1,nazwa:'Demo Deck',karty:[{nazwa:'Demo Card',typ:'złota'}]}],posiadane:{'1_d_Demo Card':true},duplikaty:{'1_d_Demo Card':true}},event:{talieEvent:[{id:'e',numer:1,nazwa:'Demo Event',karty:[{nazwa:'Event Card',typ:'diamentowa'}]}],posiadaneEvent:{'1_e_Event Card':true},duplikatyEvent:{},eventEpoch:'demo'},historyDoc:null,bindings:[{uid:invitation.uid,legacyId:1,accountNick:'browser member'},{uid:deputy.uid,legacyId:2,accountNick:'browser deputy'},{uid:owner.uid,legacyId:3,accountNick:'browser owner'}]};
+  const data={main:{czlonkowie:[{id:1,nazwa:'Browser Member',krag:2,kragEvent:3},{id:2,nazwa:'Browser Deputy'},{id:3,nazwa:'Browser Owner'}],talie:[{id:'d',numer:1,nazwa:'Demo Deck',karty:[{nazwa:'Demo Card',typ:'złota'}]}],posiadane:{'1_d_Demo Card':true},duplikaty:{'1_d_Demo Card':true},aktywnaWymiana:{idRozpiski:'demo-round',wersjaRozpiski:1,data:'2026-12-01',typWymiany:'złote',wymiany:[{od:'Browser Member',do:'Browser Deputy',karta:'Demo Card',talia:'Demo Deck'}],potwierdzone:{'Browser Member':false},logiPotwierdzen:{demo:{typ:'demo',kto:'private demo audit',nick:'Browser Member',czas:123}}},walki:[{id:'demo-battle',nazwa:'Demo Battle',data:'2026-12-01',gracze:[{nazwa:'Browser Member',obrazenia:12345,tarcze:2,bylNaWalce:true}]}],archiwumWalk:[{sezon:'Demo Archive',data:'2026-11-01',walki:[]}],walkiAliasy:{demo:{id:1,nazwa:'Browser Member'}}},event:{talieEvent:[{id:'e',numer:1,nazwa:'Demo Event',karty:[{nazwa:'Event Card',typ:'diamentowa'}]}],posiadaneEvent:{'1_e_Event Card':true},duplikatyEvent:{},eventEpoch:'demo'},historyDoc:{historia:JSON.stringify([{id:1,data:'2026-11-01',typWymiany:'złote',wymiany:[],potwierdzone:{'Browser Member':true},zamknietaPrzez:'private demo closer'}])},bindings:[{uid:invitation.uid,legacyId:1,accountNick:'browser member'},{uid:deputy.uid,legacyId:2,accountNick:'browser deputy'},{uid:owner.uid,legacyId:3,accountNick:'browser owner'}]};
   await stageSecureCore({data,expectedRevision:0});
   let holdData=false,releaseData;
   server=createServer(async(req,res)=>{
@@ -32,7 +32,7 @@ test('SECURE SESSION browser: real login screen, activation, trusted role, logou
      if(op==='login'&&exact(b,['nick','password']))result={token:await lab.login(b.nick,b.password)};
      else if(op==='activate'&&exact(b,['nick','code','password']))result=await lab.activate(b.nick,b.code,b.password);
      else if(op==='profile'&&exact(b,[])&&/^Bearer /.test(req.headers.authorization||''))result=await lab.sessionProfile(req.headers.authorization.slice(7));
-     else if(op==='data'&&exact(b,[])&&/^Bearer /.test(req.headers.authorization||'')){result=await lab.readSecureApp(req.headers.authorization.slice(7));if(holdData)await new Promise(r=>{releaseData=r;});}
+     else if(op==='data'&&exact(b,['section'])&&/^Bearer /.test(req.headers.authorization||'')){dataSections.push(b.section);result=await lab.readSecureApp(req.headers.authorization.slice(7),{section:b.section});dataResponses.push(result);if(holdData)await new Promise(r=>{releaseData=r;});}
      else throw Error('bad request');
      res.writeHead(200,{'content-type':'application/json','cache-control':'no-store'});res.end(JSON.stringify(result));return;
     }
@@ -79,6 +79,32 @@ test('SECURE SESSION browser: real login screen, activation, trusted role, logou
    assert.equal(await page.evaluate(()=>localStorage.getItem('gang_historia_wymian')),'synthetic old history');
    assert.ok(requests.indexOf('data')>requests.indexOf('profile'));
   });
+  await t.test('real duplicates and round, lazy scoped reads, private audit excluded and no mutations',async()=>{
+   const before=dataSections.length;
+   await page.getByRole('button',{name:'Duplikaty',exact:true}).click();
+   await page.getByText('Demo Card',{exact:true}).first().waitFor();
+   assert.equal(dataSections.length,before);
+   await page.getByRole('button',{name:'ROZPISKA',exact:true}).click();
+   await page.getByText('📋 Status wszystkich wysyłek',{exact:true}).waitFor();
+   assert.equal(dataSections.at(-1),'round');
+   assert.ok(await page.getByText('1 wymian z rzędu',{exact:true}).count());
+   assert.equal(await page.getByRole('button',{name:/Potwierdzam|Cofnij potwierdzenie|Archiwizuj|Podmień|Zamknij/}).count(),0);
+   assert.deepEqual(Object.keys(dataResponses.at(-1).views).sort(),['collections','event','history','round']);
+   assert.ok(!JSON.stringify(dataResponses.at(-1)).includes('private demo'));
+  });
+  await t.test('real WALKI and archive, lazy read and no OCR or editing',async()=>{
+   await page.getByRole('button',{name:'Walki',exact:true}).click();
+   await page.getByRole('button',{name:'📜 Historia (1)',exact:true}).waitFor();
+   await page.getByText('Demo Battle',{exact:false}).first().waitFor();
+   assert.equal(dataSections.at(-1),'battles');
+   assert.deepEqual(Object.keys(dataResponses.at(-1).views).sort(),['archive','battles','collections','event']);
+   assert.equal(await page.getByRole('button',{name:/Wgraj walkę|Wgraj ranking|Napraw i scal/}).count(),0);
+   await page.getByRole('button',{name:'📚 Poprzednie sezony (1)',exact:true}).click();
+   await page.getByText('Demo Archive',{exact:false}).first().waitFor();
+   await page.getByRole('button',{name:'Dane gangu',exact:true}).click();
+   await page.getByRole('button',{name:'Karta Demo Card',exact:true}).waitFor();
+   assert.equal(await page.evaluate(()=>localStorage.getItem('gang_historia_wymian')),'synthetic old history');
+  });
   assert.equal(await page.getByText('fake admin',{exact:true}).count(),0);
   assert.equal(await page.evaluate(()=>document.documentElement.scrollWidth>innerWidth),false);
   await page.getByRole('button',{name:'Wyloguj'}).click();
@@ -100,6 +126,10 @@ test('SECURE SESSION browser: real login screen, activation, trusted role, logou
     await page.getByText(role,{exact:true}).waitFor();await page.getByRole('button',{name:'Karta Demo Card',exact:true}).waitFor();
     assert.equal(await page.locator('.gm-dup').count(),0);assert.equal(await page.locator('.gm-deck-action').count(),0);
     assert.equal(await page.evaluate(()=>document.documentElement.scrollWidth>innerWidth),false);
+    await page.getByRole('button',{name:'ROZPISKA',exact:true}).click();await page.getByText('📋 Status wszystkich wysyłek',{exact:true}).waitFor();
+    assert.equal(await page.getByRole('button',{name:/Potwierdzam|Cofnij potwierdzenie|Archiwizuj|Podmień|Zamknij/}).count(),0);
+    await page.getByRole('button',{name:'Walki',exact:true}).click();await page.getByRole('button',{name:'📜 Historia (1)',exact:true}).waitFor();
+    assert.equal(await page.getByRole('button',{name:/Wgraj walkę|Wgraj ranking|Napraw i scal/}).count(),0);
     await page.getByRole('button',{name:'Wyloguj'}).click();await page.getByRole('heading',{name:'Logowanie'}).waitFor();
     assert.equal(await page.locator('.gm-view').count(),0);
    }
