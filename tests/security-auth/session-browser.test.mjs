@@ -45,9 +45,10 @@ test('SECURE SESSION browser: real login screen, activation, trusted role, logou
   const base='http://127.0.0.1:'+server.address().port;
   browser=await chromium.launch();
   const context=await browser.newContext({viewport:{width:360,height:800},isMobile:true,hasTouch:true,serviceWorkers:'block'});
-  const page=await context.newPage(),external=[];
+  const page=await context.newPage(),external=[],legacyApi=[];
   await page.route('**/*',route=>{
    const u=route.request().url();
+   if(u.startsWith(base+'/api/')){legacyApi.push(u);return route.abort();}
    if(u.startsWith(base+'/')||u.startsWith('http://127.0.0.1:9099/'))return route.continue();
    external.push(u);return route.abort();
   });
@@ -87,7 +88,7 @@ test('SECURE SESSION browser: real login screen, activation, trusted role, logou
    await page.getByRole('button',{name:'ROZPISKA',exact:true}).click();
    await page.getByText('📋 Status wszystkich wysyłek',{exact:true}).waitFor();
    assert.equal(dataSections.at(-1),'round');
-   assert.ok(await page.getByText('1 wymian z rzędu',{exact:true}).count());
+   await page.getByText('1 wymian z rzędu',{exact:true}).waitFor();
    assert.equal(await page.getByRole('button',{name:/Potwierdzam|Cofnij potwierdzenie|Archiwizuj|Podmień|Zamknij/}).count(),0);
    assert.deepEqual(Object.keys(dataResponses.at(-1).views).sort(),['collections','event','history','round']);
    assert.ok(!JSON.stringify(dataResponses.at(-1)).includes('private demo'));
@@ -143,6 +144,8 @@ test('SECURE SESSION browser: real login screen, activation, trusted role, logou
    assert.equal(await page.locator('.gm-view').count(),0);
   });
   assert.deepEqual(external.filter(u=>/firebase|googleapis|\/api\//i.test(u)),[]);
+  assert.deepEqual(legacyApi,[]);
+  assert.ok(requests.every(op=>['login','activate','profile','data'].includes(op)));
   await context.close();
  }finally{await browser?.close();if(server){server.closeAllConnections();await new Promise(r=>server.close(r));}await lab.close();}
 });
