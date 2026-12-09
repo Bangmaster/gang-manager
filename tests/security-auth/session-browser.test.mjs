@@ -44,6 +44,7 @@ test('SECURE SESSION browser: real login screen, activation, trusted role, logou
      else if(op==='profile'&&exact(b,[])&&/^Bearer /.test(req.headers.authorization||''))result=await lab.sessionProfile(req.headers.authorization.slice(7));
      else if(op==='data'&&exact(b,['section'])&&/^Bearer /.test(req.headers.authorization||'')){dataSections.push(b.section);result=await lab.readSecureApp(req.headers.authorization.slice(7),{section:b.section});if(result.profile.role==='member')memberBearer=req.headers.authorization;dataResponses.push(result);if(holdData)await new Promise(r=>{releaseData=r;});}
      else if(op==='staff'&&(exact(b,['section'])||exact(b,['section','id']))&&/^Bearer /.test(req.headers.authorization||'')){result=await lab.readSecureStaff(req.headers.authorization.slice(7),b);staffResponses.push({section:b.section,result});}
+     else if(op==='outcome'&&/^Bearer /.test(req.headers.authorization||''))result=await lab.inspectSecureCommand(req.headers.authorization.slice(7),b);
      else throw Error('bad request');
      res.writeHead(200,{'content-type':'application/json','cache-control':'no-store'});res.end(JSON.stringify(result));return;
     }
@@ -125,6 +126,29 @@ test('SECURE SESSION browser: real login screen, activation, trusted role, logou
    }
    const r=await fetch(base+'/lab/session/data',{method:'POST',headers:{'content-type':'application/json',authorization:memberBearer},body:JSON.stringify({section:'report'})});assert.equal(r.status,403);
   });
+  await t.test('profile transport outage hides real views and online retry restores only verified session',async()=>{
+   const profile=base+'/lab/session/profile';
+   await page.route(profile,route=>route.fulfill({status:503,contentType:'application/json',body:'{}'}));
+   await page.evaluate(()=>window.dispatchEvent(new Event('focus')));
+   await page.getByRole('heading',{name:'Sesja wstrzymana'}).waitFor();
+   assert.equal(await page.locator('.gm-view').count(),0);
+   assert.equal(await page.getByRole('heading',{name:'Sesja zweryfikowana'}).count(),0);
+   assert.equal(await page.getByRole('button',{name:'ROZPISKA',exact:true}).count(),0);
+   await page.unroute(profile);
+   await page.evaluate(()=>window.dispatchEvent(new Event('online')));
+   await page.getByRole('heading',{name:'Sesja zweryfikowana'}).waitFor();
+   await page.getByRole('button',{name:'Karta Demo Card',exact:true}).waitFor();
+   assert.equal(dataResponses.at(-1).profile.membershipVersion,1);
+  });
+  await t.test('loopback outcome route is authenticated read-only; absent intent is unknown',async()=>{
+   const body={type:'confirm',requestId:'browser-outcome-0001',expectedRevision:1,roundId:'demo-round',roundVersion:1,memberId:1,value:true,eventEpoch:null};
+   const post=(path,input,authorization)=>fetch(base+'/lab/session/'+path,{method:'POST',headers:{'content-type':'application/json',...(authorization?{authorization}:{})},body:JSON.stringify(input)});
+   const r=await post('outcome',body,memberBearer);assert.equal(r.status,200);assert.deepEqual(await r.json(),{status:'unknown'});
+   assert.equal(r.headers.get('cache-control'),'no-store');
+   assert.equal((await post('outcome',body,null)).status,403);
+   assert.equal((await post('outcome',{...body,actorUid:'forged'},memberBearer)).status,403);
+   assert.equal((await post('command',body,memberBearer)).status,403);
+  });
   assert.equal(await page.getByText('fake admin',{exact:true}).count(),0);
   assert.equal(await page.evaluate(()=>document.documentElement.scrollWidth>innerWidth),false);
   await page.getByRole('button',{name:'Wyloguj'}).click();
@@ -198,7 +222,7 @@ test('SECURE SESSION browser: real login screen, activation, trusted role, logou
   });
   assert.deepEqual(external.filter(u=>/firebase|googleapis|\/api\//i.test(u)),[]);
   assert.deepEqual(legacyApi,[]);
-  assert.ok(requests.every(op=>['login','activate','profile','data','staff'].includes(op)));
+  assert.ok(requests.every(op=>['login','activate','profile','data','staff','outcome','command'].includes(op)));
   await context.close();
  }finally{await browser?.close();if(server){server.closeAllConnections();await new Promise(r=>server.close(r));}await lab.close();}
 });

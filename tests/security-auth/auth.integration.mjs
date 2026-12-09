@@ -498,19 +498,24 @@ test('API SHIELD 1.1 isolated upload lifecycle and video authorization',async t=
 });
 
 test('SECURE SESSION controller with real Firebase Auth emulator',async t=>{
- const lab=createAuthLab(),{auth,member}=lab.fixture;
+ const lab=createAuthLab(),{auth,member,account}=lab.fixture;
  const {initializeApp,deleteApp}=await import('firebase/app');
  const {initializeAuth,inMemoryPersistence,connectAuthEmulator,signInWithCustomToken,signOut}=await import('firebase/auth');
- const {createSessionController}=await import('../../src/security/sessionController.mjs');
+ const {createSessionController,SessionTransportUnavailable}=await import('../../src/security/sessionController.mjs');
  const app=initializeApp({projectId:PROJECT,apiKey:'demo-key',authDomain:PROJECT+'.firebaseapp.com'},'session-node-client');
  const ca=initializeAuth(app,{persistence:inMemoryPersistence});
  connectAuthEmulator(ca,'http://127.0.0.1:9099',{disableWarnings:true});
  const identity={signIn:token=>signInWithCustomToken(ca,token),signOut:()=>signOut(ca),current:async()=>ca.currentUser?{uid:ca.currentUser.uid,token:await ca.currentUser.getIdToken()}:null};
  const pw='synthetic session password 2026';
+ let profileUnavailable=false,profileOverride=null;
  const request=async(op,b,token)=>{
   if(op==='login')return {token:await lab.login(b.nick,b.password)};
   if(op==='activate')return lab.activate(b.nick,b.code,b.password);
-  if(op==='profile')return lab.sessionProfile(token);
+  if(op==='profile'){
+   if(profileUnavailable)throw new SessionTransportUnavailable();
+   const p=await lab.sessionProfile(token);
+   return profileOverride?profileOverride(p):p;
+  }
   throw Error('unknown');
  };
  const ctrl=createSessionController({identity,request});
@@ -528,9 +533,31 @@ test('SECURE SESSION controller with real Firebase Auth emulator',async t=>{
   });
   await t.test('verified uid and role from server, no credential in public UI state',async()=>{
    await ctrl.login('session demo',pw);
-   assert.deepEqual(ctrl.getSnapshot(),{status:'ready',user:{uid:invited.uid,login:'session demo',rola:'czlonek'},error:null});
+   assert.deepEqual(ctrl.getSnapshot(),{status:'ready',user:{uid:invited.uid,login:'session demo',rola:'czlonek',membershipVersion:1},error:null});
    assert.equal(ca.currentUser.uid,invited.uid);
    await ctrl.refresh();assert.equal(ctrl.getSnapshot().status,'ready');
+  });
+  await t.test('transient profile outage suspends without exposing user, retry restores exact verified scope',async()=>{
+   const before=ctrl.getSnapshot().user;
+   profileUnavailable=true;await ctrl.refresh();
+   assert.equal(ctrl.getSnapshot().status,'suspended');assert.equal(ctrl.getSnapshot().user,null);assert.equal(ca.currentUser.uid,invited.uid);
+   await ctrl.refresh();assert.equal(ctrl.getSnapshot().status,'suspended');
+   profileUnavailable=false;await ctrl.refresh();assert.deepEqual(ctrl.getSnapshot(),{status:'ready',user:before,error:null});
+  });
+  await t.test('malformed or changed membership version cannot restore suspended or ready session',async()=>{
+   // Isolate this lifecycle test group from the prior synthetic login attempt budget.
+   await account(invited.uid).update({attempts:0,windowStart:0});
+   profileOverride=p=>({...p,membershipVersion:p.membershipVersion+1});
+   await ctrl.refresh();assert.equal(ctrl.getSnapshot().status,'signed-out');assert.equal(ca.currentUser,null);
+   profileOverride=p=>{const {membershipVersion,...rest}=p;return rest;};
+   await ctrl.login('session demo',pw);assert.equal(ctrl.getSnapshot().status,'signed-out');assert.equal(ca.currentUser,null);
+   profileOverride=null;await ctrl.login('session demo',pw);assert.equal(ctrl.getSnapshot().status,'ready');
+  });
+  await t.test('logout while suspended clears session and later refresh cannot restore it',async()=>{
+   profileUnavailable=true;await ctrl.refresh();assert.equal(ctrl.getSnapshot().status,'suspended');
+   await ctrl.logout();assert.equal(ctrl.getSnapshot().status,'signed-out');assert.equal(ca.currentUser,null);
+   profileUnavailable=false;await ctrl.refresh();assert.equal(ctrl.getSnapshot().status,'signed-out');
+   await ctrl.login('session demo',pw);assert.equal(ctrl.getSnapshot().status,'ready');
   });
   await t.test('late profile response cannot reopen logged out UI',async()=>{
    let release,started;
@@ -1430,7 +1457,7 @@ test('SECURE CORE 1.0 canonical source, coherent transactions and scoped views',
    for(const [i,token] of tokens.entries()){
     const out=await lab.readSecureApp(token);
     assert.deepEqual(Object.keys(out.views).sort(),['collections','event']);
-    assert.equal(out.profile.uid,actors[i]);assert.equal(out.profile.role,['admin','deputy','member'][i]);
+    assert.equal(out.profile.uid,actors[i]);assert.equal(out.profile.role,['admin','deputy','member'][i]);assert.equal(out.profile.membershipVersion,1);
     assert.equal(out.profile.selfLegacyId,i===2?1:null);
     const round=await lab.readSecureApp(token,{section:'round'});
     assert.deepEqual(Object.keys(round.views).sort(),['collections','event','history','round']);

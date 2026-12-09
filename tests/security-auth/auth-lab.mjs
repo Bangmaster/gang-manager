@@ -641,7 +641,7 @@ export function createAuthLab({now=Date.now}={}){
    const binding=bindings[0],link=links[0];
    if(!link&&m.role==='member')reject('invalid-roster-link');
    if(link&&(!binding||binding.accountNick!==m.nick||binding.legacyId!==link.legacyId||!out.views.collections.czlonkowie.some(p=>p.id===link.legacyId&&p.nazwa===link.displayNick)))reject('invalid-roster-link');
-   return {...out,profile:{uid:actor.uid,login:m.nick,role:m.role,displayNick:link?.displayNick??m.nick,selfLegacyId:link?.legacyId??null}};
+   return {...out,profile:{uid:actor.uid,login:m.nick,role:m.role,membershipVersion:m.version,displayNick:link?.displayNick??m.nick,selfLegacyId:link?.legacyId??null}};
   });
  }
  // Narrow UI-only dispatcher for independent already-tested read projections.
@@ -661,7 +661,7 @@ export function createAuthLab({now=Date.now}={}){
   return db.runTransaction(async tx=>{
    const m=await requireActor(tx,actor);
    if(!['admin','deputy','member'].includes(m.role)||typeof m.nick!=='string'||!m.nick.trim())reject('forbidden');
-   return {uid:actor.uid,login:m.nick,role:m.role};
+   return {uid:actor.uid,login:m.nick,role:m.role,membershipVersion:m.version};
   });
  }
  async function authorize(idToken,role){

@@ -19,6 +19,15 @@ export default function SessionGate({controller,children}){
   }else await controller.login(nick,p);
  }
  if(s.status==='ready')return children(s.user,controller.logout);
+ if(s.status==='suspended')return <main style={{minHeight:'100dvh',boxSizing:'border-box',padding:20,display:'grid',placeItems:'center',background:'radial-gradient(ellipse at top,#20112d,#0a0a12)',color:'#fff',fontFamily:'Georgia,serif'}}>
+  <section style={{width:'100%',maxWidth:340,boxSizing:'border-box',padding:24,border:'1px solid #6b5224',borderRadius:16,background:'#100c18',display:'flex',flexDirection:'column',gap:12}}>
+   <h1 style={{color:'#ffd700',fontSize:25,textAlign:'center',margin:0,letterSpacing:3}}>⚔ FAMILY ⚔</h1>
+   <h2 style={{fontSize:18,margin:0}}>Sesja wstrzymana</h2>
+   <p role="status">{s.error}</p>
+   <button style={button} onClick={()=>void controller.refresh()}>Sprawdź połączenie</button>
+   <button style={{...button,background:'transparent',color:'#e4c378',border:'1px solid #6b5224'}} onClick={()=>void controller.logout()}>Wyloguj</button>
+  </section>
+ </main>;
  const waiting=s.status==='checking';
  return <main style={{minHeight:'100dvh',boxSizing:'border-box',padding:20,display:'grid',placeItems:'center',background:'radial-gradient(ellipse at top,#20112d,#0a0a12)',color:'#fff',fontFamily:'Georgia,serif'}}>
   <form onSubmit={submit} style={{width:'100%',maxWidth:340,boxSizing:'border-box',padding:24,border:'1px solid #6b5224',borderRadius:16,background:'#100c18',display:'flex',flexDirection:'column',gap:12}}>
