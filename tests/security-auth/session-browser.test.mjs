@@ -5,18 +5,22 @@ import {readFile} from 'node:fs/promises';
 import {resolve,extname} from 'node:path';
 import {chromium} from 'playwright';
 import {createAuthLab} from './auth-lab.mjs';
-test('SECURE SESSION browser: real login screen, activation, trusted role, logout and no legacy fallback',async()=>{
- const lab=createAuthLab(),{auth,member}=lab.fixture;
+test('SECURE SESSION browser: real login screen, activation, trusted role, logout and no legacy fallback',async t=>{
+ const lab=createAuthLab(),{auth,bootstrapOwner,stageSecureCore}=lab.fixture;
  const root=resolve('build'),pw='synthetic mobile passphrase 2026',requests=[];
  let browser,server;
  const exact=(b,keys)=>b&&typeof b==='object'&&!Array.isArray(b)&&Object.keys(b).length===keys.length&&keys.every(k=>Object.hasOwn(b,k)&&typeof b[k]==='string');
  try{
-  await member('browser-owner-fixture').set({active:true,role:'admin',version:1,nick:'browser owner'});
-  const custom=await auth.createCustomToken('browser-owner-fixture',{familyVersion:1});
+  const owner=await bootstrapOwner('browser owner');await lab.activate('browser owner',owner.code,pw);
+  const custom=await lab.login('browser owner',pw);
   const response=await fetch('http://127.0.0.1:9099/identitytoolkit.googleapis.com/v1/accounts:signInWithCustomToken?key=demo-key',{method:'POST',headers:{'content-type':'application/json'},body:JSON.stringify({token:custom,returnSecureToken:true})});
   assert.equal(response.status,200);
   const ownerToken=(await response.json()).idToken;
   const invitation=await lab.invite(ownerToken,'browser member','member');
+  const deputy=await lab.invite(ownerToken,'browser deputy','deputy');await lab.activate('browser deputy',deputy.code,pw);
+  const data={main:{czlonkowie:[{id:1,nazwa:'Browser Member',krag:2,kragEvent:3},{id:2,nazwa:'Browser Deputy'},{id:3,nazwa:'Browser Owner'}],talie:[{id:'d',numer:1,nazwa:'Demo Deck',karty:[{nazwa:'Demo Card',typ:'złota'}]}],posiadane:{'1_d_Demo Card':true},duplikaty:{'1_d_Demo Card':true}},event:{talieEvent:[{id:'e',numer:1,nazwa:'Demo Event',karty:[{nazwa:'Event Card',typ:'diamentowa'}]}],posiadaneEvent:{'1_e_Event Card':true},duplikatyEvent:{},eventEpoch:'demo'},historyDoc:null,bindings:[{uid:invitation.uid,legacyId:1,accountNick:'browser member'},{uid:deputy.uid,legacyId:2,accountNick:'browser deputy'},{uid:owner.uid,legacyId:3,accountNick:'browser owner'}]};
+  await stageSecureCore({data,expectedRevision:0});
+  let holdData=false,releaseData;
   server=createServer(async(req,res)=>{
    try{
     const path=new URL(req.url,'http://127.0.0.1').pathname;
@@ -28,6 +32,7 @@ test('SECURE SESSION browser: real login screen, activation, trusted role, logou
      if(op==='login'&&exact(b,['nick','password']))result={token:await lab.login(b.nick,b.password)};
      else if(op==='activate'&&exact(b,['nick','code','password']))result=await lab.activate(b.nick,b.code,b.password);
      else if(op==='profile'&&exact(b,[])&&/^Bearer /.test(req.headers.authorization||''))result=await lab.sessionProfile(req.headers.authorization.slice(7));
+     else if(op==='data'&&exact(b,[])&&/^Bearer /.test(req.headers.authorization||'')){result=await lab.readSecureApp(req.headers.authorization.slice(7));if(holdData)await new Promise(r=>{releaseData=r;});}
      else throw Error('bad request');
      res.writeHead(200,{'content-type':'application/json','cache-control':'no-store'});res.end(JSON.stringify(result));return;
     }
@@ -46,7 +51,7 @@ test('SECURE SESSION browser: real login screen, activation, trusted role, logou
    if(u.startsWith(base+'/')||u.startsWith('http://127.0.0.1:9099/'))return route.continue();
    external.push(u);return route.abort();
   });
-  await page.addInitScript(()=>{localStorage.setItem('gang_user',JSON.stringify({login:'fake admin',rola:'admin'}));});
+  await page.addInitScript(()=>{localStorage.setItem('gang_user',JSON.stringify({login:'fake admin',rola:'admin'}));localStorage.setItem('gang_historia_wymian','synthetic old history');});
   await page.goto(base);
   await page.getByRole('heading',{name:'Logowanie'}).waitFor();
   assert.equal(await page.getByRole('heading',{name:'Sesja zweryfikowana'}).count(),0);
@@ -64,6 +69,16 @@ test('SECURE SESSION browser: real login screen, activation, trusted role, logou
   await page.getByRole('button',{name:'Zaloguj się'}).click();
   await page.getByRole('heading',{name:'Sesja zweryfikowana'}).waitFor();
   await page.getByText('czlonek',{exact:true}).waitFor();
+  await t.test('actual DANE component after verified member login, event and no writes',async()=>{
+   const card=page.getByRole('button',{name:'Karta Demo Card',exact:true});await card.waitFor();
+   assert.equal(await card.getAttribute('aria-pressed'),'true');assert.equal(await card.getAttribute('aria-disabled'),'true');
+   assert.equal(await page.locator('.gm-dup').count(),0);assert.equal(await page.locator('.gm-deck-action').count(),0);
+   await page.getByRole('button',{name:'EVENT',exact:true}).click();await page.getByRole('button',{name:'Karta Event Card'}).waitFor();
+   assert.equal(await page.getByRole('button',{name:'Karta Event Card'}).getAttribute('aria-pressed'),'true');
+   await page.getByRole('button',{name:'Dane gangu',exact:true}).click();await card.waitFor();
+   assert.equal(await page.evaluate(()=>localStorage.getItem('gang_historia_wymian')),'synthetic old history');
+   assert.ok(requests.indexOf('data')>requests.indexOf('profile'));
+  });
   assert.equal(await page.getByText('fake admin',{exact:true}).count(),0);
   assert.equal(await page.evaluate(()=>document.documentElement.scrollWidth>innerWidth),false);
   await page.getByRole('button',{name:'Wyloguj'}).click();
@@ -78,6 +93,26 @@ test('SECURE SESSION browser: real login screen, activation, trusted role, logou
   await page.getByRole('alert').waitFor();
   assert.deepEqual(external.filter(u=>/firebase|googleapis|\/api\//i.test(u)),[]);
   assert.ok(requests.includes('profile'));
+  await t.test('staff roles keep verified role but controls remain read-only at mobile widths',async()=>{
+   for(const [nick,role,width] of [['browser deputy','zastepca',320],['browser owner','admin',430]]){
+    await page.setViewportSize({width,height:800});
+    await page.getByLabel('Nick',{exact:true}).fill(nick);await page.getByLabel('Hasło',{exact:true}).fill(pw);await page.getByRole('button',{name:'Zaloguj się'}).click();
+    await page.getByText(role,{exact:true}).waitFor();await page.getByRole('button',{name:'Karta Demo Card',exact:true}).waitFor();
+    assert.equal(await page.locator('.gm-dup').count(),0);assert.equal(await page.locator('.gm-deck-action').count(),0);
+    assert.equal(await page.evaluate(()=>document.documentElement.scrollWidth>innerWidth),false);
+    await page.getByRole('button',{name:'Wyloguj'}).click();await page.getByRole('heading',{name:'Logowanie'}).waitFor();
+    assert.equal(await page.locator('.gm-view').count(),0);
+   }
+  });
+  await t.test('late data response after logout cannot mount actual view',async()=>{
+   holdData=true;
+   await page.getByLabel('Nick',{exact:true}).fill('browser owner');await page.getByLabel('Hasło',{exact:true}).fill(pw);await page.getByRole('button',{name:'Zaloguj się'}).click();
+   await page.getByText('Pobieranie zabezpieczonych danych…').waitFor();
+   await new Promise((resolve,reject)=>{let n=0;const timer=setInterval(()=>{if(releaseData){clearInterval(timer);resolve();}else if(++n>200){clearInterval(timer);reject(Error('missing held response'));}},25);});
+   await page.getByRole('button',{name:'Wyloguj'}).click();await page.getByRole('heading',{name:'Logowanie'}).waitFor();holdData=false;releaseData();
+   assert.equal(await page.locator('.gm-view').count(),0);
+  });
+  assert.deepEqual(external.filter(u=>/firebase|googleapis|\\/api\\//i.test(u)),[]);
   await context.close();
  }finally{await browser?.close();if(server){server.closeAllConnections();await new Promise(r=>server.close(r));}await lab.close();}
 });

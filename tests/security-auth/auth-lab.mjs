@@ -577,6 +577,24 @@ export function createAuthLab({now=Date.now}={}){
    return readCoreViews(tx,db,m.role,views);
   });
  }
+ // Narrow authenticated startup DTO; explicit own roster binding, never infer from nick.
+ async function readSecureApp(idToken){
+  const actor=await identity(idToken);
+  return db.runTransaction(async tx=>{
+   const m=await requireActor(tx,actor);
+   if(typeof m.nick!=='string'||!m.nick.trim())reject('forbidden');
+   const out=await readCoreViews(tx,db,m.role,['collections','event']);
+   const manifest=(await tx.get(db.doc('labSecureCoreControl/current'))).data();
+   const bindingDoc=(await tx.get(db.doc('labSecureCoreSource/bindings'))).data();
+   if(!bindingDoc||bindingDoc.revision!==manifest.versions.bindings||!Array.isArray(bindingDoc.value?.bindings)||!Array.isArray(bindingDoc.value?.links))reject('core-unavailable');
+   const bindings=bindingDoc.value.bindings.filter(x=>x.uid===actor.uid),links=bindingDoc.value.links.filter(x=>x.uid===actor.uid);
+   if(bindings.length!==links.length||links.length>1)reject('core-unavailable');
+   const binding=bindings[0],link=links[0];
+   if(!link&&m.role==='member')reject('invalid-roster-link');
+   if(link&&(!binding||binding.accountNick!==m.nick||binding.legacyId!==link.legacyId||!out.views.collections.czlonkowie.some(p=>p.id===link.legacyId&&p.nazwa===link.displayNick)))reject('invalid-roster-link');
+   return {...out,profile:{uid:actor.uid,login:m.nick,role:m.role,displayNick:link?.displayNick??m.nick,selfLegacyId:link?.legacyId??null}};
+  });
+ }
  async function sessionProfile(idToken){
   const actor=await identity(idToken);
   return db.runTransaction(async tx=>{
@@ -592,7 +610,7 @@ export function createAuthLab({now=Date.now}={}){
    return {uid:actor.uid,role:m.role};
   });
  }
- return {invite,activate,login,revoke,authorize,reissue,recoverOwner,invalidateSessions,checkOperation,confirmExchange,reserveProvider,uploadCommand,sessionProfile,readCollectionCore,readExchangeCore,readBattleCore,readGangCore,readUtilityCore,readDiagnosticCore,readAccountStatus,readNotificationCore,readBackupCore,inspectBackupFile,readSecureCore,
+ return {invite,activate,login,revoke,authorize,reissue,recoverOwner,invalidateSessions,checkOperation,confirmExchange,reserveProvider,uploadCommand,sessionProfile,readCollectionCore,readExchangeCore,readBattleCore,readGangCore,readUtilityCore,readDiagnosticCore,readAccountStatus,readNotificationCore,readBackupCore,inspectBackupFile,readSecureCore,readSecureApp,
   // Test setup only; no route exposes these handles or the seeded admin.
   fixture:{db,auth,member,account,nickRef,bootstrapOwner,stageCollectionCore,stageExchangeCore,stageBattleCore,stageGangCore,stageUtilityCore,stageDiagnosticCore,stageNotificationCore,stageBackupCore,stageSecureCore},close:()=>deleteApp(app)};
 }
