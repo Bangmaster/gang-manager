@@ -48,6 +48,10 @@ test('SECURE SESSION browser: real login screen, activation, trusted role, logou
      else throw Error('bad request');
      res.writeHead(200,{'content-type':'application/json','cache-control':'no-store'});res.end(JSON.stringify(result));return;
     }
+    if(path==='/lab/journal-module.mjs'||path==='/lab/journal-test'){
+     res.writeHead(200,{'content-type':path.endsWith('.mjs')?'application/javascript':'text/html','cache-control':'no-store'});
+     res.end(path.endsWith('.mjs')?await readFile(resolve('src/security/browserJournal.mjs')):'<!doctype html><title>Journal lab only</title>');return;
+    }
     const p=resolve(root,'.'+(path==='/'?'/index.html':path));if(!p.startsWith(root+'/'))throw Error('path');
     const mime={'.html':'text/html','.js':'application/javascript','.css':'text/css','.json':'application/json'}[extname(p)]||'application/octet-stream';
     res.writeHead(200,{'content-type':mime});res.end(await readFile(p));
@@ -148,6 +152,81 @@ test('SECURE SESSION browser: real login screen, activation, trusted role, logou
    assert.equal((await post('outcome',body,null)).status,403);
    assert.equal((await post('outcome',{...body,actorUid:'forged'},memberBearer)).status,403);
    assert.equal((await post('command',body,memberBearer)).status,403);
+  });
+  const journalInput={type:'confirm',requestId:'journal-browser-0001',expectedRevision:1,roundId:'demo-round',roundVersion:1,memberId:1,value:false,eventEpoch:null};
+  const journalScope={uid:invitation.uid,login:'browser member',rola:'czlonek',membershipVersion:1};
+  await t.test('IndexedDB missing journal fails closed; explicit provisioning and atomic concurrent reservations',async()=>{
+   const a=await context.newPage(),b=await context.newPage();
+   try{
+    await Promise.all([a.goto(base+'/lab/journal-test'),b.goto(base+'/lab/journal-test')]);
+    const setup=async({user,input,provision})=>{
+     const {createBrowserJournal}=await import('/lab/journal-module.mjs');
+     const state={status:'ready',user};
+     const j=createBrowserJournal({controller:{getSnapshot:()=>state}});
+     if(provision){
+      let absent=false;try{await j.inspect(()=>{throw Error('unexpected network');});}catch(e){absent=e.message==='journal-unavailable';}
+      if(!absent)throw Error('missing journal did not fail closed');
+      await j.provision();
+      let invalid=false;try{await j.reserve({...input,token:'synthetic-invalid-field'});}catch(e){invalid=e.message==='invalid-command';}
+      if(!invalid)throw Error('unexpected field accepted');
+     }
+     return true;
+    };
+    await a.evaluate(setup,{user:journalScope,input:journalInput,provision:true});
+    const reserve=async({user,input})=>{
+     const {createBrowserJournal}=await import('/lab/journal-module.mjs'),state={status:'ready',user};
+     try{await createBrowserJournal({controller:{getSnapshot:()=>state}}).reserve(input);return 'reserved';}catch(e){return e.message;}
+    };
+    const results=await Promise.all([a.evaluate(reserve,{user:journalScope,input:journalInput}),b.evaluate(reserve,{user:journalScope,input:journalInput})]);
+    assert.deepEqual(results.sort(),['pending-exists','reserved']);
+    const recovered=await b.evaluate(async({user,input})=>{
+     const {createBrowserJournal}=await import('/lab/journal-module.mjs'),state={status:'ready',user};
+     let sent=null;const result=await createBrowserJournal({controller:{getSnapshot:()=>state}}).inspect(async x=>{sent=x;return {status:'unknown'};});
+     return {result,sent};
+    },{user:journalScope,input:journalInput});
+    assert.deepEqual(recovered,{result:{status:'unknown'},sent:journalInput});
+   }finally{await a.close();await b.close();}
+  });
+  await t.test('journal survives reload and explicit login; verified fixture only reads unresolved outcome',async()=>{
+   const n=requests.filter(x=>x==='outcome').length;
+   await page.reload();await page.getByRole('heading',{name:'Logowanie'}).waitFor();
+   assert.equal(await page.getByTestId('journal-status').count(),0);
+   await page.getByLabel('Nick',{exact:true}).fill('browser member');
+   await page.getByLabel('Hasło',{exact:true}).fill(pw);await page.getByRole('button',{name:'Zaloguj się'}).click();
+   await page.getByTestId('journal-status').filter({hasText:'Operacja nierozstrzygnięta'}).waitFor();
+   assert.ok(requests.filter(x=>x==='outcome').length>n);
+   const commandCount=requests.filter(x=>x==='command').length;
+   // Actual emulator transaction, test harness only: no-op leaves business data unchanged.
+   const before=await lab.readSecureCore(ownerToken,{views:['collections','event','round']});
+   const result=await lab.commandSecureCore(memberBearer.slice(7),journalInput);
+   assert.equal(result.status,'unchanged');
+   await page.evaluate(()=>window.dispatchEvent(new Event('focus')));
+   await page.getByTestId('journal-status').filter({hasText:'Serwer potwierdził brak zmiany'}).waitFor();
+   assert.equal(requests.filter(x=>x==='command').length,commandCount);
+   assert.deepEqual(await lab.readSecureCore(ownerToken,{views:['collections','event','round']}),before);
+   // No unlock/clear, even after confirmed historical outcome.
+   const status=await page.evaluate(async({user,input})=>{
+    const {createBrowserJournal}=await import('/lab/journal-module.mjs'),state={status:'ready',user};
+    try{await createBrowserJournal({controller:{getSnapshot:()=>state}}).reserve({...input,requestId:'journal-browser-0002'});return 'unexpected';}catch(e){return e.message;}
+   },{user:journalScope,input:journalInput});
+   assert.equal(status,'pending-exists');
+  });
+  await t.test('different account cannot see pending, changed scope quarantined, late inspection ignored',async()=>{
+   const results=await page.evaluate(async({user})=>{
+    const {createBrowserJournal}=await import('/lab/journal-module.mjs');
+    let state={status:'ready',user};const j=createBrowserJournal({controller:{getSnapshot:()=>state}});
+    const unexpected=()=>{throw Error('unexpected network');};
+    state={status:'ready',user:{...user,uid:'other-synthetic-user'}};
+    const other=await j.inspect(unexpected);
+    state={status:'ready',user:{...user,membershipVersion:user.membershipVersion+1}};
+    const changed=await j.inspect(unexpected);
+    state={status:'ready',user};
+    let entered,release;const start=new Promise(r=>{entered=r;}),hold=new Promise(r=>{release=r;});
+    const pending=j.inspect(async()=>{entered();await hold;return {status:'unknown'};}).catch(e=>e.message);
+    await start;state={status:'signed-out',user:null};release();
+    return {other,changed,late:await pending};
+   },{user:journalScope});
+   assert.deepEqual(results,{other:{status:'empty'},changed:{status:'quarantined'},late:'session-changed'});
   });
   assert.equal(await page.getByText('fake admin',{exact:true}).count(),0);
   assert.equal(await page.evaluate(()=>document.documentElement.scrollWidth>innerWidth),false);
