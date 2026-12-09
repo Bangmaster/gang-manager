@@ -325,7 +325,7 @@ test('DATABASE SHIELD isolated split-schema read policies',async t=>{
 });
 
 test('FAMILY API SHIELD authenticated request boundary and provider budgets',async t=>{
- let clock=Date.now();const lab=createAuthLab({now:()=>clock}),{db,auth,member}=lab.fixture;
+ let clock=Date.now();const lab=createAuthLab({now:()=>clock,onApiTransactionError:diagnostic=>console.info('API_TX_FAILURE',JSON.stringify(diagnostic))}),{db,auth,member}=lab.fixture;
  const {createApiShield,LAB_ORIGIN,BUDGETS,BUDGET_WINDOW}=await import('./api-shield.mjs');
  const uids={admin:'api-owner',deputy:'api-deputy',member:'api-member'};
  const tokens={},calls=[];
@@ -411,6 +411,14 @@ test('FAMILY API SHIELD authenticated request boundary and provider budgets',asy
  }finally{await lab.close();}
 });
 
+test('API SHIELD transaction error classification is allowlisted and does not expose raw details',async()=>{
+ const {classifyApiTransactionError}=await import('./auth-lab.mjs');
+ for(const [code,details,reason] of [[3,'Transaction is invalid or closed.','transaction-closed'],[3,'Transaction has expired.','transaction-expired'],[10,'Transaction lock timeout.','lock-timeout'],[3,'invalid synthetic private field','unclassified'],[3,'Transaction is invalid or closed. synthetic private suffix','unclassified'],[14,'synthetic private data','unavailable']]){
+  assert.deepEqual(classifyApiTransactionError({code,details}),{grpcCode:code,reason});
+ }
+ assert.deepEqual(classifyApiTransactionError({code:'private',details:'secret'}),{grpcCode:null,reason:'unclassified'});
+});
+
 test('API SHIELD lab diagnostics expose only fixed operation and numeric gRPC code',async()=>{
  const {createApiShield,LAB_ORIGIN}=await import('./api-shield.mjs');
  const observed=[];
@@ -433,7 +441,7 @@ test('API SHIELD lab diagnostics expose only fixed operation and numeric gRPC co
 
 test('API SHIELD 1.1 isolated upload lifecycle and video authorization',async t=>{
  let clock=1800000000000;
- const lab=createAuthLab({now:()=>clock}),{db,auth,member}=lab.fixture;
+ const lab=createAuthLab({now:()=>clock,onApiTransactionError:diagnostic=>console.info('API_TX_FAILURE',JSON.stringify(diagnostic))}),{db,auth,member}=lab.fixture;
  const {createApiShield,LAB_ORIGIN}=await import('./api-shield.mjs');
  const {CHUNK_BYTES,MAX_UPLOAD,UPLOAD_TTL}=await import('./upload-shield.mjs');
  const uids={admin:'upload-owner',deputy:'upload-deputy',member:'upload-member'};
@@ -459,14 +467,25 @@ test('API SHIELD 1.1 isolated upload lifecycle and video authorization',async t=
   });
   await t.test('concurrent init replay, one active session and opaque identity-bound handle',async()=>{
    const r=await Promise.all([up('admin',init()),up('admin',init())]);
+   // Capture authoritative synthetic state even when a caller fails. Do not retry.
+   const slots=await db.collection('labUploads').get();
+   const globalCount=(await db.doc('labApiBudget/global-upload').get()).data()?.count??0;
+   const actorCounts=(await db.collection('labApiBudget').get()).docs.filter(d=>d.id.startsWith('actor-upload-')).map(d=>d.data().count);
+   const persisted={slots:slots.size,globalCount,actorCounts};
+   console.info('API_UPLOAD_INIT_STATE',JSON.stringify(persisted));
    assert.ok(r.every(x=>x.status===200),statusSummary(r));assert.deepEqual(r[0].body,r[1].body);
+   assert.deepEqual(persisted,{slots:1,globalCount:1,actorCounts:[1]});
    handle=r[0].body.result.handle;
    assert.equal(r[0].body.result.state,'uploading');
    assert.equal((await up('admin',init('upload-request-0002'))).status,409);
    assert.equal((await up('admin',{...init(),fileSize:4})).status,409);
    assert.equal((await up('deputy',{action:'status',handle})).status,403);
-   dep=(await up('deputy',init('upload-deputy-0001',3))).body.result.handle;
+   const competing=await Promise.all([up('deputy',init('upload-deputy-0001',3)),up('deputy',init('upload-deputy-0002',3))]);
+   assert.deepEqual(competing.map(x=>x.status).sort((a,b)=>a-b),[200,409],statusSummary(competing));
+   dep=competing.find(x=>x.status===200).body.result.handle;
    assert.notEqual(dep,handle);
+   assert.equal((await db.doc('labApiBudget/global-upload').get()).data().count,2);
+   assert.deepEqual((await db.collection('labApiBudget').get()).docs.filter(d=>d.id.startsWith('actor-upload-')).map(d=>d.data().count),[1,1]);
    assert.equal((await up('deputy',{action:'cancel',handle})).status,403);
    assert.equal((await video('deputy',handle)).status,403);
    assert.equal((await video('admin',handle)).status,409);

@@ -44,7 +44,19 @@ export async function matches(p,stored){
  const hash=(await derive(p,stored.salt,64,{N:32768,r:8,p:3,maxmem:64*1024*1024})).toString('hex');
  return eq(hash,stored.hash);
 }
-export function createAuthLab({now=Date.now}={}){
+// Classify known emulator failure text without retaining or emitting any raw text.
+export function classifyApiTransactionError(error){
+ const grpcCode=Number.isInteger(error?.code)&&error.code>=1&&error.code<=16?error.code:null;
+ const matches=pattern=>[error?.details,error?.message].some(value=>typeof value==='string'&&pattern.test(value));
+ let reason='unclassified';
+ if(grpcCode===3&&matches(/^(?:3 INVALID_ARGUMENT: )?Transaction is invalid or closed\.?$/i))reason='transaction-closed';
+ else if(grpcCode===3&&matches(/^(?:3 INVALID_ARGUMENT: )?(?:The )?transaction has expired\.?$/i))reason='transaction-expired';
+ else if(grpcCode===10&&matches(/^(?:10 ABORTED: )?Transaction lock timeout\.?$/i))reason='lock-timeout';
+ else if(grpcCode===4)reason='deadline';
+ else if(grpcCode===14)reason='unavailable';
+ return {grpcCode,reason};
+}
+export function createAuthLab({now=Date.now,onApiTransactionError=()=>{}}={}){
  if(process.env.FIREBASE_AUTH_EMULATOR_HOST!=='127.0.0.1:9099'||process.env.FIRESTORE_EMULATOR_HOST!=='127.0.0.1:8080')reject('emulator-only');
  if(process.env.GCLOUD_PROJECT&&process.env.GCLOUD_PROJECT!==PROJECT)reject('emulator-only');
  if(process.env.FIREBASE_CONFIG){let cfg;try{cfg=JSON.parse(process.env.FIREBASE_CONFIG);}catch{reject('emulator-only');}if(cfg.projectId!==PROJECT)reject('emulator-only');}
@@ -228,11 +240,31 @@ export function createAuthLab({now=Date.now}={}){
 
  // One metadata-only session per actor. No real content or provider URI is persisted.
  const uploadRef=uid=>db.collection('labUploads').doc(digest(uid));
+ // Test-only transaction diagnostics. Does not retry or change an outcome.
+ async function runApiTransaction(operation,work){
+  let stage='begin',attempts=0;
+  try{
+   return await db.runTransaction(async tx=>{
+    attempts++;stage='begin';
+    const result=await work(tx,value=>{stage=value;});
+    stage='commit-or-release';
+    return result;
+   });
+  }catch(error){
+   const info=classifyApiTransactionError(error);
+   if(info.grpcCode!==null){
+    try{onApiTransactionError({operation,stage,attempts,...info});}catch{/* preserve original rejection */}
+   }
+   throw error;
+  }
+ }
  async function uploadCommand(idToken,body){
   const b=validateUpload(body),actor=await identity(idToken),ref=uploadRef(actor.uid),handle=randomUUID();
-  return db.runTransaction(async tx=>{
+  return runApiTransaction('upload-'+b.action,async(tx,mark)=>{
+   mark('membership-read');
    const m=await requireActor(tx,actor);
    if(!['admin','deputy'].includes(m.role))reject('forbidden');
+   mark('upload-read');
    const old=(await tx.get(ref)).data(),time=now();
    if(b.action==='init'){
     if(old&&old.version===actor.familyVersion&&old.expires>time&&old.state!=='cancelled'){
@@ -241,7 +273,11 @@ export function createAuthLab({now=Date.now}={}){
     }
     const global=db.collection('labApiBudget').doc('global-upload');
     const individual=db.collection('labApiBudget').doc('actor-upload-'+digest(actor.uid));
-    const g=(await tx.get(global)).data(),a=(await tx.get(individual)).data(),slot=Math.floor(time/BUDGET_WINDOW);
+    mark('global-budget-read');
+    const g=(await tx.get(global)).data();
+    mark('actor-budget-read');
+    const a=(await tx.get(individual)).data(),slot=Math.floor(time/BUDGET_WINDOW);
+    mark('validate-and-plan');
     const count=(d,max)=>{
      if(!d)return 0;
      if(!Number.isSafeInteger(d.slot)||!Number.isSafeInteger(d.count)||d.count<0||d.count>max||d.slot>slot)reject('internal-error');
@@ -250,9 +286,11 @@ export function createAuthLab({now=Date.now}={}){
     const gc=count(g,UPLOAD_BUDGET.global),ac=count(a,UPLOAD_BUDGET.actor);
     if(gc>=UPLOAD_BUDGET.global||ac>=UPLOAD_BUDGET.actor)reject('rate-limit');
     const next={uid:actor.uid,version:actor.familyVersion,handle,requestId:b.requestId,fileSize:b.fileSize,mimeType:b.mimeType,displayName:b.displayName,expires:time+UPLOAD_TTL,state:'uploading',offset:0,hashes:[]};
+    mark('write-plan');
     tx.set(global,{slot,count:gc+1});tx.set(individual,{slot,count:ac+1});tx.set(ref,next);
     return uploadView(next);
    }
+   mark('validate-and-plan');
    const s=requireUpload(old,actor,b.handle,time);
    if(b.action==='status')return uploadView(s);
    if(b.action==='cancel'){
@@ -276,15 +314,21 @@ export function createAuthLab({now=Date.now}={}){
   const actor=await identity(idToken),limits=BUDGETS[kind];
   const global=db.collection('labApiBudget').doc('global-'+kind);
   const individual=db.collection('labApiBudget').doc('actor-'+kind+'-'+digest(actor.uid));
-  return db.runTransaction(async tx=>{
+  return runApiTransaction('provider-'+kind,async(tx,mark)=>{
+   mark('membership-read');
    const m=await requireActor(tx,actor);
    if(!['admin','deputy'].includes(m.role))reject('forbidden');
-   const g=(await tx.get(global)).data(),a=(await tx.get(individual)).data(),time=now(),slot=Math.floor(time/BUDGET_WINDOW);
+   mark('global-budget-read');
+   const g=(await tx.get(global)).data();
+   mark('actor-budget-read');
+   const a=(await tx.get(individual)).data(),time=now(),slot=Math.floor(time/BUDGET_WINDOW);
    if(uploadHandle!==undefined){
+    mark('upload-read');
     if(kind!=='gemini')reject('invalid-command');
     const s=requireUpload((await tx.get(uploadRef(actor.uid))).data(),actor,uploadHandle,time);
     if(s.state!=='ready'||s.offset!==s.fileSize)reject('upload-conflict');
    }
+   mark('validate-and-plan');
    function count(old,max){
     if(!old)return 0;
     if(!Number.isSafeInteger(old.slot)||!Number.isSafeInteger(old.count)||old.count<0||old.count>max||old.slot>slot)reject('internal-error');
@@ -292,6 +336,7 @@ export function createAuthLab({now=Date.now}={}){
    }
    const gc=count(g,limits.global),ac=count(a,limits.actor);
    if(gc>=limits.global||ac>=limits.actor)reject('rate-limit');
+   mark('write-plan');
    tx.set(global,{slot,count:gc+1});
    tx.set(individual,{slot,count:ac+1});
    return {uid:actor.uid,role:m.role};

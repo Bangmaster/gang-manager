@@ -18,4 +18,11 @@ jobs:
         with:
           node-version: '24'
       - run: npm install --ignore-scripts --no-package-lock --no-audit --no-fund
-      - run: npx --yes firebase-tools@13.35.1 emulators:exec --project demo-family-auth --only auth,firestore --config tests/security-auth/firebase.json "node --test tests/security-auth/auth.integration.mjs"
+        id: deps
+      - name: Record actual SDK dependency versions
+        run: npm ls firebase-admin @google-cloud/firestore google-gax retry-request @grpc/grpc-js --all
+      - name: Isolated API SHIELD upload reproduction (fresh emulators)
+        run: npx --yes firebase-tools@13.35.1 emulators:exec --project demo-family-auth --only auth,firestore --config tests/security-auth/firebase.json "node --test --test-name-pattern='API SHIELD 1.1 isolated upload lifecycle' tests/security-auth/auth.integration.mjs"
+      - name: Full AUTH regression (fresh emulators, even if isolated reproduction failed)
+        if: ${{ !cancelled() && steps.deps.outcome == 'success' }}
+        run: npx --yes firebase-tools@13.35.1 emulators:exec --project demo-family-auth --only auth,firestore --config tests/security-auth/firebase.json "node --test tests/security-auth/auth.integration.mjs"
