@@ -228,6 +228,108 @@ test('SECURE SESSION browser: real login screen, activation, trusted role, logou
    },{user:journalScope});
    assert.deepEqual(results,{other:{status:'empty'},changed:{status:'quarantined'},late:'session-changed'});
   });
+  await t.test('1.5C journal release: proof matrix, old records and missing storage fail closed',async()=>{
+   const p=await context.newPage();
+   try{
+    await p.goto(base+'/lab/journal-test');
+    const result=await p.evaluate(async({user,baseInput})=>{
+     const {createBrowserJournal}=await import('/lab/journal-module.mjs');
+     const state=Object.freeze({status:'ready',user:Object.freeze(user)}),controller={getSnapshot:()=>state,subscribe:()=>()=>{}};
+     const input={...baseInput,requestId:'F_'+'A'.repeat(22)+'_1_'+'B'.repeat(43)};
+     const name='journal-release-matrix',j=createBrowserJournal({controller,name,releaseLab:true});
+     const old=createBrowserJournal({controller,name});
+     const out={status:'committed',requestId:input.requestId,releaseConfirmed:true,slotState:'empty',nextIntentPossible:true,outcomeRevision:input.expectedRevision+1,snapshot:{revision:input.expectedRevision+1,views:{collections:{},event:null,round:{},history:{},battles:{}}}};
+     let calls=0;
+     const attempt=async response=>{try{return await j.reconcileRelease(async(body,s)=>{calls++;if(s!==state||JSON.stringify(body.input)!==JSON.stringify(input)||body.requestId!==input.requestId)throw Error('wrong-binding');return response;});}catch(e){return e.message;}};
+     const absent=await attempt(out);await j.provision();const empty=await attempt(out);
+     await old.reserve(baseInput);const legacy=await attempt(out);
+     // No destructive cleanup of the legacy journal; independent synthetic UID.
+     const nextUser={...user,uid:user.uid+'-v2'},nextState=Object.freeze({status:'ready',user:Object.freeze(nextUser)});
+     const v2=createBrowserJournal({controller:{getSnapshot:()=>nextState,subscribe:()=>()=>{}},name,releaseLab:true});
+     await v2.reserve(input);
+     const read=async response=>{try{return await v2.reconcileRelease(async(body,s)=>{calls++;if(s!==nextState||JSON.stringify(body.input)!==JSON.stringify(input)||body.requestId!==input.requestId)throw Error('wrong-binding');return response;});}catch(e){return e.message;}};
+     const retained=async()=>{try{await v2.reserve(input);return false;}catch(e){return e.message==='pending-exists';}};
+     const blocked=[];
+     const {outcomeRevision,...noRev}=out;
+     for(const response of [
+      {...noRev,status:'unknown',releaseConfirmed:false,nextIntentPossible:false,snapshot:null},
+      {...noRev,status:'retired',releaseConfirmed:false,nextIntentPossible:false,snapshot:null},
+      {...out,releaseConfirmed:false,slotState:'same',nextIntentPossible:false,snapshot:null},
+      {...out,slotState:'other',nextIntentPossible:false,snapshot:null},
+      {...out,requestId:input.requestId+'x'},
+      {...out,snapshot:{...out.snapshot,revision:input.expectedRevision}},
+      {...out,snapshot:{...out.snapshot,views:{collections:{}}}},
+      {...out,outcomeRevision:input.expectedRevision},
+      {...noRev},
+      {...out,extra:true}
+     ])blocked.push([await read(response),await retained()]);
+     const success=await read(out),again=await read(out);
+     // Cancellation and unchanged have distinct terminal revision rules.
+     await v2.reserve(input);const cancelled=await read({...noRev,status:'cancelled',snapshot:{...out.snapshot,revision:input.expectedRevision}});
+     await v2.reserve(input);const unchanged=await read({...out,status:'unchanged',outcomeRevision:input.expectedRevision,snapshot:{...out.snapshot,revision:input.expectedRevision}});
+     return {absent,empty,legacy,oldRelease:typeof old.reconcileRelease,blocked,success,again,cancelled,unchanged,calls,oldStill:(await old.inspect(async()=>({status:'unknown'}))).status};
+    },{user:journalScope,baseInput:journalInput});
+    assert.equal(result.absent,'journal-unavailable');assert.deepEqual(result.empty,{status:'empty-blocked'});assert.deepEqual(result.legacy,{status:'legacy-blocked'});assert.equal(result.oldRelease,'undefined');assert.equal(result.oldStill,'unknown');
+    assert.deepEqual(result.blocked.slice(0,4),Array.from({length:4},()=>[{status:'blocked'},true]));
+    assert.deepEqual(result.blocked.slice(4),Array.from({length:6},()=>['proof-invalid',true]));
+    assert.equal(result.success.status,'released');assert.equal(result.success.revision,2);assert.deepEqual(result.again,{status:'empty-blocked'});assert.equal(result.cancelled.revision,1);assert.equal(result.unchanged.revision,1);assert.equal(result.calls,13);
+   }finally{await p.close();}
+  });
+  await t.test('1.5C journal release: stale proof cannot erase identical replacement in another tab',async()=>{
+   const a=await context.newPage(),b=await context.newPage();
+   try{
+    await Promise.all([a.goto(base+'/lab/journal-test'),b.goto(base+'/lab/journal-test')]);
+    const setup=async({user,baseInput})=>{
+     const {createBrowserJournal}=await import('/lab/journal-module.mjs');
+     const state=Object.freeze({status:'ready',user:Object.freeze(user)});
+     const j=createBrowserJournal({controller:{getSnapshot:()=>state,subscribe:()=>()=>{}},name:'journal-release-aba',releaseLab:true});
+     const input={...baseInput,requestId:'F_'+'C'.repeat(22)+'_2_'+'D'.repeat(43)};
+     const proof={status:'cancelled',requestId:input.requestId,releaseConfirmed:true,slotState:'empty',nextIntentPossible:true,snapshot:{revision:1,views:{collections:{},event:null,round:{},history:{},battles:{}}}};
+     window.releaseFixture={j,input,proof};
+    };
+    await Promise.all([a.evaluate(setup,{user:journalScope,baseInput:journalInput}),b.evaluate(setup,{user:journalScope,baseInput:journalInput})]);
+    await a.evaluate(async()=>{const {j,input}=window.releaseFixture;await j.provision();await j.reserve(input);});
+    await a.evaluate(()=>{const {j,proof}=window.releaseFixture;window.delayed=j.reconcileRelease(async()=>{window.entered=true;await new Promise(r=>window.deliver=r);return proof;}).catch(e=>e.message);});
+    await a.waitForFunction(()=>window.entered===true);
+    const second=await b.evaluate(async()=>{const {j,input,proof}=window.releaseFixture;const first=await j.reconcileRelease(async()=>proof);await j.reserve(input);return first;});
+    assert.equal(second.status,'released');
+    const stale=await a.evaluate(async()=>{window.deliver();return window.delayed;});
+    assert.equal(stale,'journal-changed');
+    const remaining=await b.evaluate(async()=>{const {j,input}=window.releaseFixture;try{await j.reserve(input);return 'lost';}catch(e){return e.message;}});
+    assert.equal(remaining,'pending-exists');
+   }finally{await a.close();await b.close();}
+  });
+  await t.test('1.5C journal release: changed scope, stale session and corrupt record preserve lock',async()=>{
+   const p=await context.newPage();
+   try{
+    await p.goto(base+'/lab/journal-test');
+    const result=await p.evaluate(async({user,baseInput})=>{
+     const {createBrowserJournal}=await import('/lab/journal-module.mjs');
+     const original=Object.freeze({status:'ready',user:Object.freeze(user)});let state=original;
+     const listeners=new Set(),controller={getSnapshot:()=>state,subscribe:fn=>{listeners.add(fn);return()=>listeners.delete(fn);}};
+     const set=s=>{state=s;for(const fn of listeners)fn();};
+     const name='journal-release-session',j=createBrowserJournal({controller,name,releaseLab:true});
+     const input={...baseInput,requestId:'F_'+'E'.repeat(22)+'_3_'+'F'.repeat(43)};
+     const proof={status:'cancelled',requestId:input.requestId,releaseConfirmed:true,slotState:'empty',nextIntentPossible:true,snapshot:{revision:1,views:{collections:{},event:null,round:{},history:{},battles:{}}}};
+     await j.provision();await j.reserve(input);
+     let calls=0;const cb=async()=>{calls++;return proof;};
+     set({status:'ready',user:{...user,membershipVersion:user.membershipVersion+1}});const changed=await j.reconcileRelease(cb);
+     set({status:'ready',user:{...user,uid:'other-release-user'}});const other=await j.reconcileRelease(cb);
+     set(original);
+     let entered,deliver;const start=new Promise(r=>entered=r),hold=new Promise(r=>deliver=r);
+     const delayed=j.reconcileRelease(async()=>{entered();await hold;return proof;}).catch(e=>e.message);
+     await start;set({status:'signed-out',user:null});set(Object.freeze({status:'ready',user:Object.freeze({...user})}));deliver();
+     const stale=await delayed;
+     let retained;try{await j.reserve(input);retained=false;}catch(e){retained=e.message==='pending-exists';}
+     // Synthetic corruption of the record schema, never an application cleanup.
+     const db=await new Promise((resolve,reject)=>{const r=indexedDB.open(name,1);r.onsuccess=()=>resolve(r.result);r.onerror=()=>reject(r.error);});
+     await new Promise((resolve,reject)=>{const tx=db.transaction('pending','readwrite');tx.objectStore('pending').put({uid:user.uid,actor:user,intent:input,recordVersion:2,nonce:'bad'});tx.oncomplete=resolve;tx.onabort=()=>reject(tx.error);});db.close();
+     const corrupt=await j.reconcileRelease(cb).catch(e=>e.message);
+     return {changed,other,stale,retained,corrupt,calls,listeners:listeners.size};
+    },{user:journalScope,baseInput:journalInput});
+    assert.deepEqual(result,{changed:{status:'quarantined'},other:{status:'empty-blocked'},stale:'session-changed',retained:true,corrupt:'journal-corrupt',calls:0,listeners:0});
+   }finally{await p.close();}
+  });
   assert.equal(await page.getByText('fake admin',{exact:true}).count(),0);
   assert.equal(await page.evaluate(()=>document.documentElement.scrollWidth>innerWidth),false);
   await page.getByRole('button',{name:'Wyloguj'}).click();
