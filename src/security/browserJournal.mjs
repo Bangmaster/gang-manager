@@ -31,8 +31,8 @@ function fencedId(x){
 }
 function newNonce(){
  const bytes=new Uint8Array(16);
- if(!globalThis.crypto?.getRandomValues)fail('journal-unavailable');
- globalThis.crypto.getRandomValues(bytes);
+ if(typeof window==='undefined'||typeof window.crypto?.getRandomValues!=='function')fail('journal-unavailable');
+ window.crypto.getRandomValues(bytes);
  return Array.from(bytes,b=>b.toString(16).padStart(2,'0')).join('');
 }
 function readRecord(record,uid){
