@@ -1455,3 +1455,115 @@ test('SECURE CORE 1.0 canonical source, coherent transactions and scoped views',
   });
  }finally{await lab.close();}
 });
+
+test('SECURE COMMANDS 1.0 canonical confirmation and card writes',async t=>{
+ const lab=createAuthLab(),{db,auth,member,stageSecureCore}=lab.fixture;
+ const ctl=db.doc('labSecureCoreControl/current');
+ const actors=['cmd-owner','cmd-deputy','cmd-member'],tokens=[];
+ const roster=[{id:1,nazwa:'Command Member'},{id:2,nazwa:'Command Receiver'},{id:3,nazwa:'Command Deputy'}];
+ const main={czlonkowie:roster,talie:[{id:'d',numer:1,nazwa:'Deck',karty:[{nazwa:'Gold',typ:'złota'},{nazwa:'Other',typ:'złota'}]}],posiadane:{'1_d_Gold':true,'3_d_Other':true},duplikaty:{'1_d_Gold':true,'3_d_Other':true},aktywnaWymiana:{idRozpiski:'command-round',wersjaRozpiski:1,data:'2026-12-01',typWymiany:'złote',wymiany:[{od:'Command Member',do:'Command Receiver',talia:'Deck',karta:'Gold'},{od:'Command Deputy',do:'Command Receiver',talia:'Deck',karta:'Other'}],potwierdzone:{}},walki:[{id:'keep',gracze:[]}]};
+ const event={talieEvent:[{id:'e',numer:1,nazwa:'Event',karty:[{nazwa:'Diamond',typ:'diamentowa'}]}],posiadaneEvent:{'1_e_Diamond':true},duplikatyEvent:{},eventEpoch:'command-epoch'};
+ const data={main,event,historyDoc:null,bindings:[{uid:actors[1],legacyId:3,accountNick:'command deputy'},{uid:actors[2],legacyId:1,accountNick:'command member'}]};
+ const revision=async()=>((await ctl.get()).data()).revision;
+ const views=()=>lab.readSecureCore(tokens[0],{views:['collections','event','round','roundAudit','battles']});
+ const command=(token,input)=>lab.commandSecureCore(token,input);
+ const id=n=>'command-request-'+String(n).padStart(4,'0');
+ let base;
+ const confirm=(n,rev,memberId=1,value=true,extra={})=>({type:'confirm',requestId:id(n),expectedRevision:rev,roundId:'command-round',roundVersion:1,memberId,value,eventEpoch:null,...extra});
+ const card=(n,rev,extra={})=>({type:'card',requestId:id(n),expectedRevision:rev,collection:'main',memberId:2,deckId:'d',cardName:'Gold',field:'owned',value:true,eventEpoch:null,...extra});
+ const count=async(name)=>(await db.collection(name).get()).size;
+ try{
+  for(const [i,role] of ['admin','deputy','member'].entries()){
+   await member(actors[i]).set({active:true,role,version:1,nick:['command owner','command deputy','command member'][i],revoked:false});
+   tokens.push(await exchange(await auth.createCustomToken(actors[i],{familyVersion:1})));
+  }
+  base=(await stageSecureCore({data,expectedRevision:(await ctl.get()).data()?.revision??0})).revision;
+  await t.test('reject wrong identity, unknown payload, stale snapshot and direct writes',async()=>{
+   await assert.rejects(command(tokens[2],confirm(1,base,3)),/forbidden/);
+   await assert.rejects(command(tokens[2],card(2,base)),/forbidden/);
+   await assert.rejects(command(tokens[0],{...confirm(3,base),kto:'fake'}),/invalid-command/);
+   await assert.rejects(command(tokens[2],confirm(4,base,1,true,{roundVersion:0})),/stale-round/);
+   await assert.rejects(command(tokens[2],confirm(5,base-1)),/stale-core/);
+   assert.equal(await revision(),base);
+   for(const token of tokens)for(const path of ['labSecureCoreSource/round','labSecureCoreView/round','labCoreCommandLedger/demo','labCoreCommandAudit/demo','labCoreBackupIntents/demo']){
+    assert.equal(await request(path,token),403);assert.equal(await request(path,token,'PATCH'),403);
+   }
+  });
+  let first;
+  await t.test('self confirmation atomically records recipient ownership, audit, intent and retry',async()=>{
+   const before=[await count('labCoreCommandAudit'),await count('labCoreBackupIntents'),await count('labCoreCommandLedger')];
+   first=confirm(6,base);
+   const result=await command(tokens[2],first);
+   assert.deepEqual(result,{status:'committed',revision:base+1,replayed:false});
+   const v=(await views()).views;
+   assert.equal(v.round.active.potwierdzone['Command Member'],true);
+   assert.equal(v.collections.posiadane['2_d_Gold'],true);
+   assert.equal(v.collections.duplikaty['1_d_Gold'],true);
+   assert.deepEqual(v.battles.walki,main.walki);
+   assert.ok(Object.values(v.roundAudit.audit.logiPotwierdzen).some(x=>x.kto==='command member'&&x.po===true));
+   assert.deepEqual(await command(tokens[2],first),{...result,replayed:true});
+   assert.deepEqual([await count('labCoreCommandAudit'),await count('labCoreBackupIntents'),await count('labCoreCommandLedger')],before.map(x=>x+1));
+   await assert.rejects(command(tokens[2],{...first,value:false}),/command-conflict/);
+  });
+  await t.test('undo preserves received cards; delayed replay cannot re-confirm',async()=>{
+   const rev=await revision(),result=await command(tokens[2],confirm(7,rev,1,false));
+   assert.equal(result.status,'committed');
+   assert.equal((await views()).views.round.active.potwierdzone['Command Member'],false);
+   assert.equal((await views()).views.collections.posiadane['2_d_Gold'],true);
+   assert.equal((await command(tokens[2],first)).replayed,true);
+   assert.equal((await views()).views.round.active.potwierdzone['Command Member'],false);
+   const n=await count('labCoreCommandAudit'),r=await revision();
+   assert.deepEqual(await command(tokens[2],confirm(8,r,1,false)),{status:'unchanged',revision:r,replayed:false});
+   assert.equal(await count('labCoreCommandAudit'),n);
+  });
+  await t.test('simultaneous commands reject stale revision, explicit rebase retains both',async()=>{
+   const r=await revision(),inputs=[confirm(9,r,1,true),confirm(10,r,3,true)];
+   const result=await Promise.allSettled([command(tokens[2],inputs[0]),command(tokens[1],inputs[1])]);
+   assert.equal(result.filter(x=>x.status==='fulfilled').length,1);
+   const lost=result.findIndex(x=>x.status==='rejected');
+   assert.match(result[lost].reason.message,/stale-core/);
+   await command(lost===0?tokens[2]:tokens[1],{...inputs[lost],expectedRevision:await revision()});
+   const v=(await views()).views;
+   assert.equal(v.round.active.potwierdzone['Command Member'],true);assert.equal(v.round.active.potwierdzone['Command Deputy'],true);
+   assert.equal(v.collections.posiadane['2_d_Gold'],true);assert.equal(v.collections.posiadane['2_d_Other'],true);
+  });
+  await t.test('staff card edits validate target and atomically maintain duplicate invariant',async()=>{
+   let r=await revision();
+   await assert.rejects(command(tokens[1],card(11,r,{cardName:'Missing'})),/unknown-card/);
+   await assert.rejects(command(tokens[1],card(12,r,{memberId:3,field:'duplicate',value:true})),/duplicate-without-card/);
+   await command(tokens[1],card(13,r,{field:'duplicate'}));r=await revision();
+   await command(tokens[0],card(14,r,{value:null}));
+   let v=(await views()).views;
+   assert.equal(Object.hasOwn(v.collections.posiadane,'2_d_Gold'),false);
+   assert.equal(Object.hasOwn(v.collections.duplikaty,'2_d_Gold'),false);
+   await command(tokens[1],card(15,await revision(),{value:false}));
+   v=(await views()).views;assert.equal(v.collections.posiadane['2_d_Gold'],false);
+   assert.equal(v.collections.posiadane['2_d_Other'],true);
+  });
+  await t.test('event epoch fence and atomic event confirmation; no ordinary card change',async()=>{
+   let r=await revision();
+   await assert.rejects(command(tokens[1],card(16,r,{collection:'event',deckId:'e',cardName:'Diamond',eventEpoch:'old'})),/stale-event/);
+   await command(tokens[1],card(17,r,{collection:'event',deckId:'e',cardName:'Diamond',eventEpoch:'command-epoch'}));
+   const {reconstructCore,DOMAINS}=await import('./secure-core.mjs');
+   const sources=Object.fromEntries(await Promise.all(DOMAINS.map(async d=>[d,(await db.doc('labSecureCoreSource/'+d).get()).data().value])));
+   const current=reconstructCore(sources),next={...current,main:{...current.main,aktywnaWymiana:{idRozpiski:'event-round',wersjaRozpiski:2,data:'2026-12-02',typWymiany:'event',wymiany:[{od:'Command Member',do:'Command Deputy',talia:'Event',karta:'Diamond'}],potwierdzone:{}}}};
+   r=(await stageSecureCore({data:next,expectedRevision:await revision()})).revision;
+   const opts={roundId:'event-round',roundVersion:2,eventEpoch:'command-epoch'};
+   await assert.rejects(command(tokens[2],confirm(18,r,1,true,{...opts,eventEpoch:'old'})),/stale-event/);
+   const before=(await views()).views.collections;
+   await command(tokens[2],confirm(19,r,1,true,opts));
+   const v=(await views()).views;assert.equal(v.event.posiadaneEvent['3_e_Diamond'],true);assert.deepEqual(v.collections,before);
+  });
+  await t.test('unresolvable recipient blocks whole transaction; revoked token cannot replay',async()=>{
+   const {reconstructCore,DOMAINS}=await import('./secure-core.mjs');
+   const sources=Object.fromEntries(await Promise.all(DOMAINS.map(async d=>[d,(await db.doc('labSecureCoreSource/'+d).get()).data().value])));
+   const current=reconstructCore(sources),next={...current,main:{...current.main,aktywnaWymiana:{...main.aktywnaWymiana,idRozpiski:'bad-round',wymiany:[{...main.aktywnaWymiana.wymiany[0],do:'Unknown'}]}}};
+   const r=(await stageSecureCore({data:next,expectedRevision:await revision()})).revision;
+   const before=await views(),n=await count('labCoreCommandLedger');
+   await assert.rejects(command(tokens[2],confirm(20,r,1,true,{roundId:'bad-round'})),/recipient-review/);
+   assert.deepEqual(await views(),before);assert.equal(await count('labCoreCommandLedger'),n);
+   await member(actors[2]).update({active:false,revoked:true,version:2});
+   await assert.rejects(command(tokens[2],first),/forbidden/);
+  });
+ }finally{await lab.close();}
+});
