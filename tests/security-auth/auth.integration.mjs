@@ -362,10 +362,11 @@ test('FAMILY API SHIELD authenticated request boundary and provider budgets',asy
   await t.test('concurrent per-user and shared quota reservation, reset next window',async()=>{
    const go=role=>dispatch(make(role,'/api/gemini',{prompt:'demo'}));
    const a=await Promise.all(Array.from({length:10},()=>go('admin')));
-   assert.equal(a.filter(r=>r.status===200).length,BUDGETS.gemini.actor);
-   assert.equal(a.filter(r=>r.status===429).length,2);
+   const statusSummary=rows=>JSON.stringify(rows.map(r=>({status:r.status,error:r.body?.error??null})));
+   assert.equal(a.filter(r=>r.status===200).length,BUDGETS.gemini.actor,statusSummary(a));
+   assert.equal(a.filter(r=>r.status===429).length,2,statusSummary(a));
    const b=await Promise.all(Array.from({length:5},()=>go('deputy')));
-   assert.equal(b.filter(r=>r.status===200).length,BUDGETS.gemini.global-BUDGETS.gemini.actor-1);
+   assert.equal(b.filter(r=>r.status===200).length,BUDGETS.gemini.global-BUDGETS.gemini.actor-1,statusSummary(b));
    assert.equal(calls.filter(x=>x.kind==='gemini').length,BUDGETS.gemini.global);
    assert.equal(await request('labApiBudget/global-gemini',tokens.admin),403);
    assert.equal(await request('labApiBudget/global-gemini',tokens.deputy,'PATCH'),403);

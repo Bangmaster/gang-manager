@@ -10,7 +10,7 @@ test("Empty season and unknown outcomes have no percentage",()=>{assert.equal(st
 test("Actual rank changes use the player's recorded battle ranks",()=>{assert.equal(pozycjeWspolnychWalk({historiaPozyc:[{walkaId:"a",pozycja:4},{walkaId:"b",pozycja:1}]}),3);assert.equal(pozycjeWspolnychWalk({historiaPozyc:[{walkaId:"a",pozycja:4}]}),null);});
 
 test("Season aggregate uses actual chronological levels and record holder",async()=>{
- const source=await readFile(new URL("../src/WalkiView.js",import.meta.url),"utf8");
+ const source=await readFile(new URL("../src/WalkiViewContent.js",import.meta.url),"utf8");
  const quality=await readFile(new URL("../src/walkiQuality.js",import.meta.url),"utf8");
  const qualityModule=await import("data:text/javascript;base64,"+Buffer.from(quality).toString("base64"));
  const start=source.indexOf("function obliczPodsumowanieSezonu("),end=source.indexOf("function GraczRaport(",start);
