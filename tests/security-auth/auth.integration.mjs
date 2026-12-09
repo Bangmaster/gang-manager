@@ -2100,8 +2100,8 @@ test('BROWSER RECONCILIATION 1.5B server proof, actual emulator',async t=>{
    blocked(await proof(null),'empty','empty');
    first=await make(false);
    const p=await proof(first);blocked(p,'unknown','empty');assert.equal(p.releaseConfirmed,false);
-   await assert.rejects(lab.readSecureServerProof(token,{requestId:first.requestId,input:null,views:['roundAudit']}),/invalid-command/);
-   await assert.rejects(byId('legacy-proof-00000001'),/invalid-command/);
+   assert.throws(()=>lab.readSecureServerProof(token,{requestId:first.requestId,input:null,views:['roundAudit']}),/invalid-command/);
+   assert.throws(()=>byId('legacy-proof-00000001'),/invalid-command/);
    await assert.rejects(proof({...first,value:true}),/command-conflict/);
    await assert.rejects(proof(first,otherToken),/fence-generation/);
    await assert.rejects(proof(first,'invalid-token'),/unauthenticated/);
