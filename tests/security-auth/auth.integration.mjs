@@ -1616,6 +1616,86 @@ test('SECURE COMMANDS 1.0 canonical confirmation and card writes',async t=>{
    await command(tokens[2],confirm(19,r,1,true,opts));
    const v=(await views()).views;assert.equal(v.event.posiadaneEvent['3_e_Diamond'],true);assert.deepEqual(v.collections,before);
   });
+  await t.test('server admission validates full command before reserving; private slot denied to all clients',async()=>{
+   const r=await revision(),before=await views(),n=await counters();
+   const bad=card(201,r,{cardName:'Missing'});
+   await assert.rejects(async()=>lab.reserveSecureAdmission(tokens[2],bad),/forbidden/);
+   await assert.rejects(async()=>lab.reserveSecureAdmission(tokens[0],bad),/unknown-card/);
+   await assert.rejects(async()=>lab.reserveSecureAdmission(tokens[0],card(202,r-1)),/stale-core/);
+   await assert.rejects(async()=>lab.reserveSecureAdmission('invalid-token',card(203,r)),/unauthenticated/);
+   assert.deepEqual(await lab.readSecureAdmission(tokens[0]),{status:'empty'});
+   await assert.rejects(async()=>lab.commandAdmittedSecureCore(tokens[0],card(204,r)),/admission-required/);
+   for(const token of tokens){
+    assert.equal(await request('labCoreCommandAdmission/demo',token),403);
+    assert.equal(await request('labCoreCommandAdmission/demo',token,'PATCH'),403);
+   }
+   assert.deepEqual(await views(),before);assert.deepEqual(await counters(),n);
+  });
+  let admitted;
+  await t.test('two devices race for one server slot; lost local ID recovers exact intent without executing',async()=>{
+   const r=await revision(),before=await views(),n=await counters();
+   const intents=[card(205,r,{value:true}),card(206,r,{value:true})];
+   const attempts=await Promise.allSettled(intents.map(input=>lab.reserveSecureAdmission(tokens[0],input)));
+   assert.equal(attempts.filter(x=>x.status==='fulfilled').length,1);
+   const i=attempts.findIndex(x=>x.status==='fulfilled');
+   admitted=intents[i];assert.match(attempts[1-i].reason.message,/pending-exists/);
+   const slots=await db.collection('labCoreCommandAdmission').get();assert.equal(slots.size,1);
+   for(const token of tokens){assert.equal(await request(slots.docs[0].ref.path,token),403);assert.equal(await request(slots.docs[0].ref.path,token,'PATCH'),403);}
+   assert.deepEqual(await lab.readSecureAdmission(tokens[0]),{status:'unknown',input:admitted});
+   assert.deepEqual(await lab.readSecureAdmission(tokens[1]),{status:'empty'});
+   assert.deepEqual(await lab.reserveSecureAdmission(tokens[0],admitted),{status:'reserved',requestId:admitted.requestId});
+   await assert.rejects(async()=>lab.reserveSecureAdmission(tokens[0],{...admitted,value:!admitted.value}),/pending-exists/);
+   await assert.rejects(async()=>command(tokens[0],admitted),/pending-exists/);
+   await assert.rejects(async()=>lab.acknowledgeSecureAdmission(tokens[0],admitted),/outcome-unresolved/);
+   assert.deepEqual(await views(),before);assert.deepEqual(await counters(),n);
+  });
+  await t.test('admitted execution replays exact historical result, explicit terminal acknowledgment releases slot only',async()=>{
+   const n=await counters();
+   const result=await lab.commandAdmittedSecureCore(tokens[0],admitted);
+   assert.equal(result.status,'committed');
+   const before=await views(),after=await counters();
+   assert.equal(after[0],n[0]+1);
+   assert.deepEqual(await lab.readSecureAdmission(tokens[0]),{status:result.status,revision:result.revision,input:admitted});
+   assert.deepEqual(await lab.commandAdmittedSecureCore(tokens[0],admitted),{...result,replayed:true});
+   await assert.rejects(async()=>lab.reserveSecureAdmission(tokens[0],card(207,await revision())),/pending-exists/);
+   await assert.rejects(async()=>lab.acknowledgeSecureAdmission(tokens[0],{...admitted,value:!admitted.value}),/pending-exists/);
+   assert.deepEqual(await lab.acknowledgeSecureAdmission(tokens[0],admitted),{status:result.status,revision:result.revision});
+   assert.deepEqual(await lab.readSecureAdmission(tokens[0]),{status:'empty'});
+   await assert.rejects(async()=>lab.commandAdmittedSecureCore(tokens[0],admitted),/admission-required/);
+   await assert.rejects(async()=>lab.reserveSecureAdmission(tokens[0],admitted),/command-already-recorded/);
+   assert.deepEqual(await views(),before);assert.deepEqual(await counters(),after);
+   const noop=card(212,await revision(),{value:true});
+   await lab.reserveSecureAdmission(tokens[0],noop);
+   const unchanged=await lab.commandAdmittedSecureCore(tokens[0],noop);
+   assert.deepEqual(unchanged,{status:'unchanged',revision:noop.expectedRevision,replayed:false});
+   assert.deepEqual(await lab.acknowledgeSecureAdmission(tokens[0],noop),{status:'unchanged',revision:noop.expectedRevision});
+   assert.deepEqual(await views(),before);assert.deepEqual(await counters(),[after[0]+1,after[1],after[2]]);
+  });
+  await t.test('stale operation stays reserved; membership version change quarantines without revealing intent',async()=>{
+   const r=await revision(),input=card(208,r,{value:true});
+   await lab.reserveSecureAdmission(tokens[0],input);
+   // Other actor may advance the global revision, but cannot take this UID's slot.
+   await command(tokens[1],card(209,r,{value:false}));
+   const before=await views(),n=await counters();
+   await assert.rejects(async()=>lab.commandAdmittedSecureCore(tokens[0],input),/stale-core/);
+   await assert.rejects(async()=>lab.acknowledgeSecureAdmission(tokens[0],input),/outcome-unresolved/);
+   assert.deepEqual(await lab.readSecureAdmission(tokens[0]),{status:'unknown',input});
+   await member(actors[0]).update({version:2});
+   await assert.rejects(async()=>lab.readSecureAdmission(tokens[0]),/forbidden/);
+   const fresh=await exchange(await auth.createCustomToken(actors[0],{familyVersion:2}));
+   assert.deepEqual(await lab.readSecureAdmission(fresh),{status:'quarantined'});
+   await assert.rejects(async()=>lab.reserveSecureAdmission(fresh,card(210,await revision())),/admission-quarantined/);
+   await assert.rejects(async()=>lab.commandAdmittedSecureCore(fresh,input),/admission-quarantined/);
+   await assert.rejects(async()=>lab.acknowledgeSecureAdmission(fresh,input),/admission-quarantined/);
+   await assert.rejects(async()=>command(fresh,card(211,await revision())),/pending-exists/);
+   await member(actors[0]).update({active:false,revoked:true});
+   await assert.rejects(async()=>lab.readSecureAdmission(fresh),/forbidden/);
+   await assert.rejects(async()=>lab.commandAdmittedSecureCore(fresh,input),/forbidden/);
+   await assert.rejects(async()=>lab.acknowledgeSecureAdmission(fresh,input),/forbidden/);
+   // Restore test-only synthetic membership for existing regression subtests; not a real account operation.
+   await member(actors[0]).update({version:1,active:true,revoked:false});
+   assert.deepEqual(await views(),before);assert.deepEqual(await counters(),n);
+  });
   await t.test('unresolvable recipient blocks whole transaction; revoked token cannot replay',async()=>{
    const {reconstructCore,DOMAINS}=await import('./secure-core.mjs');
    const sources=Object.fromEntries(await Promise.all(DOMAINS.map(async d=>[d,(await db.doc('labSecureCoreSource/'+d).get()).data().value])));

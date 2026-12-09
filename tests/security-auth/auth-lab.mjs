@@ -17,7 +17,7 @@ import {projectDiagnosticCore,accountStatus} from './diagnostic-projection.mjs';
 import {projectNotificationCore} from './notification-projection.mjs';
 import {projectBackupCore,inspectFullBackup,inspectGangBackup} from './backup-projection.mjs';
 import {prepareCore,stageCore,readCoreViews,DEFAULT_CORE_VIEWS} from './secure-core.mjs';
-import {validateCoreCommand,executeCoreCommand,readCoreCommandOutcome} from './secure-commands.mjs';
+import {validateCoreCommand,executeCoreCommand,readCoreCommandOutcome,assertNoCoreAdmission,reserveCoreAdmission,inspectCoreAdmission,executeAdmittedCoreCommand,acknowledgeCoreAdmission} from './secure-commands.mjs';
 const derive=promisify(scrypt);
 export const PROJECT='demo-family-auth';
 export const ATTEMPTS=5,WINDOW=15*60*1000,INVITE_TTL=24*60*60*1000;
@@ -612,7 +612,9 @@ export function createAuthLab({now=Date.now}={}){
   return db.runTransaction(async tx=>{
    const m=await requireActor(tx,actor);
    if(typeof m.nick!=='string'||!m.nick.trim())reject('forbidden');
-   return executeCoreCommand(tx,db,{uid:actor.uid,role:m.role,version:m.version,nick:m.nick},input,now);
+   const verified={uid:actor.uid,role:m.role,version:m.version,nick:m.nick};
+   await assertNoCoreAdmission(tx,db,verified);
+   return executeCoreCommand(tx,db,verified,input,now);
   });
  }
  // Local emulator service only: no HTTP route, cancellation, or mutation.
@@ -624,6 +626,28 @@ export function createAuthLab({now=Date.now}={}){
    return readCoreCommandOutcome(tx,db,{uid:actor.uid,role:m.role,version:m.version},input);
   });
  }
+ // All four admission operations use current membership in the same transaction.
+ async function withCoreActor(idToken,work){
+  const actor=await identity(idToken);
+  return db.runTransaction(async tx=>{
+   const m=await requireActor(tx,actor);
+   if(typeof m.nick!=='string'||!m.nick.trim())reject('forbidden');
+   return work(tx,{uid:actor.uid,role:m.role,version:m.version,nick:m.nick});
+  });
+ }
+ const reserveSecureAdmission=(token,body)=>{
+  const input=validateCoreCommand(body);
+  return withCoreActor(token,(tx,actor)=>reserveCoreAdmission(tx,db,actor,input,now));
+ };
+ const readSecureAdmission=token=>withCoreActor(token,(tx,actor)=>inspectCoreAdmission(tx,db,actor));
+ const commandAdmittedSecureCore=(token,body)=>{
+  const input=validateCoreCommand(body);
+  return withCoreActor(token,(tx,actor)=>executeAdmittedCoreCommand(tx,db,actor,input,now));
+ };
+ const acknowledgeSecureAdmission=(token,body)=>{
+  const input=validateCoreCommand(body);
+  return withCoreActor(token,(tx,actor)=>acknowledgeCoreAdmission(tx,db,actor,input));
+ };
  async function readSecureApp(idToken,{section='collections'}={}){
   const sections={collections:['collections','event'],round:['collections','event','round','history'],battles:['collections','event','battles','archive'],report:['collections','event','battles']};
   if(typeof section!=='string'||!Object.hasOwn(sections,section))reject('invalid-command');
@@ -671,7 +695,7 @@ export function createAuthLab({now=Date.now}={}){
    return {uid:actor.uid,role:m.role};
   });
  }
- return {invite,activate,login,revoke,authorize,reissue,recoverOwner,invalidateSessions,checkOperation,confirmExchange,reserveProvider,uploadCommand,sessionProfile,readCollectionCore,readExchangeCore,readBattleCore,readGangCore,readUtilityCore,readDiagnosticCore,readAccountStatus,readNotificationCore,readBackupCore,inspectBackupFile,readSecureCore,readSecureApp,readSecureStaff,commandSecureCore,inspectSecureCommand,
+ return {invite,activate,login,revoke,authorize,reissue,recoverOwner,invalidateSessions,checkOperation,confirmExchange,reserveProvider,uploadCommand,sessionProfile,readCollectionCore,readExchangeCore,readBattleCore,readGangCore,readUtilityCore,readDiagnosticCore,readAccountStatus,readNotificationCore,readBackupCore,inspectBackupFile,readSecureCore,readSecureApp,readSecureStaff,commandSecureCore,inspectSecureCommand,reserveSecureAdmission,readSecureAdmission,commandAdmittedSecureCore,acknowledgeSecureAdmission,
   // Test setup only; no route exposes these handles or the seeded admin.
   fixture:{db,auth,member,account,nickRef,bootstrapOwner,stageCollectionCore,stageExchangeCore,stageBattleCore,stageGangCore,stageUtilityCore,stageDiagnosticCore,stageNotificationCore,stageBackupCore,stageSecureCore},close:()=>deleteApp(app)};
 }

@@ -102,15 +102,11 @@ export async function readCoreCommandOutcome(tx,db,actor,input){
  if(!exact(result,['status','revision'])||!['committed','unchanged'].includes(result.status)||!Number.isSafeInteger(result.revision)||result.revision!==input.expectedRevision+(result.status==='committed'?1:0))fail('core-unavailable');
  return {status:result.status,revision:result.revision};
 }
-export async function executeCoreCommand(tx,db,actor,input,now){
- const ledger=db.doc('labCoreCommandLedger/'+hash([actor.uid,input.requestId]));
- // Current actor is checked by caller in this same transaction, even for retries.
+const ledgerRef=(db,actor,input)=>db.doc('labCoreCommandLedger/'+hash([actor.uid,input.requestId]));
+const admissionRef=(db,actor)=>db.doc('labCoreCommandAdmission/'+hash([actor.uid]));
+// Revalidate the whole canonical command on admission and again before execution.
+async function prepareCommand(tx,db,actor,input,now){
  if(input.type==='card')requireOperation(actor,input.collection==='event'?'event.edit':'collections.edit');
- const previous=(await tx.get(ledger)).data();
- if(previous){
-  if(previous.actorUid!==actor.uid||previous.actorVersion!==actor.version||previous.actorRole!==actor.role||!same(previous.input,input))fail('command-conflict');
-  return {...previous.result,replayed:true};
- }
  const manifest=validateManifest((await tx.get(db.doc('labSecureCoreControl/current'))).data());
  if(manifest.revision!==input.expectedRevision)fail('stale-core');
  const domains=input.type==='confirm'?['collections','event','round','bindings']:['collections','event'];
@@ -129,6 +125,14 @@ export async function executeCoreCommand(tx,db,actor,input,now){
  if(!same(Object.keys(sources),Object.keys(proposed.sources)))fail('core-unavailable');
  const plan=planCoreCommit({manifest,sources},{sources:proposed.sources,views:nextViews});
  const result={status:plan.writes.length?'committed':'unchanged',revision:plan.manifest.revision};
+ return {manifest,proposed,plan,result,logId};
+}
+export async function executeCoreCommand(tx,db,actor,input,now){
+ const ledger=ledgerRef(db,actor,input);
+ if(input.type==='card')requireOperation(actor,input.collection==='event'?'event.edit':'collections.edit');
+ const historical=await readCoreCommandOutcome(tx,db,actor,input);
+ if(historical.status!=='unknown')return {...historical,replayed:true};
+ const {manifest,proposed,plan,result,logId}=await prepareCommand(tx,db,actor,input,now);
  for(const w of plan.writes)tx.set(db.doc(w.path),w.data);
  if(plan.writes.length){
   tx.create(db.doc('labCoreCommandAudit/'+logId),{actorUid:actor.uid,actorRole:actor.role,actorVersion:actor.version,input,result,createdAt:FieldValue.serverTimestamp()});
@@ -137,4 +141,59 @@ export async function executeCoreCommand(tx,db,actor,input,now){
  }
  tx.create(ledger,{actorUid:actor.uid,actorRole:actor.role,actorVersion:actor.version,input,result,createdAt:FieldValue.serverTimestamp()});
  return {...result,replayed:false};
+}
+
+ // Emulator only. One server-owned pending slot per authenticated UID.
+ // No expiry, cancellation, automatic rebase or removal of historical ledger.
+function admissionScope(actor){return {uid:actor.uid,role:actor.role,version:actor.version,nick:actor.nick};}
+async function readAdmission(tx,db,actor){
+ const ref=admissionRef(db,actor),snapshot=await tx.get(ref);
+ if(!snapshot.exists)return {ref,record:null};
+ const record=snapshot.data();
+ if(!exact(record,['actor','input'])||!exact(record.actor,['uid','role','version','nick'])||record.actor.uid!==actor.uid||
+ !['admin','deputy','member'].includes(record.actor.role)||!Number.isSafeInteger(record.actor.version)||record.actor.version<1||!str(record.actor.nick))fail('admission-corrupt');
+ const input=validateCoreCommand(record.input);
+ if(!same(input,record.input))fail('admission-corrupt');
+ return {ref,record};
+}
+function requireAdmission(record,actor,input){
+ if(!record)fail('admission-required');
+ if(!same(record.actor,admissionScope(actor)))fail('admission-quarantined');
+ if(!same(record.input,input))fail('pending-exists');
+}
+export async function assertNoCoreAdmission(tx,db,actor){
+ // Legacy direct callable remains regression-fixture only, never expose as transport.
+ if((await readAdmission(tx,db,actor)).record)fail('pending-exists');
+}
+export async function reserveCoreAdmission(tx,db,actor,input,now){
+ const {ref,record}=await readAdmission(tx,db,actor);
+ if(record){
+  requireAdmission(record,actor,input);
+  return {status:'reserved',requestId:input.requestId};
+ }
+ if((await readCoreCommandOutcome(tx,db,actor,input)).status!=='unknown')fail('command-already-recorded');
+ await prepareCommand(tx,db,actor,input,now);
+ tx.create(ref,{actor:admissionScope(actor),input});
+ return {status:'reserved',requestId:input.requestId};
+}
+export async function inspectCoreAdmission(tx,db,actor){
+ const {record}=await readAdmission(tx,db,actor);
+ if(!record)return {status:'empty'};
+ if(!same(record.actor,admissionScope(actor)))return {status:'quarantined'};
+ const outcome=await readCoreCommandOutcome(tx,db,actor,record.input);
+ return {...outcome,input:record.input};
+}
+export async function executeAdmittedCoreCommand(tx,db,actor,input,now){
+ const {record}=await readAdmission(tx,db,actor);
+ requireAdmission(record,actor,input);
+ return executeCoreCommand(tx,db,actor,input,now);
+}
+export async function acknowledgeCoreAdmission(tx,db,actor,input){
+ const {ref,record}=await readAdmission(tx,db,actor);
+ requireAdmission(record,actor,input);
+ const outcome=await readCoreCommandOutcome(tx,db,actor,input);
+ if(outcome.status==='unknown')fail('outcome-unresolved');
+ // Explicit acknowledgment of terminal server ledger only. Ledger stays intact.
+ tx.delete(ref);
+ return outcome;
 }
