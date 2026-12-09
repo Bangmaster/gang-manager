@@ -208,7 +208,7 @@ test("WALKI mobile cards, ranking and admin/member permissions fit 320, 360, 393
     await page.locator('input[type="number"]').first().fill("189");
     assert.equal(await draft.count(),0);
     page.once("dialog",d=>d.accept());await page.getByRole("button",{name:/Zapisz walkę/}).click();
-    assert.equal(await page.getByTestId("saved-battle").innerText(),"null");
+    assert.equal(await page.getByTestId("saved-battle").textContent(),"null");
     await page.getByRole("button",{name:/Dołącz aktywność/}).click();
     assert.match(await draft.innerText(),/2 obecnych.*0 nieobecnych.*1 nieustalonych/);
     await page.locator('input[type="number"]').first().fill("188");
@@ -217,7 +217,7 @@ test("WALKI mobile cards, ranking and admin/member permissions fit 320, 360, 393
     const dialogs=d=>d.accept();page.on("dialog",dialogs);
     await page.getByRole("button",{name:/Zapisz walkę/}).click();
     await page.waitForFunction(()=>document.querySelector('[data-testid="saved-battle"]')?.textContent!=="null");
-    const saved=JSON.parse(await page.getByTestId("saved-battle").innerText());
+    const saved=JSON.parse(await page.getByTestId("saved-battle").textContent());
     assert.deepEqual(saved.gracze.map(g=>g.bylNaWalce),[true,false,null]);
     assert.deepEqual(saved.gracze.map(g=>g.statusAktywnosci),["mozliwa","brak_oznak","brak_danych"]);
     await page.getByRole("button",{name:/Historia \(1\)/}).click();
@@ -226,7 +226,19 @@ test("WALKI mobile cards, ranking and admin/member permissions fit 320, 360, 393
     assert.equal(await imported.locator('.family-attendance-manual [aria-label="Był na walce"]').count(),1);
     assert.equal(await imported.locator('.family-attendance-manual [aria-label="Nie był na walce"]').count(),1);
     assert.equal(await imported.locator('.family-attendance-manual [aria-label="Obecność nieznana"]').count(),1);
-    await imported.getByRole("button",{name:/^Krystian ·/}).click();
+    const correction=imported.getByRole("button",{name:/^Krystian ·/});
+    const geometry=()=>correction.evaluate(e=>{
+     const r=e.getBoundingClientRect(),v=window.visualViewport;
+     const hit=document.elementFromPoint(r.left+r.width/2,r.top+r.height/2);
+     return {clientWidth:document.documentElement.clientWidth,scrollWidth:document.documentElement.scrollWidth,innerWidth:window.innerWidth,viewportWidth:v?.width,scale:v?.scale,rect:{x:r.x,y:r.y,width:r.width,height:r.height},hit:hit?.tagName,hitClass:hit?.className,hitOK:e.contains(hit)};
+    });
+    await correction.scrollIntoViewIfNeeded();
+    const beforeTap=await geometry();
+    console.log("Attendance import correction geometry: "+JSON.stringify(beforeTap));
+    assert.ok(beforeTap.scrollWidth<=beforeTap.clientWidth+1,"Diagnostic fixture must not widen mobile document");
+    assert.ok(beforeTap.rect.height>=44,"Attendance target must remain touch sized");
+    // Real touch action with Playwright actionability/hit-testing; never force or dispatch a synthetic click.
+    try{await correction.tap({timeout:10000});}catch(e){console.error("Attendance correction failed geometry: "+JSON.stringify(await geometry()));throw e;}
     await page.waitForFunction(()=>!document.querySelector('[data-attendance-pending="true"]'));
     assert.equal(await imported.locator('.family-attendance-manual [aria-label="Usprawiedliwiony"]').count(),1);
     await page.getByRole("button",{name:/Podsumowanie sezonu/}).click();
