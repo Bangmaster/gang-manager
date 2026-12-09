@@ -20,7 +20,7 @@ function scope(x){
 }
 const sameScope=(a,b)=>scopeKeys.every(k=>a[k]===b[k]);
 export const JOURNAL_NAME='family-secure-journal-lab-v1';
-export function createBrowserJournal({controller,indexedDB=globalThis.indexedDB,name=JOURNAL_NAME}){
+export function createBrowserJournal({controller,indexedDB=(typeof window==='undefined'?undefined:window.indexedDB),name=JOURNAL_NAME}){
  if(!controller||typeof controller.getSnapshot!=='function'||!indexedDB)fail('journal-unavailable');
  const ready=()=>{const s=controller.getSnapshot();if(s?.status!=='ready')fail('session-denied');return {s,actor:scope(s.user)};};
  const still=s=>{if(controller.getSnapshot()!==s)fail('session-changed');};
