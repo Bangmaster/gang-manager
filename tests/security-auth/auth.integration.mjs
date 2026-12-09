@@ -1426,6 +1426,8 @@ test('SECURE CORE 1.0 canonical source, coherent transactions and scoped views',
     const battles=await lab.readSecureApp(token,{section:'battles'});
     assert.deepEqual(Object.keys(battles.views).sort(),['archive','battles','collections','event']);
     assert.ok(!Object.hasOwn(battles.views,'aliases'));
+    if(i===2)await assert.rejects(lab.readSecureApp(token,{section:'report'}),/forbidden/);
+    else assert.deepEqual(Object.keys((await lab.readSecureApp(token,{section:'report'})).views).sort(),['battles','collections','event']);
     for(const section of ['aliases','roundAudit','historyAudit','bindings','__proto__',null])await assert.rejects(lab.readSecureApp(token,{section}),/invalid-command/);
    }
   });

@@ -579,12 +579,13 @@ export function createAuthLab({now=Date.now}={}){
  }
  // Narrow authenticated startup DTO; explicit own roster binding, never infer from nick.
  async function readSecureApp(idToken,{section='collections'}={}){
-  const sections={collections:['collections','event'],round:['collections','event','round','history'],battles:['collections','event','battles','archive']};
+  const sections={collections:['collections','event'],round:['collections','event','round','history'],battles:['collections','event','battles','archive'],report:['collections','event','battles']};
   if(typeof section!=='string'||!Object.hasOwn(sections,section))reject('invalid-command');
   const actor=await identity(idToken);
   return db.runTransaction(async tx=>{
    const m=await requireActor(tx,actor);
    if(typeof m.nick!=='string'||!m.nick.trim())reject('forbidden');
+   if(section==='report')requireOperation({uid:actor.uid,role:m.role},'report.read');
    const out=await readCoreViews(tx,db,m.role,sections[section]);
    const manifest=(await tx.get(db.doc('labSecureCoreControl/current'))).data();
    const bindingDoc=(await tx.get(db.doc('labSecureCoreSource/bindings'))).data();
@@ -596,6 +597,15 @@ export function createAuthLab({now=Date.now}={}){
    if(link&&(!binding||binding.accountNick!==m.nick||binding.legacyId!==link.legacyId||!out.views.collections.czlonkowie.some(p=>p.id===link.legacyId&&p.nazwa===link.displayNick)))reject('invalid-roster-link');
    return {...out,profile:{uid:actor.uid,login:m.nick,role:m.role,displayNick:link?.displayNick??m.nick,selfLegacyId:link?.legacyId??null}};
   });
+ }
+ // Narrow UI-only dispatcher for independent already-tested read projections.
+ // No raw backup, audit, token, or device identity endpoints.
+ async function readSecureStaff(idToken,{section,id}={}){
+  if(typeof section!=='string'||!['gangi','calendar','diagnostics','backups'].includes(section)||id!==undefined&&(section!=='gangi'||!seasonId(id)))reject('invalid-command');
+  if(section==='gangi')return readGangCore(idToken,{id});
+  if(section==='calendar')return {calendar:(await readUtilityCore(idToken,{calendar:true})).calendar};
+  if(section==='diagnostics')return readDiagnosticCore(idToken);
+  return readBackupCore(idToken);
  }
  async function sessionProfile(idToken){
   const actor=await identity(idToken);
@@ -612,7 +622,7 @@ export function createAuthLab({now=Date.now}={}){
    return {uid:actor.uid,role:m.role};
   });
  }
- return {invite,activate,login,revoke,authorize,reissue,recoverOwner,invalidateSessions,checkOperation,confirmExchange,reserveProvider,uploadCommand,sessionProfile,readCollectionCore,readExchangeCore,readBattleCore,readGangCore,readUtilityCore,readDiagnosticCore,readAccountStatus,readNotificationCore,readBackupCore,inspectBackupFile,readSecureCore,readSecureApp,
+ return {invite,activate,login,revoke,authorize,reissue,recoverOwner,invalidateSessions,checkOperation,confirmExchange,reserveProvider,uploadCommand,sessionProfile,readCollectionCore,readExchangeCore,readBattleCore,readGangCore,readUtilityCore,readDiagnosticCore,readAccountStatus,readNotificationCore,readBackupCore,inspectBackupFile,readSecureCore,readSecureApp,readSecureStaff,
   // Test setup only; no route exposes these handles or the seeded admin.
   fixture:{db,auth,member,account,nickRef,bootstrapOwner,stageCollectionCore,stageExchangeCore,stageBattleCore,stageGangCore,stageUtilityCore,stageDiagnosticCore,stageNotificationCore,stageBackupCore,stageSecureCore},close:()=>deleteApp(app)};
 }

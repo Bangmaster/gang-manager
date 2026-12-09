@@ -6,7 +6,7 @@ import {resolve,extname} from 'node:path';
 import {chromium} from 'playwright';
 import {createAuthLab} from './auth-lab.mjs';
 test('SECURE SESSION browser: real login screen, activation, trusted role, logout and no legacy fallback',async t=>{
- const lab=createAuthLab(),{auth,bootstrapOwner,stageSecureCore}=lab.fixture;
+ const lab=createAuthLab(),{auth,bootstrapOwner,stageSecureCore,stageGangCore,stageUtilityCore,stageDiagnosticCore,stageBackupCore}=lab.fixture;
  const root=resolve('build'),pw='synthetic mobile passphrase 2026',requests=[],dataSections=[],dataResponses=[];
  let browser,server;
  const exact=(b,keys)=>b&&typeof b==='object'&&!Array.isArray(b)&&Object.keys(b).length===keys.length&&keys.every(k=>Object.hasOwn(b,k)&&typeof b[k]==='string');
@@ -20,6 +20,13 @@ test('SECURE SESSION browser: real login screen, activation, trusted role, logou
   const deputy=await lab.invite(ownerToken,'browser deputy','deputy');await lab.activate('browser deputy',deputy.code,pw);
   const data={main:{czlonkowie:[{id:1,nazwa:'Browser Member',krag:2,kragEvent:3},{id:2,nazwa:'Browser Deputy'},{id:3,nazwa:'Browser Owner'}],talie:[{id:'d',numer:1,nazwa:'Demo Deck',karty:[{nazwa:'Demo Card',typ:'złota'}]}],posiadane:{'1_d_Demo Card':true},duplikaty:{'1_d_Demo Card':true},aktywnaWymiana:{idRozpiski:'demo-round',wersjaRozpiski:1,data:'2026-12-01',typWymiany:'złote',wymiany:[{od:'Browser Member',do:'Browser Deputy',karta:'Demo Card',talia:'Demo Deck'}],potwierdzone:{'Browser Member':false},logiPotwierdzen:{demo:{typ:'demo',kto:'private demo audit',nick:'Browser Member',czas:123}}},walki:[{id:'demo-battle',nazwa:'Demo Battle',data:'2026-12-01',gracze:[{nazwa:'Browser Member',obrazenia:12345,tarcze:2,bylNaWalce:true}]}],archiwumWalk:[{sezon:'Demo Archive',data:'2026-11-01',walki:[]}],walkiAliasy:{demo:{id:1,nazwa:'Browser Member'}}},event:{talieEvent:[{id:'e',numer:1,nazwa:'Demo Event',karty:[{nazwa:'Event Card',typ:'diamentowa'}]}],posiadaneEvent:{'1_e_Event Card':true},duplikatyEvent:{},eventEpoch:'demo'},historyDoc:{historia:JSON.stringify([{id:1,data:'2026-11-01',typWymiany:'złote',wymiany:[],potwierdzone:{'Browser Member':true},zamknietaPrzez:'private demo closer'}])},bindings:[{uid:invitation.uid,legacyId:1,accountNick:'browser member'},{uid:deputy.uid,legacyId:2,accountNick:'browser deputy'},{uid:owner.uid,legacyId:3,accountNick:'browser owner'}]};
   await stageSecureCore({data,expectedRevision:0});
+  const snap={data:'2026-12-01',gracze:[{m:1,n:'Synthetic Rival',l:500}]};
+  await stageGangCore({data:{index:{aktywny:'demo-active',historia:[{id:'demo-old',zakonczono:1767225600000,gangow:1}]},seasons:{'demo-active':{gangi:{rival:{id:'rival',nazwa:'Demo Rival',snapshoty:[snap]}}},'demo-old':{gangi:{old:{id:'old',nazwa:'Demo Old Rival',snapshoty:[snap]}}}}},expectedRevision:0});
+  const now=new Date(),date=[now.getFullYear(),String(now.getMonth()+1).padStart(2,'0'),String(now.getDate()).padStart(2,'0')].join('-');
+  await stageUtilityCore({data:{online:null,calendar:{eventy:JSON.stringify({[date]:[{id:1,typ:'inne',tekst:'Demo Calendar Event'}]})},chat:null},expectedRevision:0});
+  await stageDiagnosticCore({data:{logi:[{nick:'Demo Login',rola:'admin',czas:123,typ:'login',fp:'PRIVATE-FP',noweUrzadzenie:true}],zablokowane:[{nick:'Demo Block',czas:124,fp:'PRIVATE-BLOCK',powod:'PRIVATE-REASON'}]},expectedRevision:0});
+  await stageBackupCore({rows:[{id:'A1234567890123456789',data:{timestamp:123,powod:'przed_importem_skanu',data:'Demo Backup',main:{czlonkowie:[],talie:[],posiadane:{},duplikaty:{},_rev:{PRIVATE_BACKUP:1}},eventBackupId:null}}],expectedRevision:0});
+  let memberBearer=null;const staffResponses=[];
   let holdData=false,releaseData;
   server=createServer(async(req,res)=>{
    try{
@@ -32,7 +39,8 @@ test('SECURE SESSION browser: real login screen, activation, trusted role, logou
      if(op==='login'&&exact(b,['nick','password']))result={token:await lab.login(b.nick,b.password)};
      else if(op==='activate'&&exact(b,['nick','code','password']))result=await lab.activate(b.nick,b.code,b.password);
      else if(op==='profile'&&exact(b,[])&&/^Bearer /.test(req.headers.authorization||''))result=await lab.sessionProfile(req.headers.authorization.slice(7));
-     else if(op==='data'&&exact(b,['section'])&&/^Bearer /.test(req.headers.authorization||'')){dataSections.push(b.section);result=await lab.readSecureApp(req.headers.authorization.slice(7),{section:b.section});dataResponses.push(result);if(holdData)await new Promise(r=>{releaseData=r;});}
+     else if(op==='data'&&exact(b,['section'])&&/^Bearer /.test(req.headers.authorization||'')){dataSections.push(b.section);result=await lab.readSecureApp(req.headers.authorization.slice(7),{section:b.section});if(result.profile.role==='member')memberBearer=req.headers.authorization;dataResponses.push(result);if(holdData)await new Promise(r=>{releaseData=r;});}
+     else if(op==='staff'&&(exact(b,['section'])||exact(b,['section','id']))&&/^Bearer /.test(req.headers.authorization||'')){result=await lab.readSecureStaff(req.headers.authorization.slice(7),b);staffResponses.push({section:b.section,result});}
      else throw Error('bad request');
      res.writeHead(200,{'content-type':'application/json','cache-control':'no-store'});res.end(JSON.stringify(result));return;
     }
@@ -106,6 +114,14 @@ test('SECURE SESSION browser: real login screen, activation, trusted role, logou
    await page.getByRole('button',{name:'Karta Demo Card',exact:true}).waitFor();
    assert.equal(await page.evaluate(()=>localStorage.getItem('gang_historia_wymian')),'synthetic old history');
   });
+  await t.test('member cannot open staff views or request staff or owner data directly',async()=>{
+   for(const name of ['GANGI','Historia wymian','RAPORT','Kalendarz','Diagnostyka','Backup'])assert.equal(await page.getByRole('button',{name,exact:true}).count(),0);
+   assert.ok(memberBearer);
+   for(const section of ['gangi','calendar','diagnostics','backups']){
+    const r=await fetch(base+'/lab/session/staff',{method:'POST',headers:{'content-type':'application/json',authorization:memberBearer},body:JSON.stringify({section})});assert.equal(r.status,403);
+   }
+   const r=await fetch(base+'/lab/session/data',{method:'POST',headers:{'content-type':'application/json',authorization:memberBearer},body:JSON.stringify({section:'report'})});assert.equal(r.status,403);
+  });
   assert.equal(await page.getByText('fake admin',{exact:true}).count(),0);
   assert.equal(await page.evaluate(()=>document.documentElement.scrollWidth>innerWidth),false);
   await page.getByRole('button',{name:'Wyloguj'}).click();
@@ -131,6 +147,29 @@ test('SECURE SESSION browser: real login screen, activation, trusted role, logou
     assert.equal(await page.getByRole('button',{name:/Potwierdzam|Cofnij potwierdzenie|Archiwizuj|Podmień|Zamknij/}).count(),0);
     await page.getByRole('button',{name:'Walki',exact:true}).click();await page.getByRole('button',{name:'📜 Historia (1)',exact:true}).waitFor();
     assert.equal(await page.getByRole('button',{name:/Wgraj walkę|Wgraj ranking|Napraw i scal/}).count(),0);
+    await page.getByRole('button',{name:'GANGI',exact:true}).click();
+    await page.getByText('📈 Porównanie gangów',{exact:true}).waitFor();await page.getByText('Demo Rival',{exact:false}).first().waitFor();
+    assert.equal(await page.getByText('💾 Kopia statystyk GANGI',{exact:true}).count(),0);
+    await page.getByRole('button',{name:'📚 Historia sezonów',exact:true}).click();await page.getByText('Demo Old Rival',{exact:false}).first().waitFor();
+    await page.getByRole('button',{name:'Historia wymian',exact:true}).click();await page.getByText('📜 Historia wymian',{exact:true}).waitFor();
+    assert.equal(await page.getByRole('button',{name:/Archiwizuj/}).count(),0);assert.equal(await page.evaluate(()=>localStorage.getItem('gang_historia_wymian')),'synthetic old history');
+    await page.getByRole('button',{name:'RAPORT',exact:true}).click();await page.getByText('📋 Raport: jak komu idzie',{exact:true}).waitFor();
+    await page.getByRole('button',{name:'Kalendarz',exact:true}).click();await page.getByText('📅 Kalendarz eventów gangu',{exact:true}).waitFor();await page.getByText('Demo Calendar Event',{exact:true}).first().waitFor();
+    assert.equal(await page.getByPlaceholder('Opis eventu...').count(),0);
+    await page.getByRole('button',{name:'Diagnostyka',exact:true}).click();await page.getByText('🔒 Logi logowań',{exact:true}).waitFor();await page.getByText('Demo Login',{exact:true}).first().waitFor();
+    assert.ok(!JSON.stringify(staffResponses.at(-1)).includes('PRIVATE-'));
+    assert.equal(await page.getByRole('button',{name:/Zablokuj|Odblokuj/}).count(),0);
+    if(role==='admin'){
+     await page.getByRole('button',{name:'Backup',exact:true}).click();await page.getByText('Demo Backup',{exact:true}).waitFor();
+     assert.ok(!JSON.stringify(staffResponses.at(-1)).includes('PRIVATE_BACKUP'));
+     assert.equal(await page.getByRole('button',{name:/Przywróć|Pobierz kopię|Usuń/}).count(),0);
+    }else{
+     assert.equal(await page.getByRole('button',{name:'Backup',exact:true}).count(),0);
+     const custom=await lab.login('browser deputy',pw);
+     const r=await fetch('http://127.0.0.1:9099/identitytoolkit.googleapis.com/v1/accounts:signInWithCustomToken?key=demo-key',{method:'POST',headers:{'content-type':'application/json'},body:JSON.stringify({token:custom,returnSecureToken:true})});
+     assert.equal(r.status,200);const token=(await r.json()).idToken;
+     const denied=await fetch(base+'/lab/session/staff',{method:'POST',headers:{'content-type':'application/json',authorization:'Bearer '+token},body:JSON.stringify({section:'backups'})});assert.equal(denied.status,403);
+    }
     await page.getByRole('button',{name:'Wyloguj'}).click();await page.getByRole('heading',{name:'Logowanie'}).waitFor();
     assert.equal(await page.locator('.gm-view').count(),0);
    }
@@ -145,7 +184,7 @@ test('SECURE SESSION browser: real login screen, activation, trusted role, logou
   });
   assert.deepEqual(external.filter(u=>/firebase|googleapis|\/api\//i.test(u)),[]);
   assert.deepEqual(legacyApi,[]);
-  assert.ok(requests.every(op=>['login','activate','profile','data'].includes(op)));
+  assert.ok(requests.every(op=>['login','activate','profile','data','staff'].includes(op)));
   await context.close();
  }finally{await browser?.close();if(server){server.closeAllConnections();await new Promise(r=>server.close(r));}await lab.close();}
 });

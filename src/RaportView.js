@@ -1,5 +1,5 @@
 import { useState, useMemo } from "react";
-import { obliczPodsumowanieSezonu, obliczDaneKartowe } from "./WalkiView";
+import { obliczPodsumowanieSezonu, obliczDaneKartowe } from "./WalkiViewContent";
 import * as R from "./raportLogika";
 
 // Raport „jak komu idzie”: pochwały dla najlepszych i upomnienia dla tych, którzy odstają.
@@ -36,16 +36,18 @@ function zbierzKarty(czlonkowie, talie, posiadane, duplikaty) {
   return { karty, zlote };
 }
 
-export default function RaportView({ czlonkowie = [], walki = [], talie = [], posiadane = {}, duplikaty = {} }) {
-  const [tryb, setTryb] = useState(() => odczyt("raport_tryb", "azja"));
-  const [dni, setDni] = useState(() => Number(odczyt("raport_dni", "14")));
+export default function RaportView({ czlonkowie = [], walki = [], talie = [], posiadane = {}, duplikaty = {}, persistPreferences=true }) {
+  const readPref=(key,fallback)=>persistPreferences?odczyt(key,fallback):fallback;
+  const writePref=(key,value)=>{if(persistPreferences)zapis(key,value);};
+  const [tryb, setTryb] = useState(() => readPref("raport_tryb", "azja"));
+  const [dni, setDni] = useState(() => Number(readPref("raport_dni", "14")));
   const [skopiowano, setSkopiowano] = useState(false);
-  const [heist, setHeist] = useState(() => Math.max(0, parseInt(odczyt("raport_heist_n", "0"), 10) || 0));
+  const [heist, setHeist] = useState(() => Math.max(0, parseInt(readPref("raport_heist_n", "0"), 10) || 0));
   const [wybranyCzlonek, setWybranyCzlonek] = useState("");
   const [skopiowanoInd, setSkopiowanoInd] = useState("");
-  const [humor, setHumor] = useState(() => odczyt("raport_humor", "1") === "1");
+  const [humor, setHumor] = useState(() => readPref("raport_humor", "1") === "1");
 
-  const ustawTryb = (t) => { setTryb(t); zapis("raport_tryb", t); };
+  const ustawTryb = (t) => { setTryb(t); writePref("raport_tryb", t); };
 
   const dane = useMemo(() => {
     const karty = zbierzKarty(czlonkowie, talie, posiadane, duplikaty).karty;
@@ -132,16 +134,16 @@ export default function RaportView({ czlonkowie = [], walki = [], talie = [], po
         <div style={{ display: "flex", gap: 14, flexWrap: "wrap", marginBottom: 8 }}>
           <span style={{ fontSize: 12, color: "#ff8a3d", display: "inline-flex", alignItems: "center", gap: 6 }}>
             🔥 Card Heistów w okresie:
-            <button onClick={() => { const n = Math.max(0, heist - 1); setHeist(n); zapis("raport_heist_n", String(n)); }} style={{ ...przycisk("255,138,61"), padding: "2px 10px" }}>−</button>
+            <button onClick={() => { const n = Math.max(0, heist - 1); setHeist(n); writePref("raport_heist_n", String(n)); }} style={{ ...przycisk("255,138,61"), padding: "2px 10px" }}>−</button>
             <b style={{ minWidth: 16, textAlign: "center" }}>{heist}</b>
-            <button onClick={() => { const n = Math.min(20, heist + 1); setHeist(n); zapis("raport_heist_n", String(n)); }} style={{ ...przycisk("255,138,61"), padding: "2px 10px" }}>+</button>
+            <button onClick={() => { const n = Math.min(20, heist + 1); setHeist(n); writePref("raport_heist_n", String(n)); }} style={{ ...przycisk("255,138,61"), padding: "2px 10px" }}>+</button>
           </span>
-          <label style={{ fontSize: 12, color: "#c792ea", cursor: "pointer" }}><input type="checkbox" checked={humor} onChange={(e) => { setHumor(e.target.checked); zapis("raport_humor", e.target.checked ? "1" : "0"); }} /> 😈 Opisy z humorem</label>
+          <label style={{ fontSize: 12, color: "#c792ea", cursor: "pointer" }}><input type="checkbox" checked={humor} onChange={(e) => { setHumor(e.target.checked); writePref("raport_humor", e.target.checked ? "1" : "0"); }} /> 😈 Opisy z humorem</label>
         </div>
         <div style={{ display: "flex", gap: 6, alignItems: "center", flexWrap: "wrap" }}>
           <span style={{ fontSize: 11, color: "var(--muted)" }}>Okres (od ostatniej walki wstecz):</span>
           {[[7, "7 dni"], [14, "14 dni"], [30, "30 dni"], [0, "cały sezon"]].map(([d, t]) => (
-            <button key={d} onClick={() => { setDni(d); zapis("raport_dni", String(d)); }} style={{ ...przycisk("150,150,150"), opacity: dni === d ? 1 : 0.45 }}>{t}</button>
+            <button key={d} onClick={() => { setDni(d); writePref("raport_dni", String(d)); }} style={{ ...przycisk("150,150,150"), opacity: dni === d ? 1 : 0.45 }}>{t}</button>
           ))}
         </div>
       </div>

@@ -17,4 +17,5 @@ async function request(op,body,token,signal){
 }
 const controller=createSessionController({identity,request});
 const load=async (signal,section)=>{const current=await identity.current();if(!current||signal.aborted)throw Error('session-denied');return request('data',{section},current.token,signal);};
-ReactDOM.createRoot(document.getElementById('root')).render(<SessionGate controller={controller}>{(user,logout)=><SecureCollectionsApp key={user.uid} user={user} logout={logout} load={load}/>}</SessionGate>);
+const loadStaff=async(signal,section,id)=>{const current=await identity.current();if(!current||signal.aborted)throw Error('session-denied');return request('staff',{section,...(id===undefined?{}:{id})},current.token,signal);};
+ReactDOM.createRoot(document.getElementById('root')).render(<SessionGate controller={controller}>{(user,logout)=><SecureCollectionsApp key={user.uid} user={user} logout={logout} load={load} loadStaff={loadStaff}/>}</SessionGate>);
