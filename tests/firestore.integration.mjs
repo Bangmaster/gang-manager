@@ -580,3 +580,13 @@ test("EVENT new high-circle rewards persist without changing ordinary data",asyn
  await assert.rejects(api.zapiszTalieSezonowa({...req,numer:2,id:"bad",nazwa:"Bad",noweNagrody:{nagroda_amunicja_k12:-1}}));
  assert.deepEqual((await read(eventRef)).talieEvent,[result]);
 });
+
+test("Regression reproduction: own preceding attendance edit makes stale full history conflict",async()=>{
+  const battle={id:"attendance-fixture",gracze:[{nazwa:"A",bylNaWalce:null},{nazwa:"B",bylNaWalce:null}]};
+  const before=[battle];
+  await setDoc(mainRef,{...main,walki:before});
+  const change=name=>before.map(w=>({...w,gracze:w.gracze.map(g=>g.nazwa===name?{...g,bylNaWalce:true}:g)}));
+  assert.equal(await api.edytujWalkiAtomowo(before,change("A")),true);
+  assert.equal(await api.edytujWalkiAtomowo(before,change("B")),"konflikt");
+  assert.deepEqual((await read(mainRef)).walki[0].gracze.map(g=>g.bylNaWalce),[true,null]);
+});
