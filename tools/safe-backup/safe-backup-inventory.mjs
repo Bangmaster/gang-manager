@@ -146,7 +146,7 @@ async function readGrpc({kind,path,pageSize,pageToken,readTime}){
  }else if(kind==='documents'){
   if(typeof path!=='string'||path.split('/').length%2!==1||!path.split('/').every(part))fail();
   const segments=path.split('/'),collectionId=segments.pop();
-  method='ListDocuments';request={...common,parent:ROOT+(segments.length?'/'+segments.join('/') : ''),collectionId,showMissing:true,mask:{fieldPaths:['familyBackupInventoryMarker']}};
+  method='ListDocuments';request={...common,parent:ROOT+(segments.length?'/'+segments.join('/') : ''),collectionId,showMissing:true,mask:{fieldPaths:[]}};
  }else fail();
  // Dependencies are pinned and installed only in the isolated backup CI directory.
  // Raw generated protobuf codecs avoid GAX auth discovery, retries and auto-pagination.
@@ -159,16 +159,20 @@ async function readGrpc({kind,path,pageSize,pageToken,readTime}){
  const Request=protoRoot.lookupType('google.firestore.v1.'+method+'Request');
  const Response=protoRoot.lookupType('google.firestore.v1.'+method+'Response');
  if(typeof Request.encode!=='function'||typeof Response.decode!=='function')fail();
+ const wire=Buffer.from(Request.encode(Request.fromObject(request)).finish());
+ const decoded=Request.decode(wire);
+ if(!Object.hasOwn(decoded,'readTime')||cmpTime(timeText(decoded.readTime),readTime)!==0||decoded.pageSize!==pageSize||decoded.parent!==request.parent||(decoded.pageToken||'')!==(pageToken||''))fail();
+ if(kind==='documents'&&(!Object.hasOwn(decoded,'mask')||decoded.mask==null||!Array.isArray(decoded.mask.fieldPaths)||decoded.mask.fieldPaths.length!==0||decoded.showMissing!==true||decoded.collectionId!==request.collectionId))throw Error('INVENTORY_WIRE_MASK_INVALID');
  const client=new grpc.Client('127.0.0.1:8080',grpc.credentials.createInsecure(),{'grpc.max_receive_message_length':16*1024*1024});
  const metadata=new grpc.Metadata();metadata.set('authorization','Bearer owner');metadata.set('google-cloud-resource-prefix','projects/'+PROJECT+'/databases/(default)');metadata.set('x-goog-request-params','parent='+encodeURIComponent(request.parent));
  let result;
  try{
-  result=await new Promise((resolve,reject)=>client.makeUnaryRequest('/google.firestore.v1.Firestore/'+method,x=>Buffer.from(Request.encode(Request.fromObject(x)).finish()),b=>Response.decode(b),request,metadata,{deadline:Date.now()+15000},(error,value)=>error?reject(Error('INVENTORY_GRPC_'+kind+'_'+error.code+'_'+String(error.details??error.message??'').replace(/projects\/[^\s,;]+/g,'[resource]').replace(/[^\x20-\x7e]/g,' ').slice(0,200))):resolve(value)));
+  result=await new Promise((resolve,reject)=>client.makeUnaryRequest('/google.firestore.v1.Firestore/'+method,()=>wire,b=>Response.decode(b),request,metadata,{deadline:Date.now()+15000},(error,value)=>error?reject(Error('INVENTORY_GRPC_'+kind+'_'+error.code+'_'+String(error.details??error.message??'').replace(/projects\/[^\s,;]+/g,'[resource]').replace(/[^\x20-\x7e]/g,' ').slice(0,200))):resolve(value)));
  }finally{client.close();}
  const next=result.nextPageToken?{nextPageToken:result.nextPageToken}:{};
  if(kind==='collections')return {collectionIds:Array.from(result.collectionIds??[]),...next};
  return {documents:Array.from(result.documents??[],d=>{
-  if(Object.keys(d.fields??{}).length)fail();
+  if(Object.keys(d.fields??{}).length)throw Error('INVENTORY_MASK_RETURNED_FIELDS');
   const row={name:d.name};
   if(d.createTime!=null)row.createTime=timeText(d.createTime);
   if(d.updateTime!=null)row.updateTime=timeText(d.updateTime);
