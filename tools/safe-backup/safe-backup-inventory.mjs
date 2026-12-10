@@ -153,14 +153,17 @@ async function readGrpc({kind,path,pageSize,pageToken,readTime}){
  const {createRequire}=await import('node:module');
  const require=createRequire(import.meta.url);
  const grpc=require('@grpc/grpc-js');
- const api=require('@google-cloud/firestore/build/protos/firestore_v1_proto_api.js').google.firestore.v1;
- const Request=api[method+'Request'],Response=api[method+'Response'];
- if(!Request||!Response)fail();
+ const protobuf=require('protobufjs');
+ const descriptor=require('@google-cloud/firestore/build/protos/v1.json');
+ const protoRoot=protobuf.Root.fromJSON(descriptor);
+ const Request=protoRoot.lookupType('google.firestore.v1.'+method+'Request');
+ const Response=protoRoot.lookupType('google.firestore.v1.'+method+'Response');
+ if(typeof Request.encode!=='function'||typeof Response.decode!=='function')fail();
  const client=new grpc.Client('127.0.0.1:8080',grpc.credentials.createInsecure(),{'grpc.max_receive_message_length':16*1024*1024});
  const metadata=new grpc.Metadata();metadata.set('authorization','Bearer owner');metadata.set('google-cloud-resource-prefix','projects/'+PROJECT+'/databases/(default)');metadata.set('x-goog-request-params','parent='+encodeURIComponent(request.parent));
  let result;
  try{
-  result=await new Promise((resolve,reject)=>client.makeUnaryRequest('/google.firestore.v1.Firestore/'+method,x=>Buffer.from(Request.encode(x).finish()),b=>Response.decode(b),request,metadata,{deadline:Date.now()+15000},(error,value)=>error?reject(Error('INVENTORY_GRPC_'+kind+'_'+error.code+'_'+String(error.details??error.message??'').replace(/projects\/[^\s,;]+/g,'[resource]').replace(/[^\x20-\x7e]/g,' ').slice(0,200))):resolve(value)));
+  result=await new Promise((resolve,reject)=>client.makeUnaryRequest('/google.firestore.v1.Firestore/'+method,x=>Buffer.from(Request.encode(Request.fromObject(x)).finish()),b=>Response.decode(b),request,metadata,{deadline:Date.now()+15000},(error,value)=>error?reject(Error('INVENTORY_GRPC_'+kind+'_'+error.code+'_'+String(error.details??error.message??'').replace(/projects\/[^\s,;]+/g,'[resource]').replace(/[^\x20-\x7e]/g,' ').slice(0,200))):resolve(value)));
  }finally{client.close();}
  const next=result.nextPageToken?{nextPageToken:result.nextPageToken}:{};
  if(kind==='collections')return {collectionIds:Array.from(result.collectionIds??[]),...next};
