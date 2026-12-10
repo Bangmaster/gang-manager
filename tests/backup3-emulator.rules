@@ -1,0 +1,8 @@
+// LOCAL SYNTHETIC EMULATOR ONLY — never deploy to Firebase.
+rules_version = '2';
+service cloud.firestore { match /databases/{database}/documents {
+  match /{document=**} { allow read, write: if false; }
+  match /gang/{id} { allow read, write: if true; }
+  match /gang_data/{id} { allow read, write: if id == 'taktyka' || id == 'chat'; }
+  match /gang_backupy/{id} { allow read, write: if true; }
+}}

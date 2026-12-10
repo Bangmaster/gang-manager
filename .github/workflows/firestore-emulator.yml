@@ -1,7 +1,7 @@
 name: Firestore integration (emulator only)
 on:
   push:
-    branches: ['fix/backup-scanner-safety','fix/scanner-run-import','fix/exchange-confirmation-audit','fix/confirmation-idempotency','fix/walki-2-quality','fix/walki-2-1','fix/walki-2-2-update-guard','fix/version-build-id','fix/walki-2-3-ui','feature/walki-2-4-gang-edition','feature/walki-2-5-war-room','feature/gangi-2-season-edition','fix/reset-rewards-k1-k5','feature/talie-smart-season-import','feature/event-2-smart-import','feature/gangi-2-1-mobile-stats','feature/event-2-gangi-2-1','feature/gangi-2-2-event-refresh','feature/gangi-2-4-smart-matching','feature/dane-2-game-mirror','fix/game-mirror-dup-contrast','fix/gangi-2-4-1-css','fix/gangi-2-4-2-ocr','fix/gangi-2-4-3-ocr-classic','fix/gangi-2-4-4-first-roster','feature/family-performance-1-0','fix/walki-2-5-1-stability','fix/walki-2-5-2-attendance','feature/gangi-3-0-hybrid-matching','feature/trade-v4-preview','feature/smart-import-1.0','feature/trade-v4-1-2','feature/unlimited-circles','feature/event-unlimited-circles','feature/time-machine-export','feature/clean-interface-1-0','fix/game-mirror-missing-contrast','fix/walki-performance-1-1','fix/walki-smart-attendance-1-2','feature/war-report-2-0','main']
+    branches: ['fix/backup-scanner-safety','fix/scanner-run-import','fix/exchange-confirmation-audit','fix/confirmation-idempotency','fix/walki-2-quality','fix/walki-2-1','fix/walki-2-2-update-guard','fix/version-build-id','fix/walki-2-3-ui','feature/walki-2-4-gang-edition','feature/walki-2-5-war-room','feature/gangi-2-season-edition','fix/reset-rewards-k1-k5','feature/talie-smart-season-import','feature/event-2-smart-import','feature/gangi-2-1-mobile-stats','feature/event-2-gangi-2-1','feature/gangi-2-2-event-refresh','feature/gangi-2-4-smart-matching','feature/dane-2-game-mirror','fix/game-mirror-dup-contrast','fix/gangi-2-4-1-css','fix/gangi-2-4-2-ocr','fix/gangi-2-4-3-ocr-classic','fix/gangi-2-4-4-first-roster','feature/family-performance-1-0','fix/walki-2-5-1-stability','fix/walki-2-5-2-attendance','feature/gangi-3-0-hybrid-matching','feature/trade-v4-preview','feature/smart-import-1.0','feature/trade-v4-1-2','feature/unlimited-circles','feature/event-unlimited-circles','feature/time-machine-export','feature/clean-interface-1-0','fix/game-mirror-missing-contrast','fix/walki-performance-1-1','fix/walki-smart-attendance-1-2','feature/war-report-2-0','feature/backup-3-0','main']
     paths: ['src/**','api/**','public/static/walki-2-4/**','public/static/game-mirror/**','scripts/**','package.json','vercel.json','tests/**','.github/workflows/firestore-emulator.yml']
   workflow_dispatch:
 permissions:
@@ -20,6 +20,12 @@ jobs:
       - run: npm install --ignore-scripts --no-package-lock --no-audit --no-fund
       - run: node --test tests/version-guard.test.mjs tests/walki-quality.test.mjs tests/walki-presentation.test.mjs tests/walki-season.test.mjs tests/gangi-stats.test.mjs tests/gangi-ocr.test.mjs tests/smart-import.test.mjs tests/safety.test.mjs tests/v4-analysis.test.mjs tests/circles.test.mjs tests/event-circles.test.mjs tests/time-machine.test.mjs tests/walki-attendance.test.mjs
       - run: npx --yes firebase-tools@13.35.1 emulators:exec --project demo-family-scanner --only firestore --config tests/firebase-emulator.json "node --test tests/firestore.integration.mjs"
+      - name: BACKUP 3.0 offline
+        if: github.ref == 'refs/heads/feature/backup-3-0'
+        run: node --test tests/backup3-*.test.mjs
+      - name: BACKUP 3.0 isolated Firestore recovery
+        if: github.ref == 'refs/heads/feature/backup-3-0'
+        run: npx --yes firebase-tools@13.35.1 emulators:exec --project demo-family-backup3 --only firestore --config tests/backup3-emulator.json "node --test tests/backup3-firestore.emulator.mjs"
   browser:
     runs-on: ubuntu-24.04
     timeout-minutes: 15
