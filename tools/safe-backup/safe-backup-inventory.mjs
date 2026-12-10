@@ -49,7 +49,7 @@ export async function discoverSynthetic({readTime,read,pageSize=2}){
     // List requests use a field mask. Never accept or log field contents here.
     if(Object.hasOwn(d,'fields')&&(!plain(d.fields)||Object.keys(d.fields).length))fail();
     const present=Object.hasOwn(d,'createTime')||Object.hasOwn(d,'updateTime');
-    if(present&&(!snap(d.createTime)||!snap(d.updateTime)))fail();
+    if(present&&(!snap(d.createTime)||!snap(d.updateTime)||cmpTime(d.createTime,readTime)>0||cmpTime(d.updateTime,readTime)>0||cmpTime(d.createTime,d.updateTime)>0))fail();
     rows.set(path,{path,present});
     await visit(path,depth+1);
    }
@@ -117,35 +117,69 @@ export async function captureCoveredSynthetic({key,expectedIdentity,plan,readTim
  const archive=captureSynthetic({key,expectedIdentity,expectedInventory,readTime,responses});
  return {archive,expectedInventory,counts:{business:expectedInventory.filter(d=>d.present).length,absent:expectedInventory.filter(d=>!d.present).length,excluded:plan.filter(d=>d.disposition==='excluded'&&d.present).length}};
 }
-const enc=p=>p.split('/').map(encodeURIComponent).join('/');
+// Use official generated protobuf messages and gRPC only for listing.
+// Emulator REST query parsing rejected every valid readTime; no fallback to current reads.
+function protoTime(t){
+ if(!snap(t))fail();
+ const [whole,fraction='']=t.slice(0,-1).split('.');
+ return {seconds:String(Date.parse(whole+'Z')/1000),nanos:Number(fraction.padEnd(9,'0'))};
+}
+function timeText(t){
+ if(t===null||typeof t!=='object')fail();
+ const s=Number(t.seconds??0),n=Number(t.nanos??0);
+ if(!Number.isSafeInteger(s)||!Number.isInteger(n)||n<0||n>=1e9||n%1000!==0)fail();
+ const date=new Date(s*1000);
+ if(!Number.isFinite(date.getTime()))fail();
+ const result=date.toISOString().slice(0,19)+'.'+String(n).padStart(9,'0').slice(0,6)+'Z';
+ if(!snap(result))fail();
+ return result;
+}
+const cmpTime=(a,b)=>{const x=protoTime(a),y=protoTime(b);return Number(x.seconds)-Number(y.seconds)||x.nanos-y.nanos;};
+async function readGrpc({kind,path,pageSize,pageToken,readTime}){
+ if(process.env.FIRESTORE_EMULATOR_HOST!=='127.0.0.1:8080')fail();
+ if(!Number.isInteger(pageSize)||pageSize<1||pageSize>100||(pageToken!==undefined&&(typeof pageToken!=='string'||pageToken.length>8192)))fail();
+ const common={readTime:protoTime(readTime),pageSize,...(pageToken?{pageToken}:{})};
+ let request,method;
+ if(kind==='collections'){
+  if(path!==''&&!pathOK(path))fail();
+  method='ListCollectionIds';request={...common,parent:ROOT+(path?'/'+path:'')};
+ }else if(kind==='documents'){
+  if(typeof path!=='string'||path.split('/').length%2!==1||!path.split('/').every(part))fail();
+  const segments=path.split('/'),collectionId=segments.pop();
+  method='ListDocuments';request={...common,parent:ROOT+(segments.length?'/'+segments.join('/') : ''),collectionId,showMissing:true,mask:{fieldPaths:['familyBackupInventoryMarker']}};
+ }else fail();
+ // Dependencies are pinned and installed only in the isolated backup CI directory.
+ // Raw generated protobuf codecs avoid GAX auth discovery, retries and auto-pagination.
+ const {createRequire}=await import('node:module');
+ const require=createRequire(import.meta.url);
+ const grpc=require('@grpc/grpc-js');
+ const api=require('@google-cloud/firestore/build/protos/firestore_v1_proto_api.js').google.firestore.v1;
+ const Request=api[method+'Request'],Response=api[method+'Response'];
+ if(!Request||!Response)fail();
+ const client=new grpc.Client('127.0.0.1:8080',grpc.credentials.createInsecure(),{'grpc.max_receive_message_length':16*1024*1024});
+ const metadata=new grpc.Metadata();metadata.set('authorization','Bearer owner');
+ let result;
+ try{
+  result=await new Promise((resolve,reject)=>client.makeUnaryRequest('/google.firestore.v1.Firestore/'+method,x=>Buffer.from(Request.encode(x).finish()),b=>Response.decode(b),request,metadata,{deadline:Date.now()+15000},(error,value)=>error?reject(Error('INVENTORY_GRPC_'+kind+'_'+error.code)):resolve(value)));
+ }finally{client.close();}
+ const next=result.nextPageToken?{nextPageToken:result.nextPageToken}:{};
+ if(kind==='collections')return {collectionIds:Array.from(result.collectionIds??[]),...next};
+ return {documents:Array.from(result.documents??[],d=>{
+  if(Object.keys(d.fields??{}).length)fail();
+  const row={name:d.name};
+  if(d.createTime!=null)row.createTime=timeText(d.createTime);
+  if(d.updateTime!=null)row.updateTime=timeText(d.updateTime);
+  return row;
+ }),...next};
+}
 // No configurable host/project/credentials or arbitrary URLs.
 export async function readLoopback(request){
  if(process.env.FIRESTORE_EMULATOR_HOST!=='127.0.0.1:8080'||!snap(request.readTime))fail();
- const base='http://127.0.0.1:8080/v1/'+ROOT;
- const {kind,path,pageSize,pageToken,readTime,paths}=request;
- let url,body;
- if(kind==='collections'){
-  if(path!==''&&!pathOK(path))fail();
-  url=base+(path?'/'+enc(path):'')+':listCollectionIds';
-  body={pageSize,readTime,...(pageToken?{pageToken}:{})};
- }else if(kind==='documents'){
-  if(typeof path!=='string'||path.split('/').length%2!==1||!path.split('/').every(part))fail();
-  const q=new URLSearchParams({pageSize:String(pageSize),readTime,showMissing:'true','mask.fieldPaths':'familyBackupInventoryMarker',...(pageToken?{pageToken}:{})});
-  url=base+'/'+enc(path)+'?'+q;
- }else if(kind==='batch'){
-  if(!Array.isArray(paths)||!paths.length||paths.length>500||!paths.every(pathOK)||!paths.every(p=>disposition(p)==='business'))fail();
-  url=base+':batchGet';body={documents:paths.map(p=>ROOT+'/'+p),readTime};
- }else fail();
- const r=await fetch(url,{method:body?'POST':'GET',headers:{'Content-Type':'application/json',Authorization:'Bearer owner'},...(body?{body:JSON.stringify(body)}:{}),redirect:'error',signal:AbortSignal.timeout(15000)});
- if(!r.ok){
-  // Synthetic service errors only: do not log document names, values or response bodies.
-  let category='OTHER';
-  try{const x=await r.json();const m=String(x.error?.message??'');
-   const known=[['READ_TIME',/read.?time|historical|timestamp/i],['SHOW_MISSING',/show.?missing|missing documents/i],['MASK',/mask|field.?path/i],['PAGINATION',/page.?token|page.?size/i],['UNIMPLEMENTED',/not implemented|unsupported/i],['ROUTE',/route|not found|unknown method/i]];
-   category=known.filter(([,re])=>re.test(m)).map(([k])=>k).join('_')||'OTHER';
-  }catch{}
-  throw Error('INVENTORY_HTTP_'+kind+'_'+r.status+'_'+category);
- }
+ const {kind,readTime,paths}=request;
+ if(kind==='collections'||kind==='documents')return readGrpc(request);
+ if(kind!=='batch'||!Array.isArray(paths)||!paths.length||paths.length>500||!paths.every(pathOK)||!paths.every(p=>disposition(p)==='business'))fail();
+ const r=await fetch('http://127.0.0.1:8080/v1/'+ROOT+':batchGet',{method:'POST',headers:{'Content-Type':'application/json',Authorization:'Bearer owner'},body:JSON.stringify({documents:paths.map(p=>ROOT+'/'+p),readTime}),redirect:'error',signal:AbortSignal.timeout(15000)});
+ if(!r.ok)throw Error('INVENTORY_HTTP_batch_'+r.status);
  const raw=await r.text();if(Buffer.byteLength(raw)>16*1024*1024)fail();
  try{return JSON.parse(raw);}catch{fail();}
 }
