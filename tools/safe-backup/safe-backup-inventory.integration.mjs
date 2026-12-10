@@ -15,6 +15,28 @@ async function seed(rows){
 const pause=()=>new Promise(r=>setTimeout(r,30));
 test('real emulator: paginated inventory, excluded values, historical boundary and orphan descendants',async()=>{
  const initial=await seed([['gang/main',{members:{arrayValue:{values:[{mapValue:{fields:{name:{stringValue:'Synthetic'},level:{integerValue:'10'}}}}]}}}],['gang/historia',{}],['gang_data/piny',{pin:{stringValue:'SYNTHETIC_PIN'}}],['fcm_tokens/device',{token:{stringValue:'SYNTHETIC_TOKEN'}}]]);
+ // Diagnostic matrix, isolated demo fixture, no real data or credentials.
+ const endpoint='http://127.0.0.1:8080/v1/'+root+'/gang';
+ const auth={Authorization:'Bearer owner'};
+ const variants=[
+  ['readTime_only',{readTime:initial}],
+  ['readTime_mask',{readTime:initial,'mask.fieldPaths':'familyBackupInventoryMarker'}],
+  ['readTime_showMissing',{readTime:initial,showMissing:'true'}],
+  ['readTime_full',{readTime:initial,showMissing:'true','mask.fieldPaths':'familyBackupInventoryMarker',pageSize:'1'}],
+  ['showMissing_without_readTime',{showMissing:'true','mask.fieldPaths':'familyBackupInventoryMarker',pageSize:'1'}],
+ ];
+ for(const [label,params] of variants){
+  const res=await fetch(endpoint+'?'+new URLSearchParams(params),{headers:auth,redirect:'error',signal:AbortSignal.timeout(15000)});
+  const body=await res.json();
+  // Only service error metadata, in this synthetic fixture. Never output documents.
+  const reason=String(body.error?.message??'').replace(/projects\/[^\s,;]+/g,'[resource]').replace(/[^\x20-\x7e]/g,' ').slice(0,250);
+  console.log('INVENTORY_PROBE',label,res.status,reason||'OK');
+  if(label==='readTime_full'&&res.ok&&body.nextPageToken){
+   const next=await fetch(endpoint+'?'+new URLSearchParams({...params,pageToken:body.nextPageToken}),{headers:auth,redirect:'error',signal:AbortSignal.timeout(15000)});
+   const n=await next.json();
+   console.log('INVENTORY_PROBE next_page',next.status,String(n.error?.message??'OK').replace(/projects\/[^\s,;]+/g,'[resource]').replace(/[^\x20-\x7e]/g,' ').slice(0,250));
+  }
+ }
  const calls=[];
  const read=async r=>{calls.push(r);return readLoopback(r);};
  const capture=readTime=>captureCoveredSynthetic({key,expectedIdentity,plan,readTime,read,pageSize:1});
