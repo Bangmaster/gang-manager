@@ -78,7 +78,7 @@ test("Full export and restore preserves omitted sections and replaces maps",asyn
   await setDoc(doc(db,"gang_data","taktyka"),{notatki:"x"});
   await setDoc(doc(db,"gang_data","chat"),{wiadomosci:[1]});
   const exported=await api.pobierzPelnyBackup();
-  assert.deepEqual(Object.keys(exported).sort(),["chat","event","historia","kalendarz","main","taktyka"]);
+  assert.deepEqual(Object.keys(exported).sort(),["chat","event","gangi","historia","kalendarz","main","taktyka"]);
   await api.przywrocPelnyBackup({main:{...main,posiadane:{},duplikaty:{}}});
   assert.deepEqual((await read(mainRef)).posiadane,{});
   assert.deepEqual(await read(eventRef),event);
@@ -321,6 +321,30 @@ test("GANGI JSON copy exports all seasons and recovery never overwrites active o
   assert.deepEqual((await read(sezonGangow("legacy"))).gangi,{fam:familyGang});
   await assert.rejects(api.przywrocKopieGangowDoHistorii({...copy,historia:[{id:"bad",zakonczono:copy.data,gangi:{broken:{id:"other"}}}]}));
   assert.deepEqual(await read(indeksSezonow),index);
+});
+
+test("Combined JSON backup includes exact current and archived GANGI snapshots; imports remain separate",async()=>{
+  const old={...familyGang,snapshoty:[...familyGang.snapshoty,{...familyGang.snapshoty[0],data:"2026-11-26",ts:1795651200000,moc:120,gracze:[{m:1,n:"Test",l:120}]}]};
+  await setDoc(porownanieRef,{gangi:{fam:old}});
+  const id=await api.resetSezonAtomowo("legacy","tester");
+  await setDoc(sezonGangow(id),{gangi:{rival:rivalGang}});
+  const indexBefore=await read(indeksSezonow),activeBefore=await read(sezonGangow(id)),archiveBefore=await read(sezonGangow("legacy"));
+  const backupCount=(await backups()).length;
+  const full=JSON.parse(JSON.stringify({wersja:"2.0",data:new Date().toISOString(),...await api.pobierzPelnyBackup()}));
+  assert.equal(full.gangi.typ,"family-gangi");assert.equal(full.gangi.wersja,1);
+  assert.deepEqual(full.gangi.aktualny,{id,gangi:activeBefore.gangi});
+  assert.deepEqual(full.gangi.historia,[{...indexBefore.historia[0],gangi:archiveBefore.gangi}]);
+  assert.deepEqual(await read(indeksSezonow),indexBefore);assert.deepEqual(await read(sezonGangow(id)),activeBefore);assert.equal((await backups()).length,backupCount);
+  await api.przywrocPelnyBackup(full);
+  assert.deepEqual(await read(indeksSezonow),indexBefore);assert.deepEqual(await read(sezonGangow(id)),activeBefore);assert.deepEqual(await read(sezonGangow("legacy")),archiveBefore);
+  assert.equal(await api.przywrocKopieGangowDoHistorii(full),2);
+  assert.equal(await api.przywrocKopieGangowDoHistorii(full),0);
+  assert.deepEqual(await read(sezonGangow(id)),activeBefore);assert.deepEqual(await read(sezonGangow("legacy")),archiveBefore);
+});
+test("Combined JSON export rejects missing indexed GANGI archive instead of returning a partial copy",async()=>{
+  await setDoc(indeksSezonow,{aktywny:"legacy",historia:[{id:"missing",zakonczono:1795564800000,gangow:1}]});
+  await assert.rejects(api.pobierzPelnyBackup(),/Niepełne archiwum/);
+  assert.equal((await backups()).length,0);
 });
 
 test("GANGI backup accepts Unicode gang identifiers produced by name normalization",async()=>{

@@ -894,6 +894,8 @@ export async function pobierzPelnyBackup() {
     if (snap.exists()) wyniki[key] = snap.data();
     else if (key === "main") throw new Error("Brak głównych danych gangu.");
   }
+  // Reuse the standalone GANGI format, including the active and archived seasons.
+  wyniki.gangi = await pobierzKopieGangow();
   return wyniki;
 }
 
@@ -1139,7 +1141,7 @@ export async function resetSezonAtomowo(oczekiwany, kto) {
 
 
 // Niezależna kopia GANGI: zawiera bieżący sezon i wszystkie zakończone sezony.
-// Odczyt transakcyjny, bez zapisu. Nie zmieniamy formatu dawnych backupów aplikacji.
+// Odczyt transakcyjny, bez zapisu. Format samodzielnej kopii pozostaje bez zmian.
 export async function pobierzKopieGangow() {
   const data = Date.now();
   return runTransaction(db, async tx => {
@@ -1159,6 +1161,8 @@ export async function pobierzKopieGangow() {
 // Przywrócenie z kopii jest celowo NIEDESTRUKCYJNE: wyłącznie jako dodatkowe
 // archiwa. Nie zastępuje aktywnego sezonu ani nie usuwa istniejącej historii.
 export async function przywrocKopieGangowDoHistorii(kopia) {
+  // The combined JSON can also be selected in the existing GANGI importer.
+  if (kopia?.wersja === "2.0" && kopia.gangi?.typ === "family-gangi") kopia = kopia.gangi;
   const mapa = x => x && typeof x === "object" && !Array.isArray(x);
   const idOk = x => typeof x === "string" && /^[a-zA-Z0-9_-]{1,128}$/.test(x);
   const znacznikOk = n => Number.isSafeInteger(n) && n > 0 && n <= 8640000000000000;

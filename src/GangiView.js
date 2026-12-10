@@ -480,7 +480,7 @@ export default function GangiView({ isAdmin, subscriptions=liveSubscriptions }) 
     </div>
     {isAdmin&&index&&<details style={karta}>
       <summary style={{cursor:"pointer",minHeight:32,color:"var(--accent)"}}>💾 Kopia statystyk GANGI</summary>
-      <p style={{fontSize:12,color:"var(--muted)"}}>Osobna kopia wszystkich sezonów. Przywracanie dodaje odzyskane dane do historii, nie nadpisuje aktywnego sezonu.</p>
+      <p style={{fontSize:12,color:"var(--muted)"}}>Kopia wszystkich sezonów. Możesz wybrać także pełny backup JSON zawierający GANGI. Przywracanie dodaje odzyskane dane do historii, nie nadpisuje aktywnego sezonu.</p>
       <button disabled={kopiaBusy} onClick={eksportuj} style={{...przycisk("77,184,255",kopiaBusy),minHeight:44,width:"100%"}}>Pobierz kopię JSON</button>
       <label style={{display:"block",fontSize:12,marginTop:10}}>Odzyskaj do historii z pliku JSON
         <input aria-label="Odzyskaj kopię GANGI do historii" type="file" accept=".json,application/json" disabled={kopiaBusy} onChange={importuj} style={{...pole,display:"block",width:"100%",boxSizing:"border-box",marginTop:5}}/>

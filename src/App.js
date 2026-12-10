@@ -5098,7 +5098,9 @@ To NADPISZE wszystkie obecne dane gangu!`
         • Walki sezonu ✓<br/>
         • Historia wymian ✓<br/>
         • Kalendarz eventów ✓<br/>
-        • Taktyka sezonu ✓<br/><br/>
+        • Taktyka sezonu ✓<br/>
+        • GANGI: bieżący sezon, historia i zdjęcia stanu ✓<br/>
+        <span>GANGI z tego pliku odzyskasz osobno w zakładce GANGI → Kopia statystyk. Import głównego backupu nie zmienia statystyk GANGI.</span><br/><br/>
         <strong style={{color:"#aaa"}}>Kiedy robić backup?</strong><br/>
         Po każdej wymianie · Po OCR · Przed resetem<br/><br/>
         <strong style={{color:"#aaa"}}>Gdzie trzymać?</strong><br/>
