@@ -1,5 +1,6 @@
 import React,{useEffect,useRef,useState} from "react";
 import {withProtectedOperation} from "./versionGuard";
+const RecoveryPanel=React.lazy(()=>import("./Backup3Recovery"));
 
 const MAX_BYTES=23*1024*1024;
 const field={boxSizing:"border-box",width:"100%",minWidth:0,minHeight:44,padding:10,border:"1px solid var(--border,#555)",borderRadius:8,background:"var(--card,#17171e)",color:"var(--text,#eee)",fontSize:16};
@@ -20,7 +21,7 @@ function downloadFile(fileText,filename){
   finally{a.remove();window.setTimeout(()=>URL.revokeObjectURL(url),60000);}
 }
 const legacyLabels={"main-v1-partial":"Starsza kopia v1 — nie obejmuje wszystkich modułów.","main-v2-partial":"Starsza kopia v2 — nie obejmuje GANGI.","gangi-v1-archive-only":"GANGI v1 — dotychczasowy import dodaje archiwa."};
-export default function Backup3Panel({exportFile=exportDefault,inspectFile=inspectDefault}){
+export default function Backup3Panel({exportFile=exportDefault,inspectFile=inspectDefault,recoveryAdapter,recoveryCodec}){
   const [mode,setMode]=useState("export"),[password,setPassword]=useState(""),[repeat,setRepeat]=useState(""),[quiet,setQuiet]=useState(false);
   const [file,setFile]=useState(null),[busy,setBusy]=useState(false),[message,setMessage]=useState(""),[error,setError]=useState(""),[result,setResult]=useState(null);
   const lock=useRef(false),mounted=useRef(false),fileInput=useRef(null);
@@ -83,6 +84,6 @@ export default function Backup3Panel({exportFile=exportDefault,inspectFile=inspe
       <div>Kontrola dotyczy znanych ścieżek, nie całej infrastruktury Firebase.</div>
     </div>}
     {result&&result.kind!=="v3"&&<p style={textStyle}>{legacyLabels[result.kind]}</p>}
-    <p style={{...textStyle,color:"var(--muted,#aaa)"}}>Przywracanie 3.0 nie jest jeszcze dostępne w panelu. Dotychczasowe importy i auto-backupy pozostają poniżej.</p>
+    {recoveryAdapter?<React.Suspense fallback={<p>Ładowanie odzyskiwania…</p>}><RecoveryPanel adapter={recoveryAdapter} codec={recoveryCodec}/></React.Suspense>:<p style={{...textStyle,color:"var(--muted,#aaa)"}}>Przywracanie 3.0 wymaga zatwierdzonej ścieżki odzyskiwania. Dotychczasowe importy i auto-backupy pozostają poniżej.</p>}
   </section>;
 }

@@ -138,5 +138,12 @@ function Backup3Fixture(){
  const rows=FIXED.map(path=>({path,data:path==="gang/main"?{czlonkowie:[{id:1,nazwa:"Synthetic"}],talie:[],posiadane:{},duplikaty:{}}:null}));
  return <main style={{padding:8,color:"#ddd","--text":"#ddd","--border":"#57451c","--card":"#17171e","--muted":"#aaa"}}><Backup3Panel exportFile={options=>createBackup3File({...options,adapter:{discover:async()=>[],readConsistent:async()=>rows},createdAt:1700000000000})}/></main>;
 }
+function RecoveryFixture(){
+ const main={czlonkowie:[{id:1,nazwa:"Osoba 1"}],talie:[],posiadane:{},duplikaty:{}};
+ const store=new Map([["gang/main",main],["gang/kalendarz",{survivor:true}]]);
+ const read=paths=>paths.map(path=>({path,data:structuredClone(store.get(path)??null)}));
+ const adapter={discover:async()=>[],readConsistent:async paths=>read(paths),atomic:async work=>{const next=new Map(store);await work({readAll:async paths=>read(paths),set:(p,d)=>next.set(p,structuredClone(d)),delete:p=>next.delete(p)});store.clear();for(const [p,d] of next)store.set(p,d);}};
+ return <main style={{padding:8,color:"#ddd","--text":"#ddd","--border":"#57451c","--card":"#17171e"}}><Backup3Panel recoveryAdapter={adapter}/></main>;
+}
 const view=new URLSearchParams(window.location.search).get("view");
-ReactDOM.createRoot(document.getElementById("root")).render(view==="backup3"?<Backup3Fixture/>:view==="clean"?<CleanFixture/>:view==="members"?<MembersFixture/>:view==="mirror"?<MirrorFixture/>:view==="gangi"?<GangiFixture/>:view==="talie"?<TalieFixture/>:view==="event"?<EventFixture/>:<Fixture/>);
+ReactDOM.createRoot(document.getElementById("root")).render(view==="recovery3"?<RecoveryFixture/>:view==="backup3"?<Backup3Fixture/>:view==="clean"?<CleanFixture/>:view==="members"?<MembersFixture/>:view==="mirror"?<MirrorFixture/>:view==="gangi"?<GangiFixture/>:view==="talie"?<TalieFixture/>:view==="event"?<EventFixture/>:<Fixture/>);

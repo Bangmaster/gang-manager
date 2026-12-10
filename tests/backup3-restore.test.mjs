@@ -2,7 +2,7 @@ import {test} from 'node:test';
 import assert from 'node:assert/strict';
 import {FIXED,buildBusinessBackup,parseBusinessBackup} from '../src/backup3Data.mjs';
 import {encryptBackupText} from '../src/backup3Envelope.mjs';
-import {prepareRestore} from '../src/backup3Restore.mjs';
+import {prepareRestore,inspectRestoreTarget} from '../src/backup3Restore.mjs';
 const password='synthetic recovery phrase only';
 const now=1700000000000;
 const m=n=>({czlonkowie:[{id:1,nazwa:n}],talie:[],posiadane:{},duplikaty:{}});
@@ -108,4 +108,17 @@ test('repair transaction conflict preserves all known documents',async()=>{
  a.beforeAtomic=()=>a.put('gang/main',m('Concurrent'));
  assert.equal((await p.execute({...opts,preCopyText:saved,preCopyPassword:password})).status,'commit-unconfirmed');
  assert.equal(a.commits,0);assert.equal(a.staged,0);assert.deepEqual(a.get('gang/main'),m('Concurrent'));
+});
+
+test('read-only comparison reports partial target and explicit differences without writing',async()=>{
+ const a=mock([{path:'gang/main',data:m('Osoba 1')},{path:'gang/kalendarz',data:{survives:true}}]);
+ const info=await inspectRestoreTarget({adapter:a,fileText,password});
+ assert.equal(info.mode,'partial');assert.deepEqual(info.different,['gang/main']);assert.ok(info.targetOnly.includes('gang/kalendarz'));assert.ok(info.missing.includes('gang/porownanie_sezon_active'));assert.equal(a.calls,0);
+});
+test('unified pre-copy works for populated and repair, never for empty',async()=>{
+ const a=mock(old);const p=await prepare(a);const saved=await p.createPreCopy(password);
+ assert.equal((await p.execute({...opts,preCopyText:saved,preCopyPassword:password})).status,'verified');
+ const b=mock([{path:'gang/main',data:m('Osoba 1')}]);const q=await prepare(b,{repair:true,replacePaths:['gang/main']});
+ const repairFile=await q.createPreCopy(password);assert.equal((await q.execute({...opts,preCopyText:repairFile,preCopyPassword:password})).status,'verified');
+ const empty=await prepare(mock());await assert.rejects(empty.createPreCopy(password));
 });

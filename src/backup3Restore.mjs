@@ -81,6 +81,18 @@ function repairPlan(source,target,codec,replacePaths){
 // exact typed inventory in a separately labelled encrypted pre-repair file.
 // It is NOT a normal restore source and must never be treated as a valid graph.
 const repairSnapshot=sig=>JSON.stringify({format:'family-backup-pre-repair',version:1,inventory:JSON.parse(sig)});
+// Read-only comparison before selecting any repair replacements. No plan is
+// trusted from this screen: prepareRestore repeats all reads and validation.
+export async function inspectRestoreTarget({adapter,fileText,password,codec=firestoreCodec()}){
+  const source=parseBusinessBackup(await decryptBackupText(fileText,password),codec);
+  const target=await readTarget(adapter,codec,source.rows.map(r=>r.path));
+  let mode;try{mode=classify(target,codec);}catch{mode='partial';}
+  const a=inventory(source.rows,codec),b=inventory(target,codec);
+  const missing=[],different=[],targetOnly=[];
+  for(const [p,v] of a){if(v===null)continue;if(b.get(p)==null)missing.push(p);else if(b.get(p)!==v)different.push(p);}
+  for(const [p,v] of b)if(v!==null&&a.get(p)==null)targetOnly.push(p);
+  return {mode,createdAt:source.createdAt,missing,different,targetOnly};
+}
 // Returns a closure rather than mutable trusted plan. On populated target the
 // operator must independently save the encrypted pre-copy and reread it.
 // The maintenance assertion is operational, not a security or concurrency lock.
@@ -93,8 +105,12 @@ export async function prepareRestore({adapter,fileText,password,codec=firestoreC
   const plan=repair?repairPlan(source,target,codec,replacePaths):makePlan(source,target,codec);
   const targetSig=signature(inventory(target,codec));
   let used=false;
-  const summary=Object.freeze({mode,createdAt:source.createdAt,present:source.manifest.present,activeSeason:source.manifest.activeSeason,archivedSeasons:source.manifest.archivedSeasons,sets:plan.changes.filter(r=>r.data!==null).length,deletes:plan.changes.filter(r=>r.data===null).length,estimatedBytes:plan.estimated,...(repair?{addedPaths:Object.freeze(plan.added),replacedPaths:Object.freeze(plan.replaced),keptDifferentPaths:Object.freeze(plan.keptDifferent)}:{})});
-  return {summary,...(repair?{async createRepairPreCopy(preCopyPassword){
+  const summary=Object.freeze({mode,createdAt:source.createdAt,present:source.manifest.present,activeSeason:source.manifest.activeSeason,archivedSeasons:source.manifest.archivedSeasons,sets:plan.changes.filter(r=>r.data!==null).length,deletes:plan.changes.filter(r=>r.data===null).length,estimatedBytes:plan.estimated,changedPaths:Object.freeze(plan.changes.map(r=>r.path)),deletedPaths:Object.freeze(plan.changes.filter(r=>r.data===null).map(r=>r.path)),...(repair?{addedPaths:Object.freeze(plan.added),replacedPaths:Object.freeze(plan.replaced),keptDifferentPaths:Object.freeze(plan.keptDifferent)}:{})});
+  return {summary,async createPreCopy(preCopyPassword){
+    if(used||mode==='empty'||!plan.changes.length)fail('Kopia przed operacją nie jest dostępna.');
+    const payload=mode==='repair'?repairSnapshot(targetSig):buildBusinessBackup(target.filter(r=>r.data!==null||FIXED.includes(r.path)),codec);
+    return encryptBackupText(payload,preCopyPassword);
+  },...(repair?{async createRepairPreCopy(preCopyPassword){
     if(used)fail('Podgląd został już wykorzystany.');
     return encryptBackupText(repairSnapshot(targetSig),preCopyPassword);
   }}:{}),async execute({confirm,maintenanceConfirmed,preCopyText,preCopyPassword}={}){
