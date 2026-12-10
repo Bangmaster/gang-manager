@@ -6,7 +6,6 @@ const fail=s=>{throw new Error(s);};
 const dyn=/^(gang\/porownanie_sezon_[A-Za-z0-9_-]{1,128}|gang_backupy\/[A-Za-z0-9_-]{1,200})$/;
 const allowed=p=>FIXED.includes(p)||dyn.test(p);
 const MAX_WRITES=200, MAX_ESTIMATE=4*1024*1024; // candidate conservative bound, not a wire-size guarantee
-const sort=(a,b)=>a.path<b.path?-1:a.path>b.path?1:0;
 const ownMap=v=>v!==null&&typeof v==='object'&&[Object.prototype,null].includes(Object.getPrototypeOf(v));
 function inventory(rows,codec,required=FIXED){
   if(!Array.isArray(rows)||rows.length>10000)fail('Nieprawidłowy inwentarz celu.');
