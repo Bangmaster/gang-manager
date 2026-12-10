@@ -18,10 +18,12 @@ jobs:
       - uses: actions/setup-node@v4
         with:
           node-version: '24'
-      - run: node --test tools/safe-backup/safe-backup-core.test.mjs tools/safe-backup/safe-backup-capture.test.mjs
+      - run: node --test tools/safe-backup/safe-backup-core.test.mjs tools/safe-backup/safe-backup-capture.test.mjs tools/safe-backup/safe-backup-inventory.test.mjs
       - uses: actions/setup-java@v4
         with:
           distribution: temurin
           java-version: '21'
       - name: Synthetic loopback emulator integration
         run: npx --yes firebase-tools@13.35.1 emulators:exec --project demo-family-safe-backup --only firestore --config tests/firebase-emulator.json "node --test tools/safe-backup/safe-backup-emulator.integration.mjs"
+      - name: Synthetic recursive inventory (fresh emulator)
+        run: npx --yes firebase-tools@13.35.1 emulators:exec --project demo-family-safe-backup --only firestore --config tests/firebase-emulator.json "node --test tools/safe-backup/safe-backup-inventory.integration.mjs"
