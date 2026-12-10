@@ -5,6 +5,7 @@ import {useAttendanceQueue,AttendanceStatus} from "./walkiAttendanceUI";
 import { createPortal } from "react-dom";
 import TradeV4Live from "./TradeV4Live";
 import HistoryExport from "./HistoryExport";
+import Backup3Panel from "./Backup3Panel";
 import {validCircle,rewardFields,unknownReward,unknownRewards,seasonReward} from "./circleRewards.mjs";
 import {CircleSelect,ExtraRewardFields} from "./CircleControls";
 import "./gangStyles.css";
@@ -4150,7 +4151,7 @@ export function TestyView({tryb,setTryb,daneEvent=null,talie,czlonkowie,posiadan
       {tryb==="postep"&&<PostepSezonu talie={talie} czlonkowie={czlonkowie} posiadane={posiadane}/>}
       {tryb==="historia"&&<HistoriaWymian pokazLogi={zalogowany.rola==="admin"} zapiszStrukture={zapiszStrukture} aktywnaWymiana={aktywnaWymiana} czlonkowie={czlonkowie}/>}
       {tryb==="reset"&&<ResetSezonu talie={talie} czlonkowie={czlonkowie} kto={zalogowany?.login}/>}
-      {tryb==="backup"&&<><BackupDanych dane={dane} zapiszStrukture={zapiszStrukture}/><ImportSkanu dane={dane} daneEvent={daneEvent}/></>}
+      {tryb==="backup"&&<><BackupDanych dane={dane} zapiszStrukture={zapiszStrukture} isAdmin={isAdmin}/><ImportSkanu dane={dane} daneEvent={daneEvent}/></>}
       {tryb==="push"&&<PowiadomieniaPush zalogowany={zalogowany} isAdmin={isAdmin} historiaPush={historiaPush}/>}
       {tryb==="duple"&&<DupleView czlonkowie={czlonkowie} talie={talie} duplikaty={duplikaty}/>}
       {tryb==="logi"&&<>
@@ -4952,7 +4953,7 @@ function ImportSkanu({dane, daneEvent}) {
   );
 }
 
-function BackupDanych({dane}) {
+function BackupDanych({dane,isAdmin=false}) {
   const [ostatniBackup, setOstatniBackup] = useState(() => {
     return localStorage.getItem("gang_ostatni_backup") || null;
   });
@@ -5029,10 +5030,11 @@ To NADPISZE wszystkie obecne dane gangu!`
 
   return (
     <div>
+      {isAdmin&&<Backup3Panel/>}
       <div style={{background:"rgba(0,200,100,0.06)",border:"1px solid #0c633",borderRadius:10,padding:14,marginBottom:14}}>
         <div style={{fontSize:14,fontWeight:"bold",color:"#0c6",marginBottom:4}}>💾 Backup danych gangu</div>
         <div style={{fontSize:11,color:"#555",lineHeight:1.6}}>
-          Eksportuj dane do pliku JSON na dysk. Rób backup regularnie — szczególnie po każdej wymianie kart.
+          Starsza kopia v2: niezaszyfrowany JSON, bez GANGI. Zachowana dla zgodności. Preferuj kopię 3.0 powyżej.
         </div>
       </div>
 

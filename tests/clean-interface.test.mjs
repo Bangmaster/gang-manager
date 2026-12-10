@@ -4,6 +4,7 @@ import {createServer} from "node:http";
 import {readFile} from "node:fs/promises";
 import {resolve,extname} from "node:path";
 import {chromium} from "playwright";
+import {inspectBackup3Text} from "../src/backup3PanelLogic.mjs";
 
 test("CLEAN INTERFACE: production wiring removes only CHAT and OCR TALII, opens existing admin backup",async()=>{
  const src=await readFile("src/App.js","utf8");
@@ -43,6 +44,7 @@ test("CLEAN INTERFACE: real header buttons and existing backup view, isolated br
     if(role==="czlonek"){
      assert.equal(await shortcut.count(),0);
      assert.equal(await page.getByText("Backup danych gangu").count(),0);
+     assert.equal(await page.getByRole("region",{name:"FAMILY BACKUP 3.0"}).count(),0);
     }else{
      await shortcut.waitFor();
      const a=await shortcut.boundingBox(),b=await logout.boundingBox();
@@ -51,6 +53,7 @@ test("CLEAN INTERFACE: real header buttons and existing backup view, isolated br
      await page.getByRole("button",{name:"📥 Pobierz pełny backup (JSON)",exact:true}).waitFor();
      assert.equal(await page.getByText("Auto-backupy Firebase",{exact:false}).count()>=1,true);
      assert.ok(await page.getByText("Backup danych gangu",{exact:false}).count());
+     assert.equal(await page.getByRole("region",{name:"FAMILY BACKUP 3.0"}).count(),1);
      await page.getByRole("button",{name:"⚡ Szybkie",exact:true}).click();
      assert.equal(await page.getByRole("button",{name:"📥 Pobierz pełny backup (JSON)",exact:true}).count(),0);
      await shortcut.click();
@@ -61,6 +64,57 @@ test("CLEAN INTERFACE: real header buttons and existing backup view, isolated br
     assert.ok(await page.evaluate(()=>document.documentElement.scrollWidth<=innerWidth+1),width+" horizontal overflow");
     assert.deepEqual(errors,[]);await page.close();
    }
+  }
+ }finally{if(browser)await browser.close();await new Promise(r=>server.close(r));}
+});
+
+test("BACKUP 3.0: isolated mobile download, correct/wrong password, legacy and no external network",async()=>{
+ const root=resolve("build"),mime={".html":"text/html",".js":"application/javascript",".css":"text/css",".json":"application/json"};
+ const server=createServer(async(req,res)=>{try{
+  const path=new URL(req.url,"http://localhost").pathname;
+  const file=resolve(root,"."+(path==="/" ? "/index.html":path));
+  if(!file.startsWith(root+"/"))throw Error("path");
+  res.writeHead(200,{"Content-Type":mime[extname(file)]||"application/octet-stream"});
+  res.end(await readFile(file));
+ }catch{if(!res.headersSent)res.writeHead(404);res.end();}});
+ await new Promise(r=>server.listen(0,"127.0.0.1",r));let browser;
+ try{
+  browser=await chromium.launch();
+  const base="http://127.0.0.1:"+server.address().port;
+  const pass="synthetic long passphrase";
+  for(const width of [320,393]){
+   const page=await browser.newPage({viewport:{width,height:900},acceptDownloads:true,serviceWorkers:"block"});
+   const external=[],errors=[];page.on("pageerror",e=>errors.push(e.message));
+   await page.route("**/*",route=>{if(route.request().url().startsWith(base+"/"))return route.continue();external.push(route.request().url());return route.abort();});
+   await page.goto(base+"/?view=backup3");
+   const region=page.getByRole("region",{name:"FAMILY BACKUP 3.0"});
+   const submit=region.getByRole("button",{name:"Pobierz zaszyfrowaną kopię 3.0"});
+   await submit.click();await region.getByRole("alert").waitFor();
+   await region.getByLabel("Hasło kopii",{exact:true}).fill(pass);
+   await region.getByLabel("Powtórz hasło").fill(pass);
+   await region.getByRole("checkbox").check();
+   const pending=page.waitForEvent("download");
+   await submit.click();const download=await pending;await region.getByRole("status").waitFor();
+   const text=await readFile(await download.path(),"utf8");
+   assert.equal((await inspectBackup3Text(text,pass)).present,1);
+   assert.ok(download.suggestedFilename().startsWith("FAMILY-backup-3.0-"));
+   assert.equal(await region.getByLabel("Hasło kopii",{exact:true}).inputValue(),"");
+   await region.getByRole("button",{name:"Sprawdź plik",exact:true}).click();
+   const choose=region.getByLabel("Plik backupu");
+   const verify=region.getByRole("button",{name:"Zweryfikuj plik kopii"});
+   await choose.setInputFiles({name:"test.json",mimeType:"application/json",buffer:Buffer.from(text)});
+   await region.getByLabel("Hasło kopii",{exact:true}).fill("incorrect password");
+   await verify.click();await region.getByRole("alert").waitFor();
+   await choose.setInputFiles({name:"test.json",mimeType:"application/json",buffer:Buffer.from(text)});
+   await region.getByLabel("Hasło kopii",{exact:true}).fill(pass);
+   await verify.click();await region.getByRole("status").waitFor();
+   assert.match(await region.getByRole("status").textContent(),/Integralność pliku potwierdzona/);
+   assert.ok(await region.getByText("Dokumenty: 1", {exact:false}).count());
+   await choose.setInputFiles({name:"old.json",mimeType:"application/json",buffer:Buffer.from(JSON.stringify({main:{czlonkowie:[{id:1,nazwa:"Synthetic"}],talie:[],posiadane:{},duplikaty:{}}}))});
+   await verify.click();await region.getByText("Starsza kopia v2 — nie obejmuje GANGI.",{exact:true}).waitFor();
+   assert.equal(await region.getByRole("button",{name:/^Przywróć/}).count(),0);
+   assert.ok(await page.evaluate(()=>document.documentElement.scrollWidth<=innerWidth+1));
+   assert.deepEqual(errors,[]);assert.deepEqual(external,[]);await page.close();
   }
  }finally{if(browser)await browser.close();await new Promise(r=>server.close(r));}
 });
