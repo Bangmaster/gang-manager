@@ -1,7 +1,7 @@
 // Candidate restore orchestration. Adapter must be authorized and isolate writes.
 // No Firebase connection, UI permission, or maintenance lock is created here.
 import {FIXED, firestoreCodec, buildBusinessBackup, parseBusinessBackup} from './backup3Data.mjs';
-import {decryptBackupText} from './backup3Envelope.mjs';
+import {decryptBackupText,encryptBackupText} from './backup3Envelope.mjs';
 const fail=s=>{throw new Error(s);};
 const dyn=/^(gang\/porownanie_sezon_[A-Za-z0-9_-]{1,128}|gang_backupy\/[A-Za-z0-9_-]{1,200})$/;
 const allowed=p=>FIXED.includes(p)||dyn.test(p);
@@ -50,23 +50,63 @@ function makePlan(source,target,codec){
   if(changes.length>MAX_WRITES||estimated>MAX_ESTIMATE)fail('Operacja przekracza roboczy limit jednej transakcji. Niczego nie zapisano.');
   return {paths,expected,next,changes,estimated};
 }
+// Repair is opt-in. Preserve all present documents unless explicitly selected.
+// A missing document is filled from the backup, never removed. Validate the
+// resulting graph before any write, even if the damaged input graph is invalid.
+function repairPlan(source,target,codec,replacePaths){
+  if(!Array.isArray(replacePaths)||new Set(replacePaths).size!==replacePaths.length||
+    replacePaths.some(p=>typeof p!=='string'||!allowed(p)))fail('Nieprawidłowy wybór dokumentów do zastąpienia.');
+  if(target.every(r=>r.data===null))fail('Pusty cel: użyj zwykłego pełnego odzyskiwania.');
+  const current=inventory(target,codec),desired=inventory(source.rows,codec);
+  const old=new Map(target.map(r=>[r.path,r.data])),next=new Map(old);
+  const added=[],replaced=[],keptDifferent=[];
+  const selected=new Set(replacePaths);
+  for(const p of selected){
+    if(current.get(p)==null||desired.get(p)==null||current.get(p)===desired.get(p))
+      fail('Wybrany dokument nie ma odmiennych danych w obu stanach.');
+  }
+  for(const r of source.rows){
+    if(r.data===null)continue;
+    if(current.get(r.path)==null){next.set(r.path,r.data);added.push(r.path);}
+    else if(selected.has(r.path)){next.set(r.path,r.data);replaced.push(r.path);}
+    else if(current.get(r.path)!==desired.get(r.path))keptDifferent.push(r.path);
+  }
+  const rows=[...next].filter(([p,d])=>d!==null||FIXED.includes(p)).map(([path,data])=>({path,data}));
+  // A syntactically valid graph is necessary but does not prove that mixed
+  // business versions are logically compatible. Owner must review the preview.
+  buildBusinessBackup(rows,codec,source.createdAt);
+  return {...makePlan({rows},target,codec),added,replaced,keptDifferent};
+}
+// A damaged target cannot be encoded as a valid business backup. Preserve its
+// exact typed inventory in a separately labelled encrypted pre-repair file.
+// It is NOT a normal restore source and must never be treated as a valid graph.
+const repairSnapshot=sig=>JSON.stringify({format:'family-backup-pre-repair',version:1,inventory:JSON.parse(sig)});
 // Returns a closure rather than mutable trusted plan. On populated target the
 // operator must independently save the encrypted pre-copy and reread it.
 // The maintenance assertion is operational, not a security or concurrency lock.
-export async function prepareRestore({adapter,fileText,password,codec=firestoreCodec()}){
+export async function prepareRestore({adapter,fileText,password,codec=firestoreCodec(),repair=false,replacePaths=[]}){
   const payload=await decryptBackupText(fileText,password);
   const source=parseBusinessBackup(payload,codec);
   const target=await readTarget(adapter,codec,source.rows.map(r=>r.path));
-  const mode=classify(target,codec),plan=makePlan(source,target,codec);
+  if(typeof repair!=='boolean'||(!repair&&(!Array.isArray(replacePaths)||replacePaths.length)))fail('Wybór dokumentów wymaga trybu naprawy.');
+  const mode=repair?'repair':classify(target,codec);
+  const plan=repair?repairPlan(source,target,codec,replacePaths):makePlan(source,target,codec);
   const targetSig=signature(inventory(target,codec));
   let used=false;
-  const summary=Object.freeze({mode,createdAt:source.createdAt,present:source.manifest.present,activeSeason:source.manifest.activeSeason,archivedSeasons:source.manifest.archivedSeasons,sets:plan.changes.filter(r=>r.data!==null).length,deletes:plan.changes.filter(r=>r.data===null).length,estimatedBytes:plan.estimated});
-  return {summary,async execute({confirm,maintenanceConfirmed,preCopyText,preCopyPassword}={}){
+  const summary=Object.freeze({mode,createdAt:source.createdAt,present:source.manifest.present,activeSeason:source.manifest.activeSeason,archivedSeasons:source.manifest.archivedSeasons,sets:plan.changes.filter(r=>r.data!==null).length,deletes:plan.changes.filter(r=>r.data===null).length,estimatedBytes:plan.estimated,...(repair?{addedPaths:Object.freeze(plan.added),replacedPaths:Object.freeze(plan.replaced),keptDifferentPaths:Object.freeze(plan.keptDifferent)}:{})});
+  return {summary,...(repair?{async createRepairPreCopy(preCopyPassword){
+    if(used)fail('Podgląd został już wykorzystany.');
+    return encryptBackupText(repairSnapshot(targetSig),preCopyPassword);
+  }}:{}),async execute({confirm,maintenanceConfirmed,preCopyText,preCopyPassword}={}){
     if(used)fail('Podgląd został już wykorzystany.');
     if(confirm!=='PRZYWRÓĆ'||maintenanceConfirmed!==true)fail('Wymagane potwierdzenie i kontrolowane okno bez zapisów.');
     if(mode==='populated'&&plan.changes.length){
       const pre=parseBusinessBackup(await decryptBackupText(preCopyText,preCopyPassword),codec);
       if(signature(inventory(pre.rows,codec))!==targetSig)fail('Kopia przed odtworzeniem nie odpowiada stanowi celu.');
+    }
+    if(mode==='repair'&&plan.changes.length){
+      if(await decryptBackupText(preCopyText,preCopyPassword)!==repairSnapshot(targetSig))
+        fail('Kopia przed naprawą nie odpowiada stanowi celu.');
     }
     used=true;
     const current=await readTarget(adapter,codec,plan.paths);

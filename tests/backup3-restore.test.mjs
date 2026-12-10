@@ -48,3 +48,64 @@ test('target discovery failure is not empty target',async()=>{const a=mock();a.f
 test('identical restored data no-op',async()=>{const a=mock(fixture());const p=await prepare(a);assert.equal((await p.execute(opts)).status,'unchanged');assert.equal(a.calls,0);});
 test('oversized operation rejected instead of splitting or dropping data',async()=>{const rows=fixture();for(let i=0;i<201;i++)rows.push({path:'gang/porownanie_sezon_old'+i,data:g});const a=mock();await assert.rejects(prepare(a,{fileText:await pack(rows)}),/limit jednej/);assert.equal(a.calls,0);});
 test('new unseen dynamic document during atomic commit is detected afterwards, not prevented by model',async()=>{const a=mock();const p=await prepare(a);a.beforeAtomic=()=>a.put('gang/porownanie_sezon_unseen',g);assert.equal((await p.execute(opts)).status,'verification-mismatch');assert.equal(a.commits,1);assert.deepEqual(a.get('gang/porownanie_sezon_unseen'),g);});
+
+test('repair fills missing main and season, preserves divergent existing and target-only documents',async()=>{
+ const a=mock([{path:'gang/porownanie_sezon_old',data:{gangi:{}}},{path:'gang/kalendarz',data:{survives:true}}]);
+ const p=await prepare(a,{repair:true});
+ assert.equal(p.summary.mode,'repair');assert.equal(p.summary.deletes,0);
+ assert.ok(p.summary.addedPaths.includes('gang/main'));
+ await assert.rejects(p.execute(opts));assert.equal(a.calls,0);
+ const saved=await p.createRepairPreCopy(password);
+ assert.equal((await p.execute({...opts,preCopyText:saved,preCopyPassword:password})).status,'verified');
+ assert.deepEqual(a.get('gang/kalendarz'),{survives:true});
+ assert.deepEqual(a.get('gang/porownanie_sezon_old'),g);
+ assert.deepEqual(a.get('gang/main'),m('Source'));
+});
+test('repair default main requires explicit replacement and exact encrypted pre-copy',async()=>{
+ const a=mock([{path:'gang/main',data:m('Osoba 1')}]);
+ await assert.rejects(prepare(a,{repair:true}),/domyślne/);
+ const p=await prepare(a,{repair:true,replacePaths:['gang/main']});
+ assert.deepEqual(p.summary.replacedPaths,['gang/main']);
+ assert.equal(p.summary.deletes,0);
+ await assert.rejects(p.execute({...opts,preCopyText:fileText,preCopyPassword:password}),/nie odpowiada/);
+ const saved=await p.createRepairPreCopy(password);
+ assert.equal((await p.execute({...opts,preCopyText:saved,preCopyPassword:password})).status,'verified');
+ assert.deepEqual(a.get('gang/main'),m('Source'));
+ // A pre-repair artifact cannot be used as a valid full business backup.
+ await assert.rejects(prepare(mock(),{fileText:saved}),/format/);
+});
+test('repair preserves a valid newer main and rejects inconsistent combined graph',async()=>{
+ const a=mock([{path:'gang/main',data:m('Newer')}]);
+ const p=await prepare(a,{repair:true});
+ assert.ok(p.summary.keptDifferentPaths.includes('gang/main'));
+ const saved=await p.createRepairPreCopy(password);
+ assert.equal((await p.execute({...opts,preCopyText:saved,preCopyPassword:password})).status,'verified');
+ assert.deepEqual(a.get('gang/main'),m('Newer'));
+ const b=mock([{path:'gang/main',data:m('Newer')},{path:'gang/porownanie_sezony',data:{aktywny:'absent',historia:[]}}]);
+ await assert.rejects(prepare(b,{repair:true}),/Brak aktywnego/);assert.equal(b.calls,0);
+});
+test('repair stale pre-copy or concurrent write blocks mutation; missing source never deletes',async()=>{
+ const a=mock([{path:'gang/main',data:m('Osoba 1')},{path:'gang/kalendarz',data:{kept:true}}]);
+ const p=await prepare(a,{repair:true,replacePaths:['gang/main']});
+ const saved=await p.createRepairPreCopy(password);
+ a.put('gang/kalendarz',{newer:true});
+ await assert.rejects(p.execute({...opts,preCopyText:saved,preCopyPassword:password}),/zmienił się/);
+ assert.equal(a.calls,0);
+ assert.deepEqual(a.get('gang/main'),m('Osoba 1'));
+ await assert.rejects(prepare(a,{repair:true,replacePaths:['gang/kalendarz']}),/odmiennych danych/);
+});
+test('repair rejects unsupported or duplicate replacements and cannot accidentally use full replacement',async()=>{
+ const a=mock([{path:'gang/main',data:m('Osoba 1')}]);
+ for(const replacePaths of [['gang_data/piny'],['gang/main','gang/main'],['gang/event']])
+   await assert.rejects(prepare(a,{repair:true,replacePaths}));
+ await assert.rejects(prepare(a,{replacePaths:['gang/main']}),/trybu naprawy/);
+ assert.equal(a.calls,0);
+});
+test('repair transaction conflict preserves all known documents',async()=>{
+ const a=mock([{path:'gang/main',data:m('Osoba 1')}]);
+ const p=await prepare(a,{repair:true,replacePaths:['gang/main']});
+ const saved=await p.createRepairPreCopy(password);
+ a.beforeAtomic=()=>a.put('gang/main',m('Concurrent'));
+ assert.equal((await p.execute({...opts,preCopyText:saved,preCopyPassword:password})).status,'commit-unconfirmed');
+ assert.equal(a.commits,0);assert.equal(a.staged,0);assert.deepEqual(a.get('gang/main'),m('Concurrent'));
+});

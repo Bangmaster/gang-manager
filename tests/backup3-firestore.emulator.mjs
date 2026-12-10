@@ -38,3 +38,29 @@ test('demo Firestore: empty then protected replacement, native Timestamp and exa
   await assert.rejects(conflict.execute({...confirm,preCopyText:preCopy,preCopyPassword:password}),/zmienił się/);
  }finally{await a.close();}
 });
+
+test('demo Firestore: explicit partial/default recovery preserves surviving documents and native types',async()=>{
+ const a=createDemoRestoreAdapter(appSdk,sdk,{port});
+ try{
+  // Independent synthetic baseline on the isolated demo emulator.
+  const paths=[...FIXED,...(await a.discover()).map(r=>r.path)];
+  for(const path of paths)await sdk.deleteDoc(sdk.doc(a.db,...path.split('/')));
+  const source=fixture('Synthetic Repair','repair-active');
+  await sdk.setDoc(sdk.doc(a.db,'gang','main'),{czlonkowie:[{id:1,nazwa:'Osoba 1'}],talie:[],posiadane:{},duplikaty:{}});
+  await sdk.setDoc(sdk.doc(a.db,'gang','kalendarz'),{survivor:new sdk.Timestamp(1700000000,123456000)});
+  await sdk.setDoc(sdk.doc(a.db,'gang','porownanie_sezon_survived'),{gangi:{}});
+  const fileText=await pack(source);
+  await assert.rejects(prepareRestore({adapter:a,fileText,password,codec,repair:true}),/domyślne/);
+  const p=await prepareRestore({adapter:a,fileText,password,codec,repair:true,replacePaths:['gang/main']});
+  assert.equal(p.summary.deletes,0);
+  await assert.rejects(p.execute(confirm));
+  const saved=await p.createRepairPreCopy(password);
+  assert.equal((await p.execute({...confirm,preCopyText:saved,preCopyPassword:password})).status,'verified');
+  const main=(await sdk.getDocFromServer(sdk.doc(a.db,'gang','main'))).data();
+  assert.equal(main.czlonkowie[0].nazwa,'Synthetic Repair');
+  assert.equal(main.aktywnaWymiana.potwierdzoneTs.a.nanoseconds,123456000);
+  assert.equal((await sdk.getDocFromServer(sdk.doc(a.db,'gang','kalendarz'))).data().survivor.nanoseconds,123456000);
+  assert.equal((await sdk.getDocFromServer(sdk.doc(a.db,'gang','porownanie_sezon_survived'))).exists(),true);
+  assert.equal((await sdk.getDocFromServer(sdk.doc(a.db,'gang','porownanie_sezon_repair-active'))).exists(),true);
+ }finally{await a.close();}
+});
