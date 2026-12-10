@@ -27,5 +27,5 @@ jobs:
         run: npx --yes firebase-tools@13.35.1 emulators:exec --project demo-family-safe-backup --only firestore --config tests/firebase-emulator.json "node --test tools/safe-backup/safe-backup-emulator.integration.mjs"
       - name: Install pinned laboratory gRPC codecs
         run: npm install --prefix tools/safe-backup --no-save --no-package-lock --ignore-scripts --no-audit --no-fund @google-cloud/firestore@7.11.6 @grpc/grpc-js@1.14.7
-      - name: Synthetic recursive inventory (fresh emulator)
-        run: npx --yes firebase-tools@13.35.1 emulators:exec --project demo-family-safe-backup --only firestore --config tests/firebase-emulator.json "node --test tools/safe-backup/safe-backup-inventory.integration.mjs"
+      - name: Synthetic recursive inventory (newer isolated emulator)
+        run: npx --yes firebase-tools@15.24.0 emulators:exec --project demo-family-safe-backup --only firestore --config tests/firebase-emulator.json "node --test tools/safe-backup/safe-backup-inventory.integration.mjs"
