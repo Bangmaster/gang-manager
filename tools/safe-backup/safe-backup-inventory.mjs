@@ -137,7 +137,15 @@ export async function readLoopback(request){
   url=base+':batchGet';body={documents:paths.map(p=>ROOT+'/'+p),readTime};
  }else fail();
  const r=await fetch(url,{method:body?'POST':'GET',headers:{'Content-Type':'application/json',Authorization:'Bearer owner'},...(body?{body:JSON.stringify(body)}:{}),redirect:'error',signal:AbortSignal.timeout(15000)});
- if(!r.ok)fail();
+ if(!r.ok){
+  // Synthetic service errors only: do not log document names, values or response bodies.
+  let category='OTHER';
+  try{const x=await r.json();const m=String(x.error?.message??'');
+   const known=[['READ_TIME',/read.?time|historical|timestamp/i],['SHOW_MISSING',/show.?missing|missing documents/i],['MASK',/mask|field.?path/i],['PAGINATION',/page.?token|page.?size/i],['UNIMPLEMENTED',/not implemented|unsupported/i],['ROUTE',/route|not found|unknown method/i]];
+   category=known.filter(([,re])=>re.test(m)).map(([k])=>k).join('_')||'OTHER';
+  }catch{}
+  throw Error('INVENTORY_HTTP_'+kind+'_'+r.status+'_'+category);
+ }
  const raw=await r.text();if(Buffer.byteLength(raw)>16*1024*1024)fail();
  try{return JSON.parse(raw);}catch{fail();}
 }
