@@ -157,10 +157,10 @@ async function readGrpc({kind,path,pageSize,pageToken,readTime}){
  const Request=api[method+'Request'],Response=api[method+'Response'];
  if(!Request||!Response)fail();
  const client=new grpc.Client('127.0.0.1:8080',grpc.credentials.createInsecure(),{'grpc.max_receive_message_length':16*1024*1024});
- const metadata=new grpc.Metadata();metadata.set('authorization','Bearer owner');
+ const metadata=new grpc.Metadata();metadata.set('authorization','Bearer owner');metadata.set('google-cloud-resource-prefix','projects/'+PROJECT+'/databases/(default)');metadata.set('x-goog-request-params','parent='+encodeURIComponent(request.parent));
  let result;
  try{
-  result=await new Promise((resolve,reject)=>client.makeUnaryRequest('/google.firestore.v1.Firestore/'+method,x=>Buffer.from(Request.encode(x).finish()),b=>Response.decode(b),request,metadata,{deadline:Date.now()+15000},(error,value)=>error?reject(Error('INVENTORY_GRPC_'+kind+'_'+error.code)):resolve(value)));
+  result=await new Promise((resolve,reject)=>client.makeUnaryRequest('/google.firestore.v1.Firestore/'+method,x=>Buffer.from(Request.encode(x).finish()),b=>Response.decode(b),request,metadata,{deadline:Date.now()+15000},(error,value)=>error?reject(Error('INVENTORY_GRPC_'+kind+'_'+error.code+'_'+String(error.details??error.message??'').replace(/projects\/[^\s,;]+/g,'[resource]').replace(/[^\x20-\x7e]/g,' ').slice(0,200))):resolve(value)));
  }finally{client.close();}
  const next=result.nextPageToken?{nextPageToken:result.nextPageToken}:{};
  if(kind==='collections')return {collectionIds:Array.from(result.collectionIds??[]),...next};
@@ -175,11 +175,21 @@ async function readGrpc({kind,path,pageSize,pageToken,readTime}){
 // No configurable host/project/credentials or arbitrary URLs.
 export async function readLoopback(request){
  if(process.env.FIRESTORE_EMULATOR_HOST!=='127.0.0.1:8080'||!snap(request.readTime))fail();
- const {kind,readTime,paths}=request;
- if(kind==='collections'||kind==='documents')return readGrpc(request);
- if(kind!=='batch'||!Array.isArray(paths)||!paths.length||paths.length>500||!paths.every(pathOK)||!paths.every(p=>disposition(p)==='business'))fail();
- const r=await fetch('http://127.0.0.1:8080/v1/'+ROOT+':batchGet',{method:'POST',headers:{'Content-Type':'application/json',Authorization:'Bearer owner'},body:JSON.stringify({documents:paths.map(p=>ROOT+'/'+p),readTime}),redirect:'error',signal:AbortSignal.timeout(15000)});
- if(!r.ok)throw Error('INVENTORY_HTTP_batch_'+r.status);
+ const {kind,path,pageSize,pageToken,readTime,paths}=request;
+ if(kind==='documents')return readGrpc(request);
+ let url,body;
+ if(kind==='collections'){
+  if(path!==''&&!pathOK(path))fail();
+  if(!Number.isInteger(pageSize)||pageSize<1||pageSize>100||(pageToken!==undefined&&(typeof pageToken!=='string'||pageToken.length>8192)))fail();
+  url='http://127.0.0.1:8080/v1/'+ROOT+(path?'/'+path:'')+':listCollectionIds';
+  body={pageSize,readTime,...(pageToken?{pageToken}:{})};
+ }else if(kind==='batch'){
+  if(!Array.isArray(paths)||!paths.length||paths.length>500||!paths.every(pathOK)||!paths.every(p=>disposition(p)==='business'))fail();
+  url='http://127.0.0.1:8080/v1/'+ROOT+':batchGet';
+  body={documents:paths.map(p=>ROOT+'/'+p),readTime};
+ }else fail();
+ const r=await fetch(url,{method:'POST',headers:{'Content-Type':'application/json',Authorization:'Bearer owner'},body:JSON.stringify(body),redirect:'error',signal:AbortSignal.timeout(15000)});
+ if(!r.ok)throw Error('INVENTORY_HTTP_'+kind+'_'+r.status);
  const raw=await r.text();if(Buffer.byteLength(raw)>16*1024*1024)fail();
  try{return JSON.parse(raw);}catch{fail();}
 }
