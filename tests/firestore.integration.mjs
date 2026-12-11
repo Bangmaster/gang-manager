@@ -650,3 +650,20 @@ test("New battle persists automatically derived attendance; history and manual c
  assert.deepEqual(saved[1].gracze.map(g=>g.bylNaWalce),["U",true,null]);
  assert.deepEqual(saved[1].gracze.map(g=>g.statusAktywnosci),["mozliwa","brak_oznak","brak_danych"]);
 });
+
+test("Intelligence reads existing listeners and rejects invalid or pending history metadata",{timeout:15000},async()=>{
+ const hist=doc(db,"gang","historia");
+ const observe=(subscribe,predicate)=>{
+  let off=()=>{},timer;
+  const promise=new Promise((resolve,reject)=>{
+   timer=setTimeout(()=>{off();reject(Error("Timed out waiting for snapshot"));},6000);
+   off=subscribe((value,meta)=>{if(predicate(value,meta)){clearTimeout(timer);off();resolve({value,meta});}},()=>{clearTimeout(timer);off();reject(Error("Unavailable snapshot"));});
+  });return promise;
+ };
+ const g=await observe(api.subscribeGangData,(v,m)=>m?.ready===true);assert.deepEqual(g.value.czlonkowie,main.czlonkowie);
+ await setDoc(hist,{historia:"not-json"});
+ const bad=await observe(api.subscribeHistoria,(v,m)=>m?.ready===false);assert.deepEqual(bad.value,[]);
+ await setDoc(hist,{historia:JSON.stringify([{id:1}])});
+ const ok=await observe(api.subscribeHistoria,(v,m)=>m?.ready===true);
+ assert.deepEqual(ok.value,[{id:1}]);
+});

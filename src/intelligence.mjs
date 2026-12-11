@@ -6,14 +6,15 @@ const own=(o,k)=>Object.prototype.hasOwnProperty.call(o,k);
 const obj=o=>o!==null&&typeof o==="object"&&!Array.isArray(o);
 const name=n=>typeof n==="string"&&n.trim().length>0;
 const id=v=>typeof v==="string"&&v.trim()?v:Number.isSafeInteger(v)?String(v):null;
-const canonical=s=>String(s).normalize("NFD").replace(/\p{M}/gu,"").trim().toLowerCase();
+const canonical=s=>String(s).normalize("NFD").replace(/\p{M}/gu,"").trim().toLowerCase().replace(/ł/g,"l");
 const timestamp=v=>{
  if(typeof v==="number")return Number.isFinite(v)&&v>0&&Number.isFinite(new Date(v).getTime())?v:null;
  if(typeof v!=="string"||!/^\d{4}-\d{2}-\d{2}(?:T\d{2}:\d{2}(?::\d{2}(?:\.\d+)?)?(?:Z|[+-]\d{2}:\d{2}))?$/.test(v))return null;
  const n=Date.parse(v),day=new Date(v.slice(0,10)+"T00:00:00Z");
  return Number.isFinite(n)&&Number.isFinite(day.getTime())&&day.toISOString().slice(0,10)===v.slice(0,10)?n:null;
 };
-const sessionKey=r=>id(r?.idRozpiski)??id(r?.data)??id(r?.id);
+const explicitSession=r=>id(r?.idRozpiski)!==id(r?.data)?id(r?.idRozpiski):null;
+const sessionKey=r=>explicitSession(r)??id(r?.data)??id(r?.id);
 const validDamage=g=>!g.tylkoAktywnosc&&!g.konfliktOdczytu&&g.obrazeniaNiepewne!==true&&Number.isFinite(g.obrazenia)&&g.obrazenia>=0;
 const confirmation=(r,nick)=>{
  const p=r.potwierdzone;
@@ -32,9 +33,11 @@ export function buildIntelligence({roster=[],walki=[],history=[],active=null,rea
  const issue=s=>{if(!result.issues.includes(s))result.issues.push(s);},inWindow=t=>t!==null&&t>=from&&t<=now;
  const memberNames=new Map(),memberIds=new Map(),memberForms=new Map();
  for(const m of roster){
-  if(!obj(m)||!name(m.nazwa)||id(m.id)===null){issue("Niepełna tożsamość w składzie.");continue;}
-  memberNames.set(m.nazwa,(memberNames.get(m.nazwa)||0)+1);memberIds.set(id(m.id),(memberIds.get(id(m.id))||0)+1);
+  if(!obj(m)||!name(m.nazwa)){issue("Niepełna tożsamość w składzie.");continue;}
+  memberNames.set(m.nazwa,(memberNames.get(m.nazwa)||0)+1);
   memberForms.set(canonical(m.nazwa),(memberForms.get(canonical(m.nazwa))||0)+1);
+  if(id(m.id)===null){issue("Niepełna tożsamość w składzie.");continue;}
+  memberIds.set(id(m.id),(memberIds.get(id(m.id))||0)+1);
  }
  const members=new Map();
  for(const m of roster){
@@ -83,15 +86,23 @@ export function buildIntelligence({roster=[],walki=[],history=[],active=null,rea
  if(warUnsafe)issue("Niepełne lub sprzeczne dane walk — rekomendacje wstrzymane.");
  const activeKey=sessionKey(active),activeDate=timestamp(active?.data);
  if(active!=null&&(!obj(active)||activeKey===null||activeDate===null))tradeUnsafe=true;
- const archives=new Map();
+ const archives=new Map(),explicitByTime=new Map();
+ for(const r of history){
+  const ts=timestamp(r?.data),key=explicitSession(r);
+  if(!inWindow(ts)||!key)continue;
+  const keys=explicitByTime.get(ts)||new Set();keys.add(key);explicitByTime.set(ts,keys);
+ }
  for(const r of history){
   if(!obj(r)){tradeUnsafe=true;continue;}
   const ts=timestamp(r.data);
   if(ts===null||ts>now){tradeUnsafe=true;continue;}
   if(!inWindow(ts))continue;
-  const key=sessionKey(r);
+  const candidates=explicitByTime.get(ts);
+  if(active&&(sessionKey(r)===activeKey||(ts===activeDate&&(!explicitSession(r)||!explicitSession(active)))))continue;
+  if(!explicitSession(r)&&candidates?.size>1){tradeUnsafe=true;continue;}
+  const key=explicitSession(r)??(candidates?.size===1?[...candidates][0]:sessionKey(r));
   if(key===null){tradeUnsafe=true;continue;}
-  if(active&&(key===activeKey||(ts===activeDate&&(!id(r.idRozpiski)||!id(active.idRozpiski)))))continue;
+  if(active&&key===activeKey)continue;
   const revision=typeof r.id==="number"&&Number.isFinite(r.id)?r.id:typeof r.id==="string"&&/^\d+$/.test(r.id)?Number(r.id):null;
   const previous=archives.get(key);
   if(previous){
@@ -100,7 +111,7 @@ export function buildIntelligence({roster=[],walki=[],history=[],active=null,rea
    if(revision>previous.revision&&!previous.conflict)archives.set(key,{r,ts,key,revision});
   }else archives.set(key,{r,ts,key,revision});
  }
- for(const s of [...archives.values()].filter(s=>!s.conflict).sort((a,b)=>b.ts-a.ts||String(a.key).localeCompare(String(b.key)))){
+ for(const s of [...archives.values()].filter(s=>!s.conflict).sort((a,b)=>b.ts-a.ts||(b.revision??0)-(a.revision??0)||String(a.key).localeCompare(String(b.key)))){
   const r=s.r;
   if(!Array.isArray(r.wymiany)||r.wymiany.some(w=>!obj(w)||!name(w.od))){tradeUnsafe=true;continue;}
   result.sessions++;const assigned=new Set(r.wymiany.map(w=>w.od));
