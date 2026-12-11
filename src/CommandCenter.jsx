@@ -6,7 +6,7 @@ const actions=[["generate","Przygotuj rozpiskę V4"],["addWar","Dodaj walkę"],[
 function Center({user,data,history,statusOnline,gangReady,historyReady,onNavigate,onOpenProfile,children,clock}){
  const [details,setDetails]=useState(false),[search,setSearch]=useState(""),[refresh,setRefresh]=useState(0);
  const report=useMemo(()=>buildCommandCenter({data,history,statusOnline,gangReady,historyReady,now:clock()}),[data,history,statusOnline,gangReady,historyReady,clock,refresh]);
- const navigate=key=>{const route=commandRoute(user,key);if(route)onNavigate?.(...route);};
+ const navigate=key=>{const route=commandRoute(user,key);if(route){if(key==="war")onNavigate?.(route[0],route[1],report.wars?.latest?.id);else onNavigate?.(...route);}};
  const roster=Array.isArray(data?.czlonkowie)?data.czlonkowie:[];
  const matches=search.trim()?roster.filter(m=>typeof m?.nazwa==="string"&&m.nazwa.toLowerCase().includes(search.trim().toLowerCase())).slice(0,8):[];
  const t=report.trade,tiles=[["Członkowie",report.roster??"—","Aktualny skład"],["Online w aplikacji",report.online??"—","Ostatni sygnał < 90 s"],["Rozpiska",t?.state==="none"?"—":t?.state==="unknown"?"?":t?t.confirmed+"/"+t.total:"—",t?.state==="none"?"Brak aktywnej":t?.state==="unknown"?"Dane do kontroli":"Potwierdzenia sesji"],["Do sprawdzenia",report.attention,"Alerty operacyjne"]];

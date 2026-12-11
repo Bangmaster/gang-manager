@@ -17,6 +17,8 @@ import PlayerProfile from "./PlayerProfile";
 import {profileMember} from "./playerProfile.mjs";
 import GangiView from "./GangiView";
 import RaportView from "./RaportView";
+import CommandCenter from "./CommandCenter";
+import {commandLeader,commandStartTab} from "./commandCenter.mjs";
 import { analyzeDeckStructure } from "./gemini";
 
 // Static, local header artwork; applied only to the DANE tab.
@@ -634,11 +636,8 @@ function App() {
 
   const [dane, setDane] = useState(null); // null = loading
   const attendanceQueue=useAttendanceQueue(dane?.walki,zapiszObecnoscAtomowo);
-  const [zakładka, setZakładka] = useState(() => {
-    // Jeśli jest aktywna wymiana — otwórz od razu rozpiskę
-    // (sprawdzimy po załadowaniu danych przez useEffect)
-    return "dane";
-  });
+  const [zakładka, setZakładka] = useState(() => commandStartTab(zalogowany,false));
+  const [commandEntry,setCommandEntry]=useState(null);
   const [testMode, setTestMode] = useState("szybkie");
   const [typWymiany, setTypWymiany] = useState("złote");
   const [historiaWymian, setHistoriaWymian] = useState([]);
@@ -952,13 +951,14 @@ function App() {
 
   // Przełącz na rozpiskę przy pierwszym załadowaniu jeśli jest aktywna wymiana
   useEffect(()=>{
-    if (dane?.aktywnaWymiana && zakładka === "dane") {
+    if (!commandLeader(zalogowany) && dane?.aktywnaWymiana && zakładka === "dane") {
       setZakładka("aktywna");
     }
   // eslint-disable-next-line react-hooks/exhaustive-deps
   }, [dane?.aktywnaWymiana]);
 
-  if (!zalogowany) return <LoginScreen onLogin={setZalogowany} czlonkowie={dane?.czlonkowie||[]}/>;  
+  const loginToApp=user=>{setCommandEntry(null);setPlayerProfile(null);setZakładka(commandStartTab(user,dane?.aktywnaWymiana));setZalogowany(user);};
+  if (!zalogowany) return <LoginScreen onLogin={loginToApp} czlonkowie={dane?.czlonkowie||[]}/>;  
   if (!dane) return <LoadingScreen/>;
 
   const isAdmin = zalogowany.rola === "admin" || zalogowany.rola === "zastepca";
@@ -970,8 +970,15 @@ function App() {
   const profileEvent=playerProfile?.event===true;
   const openWarProfile=name=>{const c=profileMember(czlonkowieMemo,name);if(c)setPlayerProfile({id:c.id,event:false});};
   const selectTab = id => {
+    setCommandEntry(null);
     if(id==="testy" && zakładka!=="testy") setTestMode("szybkie");
     setZakładka(id);
+  };
+  const commandNavigate=(tab,sub,battleId)=>{
+    if(!isAdmin)return;
+    if(tab==="testy")setTestMode(sub||"szybkie");
+    setCommandEntry({tab,sub,battleId});
+    setZakładka(tab);
   };
   const openBackup = () => {
     if(!isAdmin) return;
@@ -979,6 +986,7 @@ function App() {
     setZakładka("testy");
   };
   const tabs = [
+    ...(isAdmin?[{id:"command",label:"♛ Command"}]:[]),
     {id:"dane",label:"📋 Dane gangu"},
     {id:"duplikaty",label:"🔄 Duplikaty"},
     {id:"aktywna",label:dane?.aktywnaWymiana?"📋 ROZPISKA ●":"📋 ROZPISKA"},
@@ -1154,6 +1162,9 @@ function App() {
       </div>)}
 
       <div className="gang-main-content" style={{padding:zakładka==="dane"?8:14,maxWidth:zakładka==="dane"?1600:900,margin:"0 auto"}}>
+        {zakładka==="command"&&isAdmin&&<CommandCenter user={zalogowany} data={dane} history={historiaWymian} statusOnline={statusOnline} gangReady={intelGangReady} historyReady={intelHistoryReady} onNavigate={commandNavigate} onOpenProfile={openWarProfile}>
+          {intelGangReady&&intelHistoryReady?<AdminDashboard dane={dane} talie={talieSorted} historiaWymian={historiaWymian} statusOnline={statusOnline} zapiszStrukture={zapiszStrukture} walki={dane.walki||[]} archiwumWalk={archiwumWalk}/>:<p>Statystyki szczegółowe oczekują na synchronizację.</p>}
+        </CommandCenter>}
         {zakładka==="wyglad"&&<WygladView wyglad={wyglad} setWyglad={setWyglad} motyw={motyw}/>}
         {zakładka==="dane"&&<DaneView
           talie={typWymiany==="event" ? talieEventSorted : talieSorted}
@@ -1186,8 +1197,9 @@ function App() {
         />}
 
         {zakładka==="gangi"&&isAdmin&&<GangiView isAdmin={isAdmin}/>}
-        {zakładka==="raport"&&isAdmin&&<RaportView czlonkowie={dane.czlonkowie} walki={dane.walki||[]} talie={dane.talie} posiadane={dane.posiadane} duplikaty={dane.duplikaty} intelligenceEnabled={isAdmin} intelligenceReady={intelGangReady&&intelHistoryReady} historiaWymian={historiaWymian} aktywnaWymiana={dane.aktywnaWymiana} onOpenProfile={openWarProfile}/>}
+        {zakładka==="raport"&&isAdmin&&<RaportView initialIntelligenceOpen={commandEntry?.tab==="raport"&&commandEntry?.sub==="intelligence"} czlonkowie={dane.czlonkowie} walki={dane.walki||[]} talie={dane.talie} posiadane={dane.posiadane} duplikaty={dane.duplikaty} intelligenceEnabled={isAdmin} intelligenceReady={intelGangReady&&intelHistoryReady} historiaWymian={historiaWymian} aktywnaWymiana={dane.aktywnaWymiana} onOpenProfile={openWarProfile}/>}
         {zakładka==="walki"&&<WalkiView
+          initialHistory={isAdmin&&commandEntry?.tab==="walki"&&commandEntry?.sub==="history"} initialBattleId={isAdmin&&commandEntry?.tab==="walki"?commandEntry?.battleId:undefined}
           czlonkowie={dane.czlonkowie} walki={dane.walki||[]}
           aliases={dane.walkiAliasy||{}} dodajWalke={dodajWalkeAtomowo} attendanceQueue={attendanceQueue} onOpenProfile={openWarProfile}
           zapiszWalki={async(now)=>{if(!isAdmin)throw new Error("Brak uprawnień do edycji walk");const ok=await edytujWalkiAtomowo(dane.walki||[],now);if(ok!==true){alert("Nie zapisano zmian walki. Dane mogły zmienić się na innym urządzeniu.");throw new Error("Nie zapisano zmian walki");}return true;}}
@@ -5999,7 +6011,7 @@ function AdminDashboard({dane, talie, historiaWymian, statusOnline, zapiszStrukt
     <div style={{animation:"fadeIn 0.3s ease"}}>
       <div style={{fontSize:16,fontWeight:"bold",color:"var(--accent)",marginBottom:14,display:"flex",alignItems:"center",gap:8}}>
         📊 Dashboard admina
-        <span style={{fontSize:11,color:"#555",fontWeight:"normal"}}>— dane na żywo</span>
+        <span style={{fontSize:11,color:"#555",fontWeight:"normal"}}>— statystyki szczegółowe</span>
       </div>
 
       {/* === ROW 1: Kafelki główne === */}
@@ -6052,7 +6064,7 @@ function AdminDashboard({dane, talie, historiaWymian, statusOnline, zapiszStrukt
         {/* Postęp kart */}
         <div style={{background:"rgba(135,206,235,0.06)",border:"1px solid #87CEEB33",borderRadius:10,padding:12}}>
           <div style={{fontSize:11,color:"#87CEEB",marginBottom:4}}>🃏 Karty gangu</div>
-          <div style={{fontSize:22,fontWeight:"bold",color:"#87CEEB"}}>{Math.round(kartyGangu/Math.max(1,totalKartyMax/czlonkowie.length*czlonkowie.length)*100)}%</div>
+          <div style={{fontSize:22,fontWeight:"bold",color:"#87CEEB"}}>{totalKartyMax?Math.round(kartyGangu/totalKartyMax*100)+"%":"—"}</div>
           <div style={{fontSize:10,color:"#555"}}>{kartyGangu.toLocaleString()} / {totalKartyMax.toLocaleString()} łącznie</div>
           <div style={{height:4,background:"var(--card-solid)",borderRadius:2,marginTop:6,overflow:"hidden"}}>
             <div style={{height:"100%",width:`${kartyGangu/Math.max(1,totalKartyMax)*100}%`,background:"linear-gradient(90deg,#4169E1,#87CEEB)",borderRadius:2}}/>
@@ -6105,7 +6117,7 @@ function AdminDashboard({dane, talie, historiaWymian, statusOnline, zapiszStrukt
         <div style={{background:"rgba(0,0,0,0.2)",border:"1px solid var(--border)",borderRadius:10,padding:12,marginBottom:12}}>
           <div style={{fontSize:13,fontWeight:"bold",color:"var(--accent)",marginBottom:10}}>
             🏅 Ranking wojowników
-            <span style={{fontSize:10,color:"#555",fontWeight:"normal",marginLeft:6}}>uczestnictwo w walkach</span>
+            <span style={{fontSize:10,color:"#555",fontWeight:"normal",marginLeft:6}}>zapisane wpisy legacy (nie potwierdzona obecność)</span>
           </div>
           {rankingWojownikow.map((r,i) => {
             const pct = Math.round(r.udzial / maxUdzial * 100);
@@ -6121,11 +6133,11 @@ function AdminDashboard({dane, talie, historiaWymian, statusOnline, zapiszStrukt
                 </div>
                 <span style={{fontSize:11,color:kolor,fontWeight:"bold",width:34,textAlign:"right"}}>{r.udzial}/{walki.length}</span>
                 {r.udzial === 0
-                  ? <span style={{fontSize:9,padding:"1px 6px",borderRadius:10,background:"rgba(255,50,50,0.1)",border:"1px solid #f5544433",color:"#f55"}}>🤔 nieobecny</span>
+                  ? <span style={{fontSize:9,padding:"1px 6px",borderRadius:10,background:"rgba(255,50,50,0.1)",border:"1px solid #f5544433",color:"#f55"}}>brak wpisu</span>
                   : pctWalk >= 80
-                  ? <span style={{fontSize:9,padding:"1px 6px",borderRadius:10,background:"rgba(0,200,100,0.12)",border:"1px solid #0c633",color:"#0c6"}}>🔥 aktywny</span>
+                  ? <span style={{fontSize:9,padding:"1px 6px",borderRadius:10,background:"rgba(0,200,100,0.12)",border:"1px solid #0c633",color:"#0c6"}}>dużo wpisów</span>
                   : pctWalk < 40
-                  ? <span style={{fontSize:9,padding:"1px 6px",borderRadius:10,background:"rgba(255,165,0,0.1)",border:"1px solid #fa055",color:"#fa0"}}>😴 rzadki</span>
+                  ? <span style={{fontSize:9,padding:"1px 6px",borderRadius:10,background:"rgba(255,165,0,0.1)",border:"1px solid #fa055",color:"#fa0"}}>mało wpisów</span>
                   : null
                 }
               </div>
@@ -6187,10 +6199,10 @@ function AdminDashboard({dane, talie, historiaWymian, statusOnline, zapiszStrukt
           <div style={{display:"grid",gridTemplateColumns:"repeat(3,1fr)",gap:8}}>
             {[
               {
-                label:"Śr. potwierdzeń",
+                label:"Śr. liczba potwierdzeń",
                 val: Math.round(historiaWymian.reduce((s,w) =>
                   s + Object.values(w.potwierdzone||{}).filter(Boolean).length, 0
-                ) / historiaWymian.length) + "%",
+                ) / historiaWymian.length),
                 color:"#0c6",
               },
               {

@@ -69,7 +69,7 @@ export function buildCommandCenter({data,history,statusOnline,gangReady=false,hi
  }
  const online=ready&&object(statusOnline)?[...new Set(roster.filter(m=>name(m?.nazwa)&&Number.isFinite(statusOnline[m.nazwa])&&now-statusOnline[m.nazwa]>=0&&now-statusOnline[m.nazwa]<90000).map(m=>m.nazwa))].length:null;
  let collection=null;
- if(ready&&Array.isArray(data.talie)&&object(data.posiadane)&&data.talie.every(t=>object(t)&&Array.isArray(t.karty)&&t.karty.every(k=>name(k?.nazwa)))){
+ if(ready&&roster.every(m=>object(m)&&m.id!=null)&&Array.isArray(data.talie)&&object(data.posiadane)&&data.talie.every(t=>object(t)&&Array.isArray(t.karty)&&t.karty.every(k=>name(k?.nazwa)))){
   const total=roster.length*data.talie.reduce((n,t)=>n+t.karty.length,0);
   if(total>0){const owned=roster.reduce((n,m)=>n+data.talie.reduce((s,t)=>s+t.karty.filter(k=>data.posiadane[m.id+"_"+t.id+"_"+k.nazwa]===true).length,0),0);collection={owned,total,pct:100*owned/total};}
  }

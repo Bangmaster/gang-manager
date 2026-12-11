@@ -37,8 +37,8 @@ function zbierzKarty(czlonkowie, talie, posiadane, duplikaty) {
   return { karty, zlote };
 }
 
-export default function RaportView({ czlonkowie = [], walki = [], talie = [], posiadane = {}, duplikaty = {}, intelligenceEnabled=false, intelligenceReady=false, historiaWymian=[], aktywnaWymiana=null, onOpenProfile }) {
-  const [intelOpen,setIntelOpen]=useState(false);
+export default function RaportView({ czlonkowie = [], walki = [], talie = [], posiadane = {}, duplikaty = {}, initialIntelligenceOpen=false, intelligenceEnabled=false, intelligenceReady=false, historiaWymian=[], aktywnaWymiana=null, onOpenProfile }) {
+  const [intelOpen,setIntelOpen]=useState(()=>intelligenceEnabled&&initialIntelligenceOpen);
   const [tryb, setTryb] = useState(() => odczyt("raport_tryb", "azja"));
   const [dni, setDni] = useState(() => Number(odczyt("raport_dni", "14")));
   const [skopiowano, setSkopiowano] = useState(false);

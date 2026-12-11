@@ -216,7 +216,7 @@ async function odczytajWalki(files,roster,aliases,activity,onProgress){
   return {rows,errors};
 }
 // Główny komponent
-export default function WalkiView({ czlonkowie, walki, zapiszWalki, isAdmin, archiwumWalk=[], talie=[], posiadane={}, duplikaty={}, aliases={}, dodajWalke, attendanceQueue, backupWalki=zapiszAutoBackup, onOpenProfile }) {
+export default function WalkiView({ czlonkowie, walki, zapiszWalki, isAdmin, archiwumWalk=[], talie=[], posiadane={}, duplikaty={}, aliases={}, dodajWalke, attendanceQueue, backupWalki=zapiszAutoBackup, onOpenProfile, initialHistory=false, initialBattleId }) {
   const [pliki, setPliki] = useState([]);
   const [podgladURL, setPodgladURL] = useState([]);
   const [ostatnioUsunieta, setOstatnioUsunieta] = useState(null); // {walka, idx} — do cofnięcia
@@ -225,7 +225,7 @@ export default function WalkiView({ czlonkowie, walki, zapiszWalki, isAdmin, arc
   const [nazwaWalki, setNazwaWalki] = useState("");
   const [wynikWalki, setWynikWalki] = useState(null); // null=nieokreślony, true=wygrana, false=przegrana
   const [waznaWalka, setWaznaWalka] = useState(false);
-  const [podglad, setPodglad] = useState("ranking");
+  const [podglad, setPodglad] = useState(()=>isAdmin&&initialHistory?"historia":"ranking");
   const podsumowanieSezonu = useMemo(() => podglad==="sezon"?obliczPodsumowanieSezonu(walki || [], czlonkowie):null, [walki, czlonkowie, podglad]);
   const [edytowanyGracz, setEdytowanyGracz] = useState(null);
   const [aktywnyScreen, setAktywnyScreen] = useState(0);
@@ -625,7 +625,7 @@ export default function WalkiView({ czlonkowie, walki, zapiszWalki, isAdmin, arc
       )}
 
       {podglad === "historia" && (
-        <HistoriaWalk walki={walki || []} usunWalke={usunWalke} isAdmin={isAdmin} zapiszWalki={zapiszWalki} attendanceQueue={attendanceQueue} />
+        <HistoriaWalk initialBattleId={initialBattleId} walki={walki || []} usunWalke={usunWalke} isAdmin={isAdmin} zapiszWalki={zapiszWalki} attendanceQueue={attendanceQueue} />
       )}
 
       {podglad === "sezon" && (
@@ -1037,9 +1037,9 @@ function LigaView({ isAdmin, walki, zapiszWalki }) {
   );
 }
 
-function HistoriaWalk({ walki, usunWalke, isAdmin, zapiszWalki, attendanceQueue }) {
+function HistoriaWalk({ walki, usunWalke, isAdmin, zapiszWalki, attendanceQueue, initialBattleId }) {
   const attendance=useAttendanceView(attendanceQueue);
-  const [rozwiniete, setRozwiniete] = useState(null);
+  const [rozwiniete, setRozwiniete] = useState(()=>isAdmin&&walki.some(w=>w.id===initialBattleId)?initialBattleId:null);
   const [trybEdycji, setTrybEdycji] = useState(null); // id walki w trybie edycji obecności
   const [trybEdycjiLvl, setTrybEdycjiLvl] = useState(null); // id walki w trybie edycji lvl
   const [edytowaneLvl, setEdytowaneLvl] = useState({}); // {nazwa: lvl}
