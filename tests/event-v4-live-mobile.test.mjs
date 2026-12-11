@@ -19,11 +19,15 @@ test('EVENT V4 live preview: readiness, filters, names, stale epoch, no write UI
   assert.equal(await generate.count(),0);await click('Serwer EVENT');await run();
   assert.equal(await page.getByText('👑 Wyjątek — pełny krąg',{exact:true}).count(),1);
   assert.ok(await page.getByText(/Zaangażowanie neutralne/).count());
-  await page.locator('.ev4-filters summary').click();await page.getByLabel('Limit TEST 1',{exact:true}).selectOption('3');assert.equal(await result.count(),0);await run();
+  await page.locator('.ev4-filters summary').click();
+  const limit=page.getByRole('combobox',{name:'Limit TEST 1',exact:true});
+  assert.equal(await limit.count(),1);assert.equal(await limit.inputValue(),'auto');
+  await limit.selectOption('3');assert.equal(await limit.inputValue(),'3');assert.equal(await result.count(),0);await run();
   assert.equal(await page.getByText('👑 Wyjątek — pełny krąg',{exact:true}).count(),0);
   await page.getByLabel('Nadawca TEST 5',{exact:true}).uncheck();assert.equal(await result.count(),0);await run();
   await page.getByLabel('Odbiorca TEST 1',{exact:true}).uncheck();assert.equal(await result.count(),0);await run();
-  await click('Wyczyść filtry');await run();
+  await click('Wyczyść filtry');assert.equal(await limit.inputValue(),'auto');await run();
+  assert.equal(await page.getByText('👑 Wyjątek — pełny krąg',{exact:true}).count(),1);
   assert.ok(await page.evaluate(()=>document.documentElement.scrollWidth<=innerWidth+1),width+'px overflow');
   await page.screenshot({path:'test-results/event-v4-live-'+width+'.png',fullPage:true});
   await click('Zmień nazwę');assert.equal(await result.count(),0);await run();await result.getByText(/TEST NOWY/).first().waitFor();
