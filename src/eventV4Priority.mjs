@@ -100,7 +100,43 @@ function engineFactory(){
  }
  function solve(input,{maxStates=2500}={}){
   if(!Number.isSafeInteger(maxStates)||maxStates<1||maxStates>20000)fail("Invalid search budget");
-  const m=model(input),goals=[];
+  const m=model(input);
+  // Enumerate every donor choice on small graphs when the entire tree fits the
+  // state budget. Unlike bundle search, this also proves the best residual allocation.
+  const donorOptions=new Map();
+  for(const s of m.slots.values())for(const d of s.donors){
+   if(!donorOptions.has(d))donorOptions.set(d,[]);
+   donorOptions.get(d).push(s);
+  }
+  const exactOptions=[...donorOptions].sort((a,b)=>cmp(a[0],b[0])).map(([d,ss])=>[d,ss.sort((a,b)=>cmp(a.key,b.key))]);
+  let upper=1,prefix=1;
+  for(const [,ss] of exactOptions){prefix*=ss.length+1;upper+=prefix;if(upper>maxStates)break;}
+  if(upper<=maxStates){
+   let bestRows=[],bestScore=score(m,new Set()),states=0;
+   const selected=new Set(),rows=[];
+   function visit(i){
+    states++;
+    if(i===exactOptions.length){
+     if(!legal(m,selected))return;
+     const s=score(m,selected);
+     if(compare(s.vector,bestScore.vector)>0){bestScore=s;bestRows=rows.slice();}
+     return;
+    }
+    visit(i+1);
+    const [d,ss]=exactOptions[i];
+    for(const s of ss){
+     if(selected.has(s.key))continue;
+     selected.add(s.key);rows.push({donorId:d,receiverId:s.receiver,deckId:s.deck,card:s.card});
+     visit(i+1);
+     rows.pop();selected.delete(s.key);
+    }
+   }
+   visit(0);
+   const verified=validate(input,bestRows);
+   if(compare(verified.vector,bestScore.vector)!==0)fail("Independent exact score mismatch");
+   return {rows:bestRows,score:verified,search:{states,maxStates,truncated:false,globalOptimalityProven:true,method:"exhaustive-donor-choice"}};
+  }
+  const goals=[];
   for(const g of m.groups){
    const all=g.missing;
    if(all.length&&all.length<=m.donorCount&&all.every(k=>m.slots.get(k).donors.length)){const set=new Set(all);if(legal(m,set)&&matching(m,set))goals.push({keys:all,circle:1,weight:0,eng:g.score,id:g.id});}
@@ -122,7 +158,27 @@ function engineFactory(){
   dfs(0,new Set(),[]);
   // Residual single-slot fill is heuristic. Final round has no prep premium.
   const options=[...m.slots.values()].filter(s=>s.donors.length).map(s=>{const g=m.groupMap.get(s.receiver),d=g.decks.find(d=>d.id===s.deck);return {...s,weight:d.weight,missing:d.missing.length,eng:g.score}}).sort((a,b)=>(m.lastRound?0:b.weight-a.weight||a.missing-b.missing)||a.donors.length-b.donors.length||b.eng-a.eng||cmp(a.key,b.key));
-  for(const f of finalists){let current={set:f.set,rows:f.rows};for(const s of options){if(current.set.size===m.donorCount)break;const n=add(current.set,[s.key]);if(n)current=n;}const result=score(m,current.set);if(compare(result.vector,best.score.vector)>0)best={...current,score:result};}
+  function retain(current){const result=score(m,current.set);if(compare(result.vector,best.score.vector)>0)best={...current,score:result};}
+  // Keep the original fill as a candidate. Also try distributing remaining
+  // capacity across distinct recipients within each priority tier.
+  const tiers=new Map();
+  for(const s of options){const k=m.lastRound?0:s.weight;if(!tiers.has(k))tiers.set(k,[]);tiers.get(k).push(s);}
+  for(const f of finalists){
+   let current={set:f.set,rows:f.rows};
+   for(const s of options){if(current.set.size===m.donorCount)break;const n=add(current.set,[s.key]);if(n)current=n;}retain(current);
+   current={set:f.set,rows:f.rows};
+   const received=new Map(m.groups.map(g=>[g.id,g.missing.filter(k=>current.set.has(k)).length]));
+   for(const tier of tiers.values()){
+    for(let level=0;level<3&&current.set.size<m.donorCount;level++){
+     for(const s of tier){
+      if(current.set.size===m.donorCount)break;
+      if(received.get(s.receiver)!==level)continue;
+      const n=add(current.set,[s.key]);if(n){current=n;received.set(s.receiver,level+1);}
+     }
+    }
+   }
+   retain(current);
+  }
   const verified=validate(input,best.rows);if(compare(verified.vector,best.score.vector)!==0)fail("Independent score mismatch");
   return {rows:best.rows,score:verified,search:{states,maxStates,truncated,globalOptimalityProven:false,method:"bounded-bundle-search+matching+residual-fill"}};
  }
