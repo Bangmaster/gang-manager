@@ -11,13 +11,14 @@ import "./gangStyles.css";
 import "./gameMirror.css";
 import { withConfirmationWrite, withProtectedOperation, measurePerformance, startProtectedBackup } from "./versionGuard";
 import {useEventSnapshot} from "./eventSync";
-import { resetEventAtomowo, epokaEventu, celTaliiSezonowej, polaNagrodTalii, zapiszTalieSezonowa, resetSezonAtomowo, subscribeSezonyGangow, loadGangData, saveGangData, subscribeGangData, setCardField, setStructure, ustawPotwierdzenie, ustawWymianyAktywnej, zapiszRozpiske, logiRozpiski, brakujaceLogiRozpiski, dodajWalkeAtomowo, edytujWalkiAtomowo, zapiszObecnoscAtomowo, setOnline, setOffline, subscribeOnline, zapiszKalendarz, subscribeKalendarz, zapiszLog, subscribeLogi, getFingerprint, pobierzFingerprinty, zapiszFingerprint, zapiszHistorieWymian, pobierzHistorieWymian, subscribeHistoria, obliczLicznikOtrzymanych, zablokujUrządzenie, odblokujUrządzenie, pobierzZablokowane, subscribeZablokowane, zapiszArchiwumWalk, subscribeArchiwumWalk, zapiszWiadomosc, subscribeChat, pobierzPelnyBackup, przywrocPelnyBackup, zapiszAutoBackup, zapiszSmartImport, pobierzListeBackupow, przywrocAutoBackup, zapiszPin, sprawdzPin, maPin, resetujPin, pobierzStatusyPinow, registerFCMToken, unregisterFCMToken, onForegroundMessage, loadEventData, setEventCardField, setEventStructure, subscribeEventData } from "./firebase"; // eslint-disable-line no-unused-vars
+import { resetEventAtomowo, epokaEventu, celTaliiSezonowej, polaNagrodTalii, zapiszTalieSezonowa, resetSezonAtomowo, subscribeSezonyGangow, loadGangData, saveGangData, subscribeGangData, setCardField, setStructure, ustawPotwierdzenie, ustawWymianyAktywnej, zapiszRozpiske, logiRozpiski, brakujaceLogiRozpiski, dodajWalkeAtomowo, edytujWalkiAtomowo, zapiszObecnoscAtomowo, setOnline, setOffline, subscribeOnline, zapiszKalendarz, subscribeKalendarz, zapiszLog, subscribeLogi, getFingerprint, pobierzFingerprinty, zapiszFingerprint, zapiszHistorieWymian, pobierzHistorieWymian, subscribeHistoria, obliczLicznikOtrzymanych, zablokujUrządzenie, odblokujUrządzenie, pobierzZablokowane, subscribeZablokowane, zapiszArchiwumWalk, subscribeArchiwumWalk, zapiszWiadomosc, subscribeChat, pobierzPelnyBackup, przywrocPelnyBackup, zapiszAutoBackup, zapiszSmartImport, pobierzListeBackupow, przywrocAutoBackup, zapiszPin, sprawdzPin, maPin, resetujPin, pobierzStatusyPinow, onForegroundMessage, loadEventData, setEventCardField, setEventStructure, subscribeEventData } from "./firebase"; // eslint-disable-line no-unused-vars
 import WalkiView from "./WalkiView";
 import PlayerProfile from "./PlayerProfile";
 import {profileMember} from "./playerProfile.mjs";
 import GangiView from "./GangiView";
 import RaportView from "./RaportView";
 import CommandCenter from "./CommandCenter";
+import {usePushRegistration,PushRegistrationPanel} from "./pushRegistrationUI";
 import {commandLeader,commandStartTab} from "./commandCenter.mjs";
 import { analyzeDeckStructure } from "./gemini";
 
@@ -633,6 +634,7 @@ function App() {
       return null;
     } catch { return null; }
   });
+  const pushRegistration=usePushRegistration(zalogowany);
   const [wyglad, setWyglad, motyw] = useWyglad();
   const [historiaPush, setHistoriaPush] = useState([]); // eslint-disable-line no-unused-vars
 
@@ -1129,7 +1131,7 @@ function App() {
             borderRadius:6,color:zakładka==="wyglad"?motyw.accent:"var(--muted)",
             fontSize:16,cursor:"pointer",lineHeight:1,
           }}>⚙️</button>
-          <FamilySessionActions isAdmin={isAdmin} onBackup={openBackup} onLogout={()=>{if(attendanceQueue.isBusy()){alert("Zakończ zapis lub rozwiąż błąd obecności przed wylogowaniem.");return;}if(isAdmin)void fetch("/api/send-notification",{method:"POST",headers:{"Content-Type":"application/json"},body:JSON.stringify({action:"logout"}),keepalive:true}).catch(()=>{});setZalogowany(null);}}/>
+          <FamilySessionActions isAdmin={isAdmin} onBackup={openBackup} onLogout={()=>{if(attendanceQueue.isBusy()){alert("Zakończ zapis lub rozwiąż błąd obecności przed wylogowaniem.");return;}void pushRegistration.disconnect().then(r=>{if(r.status==="pending-off"||r.status==="error"||r.status==="unsupported")alert("Wylogowano. Nie potwierdzono odłączenia powiadomień na tym urządzeniu.");}).catch(()=>{});if(isAdmin)void fetch("/api/send-notification",{method:"POST",headers:{"Content-Type":"application/json"},body:JSON.stringify({action:"logout"}),keepalive:true}).catch(()=>{});setZalogowany(null);}}/>
         </div>
       </div>
 
@@ -1168,7 +1170,7 @@ function App() {
         {zakładka==="command"&&isAdmin&&<CommandCenter user={zalogowany} data={dane} history={historiaWymian} statusOnline={statusOnline} gangReady={intelGangReady} historyReady={intelHistoryReady} onNavigate={commandNavigate} onOpenProfile={openWarProfile}>
           {intelGangReady&&intelHistoryReady?<AdminDashboard dane={dane} talie={talieSorted} historiaWymian={historiaWymian} statusOnline={statusOnline} zapiszStrukture={zapiszStrukture} walki={dane.walki||[]} archiwumWalk={archiwumWalk}/>:<p>Statystyki szczegółowe oczekują na synchronizację.</p>}
         </CommandCenter>}
-        {zakładka==="wyglad"&&<WygladView wyglad={wyglad} setWyglad={setWyglad} motyw={motyw}/>}
+        {zakładka==="wyglad"&&<><PushRegistrationPanel registration={pushRegistration}/><WygladView wyglad={wyglad} setWyglad={setWyglad} motyw={motyw}/></>}
         {zakładka==="dane"&&<DaneView
           talie={typWymiany==="event" ? talieEventSorted : talieSorted}
           czlonkowie={czlonkowieTyp} czlonkowieOryg={czlonkowieMemo} typWymiany={typWymiany}
@@ -1268,7 +1270,7 @@ function App() {
           zablokowane={zablokowane}
           onZablokuj={async(fp,nick)=>{if(!window.confirm(`Zablokować urządzenie ${fp} (${nick})?`)) return; await zablokujUrządzenie(fp,nick,"Zablokowane z logów"); alert("✅ Zablokowano");}}
           onOdblokuj={async(fp)=>{if(!window.confirm(`Odblokować urządzenie ${fp}?`)) return; await odblokujUrządzenie(fp); alert("✅ Odblokowano");}}
-          historiaPush={historiaPush}
+          historiaPush={historiaPush} pushRegistration={pushRegistration}
           archiwumWalk={archiwumWalk}
         />}
       </div>
@@ -4044,7 +4046,7 @@ function LogiRozpiskiPanel({logi=[],brakujace=[]}) {
 
 // TESTY — wszystkie eksperymenty
 // ============================================================
-export function TestyView({tryb,setTryb,daneEvent=null,talie,czlonkowie,posiadane,duplikaty,zapiszKarte,zapiszStrukture,aktywnaWymiana,walki,typWymiany,dane,isAdmin=false,zablokowane=[],onZablokuj,onOdblokuj,zalogowany={},historiaWymian=[],statusOnline={},historiaPush=[],archiwumWalk=[]}) {
+export function TestyView({tryb,setTryb,daneEvent=null,talie,czlonkowie,posiadane,duplikaty,zapiszKarte,zapiszStrukture,aktywnaWymiana,walki,typWymiany,dane,isAdmin=false,zablokowane=[],onZablokuj,onOdblokuj,zalogowany={},historiaWymian=[],statusOnline={},historiaPush=[],archiwumWalk=[],pushRegistration}) {
   const [wybranaOsoba,setWybranaOsoba]=useState(0);
   const [wybranaTalia,setWybranaTalia]=useState(0);
 
@@ -4087,7 +4089,7 @@ export function TestyView({tryb,setTryb,daneEvent=null,talie,czlonkowie,posiadan
       {tryb==="historia"&&<HistoriaWymian pokazLogi={zalogowany.rola==="admin"} zapiszStrukture={zapiszStrukture} aktywnaWymiana={aktywnaWymiana} czlonkowie={czlonkowie}/>}
       {tryb==="reset"&&<ResetSezonu talie={talie} czlonkowie={czlonkowie} kto={zalogowany?.login}/>}
       {tryb==="backup"&&<><BackupDanych dane={dane} zapiszStrukture={zapiszStrukture}/><ImportSkanu dane={dane} daneEvent={daneEvent}/></>}
-      {tryb==="push"&&<PowiadomieniaPush zalogowany={zalogowany} isAdmin={isAdmin} historiaPush={historiaPush}/>}
+      {tryb==="push"&&<PowiadomieniaPush zalogowany={zalogowany} isAdmin={isAdmin} historiaPush={historiaPush} registration={pushRegistration}/>}
       {tryb==="duple"&&<DupleView czlonkowie={czlonkowie} talie={talie} duplikaty={duplikaty}/>}
       {tryb==="logi"&&<>
         <ZarzadzajiePinami czlonkowie={czlonkowie}/>
@@ -5139,47 +5141,13 @@ function ResetSezonu({talie,czlonkowie,kto}) {
 // ============================================================
 // POWIADOMIENIA PUSH
 // ============================================================
-function PowiadomieniaPush({ zalogowany, isAdmin, historiaPush }) {
-  const [status, setStatus] = useState("idle"); // idle / requesting / granted / denied
+function PowiadomieniaPush({ zalogowany, isAdmin, historiaPush, registration }) {
   const [pushTytul, setPushTytul] = useState("📢 Ważna informacja od admina");
   const [pushTresc, setPushTresc] = useState("");
   const [sending, setSending] = useState(false);
   const [sendResult, setSendResult] = useState(null);
   const [reauth,setReauth]=useState(false),[pushPassword,setPushPassword]=useState(""),[authBusy,setAuthBusy]=useState(false);
   const sendLock=useRef(false);
-
-  useEffect(() => {
-    if (!("Notification" in window)) return;
-    if (Notification.permission === "denied") { setStatus("denied"); return; }
-    if (Notification.permission === "granted") {
-      // Pozwolenie już jest — zarejestruj token automatycznie (może być nowy SW)
-      setStatus("requesting");
-      registerFCMToken(zalogowany?.login || "unknown")
-        .then(token => setStatus(token ? "granted" : "error"))
-        .catch(() => setStatus("error"));
-    }
-  }, [zalogowany]);
-
-  const wlaczPowiadomienia = async () => {
-    if (!("Notification" in window)) { setStatus("denied"); return; }
-    setStatus("requesting");
-    try {
-      const token = await registerFCMToken(zalogowany?.login || "unknown");
-      if (token) {
-          setStatus("granted");
-      } else {
-        setStatus(Notification.permission === "denied" ? "denied" : "error");
-      }
-    } catch(e) {
-      console.error(e);
-      setStatus("denied");
-    }
-  };
-
-  const wylaczPowiadomienia = async () => {
-    await unregisterFCMToken(zalogowany?.login || "unknown");
-    setStatus("idle");
-  };
 
   const odswiezPush = async () => {
     if(authBusy||!isAdmin||!pushPassword)return;
@@ -5215,53 +5183,12 @@ function PowiadomieniaPush({ zalogowany, isAdmin, historiaPush }) {
       <div style={{background:"rgba(255,165,0,0.06)",border:"1px solid #fa033",borderRadius:10,padding:14,marginBottom:14}}>
         <div style={{fontSize:14,fontWeight:"bold",color:"#fa0",marginBottom:6}}>🔔 Powiadomienia push</div>
         <div style={{fontSize:11,color:"var(--muted)",lineHeight:1.6}}>
-          Prawdziwe powiadomienia na telefonie — nawet gdy apka jest <strong>zamknięta</strong>.<br/>
+          Powiadomienia mogą działać, gdy aplikacja jest <strong>zamknięta</strong>, zależnie od systemu i zgody.<br/>
           Każdy musi raz włączyć powiadomienia poniżej.
         </div>
       </div>
 
-      {/* WŁĄCZ/WYŁĄCZ dla członka */}
-      <div style={{background:"var(--card)",border:"1px solid var(--border)",borderRadius:10,padding:14,marginBottom:14}}>
-        <div style={{fontSize:12,fontWeight:"bold",color:"var(--text)",marginBottom:10}}>👤 Twoje powiadomienia</div>
-        {status === "idle" && (
-          <button onClick={wlaczPowiadomienia} style={{
-            width:"100%",padding:"12px",background:"linear-gradient(135deg,#fa0,#f80)",
-            border:"none",borderRadius:8,color:"#000",fontWeight:"bold",cursor:"pointer",fontSize:14
-          }}>🔔 Włącz powiadomienia push</button>
-        )}
-        {status === "requesting" && (
-          <div style={{textAlign:"center",color:"#fa0",fontSize:13,padding:10}}>
-            ⏳ Rejestruję urządzenie...
-          </div>
-        )}
-        {status === "granted" && (
-          <div>
-            <div style={{textAlign:"center",marginBottom:10}}>
-              <div style={{fontSize:32}}>✅</div>
-              <div style={{fontSize:13,fontWeight:"bold",color:"#0c6"}}>Powiadomienia włączone!</div>
-              <div style={{fontSize:10,color:"var(--muted)",marginTop:4}}>Dostaniesz powiadomienie nawet gdy apka jest zamknięta</div>
-            </div>
-            <button onClick={wylaczPowiadomienia} style={{
-              width:"100%",padding:"8px",background:"rgba(255,50,50,0.1)",
-              border:"1px solid #f5544433",borderRadius:6,color:"#f5544488",cursor:"pointer",fontSize:11
-            }}>Wyłącz powiadomienia</button>
-          </div>
-        )}
-        {status === "denied" && (
-          <div style={{textAlign:"center",padding:10}}>
-            <div style={{fontSize:32}}>❌</div>
-            <div style={{fontSize:12,fontWeight:"bold",color:"#f55",marginBottom:6}}>Powiadomienia zablokowane</div>
-            <div style={{fontSize:10,color:"var(--muted)",lineHeight:1.5}}>
-              Żeby odblokować: Ustawienia przeglądarki → Powiadomienia → gang-manager-beta.vercel.app → Zezwól
-            </div>
-          </div>
-        )}
-        {status === "error" && (
-          <div style={{textAlign:"center",color:"#f55",fontSize:11,padding:10}}>
-            ❌ Błąd rejestracji. Sprawdź czy VAPID key jest ustawiony w firebase.js
-          </div>
-        )}
-      </div>
+      {registration&&<PushRegistrationPanel registration={registration}/>}
 
       {/* PANEL ADMINA — wyślij powiadomienie */}
       {isAdmin && (

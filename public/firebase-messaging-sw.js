@@ -12,13 +12,13 @@ firebase.initializeApp({
 
 const messaging = firebase.messaging();
 
+// FCM displays notification payloads in the background itself.
+// Only data-only messages need an explicit notification here.
 messaging.onBackgroundMessage(function(payload) {
-  const title = payload.notification?.title || '™FAM™';
-  const body = payload.notification?.body || '';
-  self.registration.showNotification(title, {
-    body: body,
-    icon: '/logo192.png',
-    badge: '/logo192.png',
+  if (payload.notification || !payload.data?.title) return;
+  return self.registration.showNotification(payload.data.title, {
+    body: payload.data.body || '',
+    icon: '/logo192.png', badge: '/logo192.png',
     vibrate: [200, 100, 200],
   });
 });

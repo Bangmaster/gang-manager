@@ -4,7 +4,7 @@ import {applyAttendancePatches} from "./walkiAttendance.mjs";
 import {validCircle,rewardFields} from "./circleRewards.mjs";
 import {zmienDecyzjeNickow} from "./gangiLogika.js";
 import {publicationPayload,signals} from "./v4Safety.mjs";
-import { getMessaging, getToken, onMessage } from "firebase/messaging";
+import { getMessaging, getToken, deleteToken, onMessage, isSupported } from "firebase/messaging";
 import { getFirestore, doc, setDoc, onSnapshot, getDoc, updateDoc, deleteField, arrayUnion, collection, addDoc, getDocs, query, orderBy, limit as firestoreLimit, deleteDoc, FieldPath, writeBatch, runTransaction, getDocFromServer, serverTimestamp } from "firebase/firestore";
 
 const firebaseConfig = {
@@ -32,113 +32,38 @@ export function getMessagingInstance() {
 // ZMIEŃ TO na swój klucz VAPID!
 const VAPID_KEY = "BLF-0G9vBBjxVGimdfVxpBbEfnKME4uEQOc-m7seb5iTH2X3rQNcvE91aU89iudXAk_4u2V2zQW-YtYpXHpf_48";
 
-// Rejestruj token FCM dla tego urządzenia i zapisz do Firestore
-// Pomocnicza funkcja do zapisu logów FCM do Firestore (diagnostyka)
-async function zapiszLogFCM(nick, zdarzenie, dane = {}) {
-  try {
-    const logiCol = collection(db, "fcm_logi");
-    await addDoc(logiCol, {
-      nick: nick || "nieznany",
-      zdarzenie,
-      dane,
-      timestamp: Date.now(),
-      userAgent: navigator.userAgent,
-      platforma: /Android|iPhone|iPad/i.test(navigator.userAgent) ? "mobile" : "desktop",
-    });
-  } catch(e) { /* nie blokuj głównej logiki jeśli log się nie zapisze */ }
+// V2 adapter: no token prefixes, fingerprints or user-agent diagnostics.
+// Direct Firestore adapter retains the legacy trust boundary; not a new identity system.
+export async function obtainPushToken(){
+ if(!(await isSupported()))throw Error("FCM_UNSUPPORTED");
+ const messaging=getMessagingInstance();if(!messaging||Notification.permission!=="granted")throw Error("FCM_UNAVAILABLE");
+ const sw=await navigator.serviceWorker.register("/firebase-messaging-sw.js");
+ const expected=new URL("/firebase-messaging-sw.js",location.origin).href;
+ const active=()=>sw.active?.state==="activated"&&sw.active.scriptURL===expected;
+ if(!active())await new Promise((resolve,reject)=>{
+  let timer;const workers=new Set();
+  const finish=err=>{clearTimeout(timer);sw.removeEventListener("updatefound",watch);for(const worker of workers)worker.removeEventListener("statechange",watch);err?reject(err):resolve();};
+  function watch(){if(active()){finish();return;}for(const worker of [sw.installing,sw.waiting,sw.active])if(worker&&!workers.has(worker)){workers.add(worker);worker.addEventListener("statechange",watch);}}
+  sw.addEventListener("updatefound",watch);timer=setTimeout(()=>finish(Error("FCM_SW_NOT_ACTIVE")),10000);watch();
+ });
+ if(!active())throw Error("FCM_SW_NOT_ACTIVE");
+ return getToken(messaging,{vapidKey:VAPID_KEY,serviceWorkerRegistration:sw});
 }
-
-export async function registerFCMToken(nick) {
-  try {
-    // Sprawdź VAPID key
-    if (!VAPID_KEY || VAPID_KEY.includes("WKLEJ")) {
-      console.error("FCM: Brak VAPID key! Ustaw go w firebase.js");
-      throw new Error("Brak VAPID key");
-    }
-
-    const messaging = getMessagingInstance();
-    if (!messaging) {
-      await zapiszLogFCM(nick, "BŁĄD_MESSAGING_NIEDOSTĘPNY");
-      throw new Error("Messaging niedostępny");
-    }
-
-    // Sprawdź pozwolenie
-    const permission = await Notification.requestPermission();
-    await zapiszLogFCM(nick, "PERMISSION", { permission });
-    if (permission !== "granted") return null;
-
-    // Zarejestruj FCM service worker i przypnij token do tej konkretnej rejestracji
-    // (NIE używamy navigator.serviceWorker.ready — może zwrócić domyślny CRA SW!)
-    if (!("serviceWorker" in navigator)) {
-      await zapiszLogFCM(nick, "BŁĄD_BRAK_SW");
-      throw new Error("Service Worker niedostępny");
-    }
-    const swReg = await navigator.serviceWorker.register("/firebase-messaging-sw.js");
-    await zapiszLogFCM(nick, "SW_ZAREJESTROWANY", {
-      scope: swReg.scope,
-      active: !!swReg.active,
-      installing: !!swReg.installing,
-      waiting: !!swReg.waiting,
-    });
-
-    // Poczekaj aż SW będzie aktywny
-    await new Promise(resolve => {
-      if (swReg.active) { resolve(); return; }
-      const sw = swReg.installing || swReg.waiting;
-      if (sw) {
-        sw.addEventListener("statechange", e => { if (e.target.state === "activated") resolve(); });
-      } else {
-        swReg.addEventListener("updatefound", () => {
-          swReg.installing.addEventListener("statechange", e => { if (e.target.state === "activated") resolve(); });
-        });
-      }
-      setTimeout(resolve, 3000); // safety timeout
-    });
-
-    await zapiszLogFCM(nick, "SW_AKTYWNY", { activeScriptURL: swReg.active?.scriptURL });
-
-    // Pobierz token przypisany do FCM SW (nie CRA SW)
-    const token = await getToken(messaging, {
-      vapidKey: VAPID_KEY,
-      serviceWorkerRegistration: swReg,
-    });
-    if (!token) {
-      await zapiszLogFCM(nick, "BŁĄD_BRAK_TOKENU");
-      throw new Error("Nie udało się pobrać tokenu FCM");
-    }
-
-    await zapiszLogFCM(nick, "TOKEN_POBRANY", { tokenPrefix: token.substring(0, 20) + "..." });
-
-    // Zapisz token w Firestore — osobny dokument per urządzenie (fingerprint)
-    // żeby laptop i telefon dostawały powiadomienia niezależnie
-    const fp = getFingerprint();
-    const docId = nick.replace(/[^a-zA-Z0-9]/g, "_") + "_" + fp;
-    const tokenDoc = doc(db, "fcm_tokens", docId);
-    await setDoc(tokenDoc, {
-      token,
-      nick,
-      fingerprint: fp,
-      timestamp: Date.now(),
-      userAgent: navigator.userAgent,
-    });
-
-    await zapiszLogFCM(nick, "REJESTRACJA_OK");
-    return token;
-  } catch(e) {
-    await zapiszLogFCM(nick, "BŁĄD_REJESTRACJI", { error: e.message });
-    console.error("Błąd rejestracji FCM:", e.message);
-    throw e;
-  }
+export async function revokePushToken(){
+ if(!(await isSupported()))throw Error("FCM_UNSUPPORTED");
+ const messaging=getMessagingInstance();if(!messaging)throw Error("FCM_UNAVAILABLE");
+ return deleteToken(messaging);
 }
-
-// Usuń token FCM (wylogowanie)
-export async function unregisterFCMToken(nick) {
-  try {
-    const fp = getFingerprint();
-    const docId = nick.replace(/[^a-zA-Z0-9]/g, "_") + "_" + fp;
-    const tokenDoc = doc(db, "fcm_tokens", docId);
-    await deleteDoc(tokenDoc);
-  } catch(e) { console.error(e); }
+export async function savePushDevice(id,record){
+ const ref=doc(db,"fcm_tokens","installation_"+id);
+ // Transactions fail offline rather than silently queueing an enrollment write.
+ await runTransaction(db,async tx=>{await tx.get(ref);tx.set(ref,{...record,updatedAt:serverTimestamp()});});
+ return true;
+}
+export async function removePushDevice(id){
+ const ref=doc(db,"fcm_tokens","installation_"+id);
+ await runTransaction(db,async tx=>{const snap=await tx.get(ref);if(snap.exists())tx.delete(ref);});
+ return true;
 }
 
 // Słuchaj powiadomień gdy apka jest otwarta
