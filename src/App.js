@@ -4,6 +4,7 @@ import {useAttendanceQueue,AttendanceStatus} from "./walkiAttendanceUI";
 
 import { createPortal } from "react-dom";
 import TradeV4Live from "./TradeV4Live";
+import EventV4Live from "./EventV4Live";
 import HistoryExport from "./HistoryExport";
 import {validCircle,rewardFields,unknownReward,unknownRewards,seasonReward} from "./circleRewards.mjs";
 import {CircleSelect,ExtraRewardFields} from "./CircleControls";
@@ -646,7 +647,7 @@ function App() {
   const [playerProfile,setPlayerProfile]=useState(null);
 
   // === DANE EVENTOWE ===
-  const {dane:daneEvent,przyjmijSnapshot:przyjmijEvent,przyjmijReset:przyjmijResetEvent}=useEventSnapshot();
+  const {dane:daneEvent,ready:eventReady,przyjmijSnapshot:przyjmijEvent,przyjmijReset:przyjmijResetEvent,unavailable:eventUnavailable}=useEventSnapshot();
 
   useEffect(() => {
     let unsub=null,active=true;
@@ -655,10 +656,10 @@ function App() {
         const start=await loadEventData();
         if(active)przyjmijEvent(start||{talieEvent:[],posiadaneEvent:{},duplikatyEvent:{}});
       }catch(e){if(active)przyjmijEvent({talieEvent:[],posiadaneEvent:{},duplikatyEvent:{}});}
-      if(active)unsub=subscribeEventData(d=>{if(active&&d)przyjmijEvent(d);});
+      if(active)unsub=subscribeEventData((d,meta)=>{if(active)przyjmijEvent(d,meta);},()=>{if(active)eventUnavailable();});
     })();
     return ()=>{active=false;if(unsub)unsub();};
-  },[przyjmijEvent]);
+  },[przyjmijEvent,eventUnavailable]);
   const resetujEventIZsynchronizuj=async(epoka,talie)=>{
     const potwierdzone=await resetEventAtomowo(epoka,talie,{zwrocDane:true});
     przyjmijResetEvent(epoka,potwierdzone);
@@ -1235,7 +1236,7 @@ function App() {
           historiaWymian={historiaWymian}
           paczkiDiament={paczkiDiament} setPaczkiDiament={setPaczkiDiament}
         />}
-        {zakładka==="wynikV4"&&isAdmin&&<TradeV4Live data={dane} talie={talieSorted} typWymiany={typWymiany} login={zalogowany.login} onPublished={()=>setZakładka("aktywna")}/>}
+        {zakładka==="wynikV4"&&isAdmin&&(typWymiany==="event"?<EventV4Live gangData={dane} eventData={daneEvent} gangReady={intelGangReady} eventReady={eventReady}/>:<TradeV4Live data={dane} talie={talieSorted} typWymiany={typWymiany} login={zalogowany.login} onPublished={()=>setZakładka("aktywna")}/>)}
         {zakładka==="edycja"&&isAdmin&&<EdycjaTalii
           talie={dane.talie} zapisz={(noweTalie)=>zapiszStrukture("talie",noweTalie)}
           talieEvent={daneEvent?.talieEvent||[]} eventEpoch={epokaEventu(daneEvent)}

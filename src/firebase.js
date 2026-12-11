@@ -246,12 +246,19 @@ export async function setEventStructure(pole, wartosc, oczekiwanyEvent, przed) {
   }
 }
 
-export function subscribeEventData(callback) {
-  return onSnapshot(EVENT_DOC, (snap) => {
-    if (snap.exists()) zapamietajRewizje("event", snap.data());
-    if (snap.exists()) callback(snap.data());
-    else callback(null);
-  }, (err) => console.error("Błąd subskrypcji eventu:", err));
+// Optional metadata-aware path for the existing EVENT listener; no extra listener/read.
+export function subscribeEventData(callback,onUnavailable) {
+  const receive=snap=>{
+    if(snap.exists()) {
+      zapamietajRewizje("event",snap.data());
+      callback(snap.data(),{ready:!snap.metadata.fromCache&&!snap.metadata.hasPendingWrites});
+    } else {
+      callback(null,{ready:false});
+      onUnavailable?.();
+    }
+  };
+  const error=err=>{console.error("Błąd subskrypcji eventu:",err);onUnavailable?.();};
+  return onUnavailable?onSnapshot(EVENT_DOC,{includeMetadataChanges:true},receive,error):onSnapshot(EVENT_DOC,receive,error);
 }
 
 // === KALENDARZ ===

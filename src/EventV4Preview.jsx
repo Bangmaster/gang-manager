@@ -3,8 +3,9 @@ import {prepareEventPreview} from './eventV4PreviewInput.mjs';
 import {startEventPreview} from './eventV4PreviewController.mjs';
 import {demoFixture} from './eventV4Demo.mjs';
 import './eventV4Preview.css';
+import {polishCount} from './eventV4LiveData.mjs';
 const makeWorker=()=>new Worker(new URL('./eventV4Preview.worker.js',import.meta.url),{type:'module'});
-function Result({data,prepared}){
+function Result({data,prepared,live=false}){
  const names=new Map(data.members.map(p=>[String(p.id),p.nazwa])),decks=new Map(data.eventData.talieEvent.map(t=>[String(t.id),t.nazwa]));
  const [status,setStatus]=useState('idle'),[result,setResult]=useState(null),[error,setError]=useState('');
  const job=useRef(null);
@@ -14,26 +15,26 @@ function Result({data,prepared}){
  const cancel=()=>{invalidate();setResult(null);setStatus('cancelled');};
  const s=result?.score;
  return <>
-  <p>Zaangażowanie: {prepared.verifiedMembers} / {data.members.length} zweryfikowanych tożsamości w symulacji. Wkład bojowy neutralny.</p>
+  <p>{live?'Zaangażowanie neutralne (0,5) — brak zweryfikowanej historii członkostwa. Wkład bojowy neutralny.':<>Zaangażowanie: {prepared.verifiedMembers} / {data.members.length} zweryfikowanych tożsamości w symulacji. Wkład bojowy neutralny.</>}</p>
   <div className="ev4-actions"><button onClick={start} disabled={status==='running'}>Generuj podgląd</button>{status==='running'&&<button onClick={cancel}>Anuluj</button>}</div>
   <p role="status" aria-live="polite">{{idle:'Gotowy do obliczeń',running:'Obliczam w workerze…',done:'Podgląd gotowy',cancelled:'Anulowano',timeout:'Limit czasu',error:'Błąd obliczeń'}[status]}</p>
   {error&&<p role="alert">{error}</p>}
   {s&&<div data-testid="ev4-result">
    <div className="ev4-stats"><div><strong>{s.circles}</strong><span>Kręgi</span></div><div><strong>{s.closures.length}</strong><span>Talie</span></div><div><strong>{s.sends}</strong><span>Wysyłki</span></div></div>
    <p>{result.search.globalOptimalityProven?'Optimum dla tego modelu potwierdzone.':'Najlepszy znaleziony wynik; bez gwarancji optimum.'}</p>
-   <h3>Priorytety nagród</h3><div className="ev4-tiers">{s.closedByPriority.map(t=><div key={t.priority}><span>{t.priority.toLocaleString('pl-PL')}</span><strong>{t.count} talii</strong></div>)}</div>
-   <h3>Odbiorcy</h3>{s.received.map(p=><div className="ev4-row" key={p.memberId}>{names.get(p.memberId)} · {p.count} kart {p.circleException&&<strong className="ev4-gold">👑 Wyjątek — pełny krąg</strong>}</div>)}
+   <h3>Priorytety nagród</h3><div className="ev4-tiers">{s.closedByPriority.map(t=><div key={t.priority}><span>{t.priority.toLocaleString('pl-PL')}</span><strong>{polishCount(t.count,'talia','talie','talii')}</strong></div>)}</div>
+   <h3>Odbiorcy</h3>{s.received.map(p=><div className="ev4-row" key={p.memberId}>{names.get(p.memberId)} · {polishCount(p.count,'karta','karty','kart')} {p.circleException&&<strong className="ev4-gold">👑 Wyjątek — pełny krąg</strong>}</div>)}
    <h3>Rozpiska</h3>{result.rows.map(r=><div className="ev4-row" key={r.donorId}><strong>{names.get(r.donorId)} → {names.get(r.receiverId)}</strong><span>{decks.get(r.deckId)} · {r.card}</span></div>)}
   </div>}
  </>;
 }
-export default function EventV4Preview({data}){
+export default function EventV4Preview({data,live=false}){
  const [lastRound,setLastRound]=useState(false);
  let prepared,error;
  try{prepared=prepareEventPreview({...data,lastRound});}catch(e){error=e.message;}
- return <section className="ev4-preview"><h2>🃏 FAMILY EVENT V4</h2><p className="ev4-gold">PRIORITY ENGINE • LAB</p><p>Symulacja. Brak publikacji i zapisu do Firebase. Priorytety nie oznaczają AMMO.</p>
+ return <section className="ev4-preview"><h2>🃏 FAMILY EVENT V4</h2><p className="ev4-gold">PRIORITY ENGINE • {live?'LIVE PREVIEW':'LAB'}</p><p>{live?'Podgląd rzeczywistych danych — bez publikacji i zapisu.':'Symulacja. Brak publikacji i zapisu do Firebase.'} Priorytety nie oznaczają AMMO.</p>
  <label className="ev4-switch"><input type="checkbox" checked={lastRound} onChange={e=>setLastRound(e.target.checked)}/> Ostatnia wymiana eventu</label><p>{lastRound?'FINAŁ — bez premii za przygotowanie talii.':'STANDARD — uwzględnia przygotowanie następnych talii.'}</p>
- {error?<p role="alert">{error}</p>:<Result key={JSON.stringify(prepared.input)} data={data} prepared={prepared}/>}
+ {error?<p role="alert">{error}</p>:<Result key={JSON.stringify([prepared.input,data.members.map(p=>[p.id,p.nazwa]),data.sourceRevision??null])} data={data} prepared={prepared} live={live}/>}
  </section>;
 }
 export function EventV4Demo(){
