@@ -5,6 +5,8 @@ import ReactDOM from "react-dom/client";
 import WalkiView from "./WalkiView";
 import PlayerProfileDemo from "./PlayerProfileDemo";
 import RaportView from "./RaportView";
+import CommandCenter from "./CommandCenter";
+import {commandLeader,commandStartTab} from "./commandCenter.mjs";
 import PlayerProfile from "./PlayerProfile";
 import {profileMember} from "./playerProfile.mjs";
 import GangiView from "./GangiView";
@@ -152,5 +154,21 @@ function IntelligenceFixture(){
   {isAdmin&&profile&&<PlayerProfile member={profile} roster={data.members} walki={data.battles} historiaWymian={data.history} zalogowany={{rola:role,login:"Admin"}} onClose={()=>setProfile(null)}/>}
  </main>;
 }
+function CommandFixture(){
+ const [role,setRole]=useState("admin"),[ready,setReady]=useState(true),[profile,setProfile]=useState(null),[route,setRoute]=useState(["command"]);
+ const user={rola:role,login:"Dowódca testowy"},isAdmin=commandLeader(user);
+ const data=useMemo(()=>{const now=Date.now();return {czlonkowie:[{id:"a",nazwa:"ALFA",krag:1},{id:"b",nazwa:"BRAVO",krag:1},{id:"c",nazwa:"BardzoDługiNickBezSpacjiDoTestuDowodzenia",krag:1}],walki:[{id:"w1",nazwa:"Ważna walka DEMO",data:new Date(now-86400000).toISOString(),wazna:true,wygrana:true,gracze:[{nazwa:"ALFA",bylNaWalce:null,obrazenia:1000,poziom:100,tarcze:0},{nazwa:"BRAVO",bylNaWalce:"U",obrazenia:2000,poziom:100,tarcze:0}]}],talie:[{id:"d",numer:1,nazwa:"Talia demo",karty:[{nazwa:"Karta demo",typ:"złota"}]}],posiadane:{"a_d_Karta demo":true},duplikaty:{},aktywnaWymiana:{idRozpiski:"demo",data:new Date(now-1000).toISOString(),wymiany:[{od:"ALFA"},{od:"BRAVO"}],potwierdzone:{ALFA:true}}};},[]);
+ const [tab,sub,battleId]=route;
+ return <main style={{padding:8,background:"#0b0c0e",minHeight:"100vh",color:"#ddd","--accent":"#e6c27b","--text":"#ddd","--muted":"#aaa","--border":"#57451c","--card":"#17171e","--card-solid":"#17171e"}}>
+ <label>Rola demo <select aria-label="Rola demo" value={role} onChange={e=>{const r=e.target.value;setRole(r);setProfile(null);setRoute([commandStartTab({rola:r},data.aktywnaWymiana)])}}><option value="admin">Admin</option><option value="zastepca">Zastępca</option><option value="czlonek">Członek</option></select></label>
+ <button type="button" onClick={()=>setReady(v=>!v)}>Zmień gotowość danych</button>
+ {isAdmin&&<button type="button" onClick={()=>setRoute(["command"])}>Wróć do centrum</button>}
+ <output data-testid="command-route">{route.join("|")}</output>
+ {tab==="command"&&<CommandCenter user={user} data={data} history={[]} statusOnline={{ALFA:Date.now()-1000}} gangReady={ready} historyReady={ready} onNavigate={(...args)=>setRoute(args)} onOpenProfile={name=>setProfile(profileMember(data.czlonkowie,name))}><div>Statystyki szczegółowe demo</div></CommandCenter>}
+ {tab==="raport"&&isAdmin&&<RaportView initialIntelligenceOpen={sub==="intelligence"} intelligenceEnabled intelligenceReady={ready} czlonkowie={data.czlonkowie} walki={data.walki} talie={data.talie} posiadane={data.posiadane} />}
+ {tab==="walki"&&<WalkiView initialHistory={sub==="history"} initialBattleId={battleId} czlonkowie={data.czlonkowie} walki={data.walki} isAdmin={isAdmin} zapiszWalki={()=>{throw Error("Demo read only")}}/>}
+ {profile&&isAdmin&&<PlayerProfile member={profile} roster={data.czlonkowie} walki={data.walki} historiaWymian={[]} talie={data.talie} posiadane={data.posiadane} zalogowany={user} onClose={()=>setProfile(null)}/>}
+ </main>;
+}
 const view=new URLSearchParams(window.location.search).get("view");
-ReactDOM.createRoot(document.getElementById("root")).render(view==="intelligence"?<IntelligenceFixture/>:view==="profile"?<PlayerProfileDemo/>:view==="clean"?<CleanFixture/>:view==="members"?<MembersFixture/>:view==="mirror"?<MirrorFixture/>:view==="gangi"?<GangiFixture/>:view==="talie"?<TalieFixture/>:view==="event"?<EventFixture/>:<Fixture/>);
+ReactDOM.createRoot(document.getElementById("root")).render(view==="command"?<CommandFixture/>:view==="intelligence"?<IntelligenceFixture/>:view==="profile"?<PlayerProfileDemo/>:view==="clean"?<CleanFixture/>:view==="members"?<MembersFixture/>:view==="mirror"?<MirrorFixture/>:view==="gangi"?<GangiFixture/>:view==="talie"?<TalieFixture/>:view==="event"?<EventFixture/>:<Fixture/>);

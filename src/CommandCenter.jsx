@@ -9,7 +9,7 @@ function Center({user,data,history,statusOnline,gangReady,historyReady,onNavigat
  const navigate=key=>{const route=commandRoute(user,key);if(route){if(key==="war")onNavigate?.(route[0],route[1],report.wars?.latest?.id);else onNavigate?.(...route);}};
  const roster=Array.isArray(data?.czlonkowie)?data.czlonkowie:[];
  const matches=search.trim()?roster.filter(m=>typeof m?.nazwa==="string"&&m.nazwa.toLowerCase().includes(search.trim().toLowerCase())).slice(0,8):[];
- const t=report.trade,tiles=[["Członkowie",report.roster??"—","Aktualny skład"],["Online w aplikacji",report.online??"—","Ostatni sygnał < 90 s"],["Rozpiska",t?.state==="none"?"—":t?.state==="unknown"?"?":t?t.confirmed+"/"+t.total:"—",t?.state==="none"?"Brak aktywnej":t?.state==="unknown"?"Dane do kontroli":"Potwierdzenia sesji"],["Do sprawdzenia",report.attention,"Alerty operacyjne"]];
+ const t=report.trade,tiles=[["Członkowie",report.roster??"—","Aktualny skład"],["Online w aplikacji",report.online??"—","Widoczne sygnały < 90 s"],["Rozpiska",t?.state==="none"?"—":t?.state==="unknown"?"?":t?t.confirmed+"/"+t.total:"—",t?.state==="none"?"Brak aktywnej":t?.state==="unknown"?"Dane do kontroli":"Potwierdzenia sesji"],["Do sprawdzenia",report.attention,"Alerty operacyjne"]];
  return <section className="cc-shell" aria-label="FAMILY COMMAND CENTER">
  <header className="cc-hero"><span aria-hidden="true">♛</span><h2>FAMILY</h2><strong>COMMAND CENTER</strong><small>LOYALTY · POWER · RESPECT</small></header>
  <div className="cc-welcome"><div><h3>Witaj, {user.login||"Dowódco"}</h3><small>BRIEFING DOWÓDZTWA</small></div><button type="button" onClick={()=>setRefresh(x=>x+1)}>Przelicz lokalnie</button></div>
