@@ -1,0 +1,42 @@
+import React,{useCallback,useLayoutEffect,useRef,useState} from 'react';
+import {prepareEventPreview} from './eventV4PreviewInput.mjs';
+import {startEventPreview} from './eventV4PreviewController.mjs';
+import {demoFixture} from './eventV4Demo.mjs';
+import './eventV4Preview.css';
+const makeWorker=()=>new Worker(new URL('./eventV4Preview.worker.js',import.meta.url),{type:'module'});
+function Result({data,prepared}){
+ const names=new Map(data.members.map(p=>[String(p.id),p.nazwa])),decks=new Map(data.eventData.talieEvent.map(t=>[String(t.id),t.nazwa]));
+ const [status,setStatus]=useState('idle'),[result,setResult]=useState(null),[error,setError]=useState('');
+ const job=useRef(null);
+ const invalidate=useCallback(()=>{const j=job.current;job.current=null;j?.cancel();},[]);
+ useLayoutEffect(()=>invalidate,[invalidate]);
+ const start=()=>{if(job.current)return;setResult(null);setError('');setStatus('running');const j=startEventPreview(prepared.input,{workerFactory:makeWorker});job.current=j;j.promise.then(out=>{if(job.current!==j)return;job.current=null;setStatus(out.status);setResult(out.result);setError(out.error||'');});};
+ const cancel=()=>{invalidate();setResult(null);setStatus('cancelled');};
+ const s=result?.score;
+ return <>
+  <p>Zaangażowanie: {prepared.verifiedMembers} / {data.members.length} zweryfikowanych tożsamości w symulacji. Wkład bojowy neutralny.</p>
+  <div className="ev4-actions"><button onClick={start} disabled={status==='running'}>Generuj podgląd</button>{status==='running'&&<button onClick={cancel}>Anuluj</button>}</div>
+  <p role="status" aria-live="polite">{{idle:'Gotowy do obliczeń',running:'Obliczam w workerze…',done:'Podgląd gotowy',cancelled:'Anulowano',timeout:'Limit czasu',error:'Błąd obliczeń'}[status]}</p>
+  {error&&<p role="alert">{error}</p>}
+  {s&&<div data-testid="ev4-result">
+   <div className="ev4-stats"><div><strong>{s.circles}</strong><span>Kręgi</span></div><div><strong>{s.closures.length}</strong><span>Talie</span></div><div><strong>{s.sends}</strong><span>Wysyłki</span></div></div>
+   <p>{result.search.globalOptimalityProven?'Optimum dla tego modelu potwierdzone.':'Najlepszy znaleziony wynik; bez gwarancji optimum.'}</p>
+   <h3>Priorytety nagród</h3><div className="ev4-tiers">{s.closedByPriority.map(t=><div key={t.priority}><span>{t.priority.toLocaleString('pl-PL')}</span><strong>{t.count} talii</strong></div>)}</div>
+   <h3>Odbiorcy</h3>{s.received.map(p=><div className="ev4-row" key={p.memberId}>{names.get(p.memberId)} · {p.count} kart {p.circleException&&<strong className="ev4-gold">👑 Wyjątek — pełny krąg</strong>}</div>)}
+   <h3>Rozpiska</h3>{result.rows.map(r=><div className="ev4-row" key={r.donorId}><strong>{names.get(r.donorId)} → {names.get(r.receiverId)}</strong><span>{decks.get(r.deckId)} · {r.card}</span></div>)}
+  </div>}
+ </>;
+}
+export default function EventV4Preview({data}){
+ const [lastRound,setLastRound]=useState(false);
+ let prepared,error;
+ try{prepared=prepareEventPreview({...data,lastRound});}catch(e){error=e.message;}
+ return <section className="ev4-preview"><h2>🃏 FAMILY EVENT V4</h2><p className="ev4-gold">PRIORITY ENGINE • LAB</p><p>Symulacja. Brak publikacji i zapisu do Firebase. Priorytety nie oznaczają AMMO.</p>
+ <label className="ev4-switch"><input type="checkbox" checked={lastRound} onChange={e=>setLastRound(e.target.checked)}/> Ostatnia wymiana eventu</label><p>{lastRound?'FINAŁ — bez premii za przygotowanie talii.':'STANDARD — uwzględnia przygotowanie następnych talii.'}</p>
+ {error?<p role="alert">{error}</p>:<Result key={JSON.stringify(prepared.input)} data={data} prepared={prepared}/>}
+ </section>;
+}
+export function EventV4Demo(){
+ const [data,setData]=useState(demoFixture);
+ return <main className="ev4-demo"><button onClick={()=>setData(d=>({...d,eventData:{...d.eventData,eventEpoch:d.eventData.eventEpoch+'-next'}}))}>Zmień epokę (fixture)</button><EventV4Preview data={data}/></main>;
+}
