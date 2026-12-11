@@ -11,7 +11,7 @@ import PlayerProfile from "./PlayerProfile";
 import {profileMember} from "./playerProfile.mjs";
 import GangiView from "./GangiView";
 import {zmienDecyzjeNickow} from "./gangiLogika";
-import {EdycjaTalii,EdycjaTaliiEvent,DaneView,GAME_MIRROR_HEADER_IMAGE,EdycjaCzlonkow,FamilySessionActions,TestyView} from "./App";
+import {EdycjaTalii,EdycjaTaliiEvent,DaneView,GAME_MIRROR_HEADER_IMAGE,EdycjaCzlonkow,FamilySessionActions,TestyView,AdminDashboard} from "./App";
 import {useEventSnapshot} from "./eventSync";
 import "./gangStyles.css";
 const raw=[["MarTur",3087,9960000,420],["Krystian",1983,6150000,120],["Ponton",1934,3850000,180],["B4stek",2618,3150000,240],["Trójkąt71",2381,2800000,60],["KaY4k",1721,2330000,420],["Arczi",2802,2330000,180],["Tatuś",2662,2100000,3],["Kasia",1416,1370000,120],["Chupacabra",2014,984940,60],["Sonny",2635,857610,4],["Bangmasta",2474,838190,0],["Zielu",1888,384880,180],["Szumi",2168,214590,480],["BUBU",2396,143800,38],["Krime",1909,66380,540],["CHMARSONN",2541,48560,120],["Joker",1784,41350,1],["Fallven",3072,11490,900]];
@@ -164,7 +164,7 @@ function CommandFixture(){
  <button type="button" onClick={()=>setReady(v=>!v)}>Zmień gotowość danych</button>
  {isAdmin&&<button type="button" onClick={()=>setRoute(["command"])}>Wróć do centrum</button>}
  <output data-testid="command-route">{route.join("|")}</output>
- {tab==="command"&&<CommandCenter user={user} data={data} history={[]} statusOnline={{ALFA:Date.now()-1000}} gangReady={ready} historyReady={ready} onNavigate={(...args)=>setRoute(args)} onOpenProfile={name=>setProfile(profileMember(data.czlonkowie,name))}><div>Statystyki szczegółowe demo</div></CommandCenter>}
+ {tab==="command"&&<CommandCenter user={user} data={data} history={[]} statusOnline={{ALFA:Date.now()-1000}} gangReady={ready} historyReady={ready} onNavigate={(...args)=>setRoute(args)} onOpenProfile={name=>setProfile(profileMember(data.czlonkowie,name))}>{ready?<AdminDashboard dane={data} talie={data.talie} historiaWymian={[]} statusOnline={{ALFA:Date.now()-1000}} walki={data.walki}/>:<p>Statystyki szczegółowe oczekują na synchronizację.</p>}</CommandCenter>}
  {tab==="raport"&&isAdmin&&<RaportView initialIntelligenceOpen={sub==="intelligence"} intelligenceEnabled intelligenceReady={ready} czlonkowie={data.czlonkowie} walki={data.walki} talie={data.talie} posiadane={data.posiadane} />}
  {tab==="walki"&&<WalkiView initialHistory={sub==="history"} initialBattleId={battleId} czlonkowie={data.czlonkowie} walki={data.walki} isAdmin={isAdmin} zapiszWalki={()=>{throw Error("Demo read only")}}/>}
  {profile&&isAdmin&&<PlayerProfile member={profile} roster={data.czlonkowie} walki={data.walki} historiaWymian={[]} talie={data.talie} posiadane={data.posiadane} zalogowany={user} onClose={()=>setProfile(null)}/>}

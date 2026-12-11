@@ -5,7 +5,7 @@ const quick=[["trade","⇄","Rozpiska"],["addWar","⚔","Walki"],["intel","♛",
 const actions=[["generate","Przygotuj rozpiskę V4"],["addWar","Dodaj walkę"],["announcement","Przygotuj ogłoszenie"],["members","Zarządzaj członkami"],["calendar","Zaplanuj wydarzenie"]];
 function Center({user,data,history,statusOnline,gangReady,historyReady,onNavigate,onOpenProfile,children,clock}){
  const [details,setDetails]=useState(false),[search,setSearch]=useState(""),[refresh,setRefresh]=useState(0);
- const report=useMemo(()=>buildCommandCenter({data,history,statusOnline,gangReady,historyReady,now:clock()}),[data,history,statusOnline,gangReady,historyReady,clock,refresh]);
+ const report=useMemo(()=>buildCommandCenter({data,history,statusOnline,gangReady,historyReady,now:clock(),refresh}),[data,history,statusOnline,gangReady,historyReady,clock,refresh]);
  const navigate=key=>{const route=commandRoute(user,key);if(route){if(key==="war")onNavigate?.(route[0],route[1],report.wars?.latest?.id);else onNavigate?.(...route);}};
  const roster=Array.isArray(data?.czlonkowie)?data.czlonkowie:[];
  const matches=search.trim()?roster.filter(m=>typeof m?.nazwa==="string"&&m.nazwa.toLowerCase().includes(search.trim().toLowerCase())).slice(0,8):[];
@@ -22,7 +22,7 @@ function Center({user,data,history,statusOnline,gangReady,historyReady,onNavigat
  <label className="cc-search">Znajdź kartotekę gracza<input value={search} onChange={e=>setSearch(e.target.value)} placeholder="Wpisz nick" /></label>
  {matches.map((m,i)=><button className="cc-profile" key={i} type="button" onClick={()=>onOpenProfile?.(m.nazwa)}>Kartoteka {m.nazwa} ›</button>)}
  <button type="button" className="cc-legacy" aria-expanded={details} onClick={()=>setDetails(x=>!x)}>Statystyki szczegółowe {details?"−":"+"}</button>
- {details&&children}
+ {details&&<div className="cc-legacy-stats">{children}</div>}
  <footer>LEADERS ONLY · Potwierdzenia nie dowodzą dostawy. Dane mogą synchronizować się niezależnie.</footer>
  </section>;
 }

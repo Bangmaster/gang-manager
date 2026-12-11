@@ -16,7 +16,7 @@ test("Command Center mobile, role routing, evidence links and local refresh",asy
   await page.getByRole("button",{name:"Wróć do centrum"}).click();
   await panel.getByRole("button",{name:"Intelligence",exact:true}).click();await page.getByRole("region",{name:"FAMILY INTELLIGENCE",exact:true}).waitFor();
   await page.getByRole("button",{name:"Wróć do centrum"}).click();await panel.getByRole("textbox",{name:"Znajdź kartotekę gracza"}).fill("ALFA");await panel.getByRole("button",{name:/Kartoteka ALFA/}).click();await page.getByRole("dialog",{name:"Kartoteka gracza ALFA"}).waitFor();await page.getByRole("button",{name:"Zamknij profil"}).click();
-  await panel.getByRole("button",{name:/Statystyki szczegółowe/}).click();await page.getByText("Statystyki szczegółowe demo").waitFor();
+  await panel.getByRole("button",{name:/Statystyki szczegółowe/}).click();await panel.getByText("📊 Dashboard admina",{exact:false}).waitFor();assert.ok(await panel.evaluate(e=>e.scrollWidth<=e.clientWidth+1));
   await page.getByRole("button",{name:"Zmień gotowość danych"}).click();assert.match(await panel.innerText(),/Dane gangu niepotwierdzone/);assert.equal(await panel.getByRole("button",{name:/Ważna walka do kontroli/}).count(),0);
   await page.getByRole("button",{name:"Zmień gotowość danych"}).click();await panel.getByRole("button",{name:"Przelicz lokalnie"}).click();
   await page.getByRole("combobox",{name:"Rola demo"}).selectOption("zastepca");await panel.waitFor();await page.getByRole("combobox",{name:"Rola demo"}).selectOption("czlonek");assert.equal(await panel.count(),0);assert.equal(await page.getByTestId("command-route").innerText(),"aktywna");

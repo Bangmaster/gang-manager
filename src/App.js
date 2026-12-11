@@ -5909,7 +5909,7 @@ function ZarzadzajiePinami({czlonkowie}) {
   );
 }
 
-function AdminDashboard({dane, talie, historiaWymian, statusOnline, zapiszStrukture, walki=[], archiwumWalk=[]}) {
+export function AdminDashboard({dane, talie, historiaWymian, statusOnline, zapiszStrukture, walki=[], archiwumWalk=[]}) {
   const czlonkowie = dane?.czlonkowie || [];
   const posiadane = dane?.posiadane || {};
   const duplikaty = dane?.duplikaty || {};
