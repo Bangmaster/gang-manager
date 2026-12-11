@@ -1,4 +1,4 @@
-import { useState, useEffect, useMemo } from "react";
+import { useState, useEffect, useMemo, useLayoutEffect } from "react";
 import { subscribeSezonyGangow, subscribePorownanieSezon, zapiszGangPorownanie, usunGangPorownanie, pobierzKopieGangow, przywrocKopieGangowDoHistorii, zapiszDecyzjeNickow } from "./firebase";
 import { withProtectedOperation } from "./versionGuard";
 import { wolajGeminiObraz, nastepnyKlucz } from "./WalkiView";
@@ -432,13 +432,14 @@ function KrzywaDzwonowa({ gang }) {
 }
 
 const liveSubscriptions = {seasons:subscribeSezonyGangow,season:subscribePorownanieSezon};
-export default function GangiView({ isAdmin, subscriptions=liveSubscriptions }) {
+export default function GangiView({ isAdmin, subscriptions=liveSubscriptions, onEditionState }) {
   const [index, setIndex] = useState(null);
   const [wybrany, setWybrany] = useState("");
   const [blad, setBlad] = useState("");
   const [widokRankingu,setWidokRankingu]=useState("lista");
   const [kopiaBusy,setKopiaBusy] = useState(false);
   const [kopiaInfo,setKopiaInfo] = useState("");
+  useLayoutEffect(()=>{onEditionState?.("backup",kopiaBusy,false);return ()=>onEditionState?.("backup",false,false);},[onEditionState,kopiaBusy]);
   useEffect(()=>subscriptions.seasons(x=>{setIndex(x);setBlad("");},e=>{setIndex(null);setBlad(e.message);}),[subscriptions]);
   const archiwum = index?.historia.find(s=>s.id===wybrany);
   const sezon = archiwum?.id || index?.aktywny;
@@ -490,11 +491,11 @@ export default function GangiView({ isAdmin, subscriptions=liveSubscriptions }) 
     </details>}
     {blad ? <div role="alert">{blad}</div> : !index ? <div>Ładowanie sezonów…</div> :
       wybrany && !archiwum ? <div style={karta}>Brak zakończonych sezonów lub wybierz sezon z listy.</div> :
-      <GangiSezon key={(archiwum?"archive:":"active:")+sezon} sezon={sezon} archiwalny={!!archiwum} isAdmin={isAdmin&&!archiwum} canReview={isAdmin} subscriptions={subscriptions} widokRankingu={widokRankingu} setWidokRankingu={setWidokRankingu}/>}
+      <GangiSezon key={(archiwum?"archive:":"active:")+sezon} sezon={sezon} archiwalny={!!archiwum} isAdmin={isAdmin&&!archiwum} canReview={isAdmin} subscriptions={subscriptions} onEditionState={onEditionState} widokRankingu={widokRankingu} setWidokRankingu={setWidokRankingu}/>}
   </div>;
 }
 
-function GangiSezon({ isAdmin, canReview, sezon, archiwalny, subscriptions, widokRankingu, setWidokRankingu }) {
+function GangiSezon({ isAdmin, canReview, sezon, archiwalny, subscriptions, widokRankingu, setWidokRankingu, onEditionState }) {
   const [gangi, setGangi] = useState({});
   const [gotowe, setGotowe] = useState(false);
   const [blad, setBlad] = useState("");
@@ -505,6 +506,8 @@ function GangiSezon({ isAdmin, canReview, sezon, archiwalny, subscriptions, wido
   const [postep, setPostep] = useState("");
   const [podglad, setPodglad] = useState(null);
   const [zapisuje, setZapisuje] = useState(false);
+  const editionBusy=analizuje||zapisuje, editionDirty=pliki.length>0||!!podglad;
+  useLayoutEffect(()=>{onEditionState?.("season",editionBusy,editionDirty);return ()=>onEditionState?.("season",false,false);},[onEditionState,editionBusy,editionDirty]);
   const [okresOd, setOkresOd] = useState("");
   const [wzgledne, setWzgledne] = useState(true);
   const [otwarty, setOtwarty] = useState(null);

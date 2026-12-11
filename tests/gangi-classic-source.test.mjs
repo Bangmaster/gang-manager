@@ -1,0 +1,19 @@
+import test from "node:test";
+import assert from "node:assert/strict";
+import {readFile} from "node:fs/promises";
+import {createHash} from "node:crypto";
+const blob=s=>createHash("sha1").update("blob "+Buffer.byteLength(s)+"\0").update(s).digest("hex");
+const read=path=>readFile(new URL("../src/"+path,import.meta.url),"utf8");
+test("Classic algorithm is the exact bfe60a6 blob",async()=>{
+ assert.equal(blob(await read("gangiClassicLogika.js")),"0563ad3e3b90dbb1f972e1c181bb14104260f62a");
+});
+test("Original and current views only differ from their baseline by explicit integration changes",async()=>{
+ for(const [path,expected,patches] of [["GangiClassicView.js","046c02ba37c572fbedcdd8f0cb03b8543b2676e4",[["import { useState, useEffect, useMemo } from \"react\";","import { useState, useEffect, useMemo, useLayoutEffect } from \"react\";"],["export default function GangiView({ isAdmin, subscriptions=liveSubscriptions })","export default function GangiView({ isAdmin, subscriptions=liveSubscriptions, onEditionState })"],["  const [kopiaInfo,setKopiaInfo] = useState(\"\");","  const [kopiaInfo,setKopiaInfo] = useState(\"\");\n  useLayoutEffect(()=>{onEditionState?.(\"backup\",kopiaBusy,false);return ()=>onEditionState?.(\"backup\",false,false);},[onEditionState,kopiaBusy]);"],["subscriptions={subscriptions}/>","subscriptions={subscriptions} onEditionState={onEditionState}/>"],["function GangiSezon({ isAdmin, sezon, archiwalny, subscriptions })","function GangiSezon({ isAdmin, sezon, archiwalny, subscriptions, onEditionState })"],["  const [zapisuje, setZapisuje] = useState(false);","  const [zapisuje, setZapisuje] = useState(false);\n  const editionBusy=analizuje||zapisuje, editionDirty=pliki.length>0||!!podglad;\n  useLayoutEffect(()=>{onEditionState?.(\"season\",editionBusy,editionDirty);return ()=>onEditionState?.(\"season\",false,false);},[onEditionState,editionBusy,editionDirty]);"],["import * as L from \"./gangiLogika\";","import * as L from \"./gangiClassicLogika\";"],["const gang = { id, nazwa:","const gang = { ...(istn||{}), id, nazwa:"],["()=>zapiszGangPorownanie(gang, sezon, istn || null)","()=>(subscriptions.save||zapiszGangPorownanie)(gang, sezon, istn || null)"]]],["GangiView.js","018fa5b05a34b74d3015b55b727866cdfa9529ad",[["import { useState, useEffect, useMemo } from \"react\";","import { useState, useEffect, useMemo, useLayoutEffect } from \"react\";"],["export default function GangiView({ isAdmin, subscriptions=liveSubscriptions })","export default function GangiView({ isAdmin, subscriptions=liveSubscriptions, onEditionState })"],["  const [kopiaInfo,setKopiaInfo] = useState(\"\");","  const [kopiaInfo,setKopiaInfo] = useState(\"\");\n  useLayoutEffect(()=>{onEditionState?.(\"backup\",kopiaBusy,false);return ()=>onEditionState?.(\"backup\",false,false);},[onEditionState,kopiaBusy]);"],["subscriptions={subscriptions} widokRankingu={widokRankingu} setWidokRankingu={setWidokRankingu}/>","subscriptions={subscriptions} onEditionState={onEditionState} widokRankingu={widokRankingu} setWidokRankingu={setWidokRankingu}/>"],["function GangiSezon({ isAdmin, canReview, sezon, archiwalny, subscriptions, widokRankingu, setWidokRankingu })","function GangiSezon({ isAdmin, canReview, sezon, archiwalny, subscriptions, widokRankingu, setWidokRankingu, onEditionState })"],["  const [zapisuje, setZapisuje] = useState(false);","  const [zapisuje, setZapisuje] = useState(false);\n  const editionBusy=analizuje||zapisuje, editionDirty=pliki.length>0||!!podglad;\n  useLayoutEffect(()=>{onEditionState?.(\"season\",editionBusy,editionDirty);return ()=>onEditionState?.(\"season\",false,false);},[onEditionState,editionBusy,editionDirty]);"]]]]){
+   let src=await read(path);
+   for(const [before,after] of [...patches].reverse()){
+     assert.equal(src.split(after).length,2,path+": expected one exact integration change");
+     src=src.replace(after,before);
+   }
+   assert.equal(blob(src),expected,path);
+ }
+});

@@ -10,6 +10,7 @@ import {commandLeader,commandStartTab} from "./commandCenter.mjs";
 import PlayerProfile from "./PlayerProfile";
 import {profileMember} from "./playerProfile.mjs";
 import GangiView from "./GangiView";
+import GangiDualView from "./GangiDualView";
 import {zmienDecyzjeNickow} from "./gangiLogika";
 import {EdycjaTalii,EdycjaTaliiEvent,DaneView,GAME_MIRROR_HEADER_IMAGE,EdycjaCzlonkow,FamilySessionActions,TestyView,AdminDashboard} from "./App";
 import {useEventSnapshot} from "./eventSync";
@@ -50,14 +51,17 @@ const singleSeason={single:singleGang};
 function GangiFixture(){
  const [reset,setReset]=useState(false);
  const [archiveState,setArchiveState]=useState(archive);
+ const dual=new URLSearchParams(window.location.search).has("dual");
+ const [currentState,setCurrentState]=useState(()=>dual?{...current,fam:{...family,decyzjeNickow:[{a:"a",b:"b",typ:"different",nickA:"A",nickB:"B"}]}}:current);
  const single=new URLSearchParams(window.location.search).has("single");
  const isAdmin=new URLSearchParams(window.location.search).get("role")!=="member";
  const subscriptions=useMemo(()=>({
   seasons:cb=>{cb({aktywny:reset?"next":"live",historia:reset?[{id:"live",zakonczono:1796256000000,gangow:2},{id:"archive",zakonczono:1796083200000,gangow:2}]:[{id:"archive",zakonczono:1796083200000,gangow:2}]});return ()=>{};},
-  season:(id,archived,cb)=>{cb(id==="archive"?(single?singleSeason:archiveState):id==="live"?(single?singleSeason:current):{});return ()=>{};},
+  season:(id,archived,cb)=>{cb(id==="archive"?(single?singleSeason:archiveState):id==="live"?(single?singleSeason:currentState):{});return ()=>{};},
+  save:async(gang,sezon,przed)=>{if(!dual||!isAdmin||sezon!=="live"||currentState[gang.id]!==przed)throw Error("Unexpected classic write");if(JSON.stringify(gang.decyzjeNickow)!==JSON.stringify(przed.decyzjeNickow))throw Error("Lost matching decisions");setCurrentState(rows=>({...rows,[gang.id]:gang}));return true;},
   decision:async(id,sezon,archived,przed,a,b,typ)=>{if(!isAdmin||sezon!=="archive"||!archived||archiveState[id]!==przed)throw Error("Unexpected review write");const decyzjeNickow=zmienDecyzjeNickow(przed,a,b,typ);setArchiveState(rows=>({...rows,[id]:{...przed,decyzjeNickow}}));return true;}
- }),[reset,archiveState,isAdmin,single]);
- return <main style={{padding:14,boxSizing:"border-box",color:"#ddd","--accent":"#ffd700"}}><button onClick={()=>setReset(true)}>Symuluj reset (fixture)</button><GangiView isAdmin={isAdmin} subscriptions={subscriptions}/></main>;
+ }),[reset,archiveState,isAdmin,single,dual,currentState]);
+ return <main style={{padding:14,boxSizing:"border-box",color:"#ddd","--accent":"#ffd700"}}><button onClick={()=>setReset(true)}>Symuluj reset (fixture)</button>{dual?<GangiDualView isAdmin={isAdmin} subscriptions={subscriptions}/>:<GangiView isAdmin={isAdmin} subscriptions={subscriptions}/>}</main>;
 }
 const deckSlot=n=>({id:"slot_"+n,numer:n,nazwa:"",karty:[],nagroda_amunicja:100*n,nagroda_amunicja_k2:200*n,nagroda_amunicja_k3:0,nagroda_amunicja_k4:400*n,nagroda_amunicja_k5:500*n});
 const deckCards=[{nazwa:"Nowa karta",typ:"złota"},{nazwa:"Druga karta",typ:"diamentowa"}];

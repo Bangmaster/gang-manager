@@ -15,7 +15,7 @@ import { resetEventAtomowo, epokaEventu, celTaliiSezonowej, polaNagrodTalii, zap
 import WalkiView from "./WalkiView";
 import PlayerProfile from "./PlayerProfile";
 import {profileMember} from "./playerProfile.mjs";
-import GangiView from "./GangiView";
+import GangiDualView from "./GangiDualView";
 import RaportView from "./RaportView";
 import CommandCenter from "./CommandCenter";
 import {commandLeader,commandStartTab} from "./commandCenter.mjs";
@@ -1196,7 +1196,7 @@ function App() {
           zapiszKarte={typWymiany==="event" ? zapiszKarteEvent : zapiszKarte}
         />}
 
-        {zakładka==="gangi"&&isAdmin&&<GangiView isAdmin={isAdmin}/>}
+        {zakładka==="gangi"&&isAdmin&&<GangiDualView isAdmin={isAdmin}/>}
         {zakładka==="raport"&&isAdmin&&<RaportView initialIntelligenceOpen={commandEntry?.tab==="raport"&&commandEntry?.sub==="intelligence"} czlonkowie={dane.czlonkowie} walki={dane.walki||[]} talie={dane.talie} posiadane={dane.posiadane} duplikaty={dane.duplikaty} intelligenceEnabled={isAdmin} intelligenceReady={intelGangReady&&intelHistoryReady} historiaWymian={historiaWymian} aktywnaWymiana={dane.aktywnaWymiana} onOpenProfile={openWarProfile}/>}
         {zakładka==="walki"&&<WalkiView
           initialHistory={isAdmin&&commandEntry?.tab==="walki"&&commandEntry?.sub==="history"} initialBattleId={isAdmin&&commandEntry?.tab==="walki"?commandEntry?.battleId:undefined}
