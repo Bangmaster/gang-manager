@@ -43,8 +43,8 @@ export function subscribeLogi(){throw new Error("Backend disabled in PLAYER PROF
 export function getFingerprint(){throw new Error("Backend disabled in PLAYER PROFILE preview");}
 export function pobierzFingerprinty(){throw new Error("Backend disabled in PLAYER PROFILE preview");}
 export function zapiszFingerprint(){throw new Error("Backend disabled in PLAYER PROFILE preview");}
-export function zablokujUrz(){throw new Error("Backend disabled in PLAYER PROFILE preview");}
-export function odblokujUrz(){throw new Error("Backend disabled in PLAYER PROFILE preview");}
+export function zablokujUrządzenie(){throw new Error("Backend disabled in PLAYER PROFILE preview");}
+export function odblokujUrządzenie(){throw new Error("Backend disabled in PLAYER PROFILE preview");}
 export function pobierzZablokowane(){throw new Error("Backend disabled in PLAYER PROFILE preview");}
 export function subscribeZablokowane(){throw new Error("Backend disabled in PLAYER PROFILE preview");}
 export function zapiszArchiwumWalk(){throw new Error("Backend disabled in PLAYER PROFILE preview");}
