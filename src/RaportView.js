@@ -1,6 +1,7 @@
 import { useState, useMemo } from "react";
 import { obliczPodsumowanieSezonu, obliczDaneKartowe } from "./WalkiView";
 import * as R from "./raportLogika";
+import IntelligenceView from "./IntelligenceView";
 
 // Raport „jak komu idzie”: pochwały dla najlepszych i upomnienia dla tych, którzy odstają.
 // Wszystkie dane pochodzą z zakładki Walki (poziomy i obrażenia graczy zapisane przy walkach).
@@ -36,7 +37,8 @@ function zbierzKarty(czlonkowie, talie, posiadane, duplikaty) {
   return { karty, zlote };
 }
 
-export default function RaportView({ czlonkowie = [], walki = [], talie = [], posiadane = {}, duplikaty = {} }) {
+export default function RaportView({ czlonkowie = [], walki = [], talie = [], posiadane = {}, duplikaty = {}, intelligenceEnabled=false, intelligenceReady=false, historiaWymian=[], aktywnaWymiana=null, onOpenProfile }) {
+  const [intelOpen,setIntelOpen]=useState(false);
   const [tryb, setTryb] = useState(() => odczyt("raport_tryb", "azja"));
   const [dni, setDni] = useState(() => Number(odczyt("raport_dni", "14")));
   const [skopiowano, setSkopiowano] = useState(false);
@@ -120,6 +122,7 @@ export default function RaportView({ czlonkowie = [], walki = [], talie = [], po
 
   return (
     <div>
+      {intelligenceEnabled&&<section className="fi-launch"><button type="button" className="fi-open" aria-expanded={intelOpen} onClick={()=>setIntelOpen(x=>!x)}><span>♛ FAMILY INTELLIGENCE 1.0<small>Briefing lidera · ostatnie 14 dni</small></span><b aria-hidden="true">{intelOpen?"−":"+"}</b></button>{intelOpen&&<IntelligenceView roster={czlonkowie} walki={walki} history={historiaWymian} active={aktywnaWymiana} ready={intelligenceReady} onOpenProfile={onOpenProfile}/>}</section>}
       <div style={{ ...karta, background: "rgba(255,215,0,0.05)", border: "1px solid #b8860b55" }}>
         <div style={{ fontSize: 15, fontWeight: "bold", color: "var(--accent)", marginBottom: 4 }}>📋 Raport: jak komu idzie</div>
         <div style={{ fontSize: 11, color: "var(--muted)", lineHeight: 1.6, marginBottom: 10 }}>

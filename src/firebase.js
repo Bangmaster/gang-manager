@@ -684,11 +684,15 @@ export async function zapiszRozpiskeV4(request,kto) {
   } catch(e) { console.error("Błąd publikacji V4:",e); return e.message||false; }
 }
 
-export function subscribeGangData(callback) {
-  return onSnapshot(GANG_DOC, (snap) => {
+// Optional metadata-aware path for the existing App listener; no additional listener or read.
+export function subscribeGangData(callback,onUnavailable) {
+  const receive=snap=>{
     if (snap.exists()) zapamietajRewizje("gang", snap.data());
-    if (snap.exists()) callback(snap.data());
-  }, (err) => console.error("Błąd subskrypcji:", err));
+    if (snap.exists()) callback(snap.data(),{ready:!snap.metadata.fromCache&&!snap.metadata.hasPendingWrites});
+    else if(onUnavailable)onUnavailable();
+  };
+  const error=err=>{console.error("Błąd subskrypcji:",err);if(onUnavailable)onUnavailable();};
+  return onUnavailable?onSnapshot(GANG_DOC,{includeMetadataChanges:true},receive,error):onSnapshot(GANG_DOC,receive,error);
 }
 
 // === OBECNOŚĆ ONLINE ===
@@ -847,13 +851,21 @@ export async function pobierzHistorieWymian() {
   } catch { return []; }
 }
 
-export function subscribeHistoria(callback) {
-  return onSnapshot(HISTORIA_DOC, (snap) => {
-    if (snap.exists()) {
-      try { callback(JSON.parse(snap.data().historia || "[]")); }
-      catch { callback([]); }
-    } else { callback([]); }
+export function subscribeHistoria(callback,onUnavailable) {
+  if(!onUnavailable)return onSnapshot(HISTORIA_DOC,(snap)=>{
+    if(snap.exists()){try{callback(JSON.parse(snap.data().historia||"[]"));}catch{callback([]);}}
+    else callback([]);
   });
+  // Same existing listener; distinguish cached, pending and malformed snapshots from known empty history.
+  return onSnapshot(HISTORIA_DOC,{includeMetadataChanges:true},snap=>{
+    const ready=!snap.metadata.fromCache&&!snap.metadata.hasPendingWrites;
+    if(!snap.exists()){callback([],{ready});return;}
+    try{
+      const history=JSON.parse(snap.data().historia||"[]");
+      if(!Array.isArray(history))throw Error("Invalid history");
+      callback(history,{ready});
+    }catch{callback([],{ready:false});}
+  },err=>{console.error("Błąd subskrypcji historii:",err);onUnavailable();});
 }
 
 // Oblicz ile razy każda osoba dostała kartę w historii

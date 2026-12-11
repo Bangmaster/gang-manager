@@ -642,6 +642,8 @@ function App() {
   const [testMode, setTestMode] = useState("szybkie");
   const [typWymiany, setTypWymiany] = useState("złote");
   const [historiaWymian, setHistoriaWymian] = useState([]);
+  const [intelHistoryReady,setIntelHistoryReady]=useState(false);
+  const [intelGangReady,setIntelGangReady]=useState(false);
   const [playerProfile,setPlayerProfile]=useState(null);
 
   // === DANE EVENTOWE ===
@@ -665,7 +667,7 @@ function App() {
   };
 
   useEffect(() => {
-    const unsub = subscribeHistoria(d => startTransition(() => setHistoriaWymian(d)));
+    const unsub = subscribeHistoria((d,meta) => startTransition(() => {setHistoriaWymian(d);setIntelHistoryReady(meta?.ready===true);}),()=>setIntelHistoryReady(false));
     return () => unsub();
   }, []);
 
@@ -806,7 +808,9 @@ function App() {
       // Subskrypcja real-time — niezależna od błędu inicjalizacji
       let pendingDane = null;
       let daneTimer = null;
-      unsub = subscribeGangData((d) => {
+      unsub = subscribeGangData((d,meta) => {
+        setIntelGangReady(false);
+        const intelReady=meta?.ready===true&&Array.isArray(d.czlonkowie)&&Array.isArray(d.walki);
         pendingDane = {
           talie: uzupelnijTalie(d.talie) || DOMYSLNE_DANE.talie,
           czlonkowie: d.czlonkowie || DOMYSLNE_DANE.czlonkowie,
@@ -818,10 +822,10 @@ function App() {
         // Debounce — aktualizuj state max raz na 500ms
         if (daneTimer) clearTimeout(daneTimer);
         daneTimer = setTimeout(() => {
-          if (pendingDane) startTransition(() => setDane(pendingDane));
+          if (pendingDane) {const next=pendingDane;startTransition(() => {setDane(next);setIntelGangReady(intelReady);});}
           pendingDane = null;
         }, 300);
-      });
+      },()=>{if(daneTimer)clearTimeout(daneTimer);pendingDane=null;setIntelGangReady(false);});
     })();
     return () => { if (unsub) unsub(); };
   }, []);
@@ -1182,7 +1186,7 @@ function App() {
         />}
 
         {zakładka==="gangi"&&isAdmin&&<GangiView isAdmin={isAdmin}/>}
-        {zakładka==="raport"&&isAdmin&&<RaportView czlonkowie={dane.czlonkowie} walki={dane.walki||[]} talie={dane.talie} posiadane={dane.posiadane} duplikaty={dane.duplikaty}/>}
+        {zakładka==="raport"&&isAdmin&&<RaportView czlonkowie={dane.czlonkowie} walki={dane.walki||[]} talie={dane.talie} posiadane={dane.posiadane} duplikaty={dane.duplikaty} intelligenceEnabled={isAdmin} intelligenceReady={intelGangReady&&intelHistoryReady} historiaWymian={historiaWymian} aktywnaWymiana={dane.aktywnaWymiana} onOpenProfile={openWarProfile}/>}
         {zakładka==="walki"&&<WalkiView
           czlonkowie={dane.czlonkowie} walki={dane.walki||[]}
           aliases={dane.walkiAliasy||{}} dodajWalke={dodajWalkeAtomowo} attendanceQueue={attendanceQueue} onOpenProfile={openWarProfile}
