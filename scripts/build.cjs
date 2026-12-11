@@ -1,3 +1,4 @@
+if(process.env.VERCEL_ENV!=="preview"||process.env.VERCEL_GIT_COMMIT_REF!=="preview/gangi-3-1-isolated"){throw Error("Isolated preview only: never deploy to production");}
 // Each deployment publishes the same unique ID in its bundle and version.json.
 const {randomUUID}=require("node:crypto");
 const {writeFileSync,readFileSync,readdirSync}=require("node:fs");
