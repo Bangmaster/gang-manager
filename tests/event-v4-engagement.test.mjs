@@ -1,0 +1,25 @@
+import {test} from 'node:test';
+import assert from 'node:assert/strict';
+import * as api from '../src/eventV4Engagement.mjs';
+import {solveEventV4} from '../src/eventV4Priority.mjs';
+function register(test,assert,api,solver){
+ const {buildEventEngagement:build}=api;
+ const DAY=86400000,start=Date.parse("2026-12-01T00:00:00Z"),now=start+10*DAY;
+ const members=[{id:"A",nazwa:"Alpha"},{id:"B",nazwa:"Beta"},{id:"C",nazwa:"Gamma"}];
+ const row=(nazwa,bylNaWalce,poziomAkt,extra={})=>({nazwa,bylNaWalce,poziomAkt,...extra});
+ const war=(id,day,gracze)=>({id,data:new Date(start+day*DAY).toISOString(),gracze});
+ const x=(walki,extra={})=>({members,walki,seasonStart:start,now,ready:true,...extra});
+ const history=()=>[war("w1",4,[row("Alpha",true,100),row("Beta",false,500)]),war("w2",8,[row("Alpha",true,120),row("Beta",false,504)])];
+ test("attendance and observed level gain, not absolute level, decide equal strategy",()=>{const r=build(x(history()));assert.equal(r.engagement.A,.9);assert.equal(r.engagement.B,.1);assert.equal(r.engagement.C,.5)});
+ test("missing source, future season and no observations stay neutral",()=>{for(const r of [build(x(history(),{ready:false})),build(x(history(),{seasonStart:now+1})),build(x([]))])assert.deepEqual(r.engagement,{A:.5,B:.5,C:.5})});
+ test("excused or unknown attendance is not absence",()=>{const r=build(x([war("w1",4,[row("Alpha","U",null),row("Beta",null,null)]),war("w2",8,[row("Alpha",true,null),row("Beta",false,null)])]));assert.deepEqual(r.engagement,{A:.5,B:.5,C:.5});assert.equal(r.periods.season.details.A.attendanceRate,null)});
+ test("one reading or same-day readings insufficient",()=>{const r=build(x([war("w1",4,[row("Alpha",true,100)]),war("w2",4.1,[row("Alpha",true,120)])]));assert.equal(r.periods.season.details.A.levelsPerDay,null);assert.equal(r.periods.season.details.A.attendanceRate,null)});
+ test("uncertain or downward level readings cannot invent growth",()=>{const r=build(x([war("w1",4,[row("Alpha",null,100),row("Beta",null,500)]),war("w2",6,[row("Alpha",null,90),row("Beta",null,520,{poziomAktNiepewny:true})]),war("w3",8,[row("Alpha",null,120),row("Beta",null,530,{poziomAktNiepewny:true})])]));assert.equal(r.periods.season.details.A.levelsPerDay,null);assert.equal(r.periods.season.details.B.levelsPerDay,null)});
+ test("exclude old and future data; half season and half last seven days",()=>{const h=[war("old",-1,[row("Alpha",false,1)]),war("early1",0,[row("Alpha",false,100),row("Beta",true,490)]),war("early2",2,[row("Alpha",false,100),row("Beta",true,495)]),...history(),war("future",11,[row("Alpha",false,999)])];const r=build(x(h));assert.equal(r.observations,4);assert.equal(r.periods.recent.details.A.attendanceRate,1);assert.equal(r.periods.season.details.A.attendanceRate,.5);assert.equal(r.periods.recent.details.A.levelsPerDay,5);assert.equal(r.periods.season.details.A.levelsPerDay,2.5);assert.equal(r.engagement.A,Math.round((r.periods.season.scores.A.index+r.periods.recent.scores.A.index)*500000)/1000000)});
+ test("duplicate battle IDs and ambiguous nicknames excluded",()=>{const h=history();h.push(h[0]);const r=build(x(h));assert.equal(r.observations,1);assert.deepEqual(r.engagement,{A:.5,B:.5,C:.5});const p=build(x(history(),{members:[{id:"A",nazwa:"Alpha"},{id:"B",nazwa:"ALPHA"}]}));assert.deepEqual(p.engagement,{A:.5,B:.5})});
+ test("conflicting duplicate player row excluded; no fuzzy matching",()=>{const h=history();h[0].gracze.push(row("Álpha",false,999));h[1].gracze.push(row("GAMMA",true,100));const r=build(x(h));assert.equal(r.periods.season.details.A.attendanceKnown,1);assert.equal(r.engagement.C,.5)});
+ test("raw damage, activity-only placeholders and combat do not influence score",()=>{const h=history(),base=build(x(h));h[0].gracze[0].obrazenia=0;h[0].gracze[0].tylkoAktywnosc=true;h[1].gracze[1].obrazenia=999999999;assert.deepEqual(build(x(h)).engagement,base.engagement);assert.equal(base.combatEnabled,false)});
+ test("no mutation; identical evidence yields same score irrespective of ordering",()=>{const h=history(),copy=JSON.stringify(h),r=build(x(h));assert.equal(JSON.stringify(h),copy);assert.deepEqual(build(x(h.slice().reverse(),{members:members.slice().reverse()})).engagement,r.engagement)});
+ test("actual EVENT solver uses computed engagement only after closure efficiency",()=>{const r=build(x(history()));const talieEvent=Array.from({length:7},(_,i)=>({id:"T"+i,numer:i+1,nagroda_amunicja:12000,karty:Array.from({length:9},(_,j)=>({nazwa:"C"+j,typ:"diamentowa"}))}));const input={eventEpoch:"demo",talieEvent,czlonkowie:members.concat({id:"D",nazwa:"Donor"}).map(p=>({...p,kragEvent:1})),posiadaneEvent:{D_T0_C0:true},duplikatyEvent:{D_T0_C0:true},receiverIds:["A","B"],donorIds:["D"],engagement:r.engagement};for(const p of ["A","B"])for(let j=1;j<9;j++)input.posiadaneEvent[p+"_T0_C"+j]=true;assert.equal(solver(input).rows[0].receiverId,"A");delete input.posiadaneEvent.A_T0_C1;assert.equal(solver(input).rows[0].receiverId,"B")});
+}
+register(test,assert,api,solveEventV4);

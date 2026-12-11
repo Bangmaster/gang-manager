@@ -18,7 +18,7 @@ jobs:
         with:
           node-version: '24'
       - run: npm install --ignore-scripts --no-package-lock --no-audit --no-fund
-      - run: node --test tests/version-guard.test.mjs tests/walki-quality.test.mjs tests/walki-presentation.test.mjs tests/walki-season.test.mjs tests/gangi-stats.test.mjs tests/gangi-ocr.test.mjs tests/gangi-classic-source.test.mjs tests/smart-import.test.mjs tests/safety.test.mjs tests/v4-analysis.test.mjs tests/circles.test.mjs tests/event-circles.test.mjs tests/event-v4-priority.test.mjs tests/event-v4-quality.test.mjs tests/time-machine.test.mjs tests/walki-attendance.test.mjs tests/player-profile.test.mjs tests/intelligence.test.mjs tests/command-center.test.mjs
+      - run: node --test tests/version-guard.test.mjs tests/walki-quality.test.mjs tests/walki-presentation.test.mjs tests/walki-season.test.mjs tests/gangi-stats.test.mjs tests/gangi-ocr.test.mjs tests/gangi-classic-source.test.mjs tests/smart-import.test.mjs tests/safety.test.mjs tests/v4-analysis.test.mjs tests/circles.test.mjs tests/event-circles.test.mjs tests/event-v4-priority.test.mjs tests/event-v4-quality.test.mjs tests/event-v4-engagement.test.mjs tests/time-machine.test.mjs tests/walki-attendance.test.mjs tests/player-profile.test.mjs tests/intelligence.test.mjs tests/command-center.test.mjs
       - run: npx --yes firebase-tools@13.35.1 emulators:exec --project demo-family-scanner --only firestore --config tests/firebase-emulator.json "node --test tests/firestore.integration.mjs"
   browser:
     runs-on: ubuntu-24.04
