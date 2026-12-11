@@ -51,7 +51,7 @@ export default function IntelligenceView({roster,walki,history,active,ready,onOp
   <p className="fi-note">Bieżący sezon walk · archiwalne rozpiski z ostatnich 14 dni (maks. 50 w historii, bez aktywnej). Nie znamy pełnej historii członkostwa. Sygnały nie są wyrokami.</p>
   {report.issues.length>0&&<div className="fi-alert" role="status">{report.issues.map(x=><p key={x}>{x}</p>)}</div>}
   {report.ready&&<>
-  <div className="fi-totals" role="group" aria-label="Filtr rekomendacji">{categories.map(([key,title,label])=><button key={key} type="button" className={"fi-count fi-"+key} aria-pressed={filter===key} onClick={()=>setFilter(f=>f===key?"all":key)}><strong>{report.groups[key].length}</strong><span>{label}</span></button>)}</div>
+  <div className="fi-totals" role="group" aria-label="Filtr rekomendacji">{categories.map(([key,,label])=><button key={key} type="button" className={"fi-count fi-"+key} aria-pressed={filter===key} onClick={()=>setFilter(f=>f===key?"all":key)}><strong>{report.groups[key].length}</strong><span>{label}</span></button>)}</div>
   <div className="fi-caption"><span>{report.battles} walk · {report.sessions} sesji w analizowanym oknie</span><button className="fi-local" type="button" onClick={()=>setRefresh(x=>x+1)}>Przelicz lokalnie</button></div>
   <div className="fi-cards">{categories.filter(x=>filter==="all"||filter===x[0]).flatMap(category=>report.groups[category[0]].map(row=><PlayerCard key={category[0]+":"+String(row.id??row.name)} row={row} category={category} onOpenProfile={onOpenProfile}/>))}</div>
   {categories.filter(x=>filter==="all"||filter===x[0]).every(x=>!report.groups[x[0]].length)&&<p className="fi-note">Brak sygnałów w wybranej kategorii. To nie jest gwarancja braku problemów.</p>}

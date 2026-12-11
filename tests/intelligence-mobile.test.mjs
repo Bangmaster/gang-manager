@@ -19,7 +19,7 @@ test("Intelligence inside real RaportView: mobile, evidence, profiles, roles and
   await panel.waitFor();
   assert.equal(await panel.locator(".fi-card").count(),4);
   const priority=panel.getByRole("article",{name:"Do rozmowy ALFA"});
-  assert.match(await priority.innerText(),/Niepotwierdzone sesje 2\/3/);
+  assert.match(await priority.innerText(),/Niepotwierdzone sesje\s*2\/3/);
   const support=panel.getByRole("article",{name:"Do wsparcia BRAVO"});assert.match(await support.innerText(),/-40%/);
   const loyalty=panel.getByRole("article",{name:"Wyróżnienia CHARLIE"});assert.match(await loyalty.innerText(),/3\/3/);
   assert.ok(await panel.evaluate(e=>{const r=e.getBoundingClientRect();return r.left>=0&&r.right<=innerWidth+1&&e.scrollWidth<=e.clientWidth+1}),width+" panel overflow");

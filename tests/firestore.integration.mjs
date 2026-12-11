@@ -2,7 +2,7 @@ import assert from "node:assert/strict";
 import {snapshotKey,signals} from "../src/v4Safety.mjs";
 import { test, after, beforeEach } from "node:test";
 import { readFile, writeFile, unlink } from "node:fs/promises";
-import { setDoc, getDocFromServer, doc, getDocs, collection, terminate } from "firebase/firestore";
+import { setDoc, getDocFromServer, doc, getDocs, collection, terminate, disableNetwork, enableNetwork } from "firebase/firestore";
 
 const project = "demo-family-scanner";
 if (process.env.FIRESTORE_EMULATOR_HOST !== "127.0.0.1:8080") throw new Error("Local Firestore emulator required.");
@@ -651,7 +651,7 @@ test("New battle persists automatically derived attendance; history and manual c
  assert.deepEqual(saved[1].gracze.map(g=>g.statusAktywnosci),["mozliwa","brak_oznak","brak_danych"]);
 });
 
-test("Intelligence reads existing listeners and rejects invalid or pending history metadata",{timeout:15000},async()=>{
+test("Intelligence reads existing listeners and rejects invalid or pending history metadata",{timeout:25000},async()=>{
  const hist=doc(db,"gang","historia");
  const observe=(subscribe,predicate)=>{
   let off=()=>{},timer;
@@ -666,4 +666,13 @@ test("Intelligence reads existing listeners and rejects invalid or pending histo
  await setDoc(hist,{historia:JSON.stringify([{id:1}])});
  const ok=await observe(api.subscribeHistoria,(v,m)=>m?.ready===true);
  assert.deepEqual(ok.value,[{id:1}]);
+ let pending;
+ try{
+  await disableNetwork(db);
+  pending=setDoc(hist,{historia:JSON.stringify([{id:2}])});
+  const offline=await observe(api.subscribeHistoria,(v,m)=>m?.ready===false&&v[0]?.id===2);
+  assert.equal(offline.meta.ready,false);
+ }finally{await enableNetwork(db);if(pending)await pending;}
+ const fresh=await observe(api.subscribeHistoria,(v,m)=>m?.ready===true&&v[0]?.id===2);
+ assert.deepEqual(fresh.value,[{id:2}]);
 });
