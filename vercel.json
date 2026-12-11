@@ -30,7 +30,8 @@
       "fix/backup-gangi-json": false,
       "feature/player-profile-1-0": false,
       "feature/intelligence-1-0": false,
-      "feature/command-center-1-0": false
+      "feature/command-center-1-0": false,
+      "feature/gangi-3-1-dual-edition": false
     }
   }
 }

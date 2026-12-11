@@ -676,3 +676,41 @@ test("Intelligence reads existing listeners and rejects invalid or pending histo
  const fresh=await observe(api.subscribeHistoria,(v,m)=>m?.ready===true&&v[0]?.id===2);
  assert.deepEqual(fresh.value,[{id:2}]);
 });
+
+
+test("GANGI CLASSIC starts empty and remains independent across saves, deletes, copies and both season resets",async()=>{
+ const C=api.gangiClassicStorage;
+ const modernDoc=doc(db,"gang","porownanie"),classicDoc=doc(db,"gang","porownanie_classic");
+ const modernIndex=doc(db,"gang","porownanie_sezony"),classicIndex=doc(db,"gang","porownanie_classic_sezony");
+ const g=(power)=>({id:"same",nazwa:"Testowy",nasz:true,snapshoty:[{data:"2026-12-01",ts:1796083200000,moc:power,gracze:[{m:1,n:"Test",l:power}]}]});
+ const modern=g(100),classic=g(150),edited=g(180);
+ assert.equal(await api.zapiszGangPorownanie(modern,"legacy",null),true);
+ assert.deepEqual((await C.export()).aktualny.gangi,{});
+ assert.equal((await getDocFromServer(classicDoc)).exists(),false);
+ assert.equal(await C.save(classic,"legacy",null),true);
+ assert.deepEqual(await read(modernDoc),{gangi:{same:modern}});
+ assert.equal(await C.save(edited,"legacy",classic),true);
+ assert.equal(await C.save(classic,"legacy",classic),false);
+ assert.deepEqual(await read(classicDoc),{gangi:{same:edited}});
+ assert.equal(await api.zapiszGangPorownanie(g(120),"legacy",modern),true);
+ assert.deepEqual(await read(classicDoc),{gangi:{same:edited}});
+ const copyC=await C.export(),copyM=await api.pobierzKopieGangow();
+ assert.equal(copyC.typ,"family-gangi-classic");assert.equal(copyM.typ,"family-gangi");
+ await assert.rejects(C.import(copyM));await assert.rejects(C.import({wersja:"2.0",gangi:copyM}));await assert.rejects(api.przywrocKopieGangowDoHistorii(copyC));
+ assert.equal((await getDocFromServer(classicIndex)).exists(),false);
+ assert.equal(await C.import(copyC),1);assert.equal(await C.import(copyC),0);
+ assert.equal((await api.pobierzKopieGangow()).historia.length,0);
+ const oldClassic=await C.export();
+ const newModern=await api.resetSezonAtomowo("legacy","tester");
+ assert.equal((await api.pobierzKopieGangow()).aktualny.id,newModern);
+ const afterModern=await C.export();assert.deepEqual(afterModern.aktualny,oldClassic.aktualny);assert.deepEqual(afterModern.historia,oldClassic.historia);
+ const modernBefore=await read(modernIndex),mainBefore=await read(mainRef);
+ const classicNext=await C.reset("legacy");
+ assert.notEqual(classicNext,newModern);assert.deepEqual(await read(modernIndex),modernBefore);assert.deepEqual(await read(mainRef),mainBefore);
+ const classicAfter=await C.export();assert.deepEqual(classicAfter.aktualny.gangi,{});assert.equal(classicAfter.historia.length,2);
+ await assert.rejects(C.reset("legacy"));assert.equal(await C.save(classic,"legacy",null),false);
+ assert.equal(await C.save(classic,classicNext,null),true);assert.equal(await C.remove("same",classicNext,classic),true);
+ assert.deepEqual((await C.export()).aktualny.gangi,{});
+ assert.deepEqual((await api.pobierzKopieGangow()).aktualny.gangi,{});
+ assert.equal((await api.pobierzPelnyBackup()).gangi.typ,"family-gangi");
+});

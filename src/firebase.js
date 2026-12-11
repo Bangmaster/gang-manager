@@ -1199,6 +1199,119 @@ export async function przywrocKopieGangowDoHistorii(kopia) {
   });
 }
 
+// === GANGI CLASSIC: strictly independent namespace. Never fall back to modern GANGI. ===
+const CLASSIC_INDEX_DOC = doc(db,"gang","porownanie_classic_sezony");
+const CLASSIC_ACTIVE_DOC = doc(db,"gang","porownanie_classic");
+const classicSeasonRef = id => doc(db,"gang","porownanie_classic_sezon_"+id);
+const classicActiveRef = id => id===LEGACY_SEZON ? CLASSIC_ACTIVE_DOC : classicSeasonRef(id);
+function subscribeClassicSeasons(callback, onError) {
+  return onSnapshot(CLASSIC_INDEX_DOC, {includeMetadataChanges:true}, snap => {
+    try { callback(odczytSezonow(snap)); } catch(e) { onError?.(e); }
+  }, onError);
+}
+function subscribeClassicSeason(id, archiwalny, callback, onError) {
+  return onSnapshot(archiwalny ? classicSeasonRef(id) : classicActiveRef(id), snap => {
+    if (!snap.exists() && (archiwalny || id !== LEGACY_SEZON)) {
+      onError?.(new Error("Brak dokumentu sezonu GANGI.")); return;
+    }
+    callback(snap.data()?.gangi || {});
+  }, onError);
+}
+
+// Porównanie całego oczekiwanego rekordu chroni również przed równoległą edycją
+// tego samego gangu. Zmiany innych gangów nie są nadpisywane.
+async function zmienClassicGang(id, nowy, sezon, przed) {
+  try {
+    return await runTransaction(db, async tx => {
+      const index = odczytSezonow(await tx.get(CLASSIC_INDEX_DOC));
+      if (index.aktywny !== sezon) return false;
+      const ref = classicActiveRef(sezon), snap = await tx.get(ref);
+      if (!snap.exists() && sezon !== LEGACY_SEZON) return false;
+      const gangi = {...(snap.data()?.gangi || {})};
+      if (rowSignature(gangi[id] || null) !== rowSignature(przed || null)) return false;
+      if (nowy) {
+        if (nowy.nasz) for (const [k,g] of Object.entries(gangi)) {
+          if (k !== id && g.nasz) gangi[k] = {...g, nasz:false};
+        }
+        gangi[id] = nowy;
+      } else delete gangi[id];
+      if (snap.exists()) tx.update(ref, "gangi", gangi);
+      else tx.set(ref, {gangi});
+      return true;
+    });
+  } catch(e) { console.error("Błąd zapisu GANGI CLASSIC:",e); return false; }
+}
+const saveClassicGang = (gang, sezon, przed) => zmienClassicGang(gang.id, gang, sezon, przed);
+const deleteClassicGang = (id, sezon, przed) => zmienClassicGang(id, null, sezon, przed);
+
+
+async function exportClassicGangs() {
+  const data = Date.now();
+  return runTransaction(db, async tx => {
+    const index = odczytSezonow(await tx.get(CLASSIC_INDEX_DOC));
+    const active = await tx.get(classicActiveRef(index.aktywny));
+    if (!active.exists() && index.aktywny !== LEGACY_SEZON) throw new Error("Brak bieżącego sezonu.");
+    const historia = [];
+    for (const s of index.historia) {
+      const snap = await tx.get(classicSeasonRef(s.id));
+      if (!snap.exists()) throw new Error("Niepełne archiwum: " + s.id);
+      historia.push({...s,gangi:snap.data().gangi || {}});
+    }
+    return {typ:"family-gangi-classic",wersja:1,data,aktualny:{id:index.aktywny,gangi:active.data()?.gangi || {}},historia};
+  });
+}
+
+// Przywrócenie z kopii jest celowo NIEDESTRUKCYJNE: wyłącznie jako dodatkowe
+// archiwa. Nie zastępuje aktywnego sezonu ani nie usuwa istniejącej historii.
+async function importClassicGangs(kopia) {
+  // Reject modern and combined exports. Classic imports are explicit and isolated.
+  const mapa = x => x && typeof x === "object" && !Array.isArray(x);
+  const idOk = x => typeof x === "string" && /^[a-zA-Z0-9_-]{1,128}$/.test(x);
+  const znacznikOk = n => Number.isSafeInteger(n) && n > 0 && n <= 8640000000000000;
+  if (kopia?.typ !== "family-gangi-classic" || kopia.wersja !== 1 || !znacznikOk(kopia.data) || !mapa(kopia.aktualny) || !Array.isArray(kopia.historia) || kopia.historia.length > 100) throw new Error("Nieprawidłowa lub zbyt duża kopia GANGI.");
+  const sezony = [{...kopia.aktualny,zakonczono:kopia.data},...kopia.historia];
+  if (new Set(sezony.map(s=>s?.id)).size !== sezony.length || sezony.some(s=>!idOk(s?.id) || !znacznikOk(s.zakonczono) || !mapa(s.gangi) || Object.entries(s.gangi).some(([id,g])=>typeof id!=="string" || !id || id.length>200 || ["__proto__","constructor","prototype"].includes(id) || !mapa(g) || g.id!==id || typeof g.nazwa!=="string" || !Array.isArray(g.snapshoty) || g.snapshoty.some(x=>!mapa(x)||typeof x.data!=="string"||!Array.isArray(x.gracze))))) throw new Error("Nieprawidłowe dane sezonów w kopii.");
+  const doImportu = sezony.filter(s=>Object.keys(s.gangi).length).map(s=>({
+    ...s, nowyId:doc(collection(db,"gang")).id, importKey:kopia.data+":"+s.id
+  }));
+  return runTransaction(db, async tx => {
+    const index = odczytSezonow(await tx.get(CLASSIC_INDEX_DOC));
+    const historia = [...index.historia];
+    let liczba=0;
+    for (const s of doImportu) {
+      if (historia.some(h=>h.importKey===s.importKey)) continue;
+      tx.set(classicSeasonRef(s.nowyId),{gangi:s.gangi});
+      historia.push({id:s.nowyId,zakonczono:s.zakonczono,gangow:Object.keys(s.gangi).length,importKey:s.importKey,odzyskany:true});
+      liczba++;
+    }
+    if (liczba) tx.set(CLASSIC_INDEX_DOC,{...index,historia:historia.sort((a,b)=>b.zakonczono-a.zakonczono)});
+    return liczba;
+  });
+}
+
+
+async function resetClassicSeason(expected){
+  const next=doc(collection(db,"gang")).id, data=Date.now();
+  return runTransaction(db,async tx=>{
+    const index=odczytSezonow(await tx.get(CLASSIC_INDEX_DOC));
+    if(index.aktywny!==expected)throw Error("Sezon starej wersji już się zmienił. Odśwież widok.");
+    const snap=await tx.get(classicActiveRef(expected));
+    if(!snap.exists()&&expected!==LEGACY_SEZON)throw Error("Brak dokumentu aktywnego sezonu.");
+    const gangi=snap.data()?.gangi||{};
+    if(!Object.keys(gangi).length)throw Error("Bieżący sezon starej wersji jest pusty.");
+    if(expected===LEGACY_SEZON)tx.set(classicSeasonRef(expected),{gangi});
+    const historia=[{id:expected,zakonczono:data,gangow:Object.keys(gangi).length},...index.historia];
+    tx.set(classicSeasonRef(next),{gangi:{}});
+    tx.set(CLASSIC_INDEX_DOC,{aktywny:next,historia,rozpoczeto:data});
+    return next;
+  });
+}
+export const gangiClassicStorage=Object.freeze({
+  seasons:subscribeClassicSeasons,season:subscribeClassicSeason,
+  save:saveClassicGang,remove:deleteClassicGang,export:exportClassicGangs,
+  import:importClassicGangs,reset:resetClassicSeason
+});
+
 // === TALIE: uzupełnianie pustego miejsca po resecie, bez zmiany nagród ===
 export const polaNagrodTalii = ["nagroda_amunicja","nagroda_amunicja_k2","nagroda_amunicja_k3","nagroda_amunicja_k4","nagroda_amunicja_k5"];
 const numerTaliiSezonowej = v => {

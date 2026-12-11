@@ -1,6 +1,6 @@
-import { useState, useEffect, useMemo, useLayoutEffect } from "react";
-import { subscribeSezonyGangow, subscribePorownanieSezon, zapiszGangPorownanie, usunGangPorownanie, pobierzKopieGangow, przywrocKopieGangowDoHistorii } from "./firebase";
-import { withProtectedOperation } from "./versionGuard";
+import { useState, useEffect, useMemo, useLayoutEffect, useRef, useCallback } from "react";
+import { gangiClassicStorage } from "./firebase";
+import { withProtectedOperation, pendingConfirmationWrites } from "./versionGuard";
 import { wolajGeminiObraz, nastepnyKlucz } from "./WalkiView";
 import * as L from "./gangiClassicLogika";
 
@@ -378,7 +378,7 @@ function KrzywaDzwonowa({ gang }) {
   );
 }
 
-const liveSubscriptions = {seasons:subscribeSezonyGangow,season:subscribePorownanieSezon};
+const liveSubscriptions = gangiClassicStorage;
 export default function GangiView({ isAdmin, subscriptions=liveSubscriptions, onEditionState }) {
   const [index, setIndex] = useState(null);
   const [wybrany, setWybrany] = useState("");
@@ -387,15 +387,25 @@ export default function GangiView({ isAdmin, subscriptions=liveSubscriptions, on
   const [kopiaInfo,setKopiaInfo] = useState("");
   useLayoutEffect(()=>{onEditionState?.("backup",kopiaBusy,false);return ()=>onEditionState?.("backup",false,false);},[onEditionState,kopiaBusy]);
   useEffect(()=>subscriptions.seasons(x=>{setIndex(x);setBlad("");},e=>{setIndex(null);setBlad(e.message);}),[subscriptions]);
+  const seasonActivity=useRef({busy:false,dirty:false});
+  const reportSeason=useCallback((area,busy,dirty)=>{seasonActivity.current={busy,dirty};onEditionState?.(area,busy,dirty);},[onEditionState]);
   const archiwum = index?.historia.find(s=>s.id===wybrany);
   const sezon = archiwum?.id || index?.aktywny;
+  const resetuj = async () => {
+    if(seasonActivity.current.busy||seasonActivity.current.dirty||pendingConfirmationWrites()>0){window.alert("Zakończ lub anuluj bieżący odczyt przed resetem sezonu.");return;}
+    if(!isAdmin||!index||kopiaBusy||!window.confirm("Zakończyć wyłącznie sezon STAREJ WERSJI? Jej pomiary trafią do historii. Nowa wersja i inne moduły pozostaną bez zmian."))return;
+    setKopiaBusy(true);setKopiaInfo("");
+    try{await withProtectedOperation(()=>subscriptions.reset(index.aktywny));setWybrany("");setKopiaInfo("Rozpoczęto nowy sezon starej wersji.");}
+    catch(e){setKopiaInfo("Nie zakończono sezonu: "+e.message);}
+    finally{setKopiaBusy(false);}
+  };
   const eksportuj = async () => {
     if(kopiaBusy)return;
     setKopiaBusy(true);setKopiaInfo("");
     try {
-      const kopia=await pobierzKopieGangow();
+      const kopia=await subscriptions.export();
       const url=URL.createObjectURL(new Blob([JSON.stringify(kopia,null,2)],{type:"application/json"}));
-      const a=document.createElement("a");a.href=url;a.download="family-gangi-"+new Date(kopia.data).toISOString().slice(0,10)+".json";
+      const a=document.createElement("a");a.href=url;a.download="family-gangi-classic-"+new Date(kopia.data).toISOString().slice(0,10)+".json";
       document.body.appendChild(a);a.click();a.remove();
       setTimeout(()=>URL.revokeObjectURL(url),1000);
       setKopiaInfo("Kopia bieżących i historycznych statystyk przygotowana.");
@@ -410,7 +420,7 @@ export default function GangiView({ isAdmin, subscriptions=liveSubscriptions, on
     try {
       const kopia=JSON.parse(await plik.text());
       if(!window.confirm("Dodać dane z tej kopii jako dodatkowe sezony w historii? Bieżące dane i istniejące archiwum pozostaną bez zmian."))return;
-      const n=await withProtectedOperation(()=>przywrocKopieGangowDoHistorii(kopia));
+      const n=await withProtectedOperation(()=>subscriptions.import(kopia));
       setKopiaInfo(n ? "Odzyskano sezonów: "+n : "Brak nowych sezonów w kopii.");
     } catch(e){setKopiaInfo("Nie przywrócono kopii: "+e.message);}
     finally{setKopiaBusy(false);}
@@ -426,17 +436,18 @@ export default function GangiView({ isAdmin, subscriptions=liveSubscriptions, on
     </div>
     {isAdmin&&index&&<details style={karta}>
       <summary style={{cursor:"pointer",minHeight:32,color:"var(--accent)"}}>💾 Kopia statystyk GANGI</summary>
-      <p style={{fontSize:12,color:"var(--muted)"}}>Osobna kopia wszystkich sezonów. Przywracanie dodaje odzyskane dane do historii, nie nadpisuje aktywnego sezonu.</p>
+      <p style={{fontSize:12,color:"var(--muted)"}}>Kopia tylko starej wersji. Przywracanie dodaje odzyskane dane do jej historii, nie nadpisuje aktywnego sezonu ani nowej wersji.</p>
       <button disabled={kopiaBusy} onClick={eksportuj} style={{...przycisk("77,184,255",kopiaBusy),minHeight:44,width:"100%"}}>Pobierz kopię JSON</button>
       <label style={{display:"block",fontSize:12,marginTop:10}}>Odzyskaj do historii z pliku JSON
         <input aria-label="Odzyskaj kopię GANGI do historii" type="file" accept=".json,application/json" disabled={kopiaBusy} onChange={importuj} style={{...pole,display:"block",width:"100%",boxSizing:"border-box",marginTop:5}}/>
       </label>
+      <button disabled={kopiaBusy} onClick={resetuj} style={{...przycisk("255,85,85",kopiaBusy),minHeight:44,width:"100%",marginTop:10}}>Zakończ sezon starej wersji</button>
       {kopiaBusy&&<div role="status">Przetwarzanie…</div>}
       {kopiaInfo&&<div role="status" style={{fontSize:12,marginTop:8}}>{kopiaInfo}</div>}
     </details>}
     {blad ? <div role="alert">{blad}</div> : !index ? <div>Ładowanie sezonów…</div> :
       wybrany && !archiwum ? <div style={karta}>Brak zakończonych sezonów lub wybierz sezon z listy.</div> :
-      <GangiSezon key={(archiwum?"archive:":"active:")+sezon} sezon={sezon} archiwalny={!!archiwum} isAdmin={isAdmin&&!archiwum} subscriptions={subscriptions} onEditionState={onEditionState}/>}
+      <GangiSezon key={(archiwum?"archive:":"active:")+sezon} sezon={sezon} archiwalny={!!archiwum} isAdmin={isAdmin&&!archiwum} subscriptions={subscriptions} onEditionState={reportSeason}/>}
   </div>;
 }
 
@@ -514,7 +525,7 @@ function GangiSezon({ isAdmin, sezon, archiwalny, subscriptions, onEditionState 
     const poprzednie = (istn?.snapshoty || []).filter((x) => x.data !== snap.data);
     const gang = { ...(istn||{}), id, nazwa: podglad.nazwa.trim(), nasz: istn ? !!istn.nasz : !!podglad.nasz, snapshoty: [...poprzednie, snap].sort((a, b) => a.ts - b.ts) };
     // tylko jeden gang może być "nasz"
-    const ok = await withProtectedOperation(()=>(subscriptions.save||zapiszGangPorownanie)(gang, sezon, istn || null));
+    const ok = await withProtectedOperation(()=>subscriptions.save(gang, sezon, istn || null));
     setZapisuje(false);
     if (ok) { setPodglad(null); setOtwarty(id); } else alert("❌ Sezon lub dane zmieniły się albo zapis nie powiódł się. Sprawdź aktualne dane przed ponowieniem.");
   };
@@ -523,20 +534,20 @@ function GangiSezon({ isAdmin, sezon, archiwalny, subscriptions, onEditionState 
     if(!isAdmin||!gotowe)return;
     if (!window.confirm(`Usunąć zdjęcie stanu z ${data} (${g.nazwa})?`)) return;
     const reszta = g.snapshoty.filter((x) => x.data !== data);
-    const ok = await withProtectedOperation(()=>!reszta.length ? usunGangPorownanie(g.id,sezon,g) : zapiszGangPorownanie({...g,snapshoty:reszta},sezon,g));
+    const ok = await withProtectedOperation(()=>!reszta.length ? subscriptions.remove(g.id,sezon,g) : subscriptions.save({...g,snapshoty:reszta},sezon,g));
     if (!ok) alert("Nie zapisano zmiany. Sprawdź aktualny sezon i dane.");
   };
 
   const usunGang = async (g) => {
     if(!isAdmin||!gotowe)return;
     if (!window.confirm(`Usunąć gang „${g.nazwa}” razem z całą historią (${g.snapshoty.length} zdjęć stanu)? Tego nie da się cofnąć.`)) return;
-    const ok=await withProtectedOperation(()=>usunGangPorownanie(g.id,sezon,g));
+    const ok=await withProtectedOperation(()=>subscriptions.remove(g.id,sezon,g));
     if(ok)setOtwarty(null);else alert("Nie usunięto gangu. Sprawdź aktualne dane.");
   };
 
   const oznaczNasz = async (g) => {
     if(!isAdmin||!gotowe)return;
-    const ok=await withProtectedOperation(()=>zapiszGangPorownanie({...g,nasz:true},sezon,g));
+    const ok=await withProtectedOperation(()=>subscriptions.save({...g,nasz:true},sezon,g));
     if(!ok)alert("Nie zapisano zmiany. Sprawdź aktualne dane.");
   };
 
