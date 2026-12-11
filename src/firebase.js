@@ -38,7 +38,7 @@ export async function obtainPushToken(){
  if(!(await isSupported()))throw Error("FCM_UNSUPPORTED");
  const messaging=getMessagingInstance();if(!messaging||Notification.permission!=="granted")throw Error("FCM_UNAVAILABLE");
  const sw=await navigator.serviceWorker.register("/firebase-messaging-sw.js");
- const expected=new URL("/firebase-messaging-sw.js",location.origin).href;
+ const expected=new URL("/firebase-messaging-sw.js",window.location.origin).href;
  const active=()=>sw.active?.state==="activated"&&sw.active.scriptURL===expected;
  if(!active())await new Promise((resolve,reject)=>{
   let timer;const workers=new Set();
