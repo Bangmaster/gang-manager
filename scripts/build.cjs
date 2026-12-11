@@ -1,3 +1,5 @@
+// Preview-only branch: never build for production or a different Vercel ref.
+if(process.env.VERCEL_ENV==="production"||(process.env.VERCEL==="1"&&(process.env.VERCEL_ENV!=="preview"||process.env.VERCEL_GIT_COMMIT_REF!=="preview/command-center-1-0")))throw Error("Preview-only build refused");
 // Each deployment publishes the same unique ID in its bundle and version.json.
 const {randomUUID}=require("node:crypto");
 const {writeFileSync,readFileSync,readdirSync}=require("node:fs");
