@@ -96,3 +96,20 @@ jobs:
           path: test-results/command-center-*.png
           retention-days: 3
           if-no-files-found: error
+
+      - name: Build standalone EVENT V4 static lab
+        if: success() && github.ref_name == 'feature/event-v4-priority-engine'
+        run: node scripts/build-event-v4-lab.cjs
+      - name: Test standalone EVENT V4 static lab
+        if: success() && github.ref_name == 'feature/event-v4-priority-engine'
+        run: node --test tests/event-v4-lab-browser.test.mjs
+      - name: Save EVENT V4 static lab and screenshots
+        if: success() && github.ref_name == 'feature/event-v4-priority-engine'
+        uses: actions/upload-artifact@v4
+        with:
+          name: event-v4-static-lab
+          path: |
+            build-event-v4-lab/**
+            test-results/event-v4-lab-*.png
+          retention-days: 3
+          if-no-files-found: error
