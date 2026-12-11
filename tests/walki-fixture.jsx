@@ -14,6 +14,8 @@ import {zmienDecyzjeNickow} from "./gangiLogika";
 import {EdycjaTalii,EdycjaTaliiEvent,DaneView,GAME_MIRROR_HEADER_IMAGE,EdycjaCzlonkow,FamilySessionActions,TestyView,AdminDashboard} from "./App";
 import {useEventSnapshot} from "./eventSync";
 import "./gangStyles.css";
+import {usePushRegistration,PushRegistrationPanel} from "./pushRegistrationUI";
+import {createRegistrationController} from "./pushRegistration.mjs";
 const raw=[["MarTur",3087,9960000,420],["Krystian",1983,6150000,120],["Ponton",1934,3850000,180],["B4stek",2618,3150000,240],["Trójkąt71",2381,2800000,60],["KaY4k",1721,2330000,420],["Arczi",2802,2330000,180],["Tatuś",2662,2100000,3],["Kasia",1416,1370000,120],["Chupacabra",2014,984940,60],["Sonny",2635,857610,4],["Bangmasta",2474,838190,0],["Zielu",1888,384880,180],["Szumi",2168,214590,480],["BUBU",2396,143800,38],["Krime",1909,66380,540],["CHMARSONN",2541,48560,120],["Joker",1784,41350,1],["Fallven",3072,11490,900]];
 const players=raw.map(([nazwa,poziom,obrazenia,minutTemu],i)=>({nazwa,poziom,poziomAkt:poziom,obrazenia,tarcze:0,minutTemu,statusAktywnosci:minutTemu<=218?"mozliwa":"brak_oznak",bylNaWalce:i===0?true:null}));
 const roster=players.map((g,i)=>({id:i+1,nazwa:g.nazwa}));
@@ -170,5 +172,11 @@ function CommandFixture(){
  {profile&&isAdmin&&<PlayerProfile member={profile} roster={data.czlonkowie} walki={data.walki} historiaWymian={[]} talie={data.talie} posiadane={data.posiadane} zalogowany={user} onClose={()=>setProfile(null)}/>}
  </main>;
 }
+function PushRegistrationFixture(){
+ const [role,setRole]=useState("czlonek"),[mounted,setMounted]=useState(true),[stats,setStats]=useState({save:0,remove:0,revoke:0,ask:0});
+ const [fake]=useState(()=>{let perm="default",net=true,tail=Promise.resolve();const m=new Map();const bump=k=>setStats(s=>({...s,[k]:s[k]+1}));const controller=createRegistrationController({storage:{getItem:k=>m.get(k)??null,setItem:(k,v)=>m.set(k,v)},uuid:()=>"00000000-0000-4000-8000-000000000001",lock:fn=>{const p=tail.then(fn);tail=p.catch(()=>{});return p;},permission:()=>perm,requestPermission:async()=>{bump("ask");perm="granted";return perm;},obtainToken:async()=>"test-only-fcm-token",revokeToken:async()=>{bump("revoke");return true;},saveDevice:async()=>{bump("save");return true;},removeDevice:async()=>{bump("remove");return true;},supported:()=>true,online:()=>net});return {create:()=>controller,toggleOnline:()=>{net=!net;}};});
+ return <main style={{padding:8,background:"#0b0c0e",minHeight:"100vh",color:"#ddd","--accent":"#e6c27b","--text":"#ddd","--muted":"#aaa","--border":"#57451c","--card":"#17171e"}}><label>Rola demo <select value={role} onChange={e=>setRole(e.target.value)}><option value="czlonek">Członek</option><option value="admin">Admin</option><option value="zastepca">Zastępca</option></select></label><button onClick={()=>setMounted(x=>!x)}>Otwórz / zamknij panel demo</button><button onClick={fake.toggleOnline}>Zmień sieć demo</button><output data-testid="push-fixture-stats">{JSON.stringify(stats)}</output>{mounted&&<PushRegistrationFixturePanel user={{login:role==="czlonek"?"ALFA":role,rola:role}} create={fake.create}/>}</main>;
+}
+function PushRegistrationFixturePanel({user,create}){const registration=usePushRegistration(user,create);return <PushRegistrationPanel registration={registration}/>;}
 const view=new URLSearchParams(window.location.search).get("view");
-ReactDOM.createRoot(document.getElementById("root")).render(view==="command"?<CommandFixture/>:view==="intelligence"?<IntelligenceFixture/>:view==="profile"?<PlayerProfileDemo/>:view==="clean"?<CleanFixture/>:view==="members"?<MembersFixture/>:view==="mirror"?<MirrorFixture/>:view==="gangi"?<GangiFixture/>:view==="talie"?<TalieFixture/>:view==="event"?<EventFixture/>:<Fixture/>);
+ReactDOM.createRoot(document.getElementById("root")).render(view==="push-registration"?<PushRegistrationFixture/>:view==="command"?<CommandFixture/>:view==="intelligence"?<IntelligenceFixture/>:view==="profile"?<PlayerProfileDemo/>:view==="clean"?<CleanFixture/>:view==="members"?<MembersFixture/>:view==="mirror"?<MirrorFixture/>:view==="gangi"?<GangiFixture/>:view==="talie"?<TalieFixture/>:view==="event"?<EventFixture/>:<Fixture/>);

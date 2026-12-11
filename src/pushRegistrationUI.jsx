@@ -19,7 +19,7 @@ export function usePushRegistration(user,create=adapter){
   const current=()=>seq.current===generation&&latest.current?.login===login&&latest.current?.rola===rola;
   setStatus("checking");
   Promise.resolve().then(()=>create().sync({login,rola},current)).then(r=>{if(current())setStatus(r.status);},()=>{if(current())setStatus("error");});
-  const changed=e=>{if(e.key===PREF_KEY&&current()){++seq.current;setStatus("changed");}};
+  const changed=e=>{if((e.key===PREF_KEY||e.key===null)&&latest.current?.login===login&&latest.current?.rola===rola){++seq.current;setStatus("changed");}};
   window.addEventListener("storage",changed);
   return ()=>{++seq.current;window.removeEventListener("storage",changed);};
  },[login,rola,create]);
@@ -36,7 +36,7 @@ export function usePushRegistration(user,create=adapter){
  function disconnect(){
   if(!login||!rola)return Promise.resolve({status:"idle"});
   ++seq.current;
-  try{return create().disable({login,rola});}catch{return Promise.resolve({status:"error"});}
+  try{return create().disconnect({login,rola});}catch{return Promise.resolve({status:"error"});}
  }
  return {status,enable:()=>act("enable"),disable:()=>act("disable"),refresh:()=>act("sync"),disconnect};
 }

@@ -30,7 +30,7 @@ export function createRegistrationController({storage,uuid,lock,permission,reque
   const token=await obtainToken();
   if(typeof token!=="string"||!token.trim())return result("error");
   if(!stillCurrent()||!same(state()?.account,p.account)||state()?.mode!=="enabled")return cleanup(p);
-  await saveDevice(p.id,{schemaVersion:2,enabled:true,nick:p.account.login,accountRole:p.account.rola,token});
+  if(await saveDevice(p.id,{schemaVersion:2,enabled:true,nick:p.account.login,accountRole:p.account.rola,token})===false)return result("error");
   if(!stillCurrent())return cleanup(p);
   return result("registered");
  }
@@ -42,6 +42,7 @@ export function createRegistrationController({storage,uuid,lock,permission,reque
   async sync(account,stillCurrent=()=>true){
    if(!validAccount(account))return result("idle");
    return run(async()=>{
+    if(!stillCurrent())return result("idle");
     const p=state();
     if(!p)return result(permission()==="denied"?"denied":"idle");
     if(p.mode==="pending-off"||(!same(p.account,account)&&p.mode==="enabled")||(p.mode==="enabled"&&permission()!=="granted")){
@@ -63,11 +64,16 @@ export function createRegistrationController({storage,uuid,lock,permission,reque
      if(p&&(p.mode==="pending-off"||(p.mode==="enabled"&&!same(p.account,account)))){
        const r=await cleanup(p);if(r.status!=="disabled")return r;
      }
-     p=write({version:2,id:p?.id||uuid(),account:{login:account.login,rola:account.rola},mode:"enabled"});
-     if(!validId(p.id))throw Error("INVALID_ID");
+     const id=p?.id||uuid();if(!validId(id))throw Error("INVALID_ID");
+     p=write({version:2,id,account:{login:account.login,rola:account.rola},mode:"enabled"});
      return register(p,stillCurrent);
     });
    }catch{return result("error");}
+  },
+  async disconnect(account){
+   if(!validAccount(account))return result("idle");
+   try{const p=state();if(!p||!same(p.account,account)||p.mode==="disabled")return result("idle");}catch{return result("error");}
+   return this.disable(account);
   },
   async disable(account){
    if(!validAccount(account))return result("idle");
