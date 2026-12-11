@@ -23,3 +23,22 @@ test("provider exception is ambiguous, not automatically retried; history failur
 test("history write failure after accepted send does not claim send failed",async()=>{const {request}=setup({saveHistory:async()=>{throw Error("offline");}});const r=await request({headers:{cookie:cookie("admin")}});assert.equal(r.body.sent,2);assert.equal(r.body.historySaved,false);assert.match(r.body.warning,/Nie ponawiaj/);});
 test("validation and safe token parsing",()=>{assert.equal(messageOf({title:"a",body:"b".repeat(1001)}),null);assert.equal(messageOf({title:"a",body:"b",actor:"admin"}),null);assert.deepEqual(uniqueTokens(["A","A"," B ",false,null,""]),["A"]);});
 test("token store error does not send and does not expose backend details",async()=>{const {request,calls}=setup({loadTokens:async()=>{throw Error("synthetic secret");}});const r=await request({headers:{cookie:cookie("admin")}});assert.equal(r.status,503);assert.doesNotMatch(JSON.stringify(r.body),/secret/);assert.deepEqual(calls.send,[]);});
+
+test("real login endpoint issues scoped cookie but never returns legacy key; missing PUSH setup does not break login",async()=>{
+ const {default:login}=await import("../api/admin-login.js");
+ const values={...env,ADMIN_NOTIF_KEY:"test-only-legacy-key"};
+ const previous=Object.fromEntries(Object.keys(values).map(k=>[k,process.env[k]]));
+ async function req(body,origin=auth.ORIGIN){
+  const out={headers:{}};const res={setHeader:(k,v)=>out.headers[k]=v,status(n){out.status=n;return this;},json(v){out.body=v;return this;}};
+  await login({method:"POST",headers:{origin},body},res);return out;
+ }
+ try{
+  Object.assign(process.env,values);
+  const a=await req({login:"admin",haslo:env.ADMIN_PASSWORD});assert.equal(a.status,200);assert.deepEqual(a.body,{ok:true,login:"admin",rola:"admin",pushSession:true});assert.match(a.headers["Set-Cookie"],/HttpOnly; Secure; SameSite=Strict/);
+  const session=a.headers["Set-Cookie"].split(";")[0];assert.equal(auth.verifySession(env,auth.readCookie(session)).role,"admin");
+  const z=await req({login:"zastepca",haslo:env.ZASTEPCA_PASSWORD});assert.equal(z.body.pushSession,true);
+  const wrong=await req({login:"zastepca",haslo:env.ADMIN_PASSWORD});assert.equal(wrong.status,401);assert.equal(wrong.headers["Set-Cookie"],undefined);
+  const foreign=await req({login:"admin",haslo:env.ADMIN_PASSWORD},"https://foreign.invalid");assert.equal(foreign.body.pushSession,false);assert.equal(foreign.headers["Set-Cookie"],undefined);
+  delete process.env.PUSH_SESSION_SECRET;const noPush=await req({login:"admin",haslo:env.ADMIN_PASSWORD});assert.equal(noPush.status,200);assert.equal(noPush.body.pushSession,false);assert.match(noPush.headers["Set-Cookie"],/Max-Age=0$/);
+ }finally{for(const [k,v] of Object.entries(previous)){if(v===undefined)delete process.env[k];else process.env[k]=v;}}
+});

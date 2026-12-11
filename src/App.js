@@ -918,6 +918,7 @@ function App() {
       if (zalogowany) {
         if (zalogowany.rola === "admin" || zalogowany.rola === "zastepca") {
           localStorage.setItem("gang_user", JSON.stringify(zalogowany)); // admin zapamiętany
+          sessionStorage.removeItem("gang_user");
         } else {
           sessionStorage.setItem("gang_user", JSON.stringify(zalogowany)); // członek tylko na sesję
           localStorage.removeItem("gang_user"); // wyczyść stary zapis
@@ -5295,14 +5296,14 @@ function PowiadomieniaPush({ zalogowany, isAdmin, historiaPush }) {
               fontWeight:"bold",cursor:sending||!pushTresc.trim()?"not-allowed":"pointer",fontSize:13,
             }}
           >
-            {sending ? "⏳ Wysyłam..." : "📤 Wyślij do wszystkich"}
+            {sending ? "⏳ Wysyłam..." : "📤 Wyślij do zarejestrowanych urządzeń"}
           </button>
           {reauth&&<div style={{marginTop:8,padding:10,border:"1px solid var(--border)",borderRadius:8}}><label>Potwierdź hasło dowództwa do wysyłki PUSH<input type="password" autoComplete="current-password" value={pushPassword} onChange={e=>setPushPassword(e.target.value)} style={{width:"100%",boxSizing:"border-box",margin:"8px 0",padding:8}}/></label><button type="button" disabled={authBusy||!pushPassword} onClick={odswiezPush}>Potwierdź autoryzację</button></div>}
           {sendResult && (
             <div style={{marginTop:8,padding:"6px 10px",borderRadius:6,fontSize:11,
-              background:sendResult.success?"rgba(0,200,100,0.1)":"rgba(255,50,50,0.1)",
-              border:sendResult.success?"1px solid #0c633":"1px solid #f5544433",
-              color:sendResult.success?"#0c6":"#f55"
+              background:sendResult.authorized||sendResult.success?"rgba(0,200,100,0.1)":"rgba(255,50,50,0.1)",
+              border:sendResult.authorized||sendResult.success?"1px solid #0c633":"1px solid #f5544433",
+              color:sendResult.authorized||sendResult.success?"#0c6":"#f55"
             }}>
               {sendResult.authorized?"✓ Autoryzacja potwierdzona. Sprawdź treść i wyślij ponownie.":sendResult.success
                 ? `FCM przyjął: ${sendResult.sent} · błędy: ${sendResult.failed||0} · nieznane: ${sendResult.unknown||0} · pominięte: ${sendResult.skipped||0}. Przyjęcie nie gwarantuje odbioru.${sendResult.warning?" "+sendResult.warning:""}`
