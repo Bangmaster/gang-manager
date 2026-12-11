@@ -612,18 +612,20 @@ export function FamilySessionActions({isAdmin,onBackup,onLogout}){
   </div>;
 }
 
+function stripLegacyPushKey(user){if(user&&typeof user==="object"){const clean={...user};delete clean.adminKey;return clean;}return null;}
+
 function App() {
   // sessionStorage = auto-wylogowanie przy zamknięciu karty/przeglądarki
   const [zalogowany, setZalogowany] = useState(() => {
     try { 
       // Admini mogą być zapamiętani (localStorage), członkowie muszą się logować każdym razem (sessionStorage)
       const zSession = sessionStorage.getItem("gang_user");
-      if (zSession) return JSON.parse(zSession);
+      if (zSession) return stripLegacyPushKey(JSON.parse(zSession));
       const zLocal = localStorage.getItem("gang_user");
       if (zLocal) {
         const u = JSON.parse(zLocal);
         // Tylko admin może być zapamiętany
-        if (u.rola === "admin" || u.rola === "zastepca") return u;
+        if (u.rola === "admin" || u.rola === "zastepca") return stripLegacyPushKey(u);
         // Członkowie — usuń stary zapis i wymuś logowanie
         localStorage.removeItem("gang_user");
         return null;
@@ -1126,7 +1128,7 @@ function App() {
             borderRadius:6,color:zakładka==="wyglad"?motyw.accent:"var(--muted)",
             fontSize:16,cursor:"pointer",lineHeight:1,
           }}>⚙️</button>
-          <FamilySessionActions isAdmin={isAdmin} onBackup={openBackup} onLogout={()=>{if(attendanceQueue.isBusy()){alert("Zakończ zapis lub rozwiąż błąd obecności przed wylogowaniem.");return;}setZalogowany(null);}}/>
+          <FamilySessionActions isAdmin={isAdmin} onBackup={openBackup} onLogout={()=>{if(attendanceQueue.isBusy()){alert("Zakończ zapis lub rozwiąż błąd obecności przed wylogowaniem.");return;}if(isAdmin)void fetch("/api/send-notification",{method:"POST",headers:{"Content-Type":"application/json"},body:JSON.stringify({action:"logout"}),keepalive:true}).catch(()=>{});setZalogowany(null);}}/>
         </div>
       </div>
 
@@ -1386,7 +1388,7 @@ function LoginScreen({onLogin, czlonkowie}) {
         body: JSON.stringify({ login: login.trim().toLowerCase(), haslo }),
       });
       const d = await r.json().catch(() => ({}));
-      if (r.ok && d.ok) u = { login: d.login, rola: d.rola, adminKey: d.adminKey };
+      if (r.ok && d.ok) u = { login: d.login, rola: d.rola };
       else { setBlad(d.error || "Błędne hasło admina."); setLadowanie(false); return; }
     } catch (e) {
       setBlad("Brak połączenia z serwerem logowania."); setLadowanie(false); return;
@@ -5142,6 +5144,8 @@ function PowiadomieniaPush({ zalogowany, isAdmin, historiaPush }) {
   const [pushTresc, setPushTresc] = useState("");
   const [sending, setSending] = useState(false);
   const [sendResult, setSendResult] = useState(null);
+  const [reauth,setReauth]=useState(false),[pushPassword,setPushPassword]=useState(""),[authBusy,setAuthBusy]=useState(false);
+  const sendLock=useRef(false);
 
   useEffect(() => {
     if (!("Notification" in window)) return;
@@ -5176,27 +5180,32 @@ function PowiadomieniaPush({ zalogowany, isAdmin, historiaPush }) {
     setStatus("idle");
   };
 
+  const odswiezPush = async () => {
+    if(authBusy||!isAdmin||!pushPassword)return;
+    const password=pushPassword;setPushPassword("");setAuthBusy(true);setSendResult(null);
+    try{
+      const res=await fetch("/api/admin-login",{method:"POST",headers:{"Content-Type":"application/json"},body:JSON.stringify({login:zalogowany.login,haslo:password})});
+      const data=await res.json().catch(()=>({}));
+      if(res.ok&&data.ok&&data.rola===zalogowany.rola&&data.pushSession===true){setReauth(false);setSendResult({authorized:true});}
+      else setSendResult({error:res.ok?"Wysyłka PUSH wymaga konfiguracji serwera.":"Nie udało się potwierdzić hasła."});
+    }catch{setSendResult({error:"Brak połączenia z serwerem logowania."});}
+    finally{setAuthBusy(false);}
+  };
   const wyslijPush = async () => {
-    if (!pushTresc.trim()) return;
-    setSending(true);
-    setSendResult(null);
+    if (!pushTresc.trim()||!pushTytul.trim()||sendLock.current||!isAdmin||reauth) return;
+    if(!window.confirm("Wysłać powiadomienie do zarejestrowanych urządzeń?"))return;
+    sendLock.current=true;setSending(true);setSendResult(null);
     try {
       const res = await fetch("/api/send-notification", {
-        method: "POST",
-        headers: { "Content-Type": "application/json" },
-        body: JSON.stringify({
-          title: pushTytul,
-          body: pushTresc,
-          adminKey: zalogowany?.adminKey || "",
-        }),
+        method:"POST",headers:{"Content-Type":"application/json"},
+        body:JSON.stringify({title:pushTytul,body:pushTresc}),
       });
-      const data = await res.json();
-      setSendResult(data);
-      if (data.success) setPushTresc("");
-    } catch(e) {
-      setSendResult({ error: e.message });
-    }
-    setSending(false);
+      const data=await res.json().catch(()=>({}));
+      if(res.status===401)setReauth(true);
+      if(res.ok&&data.success){setSendResult(data);setPushTresc("");}
+      else setSendResult({error:data.error||"Nie udało się ustalić wyniku wysyłki. Nie ponawiaj bez sprawdzenia."});
+    } catch {setSendResult({error:"Brak odpowiedzi. Wynik wysyłki nieznany — nie ponawiaj bez sprawdzenia."});}
+    finally{sendLock.current=false;setSending(false);}
   };
 
   return (
@@ -5277,7 +5286,7 @@ function PowiadomieniaPush({ zalogowany, isAdmin, historiaPush }) {
           />
           <button
             onClick={wyslijPush}
-            disabled={sending || !pushTresc.trim()}
+            disabled={sending || reauth || !pushTresc.trim() || !pushTytul.trim()}
             style={{
               width:"100%",padding:"12px",
               background:sending||!pushTresc.trim()?"rgba(255,255,255,0.05)":"linear-gradient(135deg,var(--accent2),var(--accent))",
@@ -5288,14 +5297,15 @@ function PowiadomieniaPush({ zalogowany, isAdmin, historiaPush }) {
           >
             {sending ? "⏳ Wysyłam..." : "📤 Wyślij do wszystkich"}
           </button>
+          {reauth&&<div style={{marginTop:8,padding:10,border:"1px solid var(--border)",borderRadius:8}}><label>Potwierdź hasło dowództwa do wysyłki PUSH<input type="password" autoComplete="current-password" value={pushPassword} onChange={e=>setPushPassword(e.target.value)} style={{width:"100%",boxSizing:"border-box",margin:"8px 0",padding:8}}/></label><button type="button" disabled={authBusy||!pushPassword} onClick={odswiezPush}>Potwierdź autoryzację</button></div>}
           {sendResult && (
             <div style={{marginTop:8,padding:"6px 10px",borderRadius:6,fontSize:11,
               background:sendResult.success?"rgba(0,200,100,0.1)":"rgba(255,50,50,0.1)",
               border:sendResult.success?"1px solid #0c633":"1px solid #f5544433",
               color:sendResult.success?"#0c6":"#f55"
             }}>
-              {sendResult.success
-                ? `✓ Wysłano do ${sendResult.sent} urządzeń${sendResult.failed>0?` (${sendResult.failed} błędów)`:""}`
+              {sendResult.authorized?"✓ Autoryzacja potwierdzona. Sprawdź treść i wyślij ponownie.":sendResult.success
+                ? `FCM przyjął: ${sendResult.sent} · błędy: ${sendResult.failed||0} · nieznane: ${sendResult.unknown||0} · pominięte: ${sendResult.skipped||0}. Przyjęcie nie gwarantuje odbioru.${sendResult.warning?" "+sendResult.warning:""}`
                 : `❌ Błąd: ${sendResult.error}`}
             </div>
           )}
