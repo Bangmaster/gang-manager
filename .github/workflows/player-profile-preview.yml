@@ -1,0 +1,42 @@
+name: PLAYER PROFILE isolated preview
+on:
+  push:
+    branches: ['preview/player-profile-1-0']
+permissions:
+  contents: read
+jobs:
+  preview:
+    runs-on: ubuntu-24.04
+    timeout-minutes: 12
+    steps:
+      - uses: actions/checkout@11bd71901bbe5b1630ceea73d27597364c9af683
+        with:
+          persist-credentials: false
+      - uses: actions/setup-node@v4
+        with:
+          node-version: '24'
+      - run: npm install --ignore-scripts --no-package-lock --no-audit --no-fund
+      - name: Verify isolation and compile actual preview
+        run: |
+          test ! -d api
+          test ! -f public/firebase-messaging-sw.js
+          test ! -f public/service-worker.js
+          npm run build
+          test ! -f build/firebase-messaging-sw.js
+          test ! -f build/service-worker.js
+          ! grep -lE 'gang-wymiana\.firebaseapp\.com|gang-wymiana\.firebasestorage\.app' build/static/js/main.*.js
+        env:
+          CI: 'true'
+          VERCEL: '1'
+          VERCEL_ENV: preview
+          VERCEL_GIT_COMMIT_REF: 'preview/player-profile-1-0'
+      - run: npm install --no-save --package-lock=false --ignore-scripts playwright@1.56.1
+      - run: npx playwright install --with-deps chromium
+      - run: node --test tests/version-browser.test.mjs tests/player-profile-mobile.test.mjs
+      - uses: actions/upload-artifact@v4
+        if: success()
+        with:
+          name: isolated-player-profile-screenshots
+          path: test-results/player-profile-*.png
+          retention-days: 3
+          if-no-files-found: error
