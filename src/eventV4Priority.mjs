@@ -1,0 +1,131 @@
+// FAMILY EVENT V4 — isolated priority-engine core; no production wiring.
+function engineFactory(){
+ const fail=m=>{throw Error(m)};
+ const own=(o,k)=>Object.prototype.hasOwnProperty.call(o,k);
+ const id=v=>{if((typeof v!=="string"||!v.trim()||v.length>200)&&!Number.isSafeInteger(v))fail("Invalid ID");return String(v)};
+ const cmp=(a,b)=>a<b?-1:a>b?1:0;
+ const priority=v=>Number.isSafeInteger(v)&&v>=0&&v<=1000000;
+ const key=(p,t,c)=>`${p}_${t}_${c}`;
+ const object=o=>o&&typeof o==="object"&&!Array.isArray(o);
+ function reward(t,run){
+  if(run>3){const v=t["nagroda_amunicja_k"+run];if(!priority(v))fail("Missing or invalid EVENT K4+ priority");return v;}
+  for(let i=run;i>=2;i--){const v=t["nagroda_amunicja_k"+i];if(v!==undefined&&v!==null&&v!==""){if(!priority(v))fail("Invalid EVENT priority");return v;}}
+  if(!priority(t.nagroda_amunicja))fail("Missing or invalid base EVENT priority");return t.nagroda_amunicja;
+ }
+ function model(input){
+  if(!object(input)||!Array.isArray(input.talieEvent)||input.talieEvent.length!==7||!Array.isArray(input.czlonkowie)||input.czlonkowie.length<1||input.czlonkowie.length>20)fail("Expected full EVENT catalogue: 7 x 9 and 1–20 members");
+  id(input.eventEpoch);
+  if(!object(input.posiadaneEvent)||!object(input.duplikatyEvent))fail("Missing card maps");
+  if(input.lastRound!==undefined&&typeof input.lastRound!=="boolean")fail("Invalid lastRound");
+  const decks=input.talieEvent.map(t=>{
+   if(!object(t)||!Number.isInteger(t.numer)||t.numer<1||t.numer>7||!Array.isArray(t.karty)||t.karty.length!==9)fail("Invalid EVENT deck");
+   const cards=t.karty.map(c=>{if(!object(c)||c.typ!=="diamentowa"||typeof c.nazwa!=="string")fail("Invalid EVENT card");return id(c.nazwa)}).sort(cmp);
+   if(new Set(cards).size!==9)fail("Duplicate card");
+   return {id:id(t.id),number:t.numer,cards,raw:t};
+  }).sort((a,b)=>a.number-b.number);
+  if(new Set(decks.map(t=>t.id)).size!==7||new Set(decks.map(t=>t.number)).size!==7)fail("Duplicate deck");
+  const people=input.czlonkowie.map(p=>{if(!object(p))fail("Invalid member");const run=p.kragEvent??1;if(!Number.isSafeInteger(run)||run<1||run>1000)fail("Invalid event circle");return {id:id(p.id),run}}).sort((a,b)=>cmp(a.id,b.id));
+  if(new Set(people.map(p=>p.id)).size!==people.length)fail("Duplicate member");
+  const restrict=(items,all)=>{if(items===undefined)return new Set(all);if(!Array.isArray(items))fail("Invalid restriction");const a=items.map(id);if(new Set(a).size!==a.length||a.some(x=>!all.includes(x)))fail("Unknown or duplicate restriction ID");return new Set(a)};
+  const receivers=restrict(input.receiverIds,people.map(p=>p.id)),donors=restrict(input.donorIds,people.map(p=>p.id)),active=restrict(input.activeDeckIds,decks.map(t=>t.id));
+  const explicit=input.receiveLimits??{},engagement=input.engagement??{};
+  if(!object(explicit)||!object(engagement))fail("Invalid limits or engagement");
+  for(const k of Object.keys(explicit))if(!people.some(p=>p.id===k)||!Number.isSafeInteger(explicit[k])||explicit[k]<0||explicit[k]>20)fail("Invalid individual limit");
+  for(const k of Object.keys(engagement))if(!people.some(p=>p.id===k)||!Number.isFinite(engagement[k])||engagement[k]<0||engagement[k]>1)fail("Invalid engagement");
+  const cells=new Map(),groups=[],slots=new Map(),weights=new Set();
+  for(const p of people){
+   const g={id:p.id,score:own(engagement,p.id)?Math.round(engagement[p.id]*1000):500,limit:own(explicit,p.id)?Math.min(3,explicit[p.id]):3,exception:!own(explicit,p.id)||explicit[p.id]>3,explicit:own(explicit,p.id)?explicit[p.id]:20,decks:[],missing:[]};
+   for(const t of decks){
+    const d={id:t.id,missing:[],weight:null};
+    for(const c of t.cards){
+     const k=key(p.id,t.id,c);if(cells.has(k))fail("Ambiguous card key");
+     const has=own(input.posiadaneEvent,k)?input.posiadaneEvent[k]:false,dup=own(input.duplikatyEvent,k)?input.duplikatyEvent[k]:false;
+     if(typeof has!=="boolean"||typeof dup!=="boolean"||(dup&&!has))fail("Invalid card status");
+     cells.set(k,{has,dup});
+     if(!has){d.missing.push(k);g.missing.push(k);slots.set(k,{key:k,receiver:p.id,deck:t.id,card:c,donors:[]});}
+    }
+    if(d.missing.length&&receivers.has(p.id)&&active.has(t.id)){d.weight=reward(t.raw,p.run);weights.add(d.weight);}
+    g.decks.push(d);
+   }
+   groups.push(g);
+  }
+  const groupMap=new Map(groups.map(g=>[g.id,g]));
+  for(const s of slots.values())if(receivers.has(s.receiver)&&active.has(s.deck))s.donors=people.filter(p=>p.id!==s.receiver&&donors.has(p.id)&&cells.get(key(p.id,s.deck,s.card)).dup).map(p=>p.id);
+  return {groups,groupMap,slots,weights:[...weights].sort((a,b)=>b-a),donorCount:donors.size,lastRound:input.lastRound===true};
+ }
+ // Evaluate changes only: priorities are ordinal, never summed as AMMO.
+ function score(m,selected){
+  const counts=new Map(m.weights.map(w=>[w,0])),prep=new Map(m.weights.map(w=>[w,0]));
+  let circles=0,cost=0,eng=0,receivers=0,concentration=0,receiptEng=0;
+  const circleRecipients=[],closures=[],received=[];
+  for(const g of m.groups){
+   const n=g.missing.filter(k=>selected.has(k)).length;if(!n)continue;
+   receivers++;concentration+=n*n;receiptEng+=n*g.score;
+   const circle=n===g.missing.length;if(circle){circles++;circleRecipients.push(g.id);eng+=g.score;}
+   received.push({memberId:g.id,count:n,circleException:n>3&&circle});
+   for(const d of g.decks){
+    if(!d.missing.length||d.weight===null)continue;const got=d.missing.filter(k=>selected.has(k)).length;
+    if(got===d.missing.length){counts.set(d.weight,counts.get(d.weight)+1);cost+=got;eng+=g.score;closures.push({memberId:g.id,deckId:d.id,priority:d.weight,cards:got});}
+    else if(got&&!m.lastRound)prep.set(d.weight,prep.get(d.weight)+got);
+   }
+  }
+  return {vector:[circles,...counts.values(),-cost,eng,...prep.values(),selected.size,receivers,-concentration,receiptEng],circles,circleRecipients,closedByPriority:m.weights.map(w=>({priority:w,count:counts.get(w)})),closures,closureCards:cost,closureEngagement:eng,preparation:m.weights.map(w=>({priority:w,count:prep.get(w)})),sends:selected.size,receivers,received};
+ }
+ function compare(a,b){if(a.length!==b.length)fail("Incompatible score vectors");for(let i=0;i<a.length;i++){if(a[i]!==b[i])return cmp(a[i],b[i])}return 0}
+ // Independent row validator; does not use matching or search.
+ function validate(input,rows){
+  const m=model(input);if(!Array.isArray(rows)||rows.length>m.donorCount)fail("Invalid schedule length");
+  const used=new Set(),selected=new Set();
+  for(const r of rows){
+   if(!object(r))fail("Invalid row");
+   const d=id(r.donorId),p=id(r.receiverId),t=id(r.deckId),c=id(r.card),k=key(p,t,c),s=m.slots.get(k);
+   if(!s||s.receiver!==p||s.deck!==t||s.card!==c||!s.donors.includes(d)||used.has(d)||selected.has(k))fail("Illegal donor/card/receiver assignment");
+   used.add(d);selected.add(k);
+  }
+  for(const g of m.groups){const n=g.missing.filter(k=>selected.has(k)).length;if(n>g.explicit||(n>g.limit&&!(g.exception&&n===g.missing.length)))fail("Receiver limit or false circle exception");}
+  return score(m,selected);
+ }
+ // Maximum bipartite matching for a fixed set of recipient-card slots.
+ function matching(m,selected){
+  if(selected.size>m.donorCount)return null;
+  const byDonor=new Map(),bySlot=new Map();
+  const ordered=[...selected].map(k=>m.slots.get(k)).sort((a,b)=>a.donors.length-b.donors.length||cmp(a.key,b.key));
+  function augment(s,seen){for(const d of s.donors){if(seen.has(d))continue;seen.add(d);const old=byDonor.get(d);if(!old||augment(old,seen)){byDonor.set(d,s);bySlot.set(s.key,d);return true;}}return false}
+  for(const s of ordered)if(!augment(s,new Set()))return null;
+  return [...bySlot].sort((a,b)=>cmp(a[0],b[0])).map(([k,d])=>{const s=m.slots.get(k);return {donorId:d,receiverId:s.receiver,deckId:s.deck,card:s.card}});
+ }
+ function legal(m,set){
+  if(set.size>m.donorCount)return false;
+  for(const g of m.groups){const n=g.missing.filter(k=>set.has(k)).length;if(n>g.explicit||(n>g.limit&&!(g.exception&&n===g.missing.length)))return false;}return true;
+ }
+ function solve(input,{maxStates=2500}={}){
+  if(!Number.isSafeInteger(maxStates)||maxStates<1||maxStates>20000)fail("Invalid search budget");
+  const m=model(input),goals=[];
+  for(const g of m.groups){
+   const all=g.missing;
+   if(all.length&&all.length<=m.donorCount&&all.every(k=>m.slots.get(k).donors.length)){const set=new Set(all);if(legal(m,set)&&matching(m,set))goals.push({keys:all,circle:1,weight:0,eng:g.score,id:g.id});}
+   for(const d of g.decks)if(d.weight!==null&&d.missing.length&&d.missing.length<=g.limit&&d.missing.every(k=>m.slots.get(k).donors.length)){const set=new Set(d.missing);if(matching(m,set))goals.push({keys:d.missing,circle:0,weight:d.weight,eng:g.score,id:g.id+"/"+d.id});}
+  }
+  goals.sort((a,b)=>b.circle-a.circle||b.weight-a.weight||a.keys.length-b.keys.length||b.eng-a.eng||cmp(a.id,b.id));
+  let best={set:new Set(),rows:[],score:score(m,new Set())},states=0,truncated=false;
+  const finalists=[],seen=new Set();
+  function candidate(set,rows){
+   const s=score(m,set),signature=JSON.stringify([...set].sort(cmp));
+   if(compare(s.vector,best.score.vector)>0)best={set,rows,score:s};
+   if(seen.has(signature))return;seen.add(signature);finalists.push({set,rows,score:s,signature});finalists.sort((a,b)=>compare(b.score.vector,a.score.vector)||cmp(a.signature,b.signature));if(finalists.length>8)finalists.pop();
+  }
+  function add(set,keys){const next=new Set([...set,...keys]);if(next.size===set.size||!legal(m,next))return null;const rows=matching(m,next);return rows?{set:next,rows}:null}
+  // Greedy seed plus capped include/exclude search over closure bundles.
+  let seed={set:new Set(),rows:[]};candidate(seed.set,seed.rows);
+  for(const g of goals){const n=add(seed.set,g.keys);if(n)seed=n;}candidate(seed.set,seed.rows);
+  function dfs(i,set,rows){if(states>=maxStates){truncated=true;return;}states++;candidate(set,rows);if(i>=goals.length||set.size===m.donorCount)return;const n=add(set,goals[i].keys);if(n)dfs(i+1,n.set,n.rows);dfs(i+1,set,rows)}
+  dfs(0,new Set(),[]);
+  // Residual single-slot fill is heuristic. Final round has no prep premium.
+  const options=[...m.slots.values()].filter(s=>s.donors.length).map(s=>{const g=m.groupMap.get(s.receiver),d=g.decks.find(d=>d.id===s.deck);return {...s,weight:d.weight,missing:d.missing.length,eng:g.score}}).sort((a,b)=>(m.lastRound?0:b.weight-a.weight||a.missing-b.missing)||a.donors.length-b.donors.length||b.eng-a.eng||cmp(a.key,b.key));
+  for(const f of finalists){let current={set:f.set,rows:f.rows};for(const s of options){if(current.set.size===m.donorCount)break;const n=add(current.set,[s.key]);if(n)current=n;}const result=score(m,current.set);if(compare(result.vector,best.score.vector)>0)best={...current,score:result};}
+  const verified=validate(input,best.rows);if(compare(verified.vector,best.score.vector)!==0)fail("Independent score mismatch");
+  return {rows:best.rows,score:verified,search:{states,maxStates,truncated,globalOptimalityProven:false,method:"bounded-bundle-search+matching+residual-fill"}};
+ }
+ return {solveEventV4:solve,validateEventV4:validate,compareEventScores:compare};
+}
+export const {solveEventV4,validateEventV4,compareEventScores}=engineFactory();
