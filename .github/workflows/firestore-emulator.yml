@@ -18,7 +18,7 @@ jobs:
         with:
           node-version: '24'
       - run: npm install --ignore-scripts --no-package-lock --no-audit --no-fund
-      - run: node --test tests/version-guard.test.mjs tests/walki-quality.test.mjs tests/walki-presentation.test.mjs tests/walki-season.test.mjs tests/gangi-stats.test.mjs tests/gangi-ocr.test.mjs tests/gangi-classic-source.test.mjs tests/smart-import.test.mjs tests/safety.test.mjs tests/v4-analysis.test.mjs tests/circles.test.mjs tests/event-circles.test.mjs tests/event-v4-priority.test.mjs tests/event-v4-quality.test.mjs tests/event-v4-engagement.test.mjs tests/event-v4-preview.test.mjs tests/event-v4-live.test.mjs tests/time-machine.test.mjs tests/walki-attendance.test.mjs tests/player-profile.test.mjs tests/intelligence.test.mjs tests/command-center.test.mjs
+      - run: node --test tests/version-guard.test.mjs tests/walki-quality.test.mjs tests/walki-presentation.test.mjs tests/walki-season.test.mjs tests/gangi-stats.test.mjs tests/gangi-ocr.test.mjs tests/gangi-classic-source.test.mjs tests/smart-import.test.mjs tests/safety.test.mjs tests/v4-analysis.test.mjs tests/circles.test.mjs tests/event-circles.test.mjs tests/event-v4-priority.test.mjs tests/event-v4-quality.test.mjs tests/event-v4-engagement.test.mjs tests/event-v4-preview.test.mjs tests/event-v4-live.test.mjs tests/event-v4-backup.test.mjs tests/time-machine.test.mjs tests/walki-attendance.test.mjs tests/player-profile.test.mjs tests/intelligence.test.mjs tests/command-center.test.mjs
       - run: npx --yes firebase-tools@13.35.1 emulators:exec --project demo-family-scanner --only firestore --config tests/firebase-emulator.json "node --test tests/firestore.integration.mjs"
   browser:
     runs-on: ubuntu-24.04
@@ -112,4 +112,19 @@ jobs:
             build-event-v4-lab/**
             test-results/event-v4-lab-*.png
           retention-days: 3
+          if-no-files-found: error
+
+      - name: Build EVENT V4 offline backup tester
+        if: success() && github.ref_name == 'feature/event-v4-priority-engine'
+        run: node scripts/build-event-v4-offline.cjs
+      - name: Test EVENT V4 offline backup tester
+        if: success() && github.ref_name == 'feature/event-v4-priority-engine'
+        run: node --test tests/event-v4-offline-browser.test.mjs
+      - name: Save EVENT V4 offline backup tester
+        if: success() && github.ref_name == 'feature/event-v4-priority-engine'
+        uses: actions/upload-artifact@v4
+        with:
+          name: event-v4-offline-backup
+          path: build-event-v4-offline/FAMILY-EVENT-V4-OFFLINE.html
+          retention-days: 7
           if-no-files-found: error

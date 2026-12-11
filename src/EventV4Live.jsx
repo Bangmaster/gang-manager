@@ -3,7 +3,7 @@ import EventV4Preview from './EventV4Preview';
 import {prepareLiveEventData,polishCount} from './eventV4LiveData.mjs';
 import './eventV4Preview.css';
 
-function Controls({prepared}){
+export function Controls({prepared,source='live',workerFactory}){
  const {data,ignored,active}=prepared;
  const [excludedReceivers,setReceivers]=useState([]);
  const [excludedDonors,setDonors]=useState([]);
@@ -16,7 +16,7 @@ function Controls({prepared}){
  return <div className="ev4-live">
   <section className="ev4-preview">
    <h2>Rzeczywiste kolekcje EVENT</h2>
-   <p role="status">Ostatnie migawki gangu i eventu potwierdzone przez serwer. Podgląd nie jest rezerwacją kart ani atomową migawką obu dokumentów.</p>
+   <p role="status">{source==='backup'?'Dane z pliku backupu — bez połączenia z serwerem. Stan może być nieaktualny; eksport nie jest atomową migawką obu dokumentów.':'Ostatnie migawki gangu i eventu potwierdzone przez serwer. Podgląd nie jest rezerwacją kart ani atomową migawką obu dokumentów.'}</p>
    <p>{members.length} / 20 członków · 7 talii · 63 karty</p>
    {active&&<p role="alert">Istnieje aktywna rozpiska. Podgląd nie uwzględnia rezerwacji jej niewysłanych kart i nie może jej zastąpić.</p>}
    {ignored>0&&<p>{polishCount(ignored,'wpis','wpisy','wpisów')} spoza bieżącego katalogu i składu pominięto.</p>}
@@ -31,7 +31,7 @@ function Controls({prepared}){
     <button onClick={()=>{setReceivers([]);setDonors([]);setDecks([]);setLimits({});}}>Wyczyść filtry</button>
    </details>
   </section>
-  <EventV4Preview data={input} live/>
+  <EventV4Preview data={input} live source={source} workerFactory={workerFactory}/>
  </div>;
 }
 export default function EventV4Live({gangData,eventData,gangReady,eventReady}){

@@ -9,6 +9,10 @@ export function polishCount(n,one,few,many){
 // Pure adapter. No Firebase dependency, writes, inferred historical identity or callbacks.
 export function prepareLiveEventData({gangData,eventData,gangReady,eventReady}={}){
  if(gangReady!==true||eventReady!==true)throw Error('Oczekiwanie na dane gangu i eventu potwierdzone przez serwer.');
+ return prepareEventCollections({gangData,eventData});
+}
+// Shared collection validation; deliberately makes no claim about source freshness.
+export function prepareEventCollections({gangData,eventData}={}){
  if(!Array.isArray(gangData?.czlonkowie)||!Array.isArray(eventData?.talieEvent))throw Error('Brak składu lub katalogu eventu.');
  if(!object(eventData.posiadaneEvent)||!object(eventData.duplikatyEvent))throw Error('Brak map kart eventowych.');
  const members=gangData.czlonkowie.map(p=>({id:p?.id,nazwa:p?.nazwa,kragEvent:p?.kragEvent??1}));

@@ -5,13 +5,13 @@ import {demoFixture} from './eventV4Demo.mjs';
 import './eventV4Preview.css';
 import {polishCount} from './eventV4LiveData.mjs';
 const makeWorker=()=>new Worker(new URL('./eventV4Preview.worker.js',import.meta.url),{type:'module'});
-function Result({data,prepared,live=false}){
+function Result({data,prepared,live=false,workerFactory=makeWorker}){
  const names=new Map(data.members.map(p=>[String(p.id),p.nazwa])),decks=new Map(data.eventData.talieEvent.map(t=>[String(t.id),t.nazwa]));
  const [status,setStatus]=useState('idle'),[result,setResult]=useState(null),[error,setError]=useState('');
  const job=useRef(null);
  const invalidate=useCallback(()=>{const j=job.current;job.current=null;j?.cancel();},[]);
  useLayoutEffect(()=>invalidate,[invalidate]);
- const start=()=>{if(job.current)return;setResult(null);setError('');setStatus('running');const j=startEventPreview(prepared.input,{workerFactory:makeWorker});job.current=j;j.promise.then(out=>{if(job.current!==j)return;job.current=null;setStatus(out.status);setResult(out.result);setError(out.error||'');});};
+ const start=()=>{if(job.current)return;setResult(null);setError('');setStatus('running');const j=startEventPreview(prepared.input,{workerFactory});job.current=j;j.promise.then(out=>{if(job.current!==j)return;job.current=null;setStatus(out.status);setResult(out.result);setError(out.error||'');});};
  const cancel=()=>{invalidate();setResult(null);setStatus('cancelled');};
  const s=result?.score;
  return <>
@@ -28,13 +28,13 @@ function Result({data,prepared,live=false}){
   </div>}
  </>;
 }
-export default function EventV4Preview({data,live=false}){
+export default function EventV4Preview({data,live=false,source='live',workerFactory}){
  const [lastRound,setLastRound]=useState(false);
  let prepared,error;
  try{prepared=prepareEventPreview({...data,lastRound});}catch(e){error=e.message;}
- return <section className="ev4-preview"><h2>🃏 FAMILY EVENT V4</h2><p className="ev4-gold">PRIORITY ENGINE • {live?'LIVE PREVIEW':'LAB'}</p><p>{live?'Podgląd rzeczywistych danych — bez publikacji i zapisu.':'Symulacja. Brak publikacji i zapisu do Firebase.'} Priorytety nie oznaczają AMMO.</p>
+ return <section className="ev4-preview"><h2>🃏 FAMILY EVENT V4</h2><p className="ev4-gold">PRIORITY ENGINE • {live?(source==='backup'?'OFFLINE BACKUP':'LIVE PREVIEW'):'LAB'}</p><p>{live?(source==='backup'?'Podgląd lokalnego backupu — nie jest bieżącym stanem Firebase.':'Podgląd rzeczywistych danych — bez publikacji i zapisu.'):'Symulacja. Brak publikacji i zapisu do Firebase.'} Priorytety nie oznaczają AMMO.</p>
  <label className="ev4-switch"><input type="checkbox" checked={lastRound} onChange={e=>setLastRound(e.target.checked)}/> Ostatnia wymiana eventu</label><p>{lastRound?'FINAŁ — bez premii za przygotowanie talii.':'STANDARD — uwzględnia przygotowanie następnych talii.'}</p>
- {error?<p role="alert">{error}</p>:<Result key={JSON.stringify([prepared.input,data.members.map(p=>[p.id,p.nazwa]),data.sourceRevision??null])} data={data} prepared={prepared} live={live}/>}
+ {error?<p role="alert">{error}</p>:<Result key={JSON.stringify([prepared.input,data.members.map(p=>[p.id,p.nazwa]),data.sourceRevision??null])} data={data} prepared={prepared} live={live} workerFactory={workerFactory}/>}
  </section>;
 }
 export function EventV4Demo(){
