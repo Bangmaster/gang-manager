@@ -1,6 +1,8 @@
 import {useState,useRef} from "react";
 import {smartWarRanking,formatWarDamage,warLevelProgress} from "./walkiSeason";
 import {frekwencjaDane} from "./walkiQuality";
+import {profileMember} from "./playerProfile.mjs";
+import "./playerProfile.css";
 const modes=[["general","Raport ogólny"],["damage","Ranking obrażeń"],["priority","Ważne walki"],["attendance","Frekwencja"],["level","Progres poziomów"]];
 function reportData(players,war,mode,compact){
  const priority=new Map(war.priorytet.map(x=>[x.nazwa,x]));
@@ -14,10 +16,11 @@ function reportData(players,war,mode,compact){
  return {headers,rows:compact?rows.slice(0,12):rows,total:rows.length};
 }
 // Read-only live season overview; export controls and their state stay independent.
-export function WarSummaryTables({players,war}){
+export function WarSummaryTables({players,war,roster=[],onOpenProfile}){
  const [criterion,setCriterion]=useState("damage");
  const ranking=smartWarRanking(players,criterion,war.priorytet);
  const attendance=smartWarRanking(players,"attendance",war.priorytet);
+ const nameCell=g=>onOpenProfile&&profileMember(roster,g.nazwa)?<button type="button" className="pp-name" aria-label={"Profil "+g.nazwa} onClick={()=>onOpenProfile(g.nazwa)}>{g.nazwa}</button>:g.nazwa;
  if(!players.length)return null;
  return <>
  <section className="war-section war-summary-damage" aria-label="Ranking obrażeń i poziomów">
@@ -30,7 +33,7 @@ export function WarSummaryTables({players,war}){
    <table className="war-overview-table war-damage-table" aria-label="Obrażenia i przyrost poziomów">
     <thead><tr><th scope="col">#</th><th scope="col">Gracz</th><th scope="col" aria-sort={criterion==="damage"?"descending":"none"}>DMG</th><th scope="col">Śr./wpis</th><th scope="col" aria-sort={criterion==="level"?"descending":"none"}>Lvl +</th></tr></thead>
     <tbody>{ranking.map(({g,rank})=>{const progress=warLevelProgress(g);return <tr key={g.nazwa} data-player={g.nazwa}>
-      <td>{rank??"—"}</td><th scope="row">{g.nazwa}</th><td className="war-damage-value">{formatWarDamage(g.obrazeniaLacznie)}</td><td>{g.uczestnictwa?formatWarDamage(g.obrazeniaLacznie/g.uczestnictwa):"—"}</td><td className={progress>0?"war-positive":progress<0?"war-negative":""}>{progress===null?"—":(progress>0?"+":"")+progress}</td>
+      <td>{rank??"—"}</td><th scope="row">{nameCell(g)}</th><td className="war-damage-value">{formatWarDamage(g.obrazeniaLacznie)}</td><td>{g.uczestnictwa?formatWarDamage(g.obrazeniaLacznie/g.uczestnictwa):"—"}</td><td className={progress>0?"war-positive":progress<0?"war-negative":""}>{progress===null?"—":(progress>0?"+":"")+progress}</td>
     </tr>;})}</tbody>
    </table>
    <p className="war-note">{players.length} graczy z zapisanymi wpisami · Śr. na wpis, nie na obecność · — = brak danych.</p>
@@ -42,7 +45,7 @@ export function WarSummaryTables({players,war}){
    <table className="war-overview-table war-attendance" aria-label="Frekwencja na walkach">
     <thead><tr><th scope="col">Gracz</th><th scope="col">Był</th><th scope="col">Nie był</th><th scope="col">Usp.</th><th scope="col">Brak</th><th scope="col" aria-sort="descending">% zn.</th></tr></thead>
     <tbody>{attendance.map(({g})=>{const fr=frekwencjaDane(g,war.walki);return <tr key={g.nazwa} data-player={g.nazwa}>
-     <th scope="row">{g.nazwa}</th><td className={fr.byl?"war-positive":""}>{fr.byl}</td><td className={fr.nieByl?"war-negative":""}>{fr.nieByl}</td><td className={fr.usp?"war-excused":""}>{fr.usp}</td><td>{fr.brak}</td><td className={fr.procent===null?"":fr.procent>=80?"war-positive":fr.procent>=50?"war-excused":"war-negative"}>{fr.procent===null?"—":fr.procent+"%"}</td>
+     <th scope="row">{nameCell(g)}</th><td className={fr.byl?"war-positive":""}>{fr.byl}</td><td className={fr.nieByl?"war-negative":""}>{fr.nieByl}</td><td className={fr.usp?"war-excused":""}>{fr.usp}</td><td>{fr.brak}</td><td className={fr.procent===null?"":fr.procent>=80?"war-positive":fr.procent>=50?"war-excused":"war-negative"}>{fr.procent===null?"—":fr.procent+"%"}</td>
     </tr>;})}</tbody>
    </table>
    <p className="war-note">Frekwencja = Był / (Był + Nie był). Usp. i brak danych nie obniżają wyniku. Brak wpisu nie jest nieobecnością; nie znamy dat dołączenia wszystkich graczy.</p>

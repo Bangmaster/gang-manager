@@ -8,6 +8,7 @@ import { naglowekWalki, etykietaPoziomu, wskaznikWalki, herbPrzeciwnika, tloWalk
 import { WALKI_PRESENTATION_STYLES } from "./walkiPresentationStyles";
 import { uporzadkujWalki, statystykiWarRoom, pozycjeWspolnychWalk, WAR_RANK_CRITERIA, formatWarDamage, archiveChronology, smartWarRanking, warCommandCenter, premiumWarAwards } from "./walkiSeason";
 import WarSocialReport, {WarSummaryTables} from "./WarSocialReport";
+import {profileMember} from "./playerProfile.mjs";
 import { WarComparison, WarCommand, WarBadge, WarBadgeGallery } from "./WarRoomPremium";
 import { WAR_ROOM_STYLES } from "./walkiSeasonStyles";
 
@@ -215,7 +216,7 @@ async function odczytajWalki(files,roster,aliases,activity,onProgress){
   return {rows,errors};
 }
 // Główny komponent
-export default function WalkiView({ czlonkowie, walki, zapiszWalki, isAdmin, archiwumWalk=[], talie=[], posiadane={}, duplikaty={}, aliases={}, dodajWalke, attendanceQueue, backupWalki=zapiszAutoBackup }) {
+export default function WalkiView({ czlonkowie, walki, zapiszWalki, isAdmin, archiwumWalk=[], talie=[], posiadane={}, duplikaty={}, aliases={}, dodajWalke, attendanceQueue, backupWalki=zapiszAutoBackup, onOpenProfile }) {
   const [pliki, setPliki] = useState([]);
   const [podgladURL, setPodgladURL] = useState([]);
   const [ostatnioUsunieta, setOstatnioUsunieta] = useState(null); // {walka, idx} — do cofnięcia
@@ -629,7 +630,7 @@ export default function WalkiView({ czlonkowie, walki, zapiszWalki, isAdmin, arc
 
       {podglad === "sezon" && (
         <PodsumowanieSezonu podsumowanie={podsumowanieSezonu} zapiszWalki={zapiszWalki} walki={walki || []}
-          isAdmin={isAdmin} czlonkowie={czlonkowie || []} talie={talie} posiadane={posiadane} duplikaty={duplikaty} previousSeason={archiveChronology(archiwumWalk)[0]} />
+          isAdmin={isAdmin} czlonkowie={czlonkowie || []} talie={talie} posiadane={posiadane} duplikaty={duplikaty} previousSeason={archiveChronology(archiwumWalk)[0]} onOpenProfile={onOpenProfile} />
       )}
 
       {podglad === "liga" && (
@@ -2156,7 +2157,7 @@ function obliczDaneKartowe(czlonkowie, talie, posiadane, duplikaty) {
   return wynik;
 }
 
-function PodsumowanieSezonu({ podsumowanie, zapiszWalki, walki, readonly=false, isAdmin=false, czlonkowie=[], talie=[], posiadane={}, duplikaty={}, previousSeason, seasonCaption }) {
+function PodsumowanieSezonu({ podsumowanie, zapiszWalki, walki, readonly=false, isAdmin=false, czlonkowie=[], talie=[], posiadane={}, duplikaty={}, previousSeason, seasonCaption, onOpenProfile }) {
   const [criterion,setCriterion]=useState("damage");
   const [edycjaGracza, setEdycjaGracza] = useState(null);
   const [nowyNick, setNowyNick] = useState("");
@@ -2273,7 +2274,7 @@ Pisz konkretnie, z nickami, bez lania wody. Styl rzeczowy ale może być z lekki
       {!lacznaWalka&&<><WarComparison walki={walki} previous={previousSeason} readonly={readonly}/>{isAdmin&&!readonly&&<WarCommand report={warCommandCenter(wszyscy,czlonkowie,walki)}/>}</>}
       {!lacznaWalka&&<div className="war-section war-empty"><h3>Nowy rozdział FAMILY</h3><p className="war-note">Brak zapisanych walk. Statystyki i podium pojawią się po dodaniu pierwszej walki.</p></div>}
       {lacznaWalka>0&&<>
-      <WarSummaryTables players={wszyscy} war={war}/>
+      <WarSummaryTables players={wszyscy} war={war} roster={czlonkowie} onOpenProfile={readonly?undefined:onOpenProfile}/>
       {wszyscy.length>0&&<section className="war-section">
         <h3>ELITA FAMILY · TOP 3</h3>
         <div className={"war-podium war-podium-"+Math.min(3,wszyscy.length)}>
@@ -2410,7 +2411,7 @@ Pisz konkretnie, z nickami, bez lania wody. Styl rzeczowy ale może być z lekki
                 <>
                   <div className={"war-rank-head"+(mozeEdytowac?" war-rank-head-admin":"")}>
                     <span className="war-rank-place" style={{color:kolor}}>{rank===null?"—":rank+"."}</span>
-                    <span className="war-rank-name">{g.nazwa}</span>
+                    <span className="war-rank-name">{onOpenProfile&&!readonly&&profileMember(czlonkowie,g.nazwa)?<button type="button" className="pp-name" onClick={()=>onOpenProfile(g.nazwa)} aria-label={"Profil "+g.nazwa}>{g.nazwa}</button>:g.nazwa}</span>
                     <span className="war-rank-entries">{g.uczestnictwa}/{lacznaWalka} wpisów</span>
                     {mozeEdytowac && <button aria-label={"Zmień nick "+g.nazwa} onClick={() => { setEdycjaGracza(g.nazwa); setNowyNick(g.nazwa); }} className="war-edit">✏️</button>}
                   </div>

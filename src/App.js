@@ -13,6 +13,8 @@ import { withConfirmationWrite, withProtectedOperation, measurePerformance, star
 import {useEventSnapshot} from "./eventSync";
 import { resetEventAtomowo, epokaEventu, celTaliiSezonowej, polaNagrodTalii, zapiszTalieSezonowa, resetSezonAtomowo, subscribeSezonyGangow, loadGangData, saveGangData, subscribeGangData, setCardField, setStructure, ustawPotwierdzenie, ustawWymianyAktywnej, zapiszRozpiske, logiRozpiski, brakujaceLogiRozpiski, dodajWalkeAtomowo, edytujWalkiAtomowo, zapiszObecnoscAtomowo, setOnline, setOffline, subscribeOnline, zapiszKalendarz, subscribeKalendarz, zapiszLog, subscribeLogi, getFingerprint, pobierzFingerprinty, zapiszFingerprint, zapiszHistorieWymian, pobierzHistorieWymian, subscribeHistoria, obliczLicznikOtrzymanych, zablokujUrządzenie, odblokujUrządzenie, pobierzZablokowane, subscribeZablokowane, zapiszArchiwumWalk, subscribeArchiwumWalk, zapiszWiadomosc, subscribeChat, pobierzPelnyBackup, przywrocPelnyBackup, zapiszAutoBackup, zapiszSmartImport, pobierzListeBackupow, przywrocAutoBackup, zapiszPin, sprawdzPin, maPin, resetujPin, pobierzStatusyPinow, registerFCMToken, unregisterFCMToken, onForegroundMessage, loadEventData, setEventCardField, setEventStructure, subscribeEventData } from "./firebase"; // eslint-disable-line no-unused-vars
 import WalkiView from "./WalkiView";
+import PlayerProfile from "./PlayerProfile";
+import {profileMember} from "./playerProfile.mjs";
 import GangiView from "./GangiView";
 import RaportView from "./RaportView";
 import { analyzeDeckStructure } from "./gemini";
@@ -640,6 +642,7 @@ function App() {
   const [testMode, setTestMode] = useState("szybkie");
   const [typWymiany, setTypWymiany] = useState("złote");
   const [historiaWymian, setHistoriaWymian] = useState([]);
+  const [playerProfile,setPlayerProfile]=useState(null);
 
   // === DANE EVENTOWE ===
   const {dane:daneEvent,przyjmijSnapshot:przyjmijEvent,przyjmijReset:przyjmijResetEvent}=useEventSnapshot();
@@ -959,6 +962,9 @@ function App() {
 
 
 
+  const profileOsoba=playerProfile?czlonkowieMemo.find(c=>c.id===playerProfile.id):null;
+  const profileEvent=playerProfile?.event===true;
+  const openWarProfile=name=>{const c=profileMember(czlonkowieMemo,name);if(c)setPlayerProfile({id:c.id,event:false});};
   const selectTab = id => {
     if(id==="testy" && zakładka!=="testy") setTestMode("szybkie");
     setZakładka(id);
@@ -1153,6 +1159,7 @@ function App() {
           zalogowany={zalogowany}
           zapiszKarte={typWymiany==="event" ? zapiszKarteEvent : zapiszKarte}
           zapiszStrukture={zapiszStrukture}
+          onOpenProfile={id=>setPlayerProfile({id,event:typWymiany==="event"})}
           isAdmin={isAdmin}
         />}
         {zakładka==="duplikaty"&&<DuplikatyView
@@ -1178,7 +1185,7 @@ function App() {
         {zakładka==="raport"&&isAdmin&&<RaportView czlonkowie={dane.czlonkowie} walki={dane.walki||[]} talie={dane.talie} posiadane={dane.posiadane} duplikaty={dane.duplikaty}/>}
         {zakładka==="walki"&&<WalkiView
           czlonkowie={dane.czlonkowie} walki={dane.walki||[]}
-          aliases={dane.walkiAliasy||{}} dodajWalke={dodajWalkeAtomowo} attendanceQueue={attendanceQueue}
+          aliases={dane.walkiAliasy||{}} dodajWalke={dodajWalkeAtomowo} attendanceQueue={attendanceQueue} onOpenProfile={openWarProfile}
           zapiszWalki={async(now)=>{if(!isAdmin)throw new Error("Brak uprawnień do edycji walk");const ok=await edytujWalkiAtomowo(dane.walki||[],now);if(ok!==true){alert("Nie zapisano zmian walki. Dane mogły zmienić się na innym urządzeniu.");throw new Error("Nie zapisano zmian walki");}return true;}}
           archiwumWalk={archiwumWalk}
           isAdmin={isAdmin}
@@ -1248,6 +1255,7 @@ function App() {
       </div>
       </div>
       </div>{/* koniec scroll div */}
+      {profileOsoba&&<PlayerProfile key={String(profileOsoba.id)+profileEvent} member={profileOsoba} roster={czlonkowieMemo} event={profileEvent} talie={profileEvent?talieEventSorted:talieSorted} posiadane={profileEvent?posiadaneEventMemo:posiadaneMemo} duplikaty={profileEvent?duplikatyEventMemo:duplikatyMemo} walki={dane.walki||[]} historiaWymian={historiaWymian} zalogowany={zalogowany} zapiszStrukture={zapiszStrukture} onClose={()=>setPlayerProfile(null)}/>}
       {/* DOLNY PASEK - przyklejony na dole, scrolluje z treścią */}
       {wyglad.uklad==="bottom"&&(
         <nav style={{
@@ -1600,7 +1608,7 @@ function WygladView({ wyglad, setWyglad, motyw }) {
   );
 }
 
-export function DaneView({talie,czlonkowie,czlonkowieOryg,typWymiany,posiadane,duplikaty,zapiszKarte,zalogowany,zapiszStrukture}) {
+export function DaneView({talie,czlonkowie,czlonkowieOryg,typWymiany,posiadane,duplikaty,zapiszKarte,zalogowany,zapiszStrukture,onOpenProfile}) {
   const isAdmin = zalogowany.rola==="admin"||zalogowany.rola==="zastepca";
   const swojaOsoba = czlonkowie.find(c=>normalizuj(c.nazwa)===normalizuj(zalogowany.login));
   const startIdx = swojaOsoba && !isAdmin ? czlonkowie.indexOf(swojaOsoba) : 0;
@@ -1608,6 +1616,9 @@ export function DaneView({talie,czlonkowie,czlonkowieOryg,typWymiany,posiadane,d
   const [filtrTyp,setFiltrTyp]=useState("wszystkie"); // wszystkie / złote / diamentowe
   const [tooltip,setTooltip]=useState(null);
   const [pokazProfil,setPokazProfil]=useState(null);
+  const openProfile=onOpenProfile||setPokazProfil;
+  const profileRoster=czlonkowieOryg||czlonkowie;
+  const localProfile=profileRoster.find(c=>c.id===pokazProfil);
 
   const toggleKarta=(osobaId,taliaId,kartaNazwa,tryb)=>{
     const key=`${osobaId}_${taliaId}_${kartaNazwa}`;
@@ -1653,7 +1664,7 @@ export function DaneView({talie,czlonkowie,czlonkowieOryg,typWymiany,posiadane,d
           return (
             <button key={c.id} aria-pressed={wybranaOsoba===i}
             onClick={()=>setWybranaOsoba(i)}
-            onDoubleClick={()=>setPokazProfil(c.id)}
+            onDoubleClick={()=>openProfile(c.id)}
             title="Kliknij 2x żeby zobaczyć profil"
             style={{
               padding:"5px 10px",borderRadius:6,cursor:"pointer",fontSize:12,
@@ -1669,6 +1680,7 @@ export function DaneView({talie,czlonkowie,czlonkowieOryg,typWymiany,posiadane,d
         <div className="gm-person">
           <div style={{fontSize:15,fontWeight:"bold",color:"var(--accent)",marginBottom:8,display:"flex",justifyContent:"space-between",alignItems:"center",flexWrap:"wrap",gap:8}}>
             <span className="gm-person-name"><span aria-hidden="true" className="gm-family-mark">F</span> {osoba.nazwa}</span>
+            <button type="button" className="pp-open" aria-label={"Profil "+osoba.nazwa} onClick={()=>openProfile(osoba.id)}>▣ Profil</button>
             {!mozeEdytowac && <span style={{fontSize:11,color:"#f55",fontWeight:"normal"}}>🔒 tylko podgląd</span>}
           </div>
           <OsiagnieciaWidget talie={talie} czlonkowie={czlonkowie} posiadane={posiadane} duplikaty={duplikaty} zalogowany={zalogowany}/>
@@ -1798,102 +1810,7 @@ export function DaneView({talie,czlonkowie,czlonkowieOryg,typWymiany,posiadane,d
           </div>
         </div>
       )}
-      {/* Modal profilu gracza */}
-      {pokazProfil&&(()=>{
-        const os=czlonkowie.find(c=>c.id===pokazProfil);
-        if(!os) return null;
-        const zamkniete=talie.filter(t=>t.karty.length>0&&t.karty.every(k=>posiadane[`${os.id}_${t.id}_${k.nazwa}`]));
-        const totalKarty=talie.reduce((s,t)=>s+t.karty.length,0);
-        const posKarty=talie.reduce((s,t)=>s+t.karty.filter(k=>posiadane[`${os.id}_${t.id}_${k.nazwa}`]).length,0);
-        const dupCount=talie.reduce((s,t)=>s+t.karty.filter(k=>duplikaty[`${os.id}_${t.id}_${k.nazwa}`]).length,0);
-        const ammo=zamkniete.reduce((s,t)=>s+pobierzNagrode(t,os.krag||1,typWymiany==="event"),0);
-        const pct=totalKarty?Math.round((posKarty/totalKarty)*100):0;
-        const krag=os.krag||1;
-        return (
-          <div onClick={()=>setPokazProfil(null)} style={{
-            position:"fixed",inset:0,background:"rgba(0,0,0,0.75)",zIndex:9998,
-            display:"flex",alignItems:"center",justifyContent:"center",padding:16,backdropFilter:"blur(4px)",
-          }}>
-            <div onClick={e=>e.stopPropagation()} style={{
-              background:"linear-gradient(160deg,#0a0518,#150a2e)",
-              border:"1px solid rgba(184,134,11,0.5)",borderRadius:16,padding:24,
-              width:"100%",maxWidth:360,
-              boxShadow:"0 0 60px rgba(184,134,11,0.2)",
-              animation:"bounceIn 0.3s ease",
-            }}>
-              {/* Nagłówek */}
-              <div style={{textAlign:"center",marginBottom:20}}>
-                <div style={{
-                  width:64,height:64,borderRadius:"50%",margin:"0 auto 10px",
-                  background:"linear-gradient(135deg,#b8860b,#ffd700)",
-                  display:"flex",alignItems:"center",justifyContent:"center",
-                  fontSize:28,fontWeight:"bold",color:"#000",
-                  boxShadow:"0 0 20px rgba(255,215,0,0.4)",
-                }}>
-                  {os.nazwa[0]?.toUpperCase()}
-                </div>
-                <div style={{fontSize:20,fontWeight:"bold",color:"var(--accent)",letterSpacing:1}}>{os.nazwa}</div>
-                {isAdmin && zapiszStrukture ? (
-                  <div style={{display:"flex",alignItems:"center",justifyContent:"center",gap:6,marginTop:6}}>
-                    <span style={{fontSize:11,color:"#da70d6"}}>{typWymiany==="event"?"🎉 Krąg eventu:":"💜 Krąg:"}</span>
-                    <CircleSelect value={krag} label={"Krąg profilu "+os.nazwa} prefix={typWymiany==="event"?"🎉":""} onChange={k=>zapiszStrukture("czlonkowie",(czlonkowieOryg||czlonkowie).map(c=>c.id===os.id?(typWymiany==="event"?{...c,kragEvent:k}:{...c,krag:k}):c))} style={{minHeight:44,background:"var(--card-solid)",color:"#da70d6",border:"1px solid #80662f"}}/>
-                  </div>
-                ) : (
-                  krag>1&&<div style={{fontSize:11,color:"#da70d6",marginTop:2}}>💜 Krąg {krag}</div>
-                )}
-              </div>
-
-              {/* Pasek postępu */}
-              <div style={{marginBottom:16}}>
-                <div style={{display:"flex",justifyContent:"space-between",fontSize:11,color:"var(--muted)",marginBottom:4}}>
-                  <span>Postęp kolekcji</span>
-                  <span style={{color:"var(--accent)",fontWeight:"bold"}}>{pct}%</span>
-                </div>
-                <div style={{height:8,background:"var(--card-solid)",borderRadius:4,overflow:"hidden"}}>
-                  <div style={{
-                    height:"100%",width:`${pct}%`,borderRadius:4,
-                    background:"linear-gradient(90deg,#b8860b,#ffd700)",
-                    transition:"width 1s ease",
-                  }}/>
-                </div>
-              </div>
-
-              {/* Statystyki */}
-              <div style={{display:"grid",gridTemplateColumns:"1fr 1fr",gap:8,marginBottom:16}}>
-                {[
-                  {label:"Kart zebranych",val:`${posKarty}/${totalKarty}`,color:"var(--accent)"},
-                  {label:"Talie zamknięte",val:`${zamkniete.length}/${talie.length}`,color:"#0c6"},
-                  {label:"Duplikaty",val:dupCount,color:"#87CEEB"},
-                  {label:zamkniete.some(t=>unknownReward(t,krag,typWymiany==="event"))?"AMMO znane (niepełne)":"Amunicja zdobyta",val:ammo.toLocaleString()+" 💰",color:"#fa0"},
-                ].map(s=>(
-                  <div key={s.label} style={{background:"rgba(0,0,0,0.3)",borderRadius:8,padding:"10px 12px",textAlign:"center"}}>
-                    <div style={{fontSize:16,fontWeight:"bold",color:s.color}}>{s.val}</div>
-                    <div style={{fontSize:10,color:"#555",marginTop:2}}>{s.label}</div>
-                  </div>
-                ))}
-              </div>
-
-              {/* Osiągnięcia */}
-              <div style={{marginBottom:16}}>
-                <div style={{fontSize:11,color:"var(--muted)",marginBottom:6}}>🏆 Osiągnięcia:</div>
-                <div style={{display:"flex",flexWrap:"wrap",gap:4}}>
-                  {zamkniete.length>=10&&<span style={{fontSize:10,padding:"2px 8px",background:"rgba(255,215,0,0.15)",border:"1px solid #b8860b55",borderRadius:10,color:"var(--accent)"}}>👑 Mega Kolekcjoner</span>}
-                  {zamkniete.length>=5&&<span style={{fontSize:10,padding:"2px 8px",background:"rgba(255,215,0,0.1)",border:"1px solid #b8860b33",borderRadius:10,color:"var(--accent)"}}>🏆 Kolekcjoner</span>}
-                  {dupCount>=10&&<span style={{fontSize:10,padding:"2px 8px",background:"rgba(135,206,235,0.1)",border:"1px solid #87CEEB33",borderRadius:10,color:"#87CEEB"}}>📦 Magazynier</span>}
-                  {pct>=90&&<span style={{fontSize:10,padding:"2px 8px",background:"rgba(0,200,100,0.1)",border:"1px solid #0c633",borderRadius:10,color:"#0c6"}}>💎 Perfekcjonista</span>}
-                  {zamkniete.length===0&&posKarty===0&&<span style={{fontSize:10,padding:"2px 8px",background:"rgba(255,50,50,0.1)",border:"1px solid #f5544433",borderRadius:10,color:"#f55"}}>🐣 Nowicjusz</span>}
-                </div>
-              </div>
-
-              <button onClick={()=>setPokazProfil(null)} style={{
-                width:"100%",padding:10,background:"rgba(255,215,0,0.1)",
-                border:"1px solid #b8860b55",borderRadius:8,color:"var(--accent)",
-                cursor:"pointer",fontSize:12,
-              }}>Zamknij</button>
-            </div>
-          </div>
-        );
-      })()}
+      {!onOpenProfile&&localProfile&&<PlayerProfile key={String(localProfile.id)+typWymiany} member={localProfile} roster={profileRoster} event={typWymiany==="event"} talie={talie} posiadane={posiadane} duplikaty={duplikaty} zalogowany={zalogowany} zapiszStrukture={zapiszStrukture} onClose={()=>setPokazProfil(null)}/>}
 
       {tooltip && createPortal(
         <div style={{
