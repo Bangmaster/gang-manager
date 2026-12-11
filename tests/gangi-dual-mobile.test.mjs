@@ -32,6 +32,12 @@ test("GANGI dual editions isolate data; historical OCR, empty classic, save, arc
    const modern=page.getByRole("button",{name:/Nowa wersja/}),classic=page.getByRole("button",{name:/Stara wersja/});
    const upload=page.locator('input[type="file"][accept="image/*"]');
    await page.getByText(/Nowe zdjęcie stanu gangu/).waitFor();
+   assert.equal(await classic.getAttribute("aria-pressed"),"true");
+   assert.equal(await modern.getAttribute("aria-pressed"),"false");
+   const tabs=page.getByRole("group",{name:"Wersja modułu GANGI"}).getByRole("button");
+   assert.match(await tabs.nth(0).innerText(),/Stara wersja/);
+   assert.match(await tabs.nth(1).innerText(),/Nowa wersja/);
+   await modern.click();
    assert.equal(await modern.getAttribute("aria-pressed"),"true");
    await classic.click();
    assert.equal(await classic.getAttribute("aria-pressed"),"true");
@@ -76,6 +82,14 @@ test("GANGI dual editions isolate data; historical OCR, empty classic, save, arc
    await modern.click();
    assert.match(await row.innerText(),/110/);
    await classic.click();
+   await page.reload();
+   await page.getByText(/Brak danych nowego sezonu/).waitFor();
+   assert.equal(await classic.getAttribute("aria-pressed"),"true");
+   await modern.click();
+   await page.reload();
+   await page.getByRole("button",{name:"Szczegóły gangu FAMILY",exact:true}).waitFor();
+   assert.equal(await modern.getAttribute("aria-pressed"),"true");
+   await page.evaluate(()=>localStorage.setItem("family-gangi-edition","invalid"));
    await page.reload();
    await page.getByText(/Brak danych nowego sezonu/).waitFor();
    assert.equal(await classic.getAttribute("aria-pressed"),"true");
