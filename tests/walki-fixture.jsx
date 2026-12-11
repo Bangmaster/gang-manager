@@ -3,6 +3,7 @@ import {useAttendanceQueue,AttendanceStatus} from "./walkiAttendanceUI";
 import {applyAttendancePatches} from "./walkiAttendance.mjs";
 import ReactDOM from "react-dom/client";
 import WalkiView from "./WalkiView";
+import PlayerProfileDemo from "./PlayerProfileDemo";
 import GangiView from "./GangiView";
 import {zmienDecyzjeNickow} from "./gangiLogika";
 import {EdycjaTalii,EdycjaTaliiEvent,DaneView,GAME_MIRROR_HEADER_IMAGE,EdycjaCzlonkow,FamilySessionActions,TestyView} from "./App";
@@ -132,4 +133,4 @@ function CleanFixture(){
  </main>;
 }
 const view=new URLSearchParams(window.location.search).get("view");
-ReactDOM.createRoot(document.getElementById("root")).render(view==="clean"?<CleanFixture/>:view==="members"?<MembersFixture/>:view==="mirror"?<MirrorFixture/>:view==="gangi"?<GangiFixture/>:view==="talie"?<TalieFixture/>:view==="event"?<EventFixture/>:<Fixture/>);
+ReactDOM.createRoot(document.getElementById("root")).render(view==="profile"?<PlayerProfileDemo/>:view==="clean"?<CleanFixture/>:view==="members"?<MembersFixture/>:view==="mirror"?<MirrorFixture/>:view==="gangi"?<GangiFixture/>:view==="talie"?<TalieFixture/>:view==="event"?<EventFixture/>:<Fixture/>);

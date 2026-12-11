@@ -4,7 +4,7 @@ const {writeFileSync,readFileSync,readdirSync}=require("node:fs");
 const {spawnSync}=require("node:child_process");
 const id=randomUUID();
 writeFileSync("public/version.json",JSON.stringify({id})+"\n");
-const isolatedFile=process.env.VERCEL_ENV==="preview"?({"feature/gangi-3-0-hybrid-matching":"src/GangiHybridPreview.js","feature/trade-v4-preview":"src/TradeV4IsolatedPreview.js","feature/trade-v4-1-2":"src/TradeV4IsolatedPreview.js","feature/unlimited-circles":"src/TradeV4IsolatedPreview.js","feature/time-machine-export":"src/TimeMachineIsolatedPreview.js"})[process.env.VERCEL_GIT_COMMIT_REF]:null;
+const isolatedFile=process.env.VERCEL_ENV==="preview"?({"feature/player-profile-1-0":"src/PlayerProfileIsolatedPreview.js","feature/gangi-3-0-hybrid-matching":"src/GangiHybridPreview.js","feature/trade-v4-preview":"src/TradeV4IsolatedPreview.js","feature/trade-v4-1-2":"src/TradeV4IsolatedPreview.js","feature/unlimited-circles":"src/TradeV4IsolatedPreview.js","feature/time-machine-export":"src/TimeMachineIsolatedPreview.js"})[process.env.VERCEL_GIT_COMMIT_REF]:null;
 const isolated=!!isolatedFile;
 const original=isolated?readFileSync("src/index.js"):null;
 let r;
