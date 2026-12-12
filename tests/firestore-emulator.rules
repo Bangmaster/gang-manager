@@ -5,8 +5,12 @@ service cloud.firestore {
     match /gang/{id} {
       allow read, delete: if true;
       // Deliberate denial only for the local emulator rollback test.
-      allow create, update: if id != 'porownanie_sezon_legacy'
+      allow create: if id != 'porownanie_sezon_legacy'
         || request.resource.data.get('gangi', {}).get('fam', {}).get('nazwa', '') != 'BLOCK_ARCHIVE';
+      allow update: if (id != 'porownanie_sezon_legacy'
+        || request.resource.data.get('gangi', {}).get('fam', {}).get('nazwa', '') != 'BLOCK_ARCHIVE')
+        && (id != 'event' || resource.data.get('testBlockEventConfirm', false) == false
+          || request.resource.data.get('posiadaneEvent', {}) == resource.data.get('posiadaneEvent', {}));
     }
     match /gang_data/{id} { allow read, write: if true; }
     match /gang_backupy/{id} {

@@ -6,6 +6,7 @@ import {zmienDecyzjeNickow} from "./gangiLogika.js";
 import {publicationPayload,signals} from "./v4Safety.mjs";
 import {MEMBERSHIP_FIELD,planMembershipChange,planMembershipRosterChange,restoredMembership,emptyMembership} from "./eventV4Membership.mjs";
 import {planEventPublication,isGuardedEventPlan} from "./eventV4Publication.mjs";
+import {planEventLifecycle,guardEventRestore} from "./eventV4Lifecycle.mjs";
 import { getMessaging, getToken, onMessage } from "firebase/messaging";
 import { getFirestore, doc, setDoc, onSnapshot, getDoc, updateDoc, deleteField, arrayUnion, collection, addDoc, getDocs, query, orderBy, limit as firestoreLimit, deleteDoc, FieldPath, writeBatch, runTransaction, getDocFromServer, serverTimestamp } from "firebase/firestore";
 
@@ -452,6 +453,17 @@ export async function pobierzListeBackupow() {
   }
 }
 
+// Stage restore writes, then check the active round and apply atomically.
+// Existing safety backup is still created before the final transaction.
+function restoreWrites(imported){
+  guardEventRestore(null,imported);
+  const writes=[];
+  return {set:(...args)=>writes.push(["set",args]),update:(...args)=>writes.push(["update",args]),commit:()=>runTransaction(db,async tx=>{
+    const snap=await tx.get(GANG_DOC);
+    guardEventRestore(snap.data()?.aktywnaWymiana,imported);
+    for(const [method,args] of writes)tx[method](...args);
+  })};
+}
 // Przywróć konkretny backup
 export async function przywrocAutoBackup(backupId) {
   try {
@@ -460,7 +472,8 @@ export async function przywrocAutoBackup(backupId) {
     if (!snap.exists()) throw new Error("Backup nie istnieje");
     const { main, eventBackupId, extraBackupIds } = snap.data();
     if (!main) throw new Error("Brak głównych danych w kopii.");
-    const batch = writeBatch(db);
+    const batch = restoreWrites(main.aktywnaWymiana);
+    guardEventRestore((await getDocFromServer(GANG_DOC)).data()?.aktywnaWymiana,main.aktywnaWymiana);
     batch.set(GANG_DOC, restoredMembership(main,membershipRevision()));
     if (eventBackupId) {
       const eventSnap = await getDocFromServer(doc(db, BACKUP_COL, eventBackupId));
@@ -740,6 +753,44 @@ export async function zapiszRozpiskeEventV4(request,kto){
   });
 }
 
+// Dedicated lifecycle; staged until the new active-exchange UI is integrated.
+// The actor role is the local application role, NOT server authentication.
+export async function zmienRozpiskeEventV4(request,actor){
+  const closing=request?.action==="close";
+  const refs=closing?[GANG_DOC]:[GANG_DOC,EVENT_DOC,SEZONY_GANGOW_DOC];
+  let fresh;
+  try{fresh=await Promise.all(refs.map(ref=>getDocFromServer(ref)));}
+  catch(e){throw Error("Brak potwierdzonego połączenia z serwerem.",{cause:e});}
+  if(fresh.some(s=>!s.exists()||s.metadata.fromCache!==false||s.metadata.hasPendingWrites!==false))throw Error("Brak aktualnych potwierdzonych danych.");
+  const logId=auditId();
+  return runTransaction(db,async tx=>{
+    const snaps=await Promise.all(refs.map(ref=>tx.get(ref)));
+    if(snaps.some(s=>!s.exists()))throw Error("Brak danych serwera.");
+    const main=snaps[0].data(),event=snaps[1]?.data();
+    const s=closing?null:odczytSezonow(snaps[2]),season=s?{seasonId:s.aktywny,seasonStart:typeof s.rozpoczeto==="number"?s.rozpoczeto:typeof s.rozpoczeto==="string"?Date.parse(s.rozpoczeto):NaN}:null;
+    const plan=planEventLifecycle({main,event,season,request,actor,ready:true});
+    const w=main.aktywnaWymiana;
+    if(plan.kind==="noop")return "bez_zmian";
+    if(plan.kind==="close"){
+      const hs=await tx.get(HISTORIA_DOC),history=JSON.parse(hs.data()?.historia||"[]");
+      if(!Array.isArray(history))throw Error("Nieprawidłowa historia wymian.");
+      const at=Date.now(),entry={id:at,idRozpiski:w.idRozpiski,data:w.data,typWymiany:"event",algorytm:w.algorytm,eventV4Schema:w.eventV4Schema,eventEpoch:w.eventEpoch,seasonId:w.seasonId,eventPolicy:w.eventPolicy,wymiany:w.wymiany,potwierdzone:w.potwierdzone,potwierdzonychCount:plan.completed,lacznieWymian:w.wymiany.length,logiPotwierdzen:logiRozpiski(w),zamknietaPrzez:actor.login,powodZamkniecia:plan.completed===w.wymiany.length?"zamkniecie":"zamkniecie_niepelnej"};
+      tx.set(HISTORIA_DOC,{historia:JSON.stringify([entry,...history.filter(x=>x.idRozpiski!==w.idRozpiski)].slice(0,50))});
+      tx.update(GANG_DOC,"aktywnaWymiana",null);return true;
+    }
+    const args=[new FieldPath("aktywnaWymiana","wersjaRozpiski"),plan.revision];
+    if(plan.kind==="confirm"){
+      args.push(...potwPola(w,plan.row.od,true),new FieldPath("aktywnaWymiana","logiPotwierdzen",logId),auditEntry("potwierdzenie",actor.login,plan.row.od,{rowId:plan.row.rowId,przed:false,po:true}));
+      // Only receiver ownership is known from the declaration; a boolean
+      // duplicate flag cannot establish that the donor's last copy was sent.
+      tx.update(EVENT_DOC,new FieldPath("posiadaneEvent",plan.cardKey),true);
+    }else{
+      args.push(new FieldPath("aktywnaWymiana","wymiany"),plan.rows,new FieldPath("aktywnaWymiana","logiPotwierdzen",logId),auditEntry(plan.kind==="replace"?"podmiana":"usuniecie_pozycji",actor.login,plan.row.od,{rowId:plan.row.rowId,przedPozycja:plan.row,poPozycja:plan.replacement}));
+    }
+    tx.update(GANG_DOC,...args);return true;
+  });
+}
+
 // V4-only publication: check the exact collection and season in the same transaction.
 export async function zapiszRozpiskeV4(request,kto) {
   const logId=auditId(),noweId=auditId();
@@ -991,7 +1042,8 @@ export async function przywrocPelnyBackup(backup) {
   const valid = x => x && typeof x === "object" && !Array.isArray(x);
   const main = backup?.main || backup?.dane;
   if (!valid(main) || !Array.isArray(main.czlonkowie) || !Array.isArray(main.talie) || !valid(main.posiadane) || !valid(main.duplikaty)) throw new Error("Niepełny backup główny.");
-  const batch = writeBatch(db);
+  const batch = restoreWrites(main.aktywnaWymiana);
+  guardEventRestore((await getDocFromServer(GANG_DOC)).data()?.aktywnaWymiana,main.aktywnaWymiana);
   const revision=membershipRevision();
   if (backup.main) batch.set(GANG_DOC, restoredMembership(main,revision));
   else {

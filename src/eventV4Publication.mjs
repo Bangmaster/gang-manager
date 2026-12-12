@@ -12,6 +12,12 @@ const own=(o,k)=>Object.prototype.hasOwnProperty.call(o,k);
 const stable=v=>Array.isArray(v)?v.map(stable):obj(v)?Object.fromEntries(Object.keys(v).sort().map(k=>[k,stable(v[k])])):v;
 const key=v=>JSON.stringify(stable(v));
 const copy=v=>JSON.parse(JSON.stringify(v));
+// Bind identities, circles and the catalogue for the life of this round.
+// Sort roster/decks by stable ID; ordering alone does not invalidate a round.
+export const eventRoundBinding=data=>key({
+ members:data.members.slice().sort((a,b)=>String(a.id)<String(b.id)?-1:String(a.id)>String(b.id)?1:0),
+ decks:data.eventData.talieEvent.slice().sort((a,b)=>a.numer-b.numer)
+});
 const text=v=>typeof v==='string'&&v.trim()&&v.length<=200;
 const filterKeys=['receiverIds','donorIds','activeDeckIds','receiveLimits','lastRound'];
 function policy(filters){
@@ -62,5 +68,5 @@ export function planEventPublication({main,event,season,request,now,ready=false}
  if(key(score.vector)!==key(request.scoreVector))fail('Wynik rozpiski nie zgadza się z walidacją.');
  const people=new Map(s.data.members.map(p=>[String(p.id),p])),decks=new Map(s.data.eventData.talieEvent.map(t=>[String(t.id),t]));
  const wymiany=request.rows.map(r=>({rowId:r.donorId,donorId:r.donorId,receiverId:r.receiverId,deckId:r.deckId,od:people.get(r.donorId).nazwa,do:people.get(r.receiverId).nazwa,talia:decks.get(r.deckId).nazwa,karta:r.card}));
- return {eventV4Schema:1,algorytm:'event-v4',typWymiany:'event',eventEpoch:s.data.eventData.eventEpoch,seasonId:season.seasonId,seasonStart:season.seasonStart,signalAt:request.signalAt,eventPolicy:filters,wymiany,data:new Date(now).toISOString(),potwierdzone:{}};
+ return {eventV4Schema:1,algorytm:'event-v4',typWymiany:'event',eventEpoch:s.data.eventData.eventEpoch,seasonId:season.seasonId,seasonStart:season.seasonStart,signalAt:request.signalAt,eventPolicy:filters,eventBinding:eventRoundBinding(s.data),wymiany,data:new Date(now).toISOString(),potwierdzone:{}};
 }

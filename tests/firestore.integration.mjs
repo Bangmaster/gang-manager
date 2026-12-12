@@ -17,7 +17,7 @@ const configPattern = /const firebaseConfig = \{[\s\S]*?\};/g;
 if ([...src.matchAll(configPattern)].length !== 1 || src.split("export const db = getFirestore(app);").length !== 2) throw new Error("Firebase initialization changed; refusing to run.");
 const logicSrc=await readFile(new URL("../src/gangiLogika.js",import.meta.url),"utf8");
 const logicUrl="data:text/javascript;base64,"+Buffer.from(logicSrc).toString("base64");
-const isolated = src.replace('"./gangiLogika.js"',JSON.stringify(logicUrl)).replace('"./v4Safety.mjs"','"../src/v4Safety.mjs"').replace('"./eventV4Membership.mjs"','"../src/eventV4Membership.mjs"').replace('"./eventV4Publication.mjs"','"../src/eventV4Publication.mjs"').replace('"./smartImport.mjs"','"../src/smartImport.mjs"').replace('"./circleRewards.mjs"','"../src/circleRewards.mjs"').replace('"./walkiAttendance.mjs"','"../src/walkiAttendance.mjs"').replace(configPattern, 'const firebaseConfig = {projectId:"demo-family-scanner",apiKey:"fake-key",appId:"1:123:web:test"};')
+const isolated = src.replace('"./gangiLogika.js"',JSON.stringify(logicUrl)).replace('"./v4Safety.mjs"','"../src/v4Safety.mjs"').replace('"./eventV4Membership.mjs"','"../src/eventV4Membership.mjs"').replace('"./eventV4Publication.mjs"','"../src/eventV4Publication.mjs"').replace('"./eventV4Lifecycle.mjs"','"../src/eventV4Lifecycle.mjs"').replace('"./smartImport.mjs"','"../src/smartImport.mjs"').replace('"./circleRewards.mjs"','"../src/circleRewards.mjs"').replace('"./walkiAttendance.mjs"','"../src/walkiAttendance.mjs"').replace(configPattern, 'const firebaseConfig = {projectId:"demo-family-scanner",apiKey:"fake-key",appId:"1:123:web:test"};')
   .replace("export const db = getFirestore(app);", 'export const db = getFirestore(app);\nconnectFirestoreEmulator(db, "127.0.0.1", 8080);');
 if (isolated.includes("gang-wymiana")) throw new Error("Production configuration remains in test module.");
 const temp = new URL("./firebase-isolated.generated.mjs", import.meta.url);
@@ -902,4 +902,103 @@ test('EVENT V4 publication offline and invalid rows never write; explicit fresh 
  try{await disableNetwork(db);await assert.rejects(api.zapiszRozpiskeEventV4(r,'tester'),/połączenia/);}finally{await enableNetwork(db);}
  assert.deepEqual(await read(mainRef),x.mainData);assert.deepEqual(await read(eventRef),x.eventData);
  assert.equal(await api.zapiszRozpiskeEventV4(await x.build(),'tester'),true);
+});
+
+const lifeAdmin={login:'tester',rola:'admin'};
+async function lifecycleSeed(){
+ const x=await eventPublicationSeed(),r=await x.build();await api.zapiszRozpiskeEventV4(r,'tester');return x;
+}
+const active=async()=> (await read(mainRef)).aktywnaWymiana;
+const lifeReq=(w,action='confirm',rowId=w.wymiany[0].rowId)=>({id:w.idRozpiski,revision:w.wersjaRozpiski,action,rowId});
+const receiverKey=r=>r.receiverId+'_'+r.deckId+'_'+r.karta;
+test('EVENT V4 lifecycle atomically confirms receiver ownership and audit, preserves donor dupes, four-card group and idempotence',async()=>{
+ const x=await lifecycleSeed(),initial=await active(),rows=initial.wymiany.filter(r=>r.receiverId==='P1');assert.equal(rows.length,4);
+ for(const row of rows){
+  const w=await active(),request=lifeReq(w,'confirm',row.rowId),actor={login:row.od,rola:'czlonek'};
+  assert.equal(await api.zmienRozpiskeEventV4(request,actor),true);
+  const next=await active(),e=await read(eventRef);assert.equal(next.wersjaRozpiski,w.wersjaRozpiski+1);assert.equal(next.potwierdzone[row.od],true);assert.ok(next.potwierdzoneTs[row.od]);assert.equal(e.posiadaneEvent[receiverKey(row)],true);assert.deepEqual(e.duplikatyEvent,x.eventData.duplikatyEvent);
+  assert.equal(await api.zmienRozpiskeEventV4(lifeReq(next,'confirm',row.rowId),actor),'bez_zmian');assert.deepEqual(await active(),next);
+  await assert.rejects(api.zmienRozpiskeEventV4(request,actor),/zmieniła/);
+ }
+ assert.equal(Object.keys((await active()).potwierdzone).length,4);
+ assert.equal(Object.values((await active()).logiPotwierdzen).filter(l=>l.typ==='potwierdzenie').length,4);
+ assert.deepEqual({...await read(mainRef),aktywnaWymiana:null},x.mainData);
+});
+test('EVENT V4 lifecycle rollback if event write is denied by emulator rules',async()=>{
+ await lifecycleSeed();const w=await active(),r=w.wymiany[0],e=await read(eventRef);
+ await setDoc(eventRef,{...e,testBlockEventConfirm:true});const before=await read(mainRef),blocked=await read(eventRef);
+ await assert.rejects(api.zmienRozpiskeEventV4(lifeReq(w),{login:r.od,rola:'czlonek'}));
+ assert.deepEqual(await read(mainRef),before);assert.deepEqual(await read(eventRef),blocked);
+});
+test('EVENT V4 lifecycle concurrent confirmations from same revision do not duplicate or partially apply',async()=>{
+ await lifecycleSeed();const w=await active(),[a,b]=w.wymiany;
+ const results=await Promise.allSettled([api.zmienRozpiskeEventV4(lifeReq(w,'confirm',a.rowId),lifeAdmin),api.zmienRozpiskeEventV4(lifeReq(w,'confirm',b.rowId),lifeAdmin)]);
+ assert.equal(results.filter(r=>r.status==='fulfilled'&&r.value===true).length,1);assert.equal(results.filter(r=>r.status==='rejected').length,1);
+ const next=await active(),e=await read(eventRef);assert.equal(next.wersjaRozpiski,1);assert.equal(Object.keys(next.potwierdzone).length,1);
+ for(const r of [a,b])assert.equal(e.posiadaneEvent[receiverKey(r)]===true,next.potwierdzone[r.od]===true);
+});
+test('EVENT V4 lifecycle edit/remove uses stable ID, current stock and immutable confirmed rows',async()=>{
+ await lifecycleSeed();let w=await active();const r=w.wymiany.find(r=>r.receiverId==='P1');
+ await assert.rejects(api.zmienRozpiskeEventV4(lifeReq(w,'remove',r.rowId),{login:r.od,rola:'czlonek'}),/administrator/);
+ // Simulate card obtained independently: pending row cannot be confirmed but may be removed.
+ const e=await read(eventRef);await setDoc(eventRef,{...e,posiadaneEvent:{...e.posiadaneEvent,[receiverKey(r)]:true}});
+ await assert.rejects(api.zmienRozpiskeEventV4(lifeReq(w,'confirm',r.rowId),lifeAdmin));
+ assert.equal(await api.zmienRozpiskeEventV4(lifeReq(w,'remove',r.rowId),lifeAdmin),true);
+ w=await active();assert.ok(!w.wymiany.some(v=>v.rowId===r.rowId));assert.equal(w.wersjaRozpiski,1);
+ const next=w.wymiany[0];await api.zmienRozpiskeEventV4(lifeReq(w,'confirm',next.rowId),lifeAdmin);w=await active();
+ await assert.rejects(api.zmienRozpiskeEventV4(lifeReq(w,'remove',next.rowId),lifeAdmin),/niezmienna/);
+ await assert.rejects(api.zmienRozpiskeEventV4({...lifeReq(w,'replace',next.rowId),replacement:{receiverId:'P2',deckId:'T1',card:'Karta 1'}},lifeAdmin),/niezmienna/);
+});
+test('EVENT V4 lifecycle replaces only pending row and preserves donor ID, rejects bad replacements',async()=>{
+ await lifecycleSeed();let w=await active();const row=w.wymiany.find(r=>r.receiverId==='P1');
+ await assert.rejects(api.zmienRozpiskeEventV4({...lifeReq(w,'replace',row.rowId),replacement:{receiverId:row.donorId,deckId:row.deckId,card:row.karta}},lifeAdmin));
+ const e=await read(eventRef),before=await read(mainRef);let chosen=null;
+ for(const p of before.czlonkowie){
+  if(p.id===row.receiverId||p.id===row.donorId)continue;
+  const replacement={receiverId:p.id,deckId:row.deckId,card:row.karta};
+  try{const ok=await api.zmienRozpiskeEventV4({...lifeReq(w,'replace',row.rowId),replacement},lifeAdmin);if(ok===true){chosen=replacement;break;}}catch{}
+ }
+ assert.ok(chosen);w=await active();const changed=w.wymiany.find(v=>v.rowId===row.rowId);assert.equal(changed.donorId,row.donorId);assert.equal(changed.receiverId,chosen.receiverId);assert.equal(w.wersjaRozpiski,1);assert.deepEqual(await read(eventRef),e);
+});
+test('EVENT V4 lifecycle close archives once, partial close explicit, no card changes; event reset afterwards allowed',async()=>{
+ const x=await lifecycleSeed();let w=await active();await api.zmienRozpiskeEventV4(lifeReq(w),lifeAdmin);w=await active();const e=await read(eventRef);
+ await assert.rejects(api.zmienRozpiskeEventV4(lifeReq(w,'close'),lifeAdmin),/niepełnej/);
+ await assert.rejects(api.resetEventAtomowo(e.eventEpoch,e.talieEvent),/aktywna|aktywną/);
+ assert.equal(await api.zmienRozpiskeEventV4({...lifeReq(w,'close'),allowIncomplete:true},lifeAdmin),true);
+ assert.equal(await active(),null);assert.deepEqual(await read(eventRef),e);
+ const hist=await api.pobierzHistorieWymian();assert.equal(hist.length,1);assert.equal(hist[0].idRozpiski,w.idRozpiski);assert.equal(hist[0].potwierdzonychCount,1);assert.equal(hist[0].powodZamkniecia,'zamkniecie_niepelnej');assert.deepEqual(hist[0].wymiany,w.wymiany);
+ await assert.rejects(api.zmienRozpiskeEventV4({...lifeReq(w,'close'),allowIncomplete:true},lifeAdmin));assert.deepEqual(await api.pobierzHistorieWymian(),hist);
+ assert.notEqual(await api.resetEventAtomowo(e.eventEpoch,e.talieEvent),x.eventData.eventEpoch);
+});
+test('EVENT V4 lifecycle blocks full, legacy and automatic restore across marked active plans and rejects imported marked plan',async()=>{
+ const x=await lifecycleSeed(),saved=await read(mainRef),w=saved.aktywnaWymiana;
+ await api.zapiszAutoBackup('przed_przywracaniem');const backup=(await backups())[0].id;
+ for(const restore of [()=>api.przywrocPelnyBackup({main:x.mainData}),()=>api.przywrocPelnyBackup({dane:x.mainData}),()=>api.przywrocAutoBackup(backup)])await assert.rejects(restore(),/backupu/);
+ assert.deepEqual(await read(mainRef),saved);assert.deepEqual(await read(eventRef),x.eventData);
+ await api.zmienRozpiskeEventV4({...lifeReq(w,'close'),allowIncomplete:true},lifeAdmin);
+ const closed=await read(mainRef);await assert.rejects(api.przywrocPelnyBackup({main:saved}),/backupu/);await assert.rejects(api.przywrocAutoBackup(backup),/backupu/);assert.deepEqual(await read(mainRef),closed);
+});
+test('EVENT V4 lifecycle offline confirm/edit/close blocked, fresh explicit retry only',async()=>{
+ await lifecycleSeed();const w=await active(),m=await read(mainRef),e=await read(eventRef);
+ try{await disableNetwork(db);for(const request of [lifeReq(w),lifeReq(w,'remove'),{...lifeReq(w,'close'),allowIncomplete:true}])await assert.rejects(api.zmienRozpiskeEventV4(request,lifeAdmin),/połączenia/);}finally{await enableNetwork(db);}
+ assert.deepEqual(await read(mainRef),m);assert.deepEqual(await read(eventRef),e);
+ assert.equal(await api.zmienRozpiskeEventV4(lifeReq(w),lifeAdmin),true);
+});
+
+test('EVENT V4 lifecycle concurrent close and confirmation: either close first or confirm first, never orphaned ownership',async()=>{
+ await lifecycleSeed();const w=await active(),r=w.wymiany[0];
+ const results=await Promise.allSettled([api.zmienRozpiskeEventV4(lifeReq(w),lifeAdmin),api.zmienRozpiskeEventV4({...lifeReq(w,'close'),allowIncomplete:true},lifeAdmin)]);
+ assert.equal(results.filter(v=>v.status==='fulfilled'&&v.value===true).length,1);assert.equal(results.filter(v=>v.status==='rejected').length,1);
+ const current=await active(),e=await read(eventRef),history=await api.pobierzHistorieWymian();
+ if(current){assert.equal(current.potwierdzone[r.od],true);assert.equal(e.posiadaneEvent[receiverKey(r)],true);assert.equal(history.length,0);}
+ else{assert.equal(history.length,1);assert.equal(history[0].potwierdzonychCount,0);assert.notEqual(e.posiadaneEvent[receiverKey(r)],true);}
+});
+test('EVENT V4 restore and publish cannot race into a silently restored active plan',async()=>{
+ const x=await eventPublicationSeed(),r=await x.build();
+ const results=await Promise.allSettled([api.zapiszRozpiskeEventV4(r,'tester'),api.przywrocPelnyBackup({main:x.mainData,event:x.eventData})]);
+ assert.equal(results.filter(v=>v.status==='fulfilled').length,1);assert.equal(results.filter(v=>v.status==='rejected').length,1);
+ const m=await read(mainRef);
+ if(results[0].status==='fulfilled'){assert.equal(m.aktywnaWymiana.eventV4Schema,1);assert.deepEqual(m.aktywnaWymiana.wymiany.map(v=>v.donorId),r.rows.map(v=>v.donorId));}
+ else{assert.equal(m.aktywnaWymiana,null);assert.deepEqual(m.eventMembershipV1.approvals,[]);}
+ assert.deepEqual(await read(eventRef),x.eventData);
 });
