@@ -4683,6 +4683,7 @@ function ImportSkanu({dane, daneEvent}) {
       talieEvent: (daneEvent?.talieEvent || []).map(mapuj),
       posiadane: dane.posiadane || {}, duplikaty: dane.duplikaty || {},
       posiadaneEvent: daneEvent?.posiadaneEvent || {}, duplikatyEvent: daneEvent?.duplikatyEvent || {},
+      ...(daneEvent && typeof daneEvent === "object" ? {eventEpoch:epokaEventu(daneEvent),eventImportVersion:1} : {}),
     };
     const blob = new Blob([JSON.stringify(k)], {type: "application/json"});
     const url = URL.createObjectURL(blob);
