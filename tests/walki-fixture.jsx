@@ -14,6 +14,8 @@ import GangiDualView from "./GangiDualView";
 import {zmienDecyzjeNickow} from "./gangiLogika";
 import {EdycjaTalii,EdycjaTaliiEvent,DaneView,GAME_MIRROR_HEADER_IMAGE,EdycjaCzlonkow,FamilySessionActions,TestyView,AdminDashboard} from "./App";
 import {useEventSnapshot} from "./eventSync";
+import SmartImportEventPanel from "./SmartImportEventPanel";
+import {planEventImport,selectEventImport} from "./smartImportEvent.mjs";
 import {EventV4Demo} from "./EventV4Preview";
 import EventV4Live from "./EventV4Live";
 import EventV4Active from "./EventV4Active";
@@ -192,6 +194,20 @@ function CommandFixture(){
  {profile&&isAdmin&&<PlayerProfile member={profile} roster={data.czlonkowie} walki={data.walki} historiaWymian={[]} talie={data.talie} posiadane={data.posiadane} zalogowany={user} onClose={()=>setProfile(null)}/>}
  </main>;
 }
+function SmartEventImportFixture(){
+ const seed=window.__testEventImport;
+ const [main,setMain]=useState(seed.main),[event,setEvent]=useState(seed.event),[calls,setCalls]=useState(0);
+ return <main style={{padding:8,boxSizing:"border-box",color:"#ddd","--text":"#ddd","--muted":"#aaa"}}>
+ <button type="button" onClick={()=>setMain(m=>({...m,aktywnaWymiana:{typWymiany:"event"}}))}>Start testowej wymiany</button>
+ <output data-testid="event-save-calls">{calls}</output>
+ <SmartImportEventPanel main={main} event={event} onSave={async(scan,selection)=>{
+  const result=selectEventImport(planEventImport(scan,main,event),selection);
+  setCalls(c=>c+1);setMain(m=>({...m,czlonkowie:m.czlonkowie.map(c=>{const next=result.circles.find(k=>k.id===String(c.id));return next?{...c,kragEvent:next.run}:c})}));
+  setEvent(e=>{const maps={posiadaneEvent:{...e.posiadaneEvent},duplikatyEvent:{...e.duplikatyEvent}};for(const z of result.changes){if(z.value)maps[z.pole][z.key]=true;else delete maps[z.pole][z.key];}return {...e,...maps};});
+  return result;
+ }}/>
+ </main>;
+}
 const view=new URLSearchParams(window.location.search).get("view");
 function EventV4LiveFixture(){
  const [initial]=useState(demoFixture);
@@ -276,4 +292,4 @@ function EventV4EndToEndFixture(){
   {gang.aktywnaWymiana?<EventV4Active key={gang.aktywnaWymiana.idRozpiski} round={gang.aktywnaWymiana} members={gang.czlonkowie} eventData={event} gangReady={ready} eventReady={ready} actor={actor} change={change}/>:role!=='czlonek'?<EventV4Live gangData={gang} eventData={event} gangReady={ready} eventReady={ready} historySource={source} onPublish={publish}/>:<p>Brak aktywnej wymiany</p>}
  </main>;
 }
-ReactDOM.createRoot(document.getElementById("root")).render(view==="eventv4e2e"?<EventV4EndToEndFixture/>:view==="eventv4memory"?<EventV4MemoryFixture/>:view==="eventv4live"?<EventV4LiveFixture/>:view==="eventv4"?<EventV4Demo/>:view==="command"?<CommandFixture/>:view==="intelligence"?<IntelligenceFixture/>:view==="profile"?<PlayerProfileDemo/>:view==="clean"?<CleanFixture/>:view==="members"?<MembersFixture/>:view==="mirror"?<MirrorFixture/>:view==="gangi"?<GangiFixture/>:view==="talie"?<TalieFixture/>:view==="event"?<EventFixture/>:<Fixture/>);
+ReactDOM.createRoot(document.getElementById("root")).render(view==="smart-event-import"?<SmartEventImportFixture/>:view==="eventv4e2e"?<EventV4EndToEndFixture/>:view==="eventv4memory"?<EventV4MemoryFixture/>:view==="eventv4live"?<EventV4LiveFixture/>:view==="eventv4"?<EventV4Demo/>:view==="command"?<CommandFixture/>:view==="intelligence"?<IntelligenceFixture/>:view==="profile"?<PlayerProfileDemo/>:view==="clean"?<CleanFixture/>:view==="members"?<MembersFixture/>:view==="mirror"?<MirrorFixture/>:view==="gangi"?<GangiFixture/>:view==="talie"?<TalieFixture/>:view==="event"?<EventFixture/>:<Fixture/>);
