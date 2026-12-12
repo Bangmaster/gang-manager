@@ -1,0 +1,30 @@
+name: EVENT V4 Acceptance (isolated)
+on:
+  push:
+    branches: ['test/event-v4-acceptance']
+  workflow_dispatch:
+permissions:
+  contents: read
+jobs:
+  acceptance:
+    if: github.ref_name == 'test/event-v4-acceptance'
+    runs-on: ubuntu-24.04
+    timeout-minutes: 12
+    steps:
+      - uses: actions/checkout@11bd71901bbe5b1630ceea73d27597364c9af683
+        with:
+          persist-credentials: false
+      - uses: actions/setup-node@v4
+        with:
+          node-version: '24'
+      - run: npm install --ignore-scripts --no-package-lock --no-audit --no-fund
+      - run: node scripts/build-event-v4-acceptance.cjs
+      - run: npm install --no-save --package-lock=false --ignore-scripts playwright@1.56.1
+      - run: npx playwright install --with-deps chromium
+      - run: node --test tests/event-v4-acceptance-browser.test.mjs
+      - uses: actions/upload-artifact@v4
+        with:
+          name: family-event-v4-acceptance
+          path: build-event-v4-acceptance/FAMILY-EVENT-V4-ACCEPTANCE.html
+          retention-days: 7
+          if-no-files-found: error
