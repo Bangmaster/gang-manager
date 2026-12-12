@@ -201,3 +201,7 @@ Artifact family-event-v4-acceptance ID 16620638184 https://github.com/Bangmaster
 
 ## 12.12.2026 — first production publication
 - Owner screenshots show active STANDARD exchange, 0/19 confirmations, all 19 rows matching previous live preview, 8 receivers, admin confirmation/replacement/removal and close controls visible. Publication UI acceptance PASS; persistence after refresh, pre-publication backup, member view, actual confirmation and closure still pending. No real player data recorded here. No assistant production writes or code changes.
+
+## 12.12.2026 — production confirmation acceptance
+- Owner screenshots show first confirmed shipment (1/19), receiver card marked owned; owner confirms persistence after refresh. Owner confirms ordinary member operation. Screenshot shows pre-publication backup `przed_publikacja_event_v4` at 18:39:57. Evidence is owner UI observation, not independent database inspection.
+- Natural exchange closure remains pending; do not close prematurely or perform artificial production mutations. MASTER_CONTEXT final update pending full acceptance. No code or production data changes by assistant.
