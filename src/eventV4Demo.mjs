@@ -1,3 +1,6 @@
+import {reviewEventIdentity} from './eventV4Identity.mjs';
+// Synthetic fixture only: never use this helper to approve real historical records.
+export function approveSyntheticIdentity(data){return {...data,identityApprovals:reviewEventIdentity(data).candidates.map(c=>({memberId:c.memberId,snapshot:c.snapshot,approved:true}))};}
 export function demoFixture(){
  const start=Date.parse("2026-12-01T00:00:00Z"),day=86400000,now=start+8*day;
  const members=Array.from({length:8},(_,i)=>({id:"P"+(i+1),nazwa:"TEST "+(i+1),kragEvent:1}));
@@ -13,5 +16,5 @@ export function demoFixture(){
  // P4 is a donor for C2 only if it owns it; keep the two-card target intact.
  delete posiadaneEvent["P4_T2_Karta 2"];delete duplikatyEvent["P4_T2_Karta 2"];gift("P2",2,2);
  const walki=[2,6].map((d,j)=>({id:"war"+j,data:new Date(start+d*day).toISOString(),gracze:members.map((p,i)=>({nazwa:p.nazwa,bylNaWalce:i!==2,poziomAkt:100+i*50+j*(i===1?20:5)}))}));
- return {members,eventData:{eventEpoch:"synthetic-v1",talieEvent,posiadaneEvent,duplikatyEvent},walki,seasonStart:start,now,ready:true,memberSince:Object.fromEntries(members.map(p=>[p.id,start]))};
+ return approveSyntheticIdentity({members,eventData:{eventEpoch:"synthetic-v1",talieEvent,posiadaneEvent,duplikatyEvent},walki,seasonStart:start,now,ready:true,memberSince:Object.fromEntries(members.map(p=>[p.id,start]))});
 }
