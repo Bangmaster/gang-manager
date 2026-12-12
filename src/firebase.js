@@ -557,7 +557,20 @@ export async function zapiszObecnoscAtomowo(patches){
 const membershipRevision=()=>doc(collection(db,"gang")).id; // local ID generation only
 
 export async function zapiszCzlonkostwoEvent(request){
+  // Firestore transaction RPCs can bypass the snapshot network-disable path.
+  // Require server-only, non-pending snapshots before entering the transaction.
+  // No local write or queued retry is started if this preflight fails.
+  let fresh;
+  try{
+    fresh=await Promise.all([getDocFromServer(GANG_DOC),getDocFromServer(SEZONY_GANGOW_DOC)]);
+  }catch(e){
+    throw Error("Brak potwierdzonego połączenia z serwerem. Odśwież i powtórz.",{cause:e});
+  }
+  if(fresh.some(s=>!s.exists()||s.metadata.fromCache!==false||s.metadata.hasPendingWrites!==false))
+    throw Error("Brak aktualnych, potwierdzonych danych gangu lub sezonu. Odśwież i powtórz.");
   const revision=membershipRevision(),now=Date.now();
+  // Re-read both documents in the transaction; preflight snapshots are not
+  // used as authority for the roster/season comparison or for the write.
   return runTransaction(db,async tx=>{
     const [main,index]=await Promise.all([tx.get(GANG_DOC),tx.get(SEZONY_GANGOW_DOC)]);
     if(!main.exists()||!index.exists())throw Error("Brak aktualnych danych gangu lub sezonu.");

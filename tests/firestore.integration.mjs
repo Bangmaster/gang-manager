@@ -792,6 +792,37 @@ test('MEMBERSHIP event reset preserves confirmed periods and existing ordinary c
  assert.deepEqual(readMembership(after,membershipSource()).map(a=>a.memberId),['1']);
 });
 test('MEMBERSHIP offline transaction is not queued as successful and fresh read remains unchanged',async()=>{
- const d=await membershipSeed();try{await disableNetwork(db);await assert.rejects(api.zapiszCzlonkostwoEvent(membershipRequest(d)));}finally{await enableNetwork(db);}
+ const d=await membershipSeed(),request=membershipRequest(d);
+ const seasonBefore=await read(membershipSeason),eventBefore=await read(eventRef);
+ assert.deepEqual(await read(mainRef),d); // Warm cache must not authorize the write.
+ try{
+  await disableNetwork(db);
+  await assert.rejects(getDocFromServer(mainRef));
+  await assert.rejects(api.zapiszCzlonkostwoEvent(request),/Brak potwierdzonego połączenia z serwerem/);
+ }finally{await enableNetwork(db);}
  assert.deepEqual(await read(mainRef),d);
+ assert.deepEqual(await read(membershipSeason),seasonBefore);
+ assert.deepEqual(await read(eventRef),eventBefore);
+ // No write has been queued: a new explicit request is required.
+ assert.equal(await api.zapiszCzlonkostwoEvent(request),true);
+ assert.deepEqual(readMembership(await read(mainRef),membershipSource()).map(a=>a.memberId),['1']);
+});
+test('MEMBERSHIP offline revoke and clear reject without erasing persisted approvals; explicit retry works',async()=>{
+ const d=await membershipSeed();
+ await api.zapiszCzlonkostwoEvent(membershipRequest(d,'confirm',['1','2']));
+ const saved=await read(mainRef),seasonBefore=await read(membershipSeason),eventBefore=await read(eventRef);
+ const revoke=membershipRequest(saved,'revoke',['1']),clear=membershipRequest(saved,'clear',[]);
+ try{
+  await disableNetwork(db);
+  await assert.rejects(api.zapiszCzlonkostwoEvent(revoke),/Brak potwierdzonego połączenia z serwerem/);
+  await assert.rejects(api.zapiszCzlonkostwoEvent(clear),/Brak potwierdzonego połączenia z serwerem/);
+ }finally{await enableNetwork(db);}
+ assert.deepEqual(await read(mainRef),saved);
+ assert.deepEqual(await read(membershipSeason),seasonBefore);
+ assert.deepEqual(await read(eventRef),eventBefore);
+ assert.equal(await api.zapiszCzlonkostwoEvent(revoke),true);
+ const next=await read(mainRef);assert.deepEqual(readMembership(next,membershipSource()).map(a=>a.memberId),['2']);
+ await assert.rejects(api.zapiszCzlonkostwoEvent(clear),/zmieniły/);
+ assert.equal(await api.zapiszCzlonkostwoEvent(membershipRequest(next,'clear',[])),true);
+ assert.deepEqual(readMembership(await read(mainRef),membershipSource()),[]);
 });
