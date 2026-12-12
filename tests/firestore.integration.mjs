@@ -1004,7 +1004,24 @@ test('EVENT V4 restore and publish cannot race into a silently restored active p
 });
 
 test('EVENT V4 marked active plan cannot be replaced by ordinary V4 publication',async()=>{
- await lifecycleSeed();const before=await read(mainRef),e=await read(eventRef);
- assert.notEqual(await api.zapiszRozpiskeV4(v4Request(before),'admin'),true);
- assert.deepEqual(await read(mainRef),before);assert.deepEqual(await read(eventRef),e);
+ const x=await eventPublicationSeed();
+ // Keep the real EVENT fixture roster and supply an independently valid
+ // ordinary 15-deck collection using the same stable member IDs.
+ const donor=x.mainData.czlonkowie[0],receiver=x.mainData.czlonkowie[1];
+ const ordinary={...x.mainData,talie:v4Data().talie,posiadane:{[donor.id+'_t0_C1']:true},duplikaty:{[donor.id+'_t0_C1']:true}};
+ await setDoc(mainRef,ordinary);
+ const at=Date.now(),request={expected:snapshotKey(ordinary),kind:'złote',algorithm:'v4',rows:[{od:donor.nazwa,do:receiver.nazwa,talia:'T1',karta:'C1'}],seasonId:x.season.seasonId,seasonStart:x.season.seasonStart,signalAt:at,signal:signals(ordinary.czlonkowie,ordinary.walki,x.season.seasonStart,at)};
+ const eventRequest=await x.build();
+ assert.equal(await api.zapiszRozpiskeEventV4(eventRequest,'tester'),true);
+ const before=await read(mainRef),e=await read(eventRef),seasonBefore=await read(membershipSeason);
+ assert.equal(before.aktywnaWymiana.eventV4Schema,1);
+ assert.equal(await api.zapiszRozpiskeV4(request,'admin'),'Najpierw zakończ aktywny EVENT V4.');
+ assert.deepEqual(await read(mainRef),before);assert.deepEqual(await read(eventRef),e);assert.deepEqual(await read(membershipSeason),seasonBefore);
+ // Positive control: the SAME ordinary request is valid when the EVENT
+ // round is explicitly closed. Do not mask an invalid request with a guard.
+ assert.equal(await api.zmienRozpiskeEventV4({...lifeReq(before.aktywnaWymiana,'close'),allowIncomplete:true},lifeAdmin),true);
+ assert.equal(await api.zapiszRozpiskeV4(request,'admin'),true);
+ const after=await read(mainRef);
+ assert.equal(after.aktywnaWymiana.algorytm,'v4');assert.deepEqual(after.aktywnaWymiana.wymiany,request.rows);
+ assert.deepEqual({...after,aktywnaWymiana:null},ordinary);assert.deepEqual(await read(eventRef),e);assert.deepEqual(await read(membershipSeason),seasonBefore);
 });
