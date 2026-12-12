@@ -1,6 +1,7 @@
 // FAMILY EVENT V4 — isolated priority-engine core; no production wiring.
 function engineFactory(){
  const fail=m=>{throw Error(m)};
+ const NORMAL_LIMIT=3,CIRCLE_LIMIT=4;
  const own=(o,k)=>Object.prototype.hasOwnProperty.call(o,k);
  const id=v=>{if((typeof v!=="string"||!v.trim()||v.length>200)&&!Number.isSafeInteger(v))fail("Invalid ID");return String(v)};
  const cmp=(a,b)=>a<b?-1:a>b?1:0;
@@ -34,7 +35,8 @@ function engineFactory(){
   for(const k of Object.keys(engagement))if(!people.some(p=>p.id===k)||!Number.isFinite(engagement[k])||engagement[k]<0||engagement[k]>1)fail("Invalid engagement");
   const cells=new Map(),groups=[],slots=new Map(),weights=new Set();
   for(const p of people){
-   const g={id:p.id,score:own(engagement,p.id)?Math.round(engagement[p.id]*1000):500,limit:own(explicit,p.id)?Math.min(3,explicit[p.id]):3,exception:!own(explicit,p.id)||explicit[p.id]>3,explicit:own(explicit,p.id)?explicit[p.id]:20,decks:[],missing:[]};
+   // Legacy explicit limits up to 20 remain parseable, but can never raise the hard cap.
+   const g={id:p.id,score:own(engagement,p.id)?Math.round(engagement[p.id]*1000):500,limit:own(explicit,p.id)?Math.min(NORMAL_LIMIT,explicit[p.id]):NORMAL_LIMIT,exception:!own(explicit,p.id)||explicit[p.id]>=CIRCLE_LIMIT,explicit:own(explicit,p.id)?Math.min(CIRCLE_LIMIT,explicit[p.id]):CIRCLE_LIMIT,decks:[],missing:[]};
    for(const t of decks){
     const d={id:t.id,missing:[],weight:null};
     for(const c of t.cards){
@@ -62,7 +64,7 @@ function engineFactory(){
    const n=g.missing.filter(k=>selected.has(k)).length;if(!n)continue;
    receivers++;concentration+=n*n;receiptEng+=n*g.score;
    const circle=n===g.missing.length;if(circle){circles++;circleRecipients.push(g.id);eng+=g.score;}
-   received.push({memberId:g.id,count:n,circleException:n>3&&circle});
+   received.push({memberId:g.id,count:n,circleException:n===CIRCLE_LIMIT&&circle});
    for(const d of g.decks){
     if(!d.missing.length||d.weight===null)continue;const got=d.missing.filter(k=>selected.has(k)).length;
     if(got===d.missing.length){counts.set(d.weight,counts.get(d.weight)+1);cost+=got;eng+=g.score;closures.push({memberId:g.id,deckId:d.id,priority:d.weight,cards:got});}
@@ -82,7 +84,7 @@ function engineFactory(){
    if(!s||s.receiver!==p||s.deck!==t||s.card!==c||!s.donors.includes(d)||used.has(d)||selected.has(k))fail("Illegal donor/card/receiver assignment");
    used.add(d);selected.add(k);
   }
-  for(const g of m.groups){const n=g.missing.filter(k=>selected.has(k)).length;if(n>g.explicit||(n>g.limit&&!(g.exception&&n===g.missing.length)))fail("Receiver limit or false circle exception");}
+  for(const g of m.groups){const n=g.missing.filter(k=>selected.has(k)).length;if(n>g.explicit||(n>g.limit&&!(g.exception&&n===CIRCLE_LIMIT&&g.missing.length===CIRCLE_LIMIT)))fail("Receiver limit or false circle exception");}
   return score(m,selected);
  }
  // Maximum bipartite matching for a fixed set of recipient-card slots.
@@ -96,7 +98,7 @@ function engineFactory(){
  }
  function legal(m,set){
   if(set.size>m.donorCount)return false;
-  for(const g of m.groups){const n=g.missing.filter(k=>set.has(k)).length;if(n>g.explicit||(n>g.limit&&!(g.exception&&n===g.missing.length)))return false;}return true;
+  for(const g of m.groups){const n=g.missing.filter(k=>set.has(k)).length;if(n>g.explicit||(n>g.limit&&!(g.exception&&n===CIRCLE_LIMIT&&g.missing.length===CIRCLE_LIMIT)))return false;}return true;
  }
  function solve(input,{maxStates=2500}={}){
   if(!Number.isSafeInteger(maxStates)||maxStates<1||maxStates>20000)fail("Invalid search budget");

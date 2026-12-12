@@ -21,11 +21,11 @@ export function Controls({prepared,source='live',workerFactory}){
    {active&&<p role="alert">Istnieje aktywna rozpiska. Podgląd nie uwzględnia rezerwacji jej niewysłanych kart i nie może jej zastąpić.</p>}
    {ignored>0&&<p>{polishCount(ignored,'wpis','wpisy','wpisów')} spoza bieżącego katalogu i składu pominięto.</p>}
    <details className="ev4-filters"><summary>Filtry wymiany ({input.receiverIds.length} odbiorców / {input.donorIds.length} nadawców)</summary>
-    <p>Domyślnie maksymalnie 3 karty; wyjątek tylko dla pełnego kręgu. Własny limit jest dodatkowym ograniczeniem.</p>
+    <p>Maksymalnie 3 karty. Wyjątek: dokładnie 4 brakujące karty, jeśli wszystkie 4 domkną cały krąg. Własny limit może być niższy.</p>
     {members.map(p=>{const id=String(p.id);return <div className="ev4-filter-row" key={id}><strong>{p.nazwa} · K{p.kragEvent}</strong>
      <label><input type="checkbox" checked={!excludedReceivers.includes(id)} onChange={()=>toggle(setReceivers,id)}/> Odbiorca {p.nazwa}</label>
      <label><input type="checkbox" checked={!excludedDonors.includes(id)} onChange={()=>toggle(setDonors,id)}/> Nadawca {p.nazwa}</label>
-     <label><span>Limit {p.nazwa}</span><select aria-label={'Limit '+p.nazwa} value={Object.prototype.hasOwnProperty.call(limits,id)?limits[id]:'auto'} onChange={e=>{const value=e.target.value;setLimits(prev=>{const next={...prev};if(value==='auto')delete next[id];else Object.defineProperty(next,id,{value:Number(value),enumerable:true,writable:true,configurable:true});return next;});}}><option value="auto">Automatyczny</option>{Array.from({length:21},(_,n)=><option key={n} value={n}>{n}</option>)}</select></label>
+     <label><span>Limit {p.nazwa}</span><select aria-label={'Limit '+p.nazwa} value={Object.prototype.hasOwnProperty.call(limits,id)?limits[id]:'auto'} onChange={e=>{const value=e.target.value;setLimits(prev=>{const next={...prev};if(value==='auto')delete next[id];else Object.defineProperty(next,id,{value:Number(value),enumerable:true,writable:true,configurable:true});return next;});}}><option value="auto">Automatyczny</option>{Array.from({length:5},(_,n)=><option key={n} value={n}>{n}</option>)}</select></label>
     </div>})}
     <h3>Aktywne talie</h3>{decks.map(t=>{const id=String(t.id);return <label className="ev4-filter-deck" key={id}><input type="checkbox" checked={!excludedDecks.includes(id)} onChange={()=>toggle(setDecks,id)}/> {t.numer}. {t.nazwa}</label>})}
     <button onClick={()=>{setReceivers([]);setDonors([]);setDecks([]);setLimits({});}}>Wyczyść filtry</button>

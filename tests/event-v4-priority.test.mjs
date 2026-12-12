@@ -26,5 +26,33 @@ function registerTests(test,assert,engine){
  test("reject duplicate card status without ownership and invalid limits",()=>{const x=fixture();x.duplikatyEvent.E_T0_C0=true;assert.throws(()=>solve(x));delete x.duplikatyEvent.E_T0_C0;x.receiveLimits={A:-1};assert.throws(()=>solve(x))});
  test("cap is per person across multiple decks, not per deck",()=>{const x=fixture();deck(x,"A",0,[0,1]);deck(x,"A",1,[0,1]);for(const [d,t,c] of [["E",0,0],["F",0,1],["G",1,0],["H",1,1]])gift(x,d,t,c);const r=solve(x);assert.ok(closed(r,"A",0));assert.ok(!closed(r,"A",1));assert.ok(r.rows.filter(z=>z.receiverId==="A").length<=3)});
  test("same tier one-card closure before three-card closure if equal other outcomes",()=>{const x=fixture();deck(x,"A",0,[0,1,2]);deck(x,"B",0,[0]);for(const [d,c] of [["E",0],["F",1],["G",2]])gift(x,d,0,c);x.engagement={A:1,B:0};assert.ok(closed(solve(x),"B",0))});
+ // Boundary fixtures have one intended receiver and distinct donors, with missing cards split across decks.
+ function circleBoundary(n){
+  const x=fixture();x.receiverIds=["A"];x.donorIds=["B","C","D","E","F","G","H"].slice(0,n);
+  const missing=Array.from({length:n},(_,i)=>({t:i%2,c:Math.floor(i/2)}));
+  for(let t=0;t<7;t++)deck(x,"A",t,missing.filter(k=>k.t===t).map(k=>k.c));
+  const rows=missing.map(({t,c},i)=>{const d=x.donorIds[i];gift(x,d,t,c);return row(d,"A",t,c)});
+  return {x,rows};
+ }
+ const both=(x,fn)=>{for(const lastRound of [false,true])for(const maxStates of [1,2500])fn({...x,lastRound},maxStates)};
+ test("circle cap boundaries 1–3 close normally in exact and bounded search, standard and final",()=>{
+  for(const n of [1,2,3]){const {x,rows}=circleBoundary(n);both(x,(input,maxStates)=>{const r=solve(input,{maxStates});assert.equal(r.score.circles,1);assert.equal(r.rows.length,n);assert.equal(r.score.received[0].circleException,false);assert.equal(validate(input,rows).circles,1);assert.equal(r.search.globalOptimalityProven,maxStates===2500);});}
+ });
+ test("exactly four missing across decks may close a true circle with four distinct donors",()=>{
+  const {x,rows}=circleBoundary(4);both(x,(input,maxStates)=>{const r=solve(input,{maxStates});assert.equal(r.score.circles,1);assert.equal(r.rows.length,4);assert.equal(r.score.received[0].circleException,true);assert.equal(validate(input,rows).circles,1);assert.equal(r.search.globalOptimalityProven,maxStates===2500);});
+ });
+ test("four missing but unavailable fourth card leaves at most three sends and no circle",()=>{
+  const {x,rows}=circleBoundary(4);const z=rows[3];delete x.duplikatyEvent[z.donorId+"_"+z.deckId+"_"+z.card];
+  both(x,(input,maxStates)=>{const r=solve(input,{maxStates});assert.equal(r.score.circles,0);assert.equal(r.rows.length,3);assert.equal(r.score.received[0].circleException,false);assert.equal(validate(input,rows.slice(0,3)).circles,0);assert.throws(()=>validate(input,rows),/Illegal donor/);});
+ });
+ test("five and seven missing cannot use true-circle exception even with all cards and distinct donors",()=>{
+  for(const n of [5,7]){const {x,rows}=circleBoundary(n);both(x,(input,maxStates)=>{const r=solve(input,{maxStates});assert.equal(r.score.circles,0);assert.equal(r.rows.length,3);assert.equal(r.score.received[0].circleException,false);assert.throws(()=>validate(input,rows.slice(0,4)),/Receiver limit/);assert.throws(()=>validate(input,rows),/Receiver limit/);assert.equal(r.search.globalOptimalityProven,maxStates===2500);});}
+ });
+ test("manual limit 0–3 stays binding, limit 4 or legacy 5–20 cannot override hard cap",()=>{
+  for(const n of [4,5,7])for(const cap of [0,1,2,3,4,5,20]){const {x,rows}=circleBoundary(n);x.receiveLimits={A:cap};both(x,(input,maxStates)=>{const r=solve(input,{maxStates});const expected=n===4&&cap>=4?4:Math.min(3,cap);assert.equal(r.rows.length,expected);assert.equal(r.score.circles,expected===4?1:0);assert.equal(validate(input,rows.slice(0,expected)).circles,expected===4?1:0);if(expected<n)assert.throws(()=>validate(input,rows.slice(0,expected+1)),/Receiver limit/);});}
+ });
+ test("four missing with a filtered-out deck cannot qualify; remaining transfers stay legal",()=>{
+  const {x,rows}=circleBoundary(4);x.activeDeckIds=["T0"];both(x,(input,maxStates)=>{const r=solve(input,{maxStates});assert.equal(r.score.circles,0);assert.equal(r.rows.length,2);assert.ok(r.rows.every(z=>z.deckId==="T0"));assert.throws(()=>validate(input,rows),/Illegal donor/);});
+ });
 }
 registerTests(test,assert,engine);
