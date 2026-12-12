@@ -1,5 +1,6 @@
 import { initializeApp } from "firebase/app";
 import {validateSmartWrites} from "./smartImport.mjs";
+import {planEventImport,selectEventImport} from "./smartImportEvent.mjs";
 import {applyAttendancePatches} from "./walkiAttendance.mjs";
 import {validCircle,rewardFields} from "./circleRewards.mjs";
 import {zmienDecyzjeNickow} from "./gangiLogika.js";
@@ -1033,6 +1034,41 @@ export async function zapiszKartyHurtem(zmiany, kregi = [], skan = null) {
     if (event.exists()) tx.set(eventRef, {timestamp, kind: "event", event: event.data()});
   });
   return true;
+}
+
+
+// SMART IMPORT EVENT: independent transaction. No arbitrary client write plan.
+// Never changes ordinary card maps, ordinary circles, rewards or round state.
+export async function zapiszSmartImportEvent(skan, selection) {
+  const backupRef=doc(collection(db,BACKUP_COL));
+  const eventRef=doc(db,BACKUP_COL,backupRef.id+"_event");
+  const timestamp=Date.now();
+  return runTransaction(db,async tx=>{
+    const main=await tx.get(GANG_DOC),event=await tx.get(EVENT_DOC);
+    if(!main.exists()||czyDomyslneDane(main.data())||!event.exists())throw new Error("Brak wiarygodnych danych eventu.");
+    const m=main.data(),e=event.data();
+    const plan=planEventImport(skan,m,e);
+    const chosen=selectEventImport(plan,selection);
+    if(!chosen.total)return {total:0,skipped:chosen.skipped};
+    if(chosen.changes.length){
+      const fields={};
+      for(const field of ["posiadaneEvent","duplikatyEvent"]){
+        const changes=chosen.changes.filter(z=>z.pole===field);
+        if(!changes.length)continue;
+        const map=new Map(Object.entries(e[field]));
+        for(const z of changes)if(z.value)map.set(z.key,true);else map.delete(z.key);
+        fields[field]=Object.fromEntries(map);
+      }
+      tx.update(EVENT_DOC,fields);
+    }
+    if(chosen.circles.length){
+      const circles=new Map(chosen.circles.map(c=>[c.id,c.run]));
+      tx.update(GANG_DOC,"czlonkowie",m.czlonkowie.map(c=>circles.has(String(c.id))?{...c,kragEvent:circles.get(String(c.id))}:c));
+    }
+    tx.set(backupRef,{timestamp,powod:"przed_importem_skanu_event",data:new Date(timestamp).toLocaleString("pl-PL"),main:m,eventBackupId:eventRef.id});
+    tx.set(eventRef,{timestamp,kind:"event",event:e});
+    return {total:chosen.total,skipped:chosen.skipped};
+  });
 }
 
 // === GANGI 2.0: aktywny sezon i odrębne archiwa ===

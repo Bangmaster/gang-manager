@@ -1,4 +1,5 @@
 import assert from "node:assert/strict";
+import {eventImportFixture} from "./smart-import-event-fixture.mjs";
 import {snapshotKey,signals} from "../src/v4Safety.mjs";
 import { test, after, beforeEach } from "node:test";
 import { readFile, writeFile, unlink } from "node:fs/promises";
@@ -11,7 +12,7 @@ const configPattern = /const firebaseConfig = \{[\s\S]*?\};/g;
 if ([...src.matchAll(configPattern)].length !== 1 || src.split("export const db = getFirestore(app);").length !== 2) throw new Error("Firebase initialization changed; refusing to run.");
 const logicSrc=await readFile(new URL("../src/gangiLogika.js",import.meta.url),"utf8");
 const logicUrl="data:text/javascript;base64,"+Buffer.from(logicSrc).toString("base64");
-const isolated = src.replace('"./gangiLogika.js"',JSON.stringify(logicUrl)).replace('"./v4Safety.mjs"','"../src/v4Safety.mjs"').replace('"./smartImport.mjs"','"../src/smartImport.mjs"').replace('"./circleRewards.mjs"','"../src/circleRewards.mjs"').replace('"./walkiAttendance.mjs"','"../src/walkiAttendance.mjs"').replace(configPattern, 'const firebaseConfig = {projectId:"demo-family-scanner",apiKey:"fake-key",appId:"1:123:web:test"};')
+const isolated = src.replace('"./gangiLogika.js"',JSON.stringify(logicUrl)).replace('"./v4Safety.mjs"','"../src/v4Safety.mjs"').replace('"./smartImport.mjs"','"../src/smartImport.mjs"').replace('"./smartImportEvent.mjs"','"../src/smartImportEvent.mjs"').replace('"./circleRewards.mjs"','"../src/circleRewards.mjs"').replace('"./walkiAttendance.mjs"','"../src/walkiAttendance.mjs"').replace(configPattern, 'const firebaseConfig = {projectId:"demo-family-scanner",apiKey:"fake-key",appId:"1:123:web:test"};')
   .replace("export const db = getFirestore(app);", 'export const db = getFirestore(app);\nconnectFirestoreEmulator(db, "127.0.0.1", 8080);');
 if (isolated.includes("gang-wymiana")) throw new Error("Production configuration remains in test module.");
 const temp = new URL("./firebase-isolated.generated.mjs", import.meta.url);
@@ -713,4 +714,38 @@ test("GANGI CLASSIC starts empty and remains independent across saves, deletes, 
  assert.deepEqual((await C.export()).aktualny.gangi,{});
  assert.deepEqual((await api.pobierzKopieGangow()).aktualny.gangi,{});
  assert.equal((await api.pobierzPelnyBackup()).gangi.typ,"family-gangi");
+});
+
+async function seedEventImport(f=eventImportFixture()){
+ await setDoc(mainRef,f.main);await setDoc(eventRef,f.event);return f;
+}
+const selectionEvent={ids:["1","2"],confirmedLosses:[]};
+test("SMART EVENT import writes complete circle, protects same-circle losses, preserves ordinary fields and backs up both docs",async()=>{
+ const f=await seedEventImport();
+ assert.deepEqual(await api.zapiszSmartImportEvent(f.scan,selectionEvent),{total:7,skipped:2});
+ const expectedMain={...f.main,czlonkowie:f.main.czlonkowie.map(c=>c.id===2?{...c,kragEvent:2}:c)};
+ const expectedEvent={...f.event,posiadaneEvent:{[f.key]:true,[f.key2]:true,"1_e0_Card 2":true,"2_e0_Card 2":true},duplikatyEvent:{[f.key]:true,"1_e0_Card 2":true,"2_e0_Card 2":true}};
+ assert.deepEqual(await read(mainRef),expectedMain);assert.deepEqual(await read(eventRef),expectedEvent);
+ const copies=await backups();assert.equal(copies.length,1);assert.equal(copies[0].data().powod,"przed_importem_skanu_event");assert.deepEqual(copies[0].data().main,f.main);
+ const copy=await read(doc(db,"gang_backupy",copies[0].data().eventBackupId));assert.deepEqual(copy.event,f.event);
+ await assert.rejects(api.zapiszSmartImportEvent(f.scan,selectionEvent));assert.equal((await backups()).length,1);
+ await api.przywrocAutoBackup(copies[0].id);assert.deepEqual(await read(mainRef),f.main);assert.deepEqual(await read(eventRef),f.event);
+});
+test("SMART EVENT selected same-circle loss removes both flags, unselected member untouched",async()=>{
+ const f=await seedEventImport();const r=await api.zapiszSmartImportEvent(f.scan,{ids:["1"],confirmedLosses:[f.key]});
+ assert.equal(r.total,4);assert.deepEqual(await read(mainRef),f.main);
+ const e=await read(eventRef);assert.equal(e.posiadaneEvent[f.key],undefined);assert.equal(e.duplikatyEvent[f.key],undefined);assert.equal(e.posiadaneEvent[f.key2],true);assert.equal(e.duplikatyEvent[f.key3],true);
+});
+for(const [name,mutate] of [
+ ["new epoch with reused decks",f=>f.event.eventEpoch="next"],
+ ["unrelated selected card changed",f=>f.event.posiadaneEvent["1_e1_Card 0"]=true],
+ ["active legacy event",f=>f.main.aktywnaWymiana={typWymiany:"event"}],
+ ["active V4 event",f=>f.main.aktywnaWymiana={typWymiany:"event",algorytm:"V4",eventV4Schema:1}],
+ ["backup denied",f=>f.main.testBlockBackup=true],
+ ["event circle changed",f=>f.main.czlonkowie[1].kragEvent=3]
+])test("SMART EVENT rejects "+name+" atomically",async()=>{const f=eventImportFixture();mutate(f);await seedEventImport(f);await assert.rejects(api.zapiszSmartImportEvent(f.scan,selectionEvent));assert.deepEqual(await read(mainRef),f.main);assert.deepEqual(await read(eventRef),f.event);assert.equal((await backups()).length,0);});
+test("SMART EVENT preserves concurrently changed ordinary data and active ordinary round",async()=>{
+ const f=eventImportFixture();f.main.czlonkowie[0].krag=12;f.main.posiadane={changed:true};f.main.aktywnaWymiana={typWymiany:"zwykla",wymiany:[]};await seedEventImport(f);
+ assert.equal((await api.zapiszSmartImportEvent(f.scan,selectionEvent)).total,7);
+ assert.deepEqual(await read(mainRef),{...f.main,czlonkowie:f.main.czlonkowie.map(c=>c.id===2?{...c,kragEvent:2}:c)});
 });
