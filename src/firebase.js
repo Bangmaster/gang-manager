@@ -695,7 +695,7 @@ export async function zapiszRozpiskeV4(request,kto) {
 export function subscribeGangData(callback,onUnavailable) {
   const receive=snap=>{
     if (snap.exists()) zapamietajRewizje("gang", snap.data());
-    if (snap.exists()) callback(snap.data(),{ready:!snap.metadata.fromCache&&!snap.metadata.hasPendingWrites});
+    if (snap.exists()) callback(snap.data(),{ready:!snap.metadata.fromCache&&!snap.metadata.hasPendingWrites,fromCache:snap.metadata.fromCache});
     else if(onUnavailable)onUnavailable();
   };
   const error=err=>{console.error("Błąd subskrypcji:",err);if(onUnavailable)onUnavailable();};
@@ -1059,7 +1059,7 @@ const odczytSezonow = snap => {
 };
 export function subscribeSezonyGangow(callback, onError) {
   return onSnapshot(SEZONY_GANGOW_DOC, {includeMetadataChanges:true}, snap => {
-    try { callback(odczytSezonow(snap)); } catch(e) { onError?.(e); }
+    try { callback(odczytSezonow(snap),{ready:snap.exists()&&!snap.metadata.fromCache&&!snap.metadata.hasPendingWrites,fromCache:snap.metadata.fromCache}); } catch(e) { onError?.(e); }
   }, onError);
 }
 export function subscribePorownanieSezon(id, archiwalny, callback, onError) {

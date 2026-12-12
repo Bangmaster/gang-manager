@@ -40,6 +40,12 @@ test('EVENT V4 live preview: readiness, filters, names, stale epoch, no write UI
   await click('Reset EVENT');assert.equal(await generate.count(),0);await click('Stara epoka');assert.equal(await generate.count(),0);
   await click('Potwierdź EVENT');await run();
   assert.equal(await page.getByRole('button',{name:/Opublikuj|Potwierdzam|Zapisz/}).count(),0);
+  await click('Gotowość historii');
+  await page.getByText('Zaangażowanie (0/8 potwierdzonych)',{exact:true}).click();
+  await page.getByRole('checkbox',{name:'TEST 2',exact:true}).check();
+  await click('Potwierdzam ciągłość (1)');await page.getByText(/Uwzględnione zapisy WALK: 2\./).waitFor();await run();
+  await click('Nowa walka');await page.getByText(/Uwzględnione zapisy WALK: 3\./).waitFor();assert.equal(await result.count(),0);await run();
+  await click('Gotowość historii');assert.equal(await result.count(),0);await page.getByText(/Zaangażowanie neutralne/).waitFor();
   assert.deepEqual(errors,[]);assert.deepEqual(external,[]);await page.close();
  }
  }finally{if(browser)await browser.close();await new Promise(r=>server.close(r))}

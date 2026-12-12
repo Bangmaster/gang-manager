@@ -41,7 +41,13 @@ test('single-file EVENT backup tester works on file URL offline, no network or p
   const blocked=await page.evaluate(()=>new Promise(resolve=>{const t=setTimeout(()=>resolve(false),1500);document.addEventListener('securitypolicyviolation',e=>{if(e.effectiveDirective==='connect-src'){clearTimeout(t);resolve(true)}},{once:true});fetch('https://example.invalid/offline-probe').catch(()=>{});}));
   assert.equal(blocked,true,'CSP connect-src');
   await load({...backup,event:{...backup.event,eventEpoch:'legacy'}});await page.getByRole('alert').waitFor();assert.equal(await result.count(),0);assert.equal(await generate.count(),0);
-  await load(backup);await run();await page.getByRole('button',{name:'Wyczyść dane'}).click();assert.equal(await result.count(),0);assert.equal(await generate.count(),0);assert.equal(await input.inputValue(),'');
+  await load(backup);await run();
+  await page.getByText('Zaangażowanie (0/8 potwierdzonych)',{exact:true}).click();
+  await page.getByLabel('Początek sezonu (czas lokalny)',{exact:true}).fill('2026-12-01T00:00');
+  await page.getByRole('checkbox',{name:'TEST 2',exact:true}).check();await page.getByRole('button',{name:'Potwierdzam ciągłość (1)',exact:true}).click();
+  await page.getByText(/Uwzględnione zapisy WALK: 2\./).waitFor();assert.equal(await result.count(),0);await run();
+  await page.getByRole('button',{name:'Cofnij TEST 2',exact:true}).click();await page.getByText(/Zaangażowanie neutralne/).waitFor();assert.equal(await result.count(),0);
+  await page.getByRole('button',{name:'Wyczyść dane'}).click();assert.equal(await result.count(),0);assert.equal(await generate.count(),0);assert.equal(await input.inputValue(),'');
   await page.reload();assert.equal(await generate.count(),0);
   assert.deepEqual(errors,[]);assert.deepEqual(network,[]);console.log('EVENT V4 offline file PASS: '+width+'px');await context.close();
  }}finally{await browser.close()}

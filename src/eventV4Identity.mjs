@@ -48,7 +48,7 @@ export function reviewEventIdentity({members,walki,seasonStart,now,ready=false,m
    const exact=w.gracze.find(g=>g?.nazwa===p.name);
    if(!exact)continue;
    // Check the whole unfiltered historical roster, including unapproved aliases.
-   if(w.counts.get(canonical(p.name))!==1||exact.konfliktOdczytu||exact.sugestiaNicku){issues.add('AMBIGUOUS_BATTLE_ROW');continue;}
+   if(w.counts.get(canonical(p.name))!==1||exact.konfliktOdczytu||exact.sugestiaNicku||(exact.memberId!=null&&id(exact.memberId)!==p.id)){issues.add('AMBIGUOUS_BATTLE_ROW');continue;}
    const attendance=exact.bylNaWalce===true||exact.bylNaWalce===false?exact.bylNaWalce:null;
    const level=exact.poziomAktNiepewny!==true&&Number.isSafeInteger(exact.poziomAkt)&&exact.poziomAkt>0?exact.poziomAkt:null;
    observations.push({battleId:w.k,at:w.at,nickname:p.name,attendance,level});

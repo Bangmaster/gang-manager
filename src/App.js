@@ -5,6 +5,7 @@ import {useAttendanceQueue,AttendanceStatus} from "./walkiAttendanceUI";
 import { createPortal } from "react-dom";
 import TradeV4Live from "./TradeV4Live";
 import EventV4Live from "./EventV4Live";
+import {reconcileContinuity} from "./eventV4Continuity.mjs";
 import HistoryExport from "./HistoryExport";
 import {validCircle,rewardFields,unknownReward,unknownRewards,seasonReward} from "./circleRewards.mjs";
 import {CircleSelect,ExtraRewardFields} from "./CircleControls";
@@ -644,6 +645,24 @@ function App() {
   const [historiaWymian, setHistoriaWymian] = useState([]);
   const [intelHistoryReady,setIntelHistoryReady]=useState(false);
   const [intelGangReady,setIntelGangReady]=useState(false);
+  const [eventApprovals,setEventApprovals]=useState([]);
+  const [eventSeason,setEventSeason]=useState(null);
+  const [eventReviewStarted,setEventReviewStarted]=useState(false);
+  const [eventSignalAt,setEventSignalAt]=useState(()=>Date.now());
+  const eventReviewOpen=(zalogowany?.rola==='admin'||zalogowany?.rola==='zastepca')&&zakładka==='wynikV4'&&typWymiany==='event';
+  const eventReviewSession=eventReviewStarted&&(zalogowany?.rola==='admin'||zalogowany?.rola==='zastepca');
+  useEffect(()=>{if(eventReviewOpen)setEventReviewStarted(true);},[eventReviewOpen]);
+  useEffect(()=>{
+    if(!eventReviewSession){setEventSeason(null);return;}
+    let active=true;
+    const unsub=subscribeSezonyGangow((s,meta)=>{if(!active)return;const start=typeof s.rozpoczeto==='number'?s.rozpoczeto:typeof s.rozpoczeto==='string'?Date.parse(s.rozpoczeto):NaN;
+      if(meta?.ready!==true){setEventSeason(null);if(meta?.fromCache===true)setEventApprovals([]);return;}
+      setEventSeason({seasonId:s.aktywny,seasonStart:start});setEventSignalAt(Date.now());
+      setEventApprovals(old=>old.filter(a=>a.seasonId===s.aktywny&&a.seasonStart===start));
+    },()=>{if(active){setEventSeason(null);setEventApprovals([]);}});
+    return ()=>{active=false;unsub();};
+  },[eventReviewSession]);
+  useEffect(()=>{if(!eventReviewOpen)return;setEventSignalAt(Date.now());const tick=setInterval(()=>setEventSignalAt(Date.now()),60000);return ()=>clearInterval(tick);},[eventReviewOpen]);
   const [playerProfile,setPlayerProfile]=useState(null);
 
   // === DANE EVENTOWE ===
@@ -810,6 +829,9 @@ function App() {
       let daneTimer = null;
       unsub = subscribeGangData((d,meta) => {
         setIntelGangReady(false);
+        // Observe every raw roster snapshot, even those coalesced by the display debounce.
+        setEventApprovals(old=>{if(!old.length)return old;const next=meta?.fromCache===true?[]:reconcileContinuity(old,d.czlonkowie);return next.length===old.length?old:next;});
+        setEventSignalAt(Date.now());
         const intelReady=meta?.ready===true&&Array.isArray(d.czlonkowie)&&Array.isArray(d.walki);
         pendingDane = {
           talie: uzupelnijTalie(d.talie) || DOMYSLNE_DANE.talie,
@@ -825,7 +847,7 @@ function App() {
           if (pendingDane) {const next=pendingDane;startTransition(() => {setDane(next);setIntelGangReady(intelReady);});}
           pendingDane = null;
         }, 300);
-      },()=>{if(daneTimer)clearTimeout(daneTimer);pendingDane=null;setIntelGangReady(false);});
+      },()=>{if(daneTimer)clearTimeout(daneTimer);pendingDane=null;setIntelGangReady(false);setEventApprovals([]);});
     })();
     return () => { if (unsub) unsub(); };
   }, []);
@@ -958,7 +980,7 @@ function App() {
   // eslint-disable-next-line react-hooks/exhaustive-deps
   }, [dane?.aktywnaWymiana]);
 
-  const loginToApp=user=>{setCommandEntry(null);setPlayerProfile(null);setZakładka(commandStartTab(user,dane?.aktywnaWymiana));setZalogowany(user);};
+  const loginToApp=user=>{setEventApprovals([]);setEventReviewStarted(false);setCommandEntry(null);setPlayerProfile(null);setZakładka(commandStartTab(user,dane?.aktywnaWymiana));setZalogowany(user);};
   if (!zalogowany) return <LoginScreen onLogin={loginToApp} czlonkowie={dane?.czlonkowie||[]}/>;  
   if (!dane) return <LoadingScreen/>;
 
@@ -1127,7 +1149,7 @@ function App() {
             borderRadius:6,color:zakładka==="wyglad"?motyw.accent:"var(--muted)",
             fontSize:16,cursor:"pointer",lineHeight:1,
           }}>⚙️</button>
-          <FamilySessionActions isAdmin={isAdmin} onBackup={openBackup} onLogout={()=>{if(attendanceQueue.isBusy()){alert("Zakończ zapis lub rozwiąż błąd obecności przed wylogowaniem.");return;}setZalogowany(null);}}/>
+          <FamilySessionActions isAdmin={isAdmin} onBackup={openBackup} onLogout={()=>{if(attendanceQueue.isBusy()){alert("Zakończ zapis lub rozwiąż błąd obecności przed wylogowaniem.");return;}setEventApprovals([]);setEventReviewStarted(false);setZalogowany(null);}}/>
         </div>
       </div>
 
@@ -1236,7 +1258,7 @@ function App() {
           historiaWymian={historiaWymian}
           paczkiDiament={paczkiDiament} setPaczkiDiament={setPaczkiDiament}
         />}
-        {zakładka==="wynikV4"&&isAdmin&&(typWymiany==="event"?<EventV4Live gangData={dane} eventData={daneEvent} gangReady={intelGangReady} eventReady={eventReady}/>:<TradeV4Live data={dane} talie={talieSorted} typWymiany={typWymiany} login={zalogowany.login} onPublished={()=>setZakładka("aktywna")}/>)}
+        {zakładka==="wynikV4"&&isAdmin&&(typWymiany==="event"?<EventV4Live gangData={dane} eventData={daneEvent} gangReady={intelGangReady} eventReady={eventReady} historySource={eventSeason?{...eventSeason,now:eventSignalAt,walki:dane.walki,ready:intelGangReady}:null} approvals={eventApprovals} onApprovals={setEventApprovals}/>:<TradeV4Live data={dane} talie={talieSorted} typWymiany={typWymiany} login={zalogowany.login} onPublished={()=>setZakładka("aktywna")}/>)}
         {zakładka==="edycja"&&isAdmin&&<EdycjaTalii
           talie={dane.talie} zapisz={(noweTalie)=>zapiszStrukture("talie",noweTalie)}
           talieEvent={daneEvent?.talieEvent||[]} eventEpoch={epokaEventu(daneEvent)}

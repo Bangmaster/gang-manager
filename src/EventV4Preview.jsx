@@ -15,7 +15,8 @@ function Result({data,prepared,live=false,workerFactory=makeWorker}){
  const cancel=()=>{invalidate();setResult(null);setStatus('cancelled');};
  const s=result?.score;
  return <>
-  <p>{live?'Zaangażowanie neutralne (0,5) — brak zweryfikowanej historii członkostwa. Wkład bojowy neutralny.':<>Zaangażowanie: {prepared.verifiedMembers} / {data.members.length} zweryfikowanych tożsamości w symulacji. Wkład bojowy neutralny.</>}</p>
+  <p>{live?(prepared.verifiedMembers>0?<>Zaangażowanie: {prepared.verifiedMembers} / {data.members.length} potwierdzonych okresów członkostwa. Wkład bojowy neutralny.</>:'Zaangażowanie neutralne (0,5) — brak zweryfikowanej historii członkostwa. Wkład bojowy neutralny.'):<>Zaangażowanie: {prepared.verifiedMembers} / {data.members.length} zweryfikowanych tożsamości w symulacji. Wkład bojowy neutralny.</>}</p>
+  {live&&prepared.verifiedMembers>0&&<details className="ev4-review-panel"><summary>Indeks zaangażowania</summary><p>Wartość 0,5 może oznaczać brak wystarczających danych lub wynik neutralny; to nie kara.</p>{data.members.map(p=><div className="ev4-row" key={p.id}>{p.nazwa} · {Number(prepared.input.engagement[String(p.id)]).toLocaleString('pl-PL',{minimumFractionDigits:2,maximumFractionDigits:3})} {prepared.signal.approvedIds.includes(String(p.id))?'(okres potwierdzony)':'(neutralny)'}</div>)}</details>}
   <div className="ev4-actions"><button onClick={start} disabled={status==='running'}>Generuj podgląd</button>{status==='running'&&<button onClick={cancel}>Anuluj</button>}</div>
   <p role="status" aria-live="polite">{{idle:'Gotowy do obliczeń',running:'Obliczam w workerze…',done:'Podgląd gotowy',cancelled:'Anulowano',timeout:'Limit czasu',error:'Błąd obliczeń'}[status]}</p>
   {error&&<p role="alert">{error}</p>}
@@ -35,7 +36,7 @@ export default function EventV4Preview({data,live=false,source='live',workerFact
  return <section className="ev4-preview"><h2>🃏 FAMILY EVENT V4</h2><p className="ev4-gold">PRIORITY ENGINE • {live?(source==='backup'?'OFFLINE BACKUP':'LIVE PREVIEW'):'LAB'}</p><p>{live?(source==='backup'?'Podgląd lokalnego backupu — nie jest bieżącym stanem Firebase.':'Podgląd rzeczywistych danych — bez publikacji i zapisu.'):'Symulacja. Brak publikacji i zapisu do Firebase.'} Priorytety nie oznaczają AMMO.</p>
  <p>Limit: 3 karty na odbiorcę, 4 wyłącznie przy domknięciu całego kręgu czterema kartami.</p>
  <label className="ev4-switch"><input type="checkbox" checked={lastRound} onChange={e=>setLastRound(e.target.checked)}/> Ostatnia wymiana eventu</label><p>{lastRound?'FINAŁ — bez premii za przygotowanie talii.':'STANDARD — uwzględnia przygotowanie następnych talii.'}</p>
- {error?<p role="alert">{error}</p>:<Result key={JSON.stringify([prepared.input,data.members.map(p=>[p.id,p.nazwa]),data.sourceRevision??null])} data={data} prepared={prepared} live={live} workerFactory={workerFactory}/>}
+ {error?<p role="alert">{error}</p>:<Result key={JSON.stringify([prepared.input,data.members.map(p=>[p.id,p.nazwa]),data.sourceRevision??null,prepared.signal.approvedIds,prepared.signal.acceptedIdentityRows,prepared.signal.identityIssues,prepared.signal.identityEvidenceRevision])} data={data} prepared={prepared} live={live} workerFactory={workerFactory}/>}
  </section>;
 }
 export function EventV4Demo(){
