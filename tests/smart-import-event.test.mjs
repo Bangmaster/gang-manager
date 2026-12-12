@@ -1,6 +1,6 @@
 import {test} from "node:test";
 import assert from "node:assert/strict";
-import {planEventImport,selectEventImport} from "../src/smartImportEvent.mjs";
+import {planEventImport,selectEventImport,eventImportEpoch} from "../src/smartImportEvent.mjs";
 import {validateSmartImport} from "../src/smartImport.mjs";
 const now=Date.parse("2026-12-12T12:00:00Z");
 import {eventImportFixture} from "./smart-import-event-fixture.mjs";
@@ -26,3 +26,26 @@ for(const [name,mutate] of [
  ["manual without evidence",f=>f.scan.gracze[0].album_przed.tryb="recznie"],["false flag",f=>f.event.posiadaneEvent.bad=false]
 ])test("reject "+name,()=>{const f=fixture();mutate(f);assert.throws(()=>plan(f));});
 test("selection cannot include foreign member or confirm unrelated card",()=>{const f=fixture(),p=plan(f);assert.throws(()=>selectEventImport(p,{ids:["3"],confirmedLosses:[]}));assert.throws(()=>selectEventImport(p,{ids:["1"],confirmedLosses:[f.key3]}));});
+
+test("restore generation binds unchanged event and rejects every old catalogue",()=>{
+ const f=fixture(),epoch=f.event.eventEpoch;
+ f.main.eventImportRestoreRevision="abcdefghijklmnopqrst";
+ assert.throws(()=>plan(f),/przywrócono backup/);
+ const token=eventImportEpoch(f.main,f.event);assert.notEqual(token,epoch);assert.equal(f.event.eventEpoch,epoch);
+ f.scan.eventEpoch=token;f.scan.katalog_przed.eventEpoch=token;assert.equal(plan(f).length,2);
+ f.main.eventImportRestoreRevision="ABCDEFGHIJKLMNOPQRST";assert.throws(()=>plan(f),/przywrócono backup/);
+});
+test("malformed restore generation fails closed without changing ordinary data",()=>{
+ const f=fixture();for(const bad of [null,"",1,"short","abcdefghijklmnopqrs!"]){f.main.eventImportRestoreRevision=bad;assert.equal(eventImportEpoch(f.main,f.event),null);assert.throws(()=>plan(f));}
+});
+test("legacy actual epoch remains supported and restore binds legacy imports",()=>{
+ const f=fixture();delete f.event.eventEpoch;assert.equal(eventImportEpoch(f.main,f.event),"legacy");
+ f.main.eventImportRestoreRevision="abcdefghijklmnopqrst";const token=eventImportEpoch(f.main,f.event);
+ f.scan.eventEpoch=f.scan.katalog_przed.eventEpoch=token;assert.equal(plan(f).length,2);assert.equal("eventEpoch" in f.event,false);
+});
+test("ordinary catalogue export token remains stable until a restore or event reset",()=>{
+ const f=fixture();assert.equal(eventImportEpoch(f.main,f.event),f.event.eventEpoch);
+ f.main.eventImportRestoreRevision="abcdefghijklmnopqrst";const token=eventImportEpoch(f.main,f.event);
+ f.main.posiadane={other:true};assert.equal(eventImportEpoch(f.main,f.event),token);
+ f.event.eventEpoch="epoch-new";assert.notEqual(eventImportEpoch(f.main,f.event),token);
+});

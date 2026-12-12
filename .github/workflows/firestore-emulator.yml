@@ -1,7 +1,7 @@
 name: Firestore integration (emulator only)
 on:
   push:
-    branches: ['fix/backup-scanner-safety','fix/scanner-run-import','fix/exchange-confirmation-audit','fix/confirmation-idempotency','fix/walki-2-quality','fix/walki-2-1','fix/walki-2-2-update-guard','fix/version-build-id','fix/walki-2-3-ui','feature/walki-2-4-gang-edition','feature/walki-2-5-war-room','feature/gangi-2-season-edition','fix/reset-rewards-k1-k5','feature/talie-smart-season-import','feature/event-2-smart-import','feature/gangi-2-1-mobile-stats','feature/event-2-gangi-2-1','feature/gangi-2-2-event-refresh','feature/gangi-2-4-smart-matching','feature/dane-2-game-mirror','fix/game-mirror-dup-contrast','fix/gangi-2-4-1-css','fix/gangi-2-4-2-ocr','fix/gangi-2-4-3-ocr-classic','fix/gangi-2-4-4-first-roster','feature/family-performance-1-0','fix/walki-2-5-1-stability','fix/walki-2-5-2-attendance','feature/gangi-3-0-hybrid-matching','feature/trade-v4-preview','feature/smart-import-1.0','feature/trade-v4-1-2','feature/unlimited-circles','feature/event-unlimited-circles','feature/time-machine-export','feature/clean-interface-1-0','fix/game-mirror-missing-contrast','fix/walki-performance-1-1','fix/walki-smart-attendance-1-2','feature/war-report-2-0','fix/backup-gangi-json','feature/player-profile-1-0','feature/intelligence-1-0','feature/command-center-1-0','feature/gangi-3-1-dual-edition','feature/event-v4-priority-engine','feature/smart-import-event','test/event-v4-smart-import-integration','main']
+    branches: ['fix/backup-scanner-safety','fix/scanner-run-import','fix/exchange-confirmation-audit','fix/confirmation-idempotency','fix/walki-2-quality','fix/walki-2-1','fix/walki-2-2-update-guard','fix/version-build-id','fix/walki-2-3-ui','feature/walki-2-4-gang-edition','feature/walki-2-5-war-room','feature/gangi-2-season-edition','fix/reset-rewards-k1-k5','feature/talie-smart-season-import','feature/event-2-smart-import','feature/gangi-2-1-mobile-stats','feature/event-2-gangi-2-1','feature/gangi-2-2-event-refresh','feature/gangi-2-4-smart-matching','feature/dane-2-game-mirror','fix/game-mirror-dup-contrast','fix/gangi-2-4-1-css','fix/gangi-2-4-2-ocr','fix/gangi-2-4-3-ocr-classic','fix/gangi-2-4-4-first-roster','feature/family-performance-1-0','fix/walki-2-5-1-stability','fix/walki-2-5-2-attendance','feature/gangi-3-0-hybrid-matching','feature/trade-v4-preview','feature/smart-import-1.0','feature/trade-v4-1-2','feature/unlimited-circles','feature/event-unlimited-circles','feature/time-machine-export','feature/clean-interface-1-0','fix/game-mirror-missing-contrast','fix/walki-performance-1-1','fix/walki-smart-attendance-1-2','feature/war-report-2-0','fix/backup-gangi-json','feature/player-profile-1-0','feature/intelligence-1-0','feature/command-center-1-0','feature/gangi-3-1-dual-edition','feature/event-v4-priority-engine','feature/smart-import-event','test/event-v4-smart-import-integration','fix/event-v4-release-hardening','main']
     paths: ['src/**','api/**','public/static/walki-2-4/**','public/static/game-mirror/**','scripts/**','package.json','vercel.json','tests/**','.github/workflows/firestore-emulator.yml']
   workflow_dispatch:
 permissions:
@@ -98,13 +98,13 @@ jobs:
           if-no-files-found: error
 
       - name: Build standalone EVENT V4 static lab
-        if: success() && (github.ref_name == 'feature/event-v4-priority-engine' || github.ref_name == 'test/event-v4-smart-import-integration')
+        if: success() && (github.ref_name == 'feature/event-v4-priority-engine' || github.ref_name == 'test/event-v4-smart-import-integration' || github.ref_name == 'fix/event-v4-release-hardening')
         run: node scripts/build-event-v4-lab.cjs
       - name: Test standalone EVENT V4 static lab
-        if: success() && (github.ref_name == 'feature/event-v4-priority-engine' || github.ref_name == 'test/event-v4-smart-import-integration')
+        if: success() && (github.ref_name == 'feature/event-v4-priority-engine' || github.ref_name == 'test/event-v4-smart-import-integration' || github.ref_name == 'fix/event-v4-release-hardening')
         run: node --test tests/event-v4-lab-browser.test.mjs
       - name: Save EVENT V4 static lab and screenshots
-        if: success() && (github.ref_name == 'feature/event-v4-priority-engine' || github.ref_name == 'test/event-v4-smart-import-integration')
+        if: success() && (github.ref_name == 'feature/event-v4-priority-engine' || github.ref_name == 'test/event-v4-smart-import-integration' || github.ref_name == 'fix/event-v4-release-hardening')
         uses: actions/upload-artifact@v4
         with:
           name: event-v4-static-lab
@@ -115,13 +115,13 @@ jobs:
           if-no-files-found: error
 
       - name: Build EVENT V4 offline backup tester
-        if: success() && (github.ref_name == 'feature/event-v4-priority-engine' || github.ref_name == 'test/event-v4-smart-import-integration')
+        if: success() && (github.ref_name == 'feature/event-v4-priority-engine' || github.ref_name == 'test/event-v4-smart-import-integration' || github.ref_name == 'fix/event-v4-release-hardening')
         run: node scripts/build-event-v4-offline.cjs
       - name: Test EVENT V4 offline backup tester
-        if: success() && (github.ref_name == 'feature/event-v4-priority-engine' || github.ref_name == 'test/event-v4-smart-import-integration')
+        if: success() && (github.ref_name == 'feature/event-v4-priority-engine' || github.ref_name == 'test/event-v4-smart-import-integration' || github.ref_name == 'fix/event-v4-release-hardening')
         run: node --test tests/event-v4-offline-browser.test.mjs
       - name: Save EVENT V4 offline backup tester
-        if: success() && (github.ref_name == 'feature/event-v4-priority-engine' || github.ref_name == 'test/event-v4-smart-import-integration')
+        if: success() && (github.ref_name == 'feature/event-v4-priority-engine' || github.ref_name == 'test/event-v4-smart-import-integration' || github.ref_name == 'fix/event-v4-release-hardening')
         uses: actions/upload-artifact@v4
         with:
           name: event-v4-offline-backup
@@ -130,13 +130,13 @@ jobs:
           if-no-files-found: error
 
       - name: Build integrated acceptance tester (synthetic only)
-        if: success() && github.ref_name == 'test/event-v4-smart-import-integration'
+        if: success() && (github.ref_name == 'test/event-v4-smart-import-integration' || github.ref_name == 'fix/event-v4-release-hardening')
         run: node scripts/build-event-v4-smart-import-acceptance.cjs
       - name: Test integrated offline acceptance
-        if: success() && github.ref_name == 'test/event-v4-smart-import-integration'
+        if: success() && (github.ref_name == 'test/event-v4-smart-import-integration' || github.ref_name == 'fix/event-v4-release-hardening')
         run: node --test tests/event-v4-smart-import-acceptance-browser.test.mjs
       - name: Save integrated acceptance tester
-        if: success() && github.ref_name == 'test/event-v4-smart-import-integration'
+        if: success() && (github.ref_name == 'test/event-v4-smart-import-integration' || github.ref_name == 'fix/event-v4-release-hardening')
         uses: actions/upload-artifact@v4
         with:
           name: family-event-v4-smart-import-acceptance

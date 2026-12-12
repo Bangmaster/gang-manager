@@ -10,7 +10,17 @@ const same=(a,b)=>JSON.stringify(a)===JSON.stringify(b);
 const need=(ok,msg)=>{if(!ok)throw new Error("SMART IMPORT EVENT: "+msg);};
 const time=x=>typeof x==="string"&&/(?:Z|[+-]\d\d:\d\d)$/.test(x)?Date.parse(x):NaN;
 const flag=(o,k)=>own(o,k)&&o[k]===true;
-const epoch=e=>own(e,"eventEpoch")?e.eventEpoch:"legacy";
+// The scanner treats its epoch as opaque. Bind it to the last restore without
+// changing the actual event identity used by EVENT V4 and history.
+export function eventImportEpoch(main,event){
+ if(!record(main)||!record(event))return null;
+ const epoch=own(event,"eventEpoch")?event.eventEpoch:"legacy";
+ if(!str(epoch))return null;
+ if(!own(main,"eventImportRestoreRevision"))return epoch;
+ const revision=main.eventImportRestoreRevision;
+ if(typeof revision!=="string"||! /^[A-Za-z0-9]{20}$/.test(revision))return null;
+ return JSON.stringify(["family-event-restore-v1",epoch,revision]);
+}
 const validFlags=x=>record(x)&&Object.values(x).every(v=>v===true);
 const sorted=x=>[...x].sort();
 function roster(rows,baseline=false){
@@ -67,7 +77,7 @@ export function planEventImport(scan,main,event,now=Date.now()){
  need(record(main)&&record(event),"Brak wiarygodnych danych eventu.");
  need(!eventImportBlocked(main.aktywnaWymiana),"Najpierw zakończ aktywną wymianę eventową.");
  const b=scan.katalog_przed;
- need(record(b)&&b.eventImportVersion===1&&str(b.eventEpoch)&&b.eventEpoch===scan.eventEpoch&&str(epoch(event))&&b.eventEpoch===epoch(event),"Event zmienił się od pobrania katalogu.");
+ need(record(b)&&b.eventImportVersion===1&&str(b.eventEpoch)&&b.eventEpoch===scan.eventEpoch&&b.eventEpoch===eventImportEpoch(main,event),"Event zmienił się od pobrania katalogu lub przywrócono backup. Pobierz świeży katalog.");
  const ct=time(b.data),st=time(scan.data_start),end=time(scan.data);
  need([ct,st,end,now].every(Number.isFinite)&&ct<=st&&st<=end&&end<=now&&now-ct<=AGE,"Nieaktualny katalog lub czas raportu.");
  const br=roster(b.czlonkowie,true),cr=roster(main.czlonkowie);

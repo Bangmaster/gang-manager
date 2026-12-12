@@ -1,5 +1,6 @@
 import React, { useState, useEffect, useRef, useMemo, startTransition } from "react";
 import {validateSmartImport} from "./smartImport.mjs";
+import {eventImportEpoch} from "./smartImportEvent.mjs";
 import SmartImportEventPanel from "./SmartImportEventPanel";
 import {useAttendanceQueue,AttendanceStatus} from "./walkiAttendanceUI";
 
@@ -815,6 +816,7 @@ function App() {
           setDane({
             talie: uzupelnijTalie(start.talie) || DOMYSLNE_DANE.talie,
             czlonkowie: start.czlonkowie || DOMYSLNE_DANE.czlonkowie,
+            ...(Object.prototype.hasOwnProperty.call(start,"eventImportRestoreRevision")?{eventImportRestoreRevision:start.eventImportRestoreRevision}:{}),
             posiadane: start.posiadane || {},
             duplikaty: start.duplikaty || {},
             walki: start.walki || [],
@@ -838,6 +840,7 @@ function App() {
           talie: uzupelnijTalie(d.talie) || DOMYSLNE_DANE.talie,
           czlonkowie: d.czlonkowie || DOMYSLNE_DANE.czlonkowie,
           eventMembershipV1: d.eventMembershipV1??null,
+          ...(Object.prototype.hasOwnProperty.call(d,"eventImportRestoreRevision")?{eventImportRestoreRevision:d.eventImportRestoreRevision}:{}),
           posiadane: d.posiadane || {},
           duplikaty: d.duplikaty || {},
           walki: d.walki || [],
@@ -4663,7 +4666,7 @@ function AutoBackupPanel() {
           {ladowanie&&<div style={{fontSize:11,color:"#555"}}>⏳ Ładowanie...</div>}
           {!ladowanie&&backupy.length===0&&(
             <div style={{fontSize:11,color:"#555"}}>
-              Brak auto-backupów. Tworzone są automatycznie po każdej publikacji wymiany i potwierdzeniu.
+              Brak auto-backupów. Dotychczasowe wymiany: publikacja i potwierdzenie. EVENT V4: przed publikacją i po zamknięciu.
             </div>
           )}
           {!ladowanie&&<HistoryExport backups={backupy}/>}
@@ -4708,7 +4711,7 @@ function ImportSkanu({dane, daneEvent}) {
       talieEvent: (daneEvent?.talieEvent || []).map(mapuj),
       posiadane: dane.posiadane || {}, duplikaty: dane.duplikaty || {},
       posiadaneEvent: daneEvent?.posiadaneEvent || {}, duplikatyEvent: daneEvent?.duplikatyEvent || {},
-      ...(daneEvent && typeof daneEvent === "object" ? {eventEpoch:epokaEventu(daneEvent),eventImportVersion:1} : {}),
+      ...(daneEvent && typeof daneEvent === "object" ? {eventEpoch:eventImportEpoch(dane,daneEvent),eventImportVersion:1} : {}),
     };
     const blob = new Blob([JSON.stringify(k)], {type: "application/json"});
     const url = URL.createObjectURL(blob);

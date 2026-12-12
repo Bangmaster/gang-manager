@@ -413,6 +413,12 @@ export async function zapiszAutoBackup(powod = "auto") {
     console.error("Błąd auto-backupu:", e);
     return false;
   }
+  await cleanupAutoBackups();
+  return true;
+}
+
+// Retain the existing bounded ordinary snapshot pool, including round backups.
+async function cleanupAutoBackups(){
   // Zachowaj kopie sprzed importu i przywracania; zwykłe kopie usuwaj parami.
   try {
     const q = query(collection(db, BACKUP_COL), orderBy("timestamp", "desc"));
@@ -425,6 +431,9 @@ export async function zapiszAutoBackup(powod = "auto") {
         batch.delete(old.ref);
         const eventId = old.get("eventBackupId");
         if (eventId) batch.delete(doc(db, BACKUP_COL, eventId));
+        for(const [key,id] of Object.entries(old.get("extraBackupIds")||{})){
+          if(["historia","kalendarz","taktyka","chat"].includes(key)&&id===old.id+"_"+key)batch.delete(doc(db,BACKUP_COL,id));
+        }
       }
       await batch.commit();
     };
@@ -439,7 +448,14 @@ export async function zapiszAutoBackup(powod = "auto") {
       }
     }
   } catch (e) { console.warn("Nie udało się usunąć starych kopii:", e); }
-  return true;
+}
+
+// All writes belong to the same transaction as the publication/close.
+function stageEventRoundBackup(tx,ref,timestamp,powod,main,event,history){
+  const eventRef=doc(db,BACKUP_COL,ref.id+"_event"),historyRef=doc(db,BACKUP_COL,ref.id+"_historia");
+  tx.set(ref,{timestamp,powod,data:new Date(timestamp).toLocaleString("pl-PL"),main,eventBackupId:event?eventRef.id:null,extraBackupIds:{historia:historyRef.id}});
+  if(event)tx.set(eventRef,{timestamp,kind:"event",event});
+  tx.set(historyRef,{timestamp,kind:"event",section:history});
 }
 
 // Pobierz listę backupów
@@ -475,7 +491,8 @@ export async function przywrocAutoBackup(backupId) {
     if (!main) throw new Error("Brak głównych danych w kopii.");
     const batch = restoreWrites(main.aktywnaWymiana);
     guardEventRestore((await getDocFromServer(GANG_DOC)).data()?.aktywnaWymiana,main.aktywnaWymiana);
-    batch.set(GANG_DOC, restoredMembership(main,membershipRevision()));
+    const revision=membershipRevision();
+    batch.set(GANG_DOC, {...restoredMembership(main,revision),eventImportRestoreRevision:revision});
     if (eventBackupId) {
       const eventSnap = await getDocFromServer(doc(db, BACKUP_COL, eventBackupId));
       if (!eventSnap.exists() || !eventSnap.data().event) throw new Error("Brak powiązanej kopii eventu.");
@@ -742,16 +759,19 @@ export async function zapiszRozpiskeEventV4(request,kto){
   try{fresh=await Promise.all([GANG_DOC,EVENT_DOC,SEZONY_GANGOW_DOC].map(ref=>getDocFromServer(ref)));}
   catch(e){throw Error("Brak potwierdzonego połączenia z serwerem.",{cause:e});}
   if(fresh.some(s=>!s.exists()||s.metadata.fromCache!==false||s.metadata.hasPendingWrites!==false))throw Error("Brak aktualnych potwierdzonych danych.");
-  const logId=auditId(),noweId=auditId();
-  return runTransaction(db,async tx=>{
-    const [main,event,index]=await Promise.all([tx.get(GANG_DOC),tx.get(EVENT_DOC),tx.get(SEZONY_GANGOW_DOC)]);
+  const logId=auditId(),noweId=auditId(),backupRef=doc(collection(db,BACKUP_COL)),timestamp=Date.now();
+  const result=await runTransaction(db,async tx=>{
+    const [main,event,index,history]=await Promise.all([tx.get(GANG_DOC),tx.get(EVENT_DOC),tx.get(SEZONY_GANGOW_DOC),tx.get(HISTORIA_DOC)]);
     if(!main.exists()||!event.exists()||!index.exists())throw Error("Brak danych gangu, eventu lub sezonu.");
     const s=odczytSezonow(index),seasonStart=typeof s.rozpoczeto==="number"?s.rozpoczeto:typeof s.rozpoczeto==="string"?Date.parse(s.rozpoczeto):NaN;
     const payload=planEventPublication({main:main.data(),event:event.data(),season:{seasonId:s.aktywny,seasonStart},request,now:Date.now(),ready:true});
     const next={...payload,idRozpiski:noweId,wersjaRozpiski:0,potwierdzone:{},potwierdzoneTs:{},logiPotwierdzen:{[logId]:auditEntry("publikacja",kto,"")}};
+    stageEventRoundBackup(tx,backupRef,timestamp,"przed_publikacja_event_v4",main.data(),event.data(),history.exists()?history.data():{historia:"[]"});
     tx.update(GANG_DOC,"aktywnaWymiana",next);
     return true;
   });
+  await cleanupAutoBackups();
+  return result;
 }
 
 // Dedicated lifecycle; staged until the new active-exchange UI is integrated.
@@ -763,8 +783,8 @@ export async function zmienRozpiskeEventV4(request,actor){
   try{fresh=await Promise.all(refs.map(ref=>getDocFromServer(ref)));}
   catch(e){throw Error("Brak potwierdzonego połączenia z serwerem.",{cause:e});}
   if(fresh.some(s=>!s.exists()||s.metadata.fromCache!==false||s.metadata.hasPendingWrites!==false))throw Error("Brak aktualnych potwierdzonych danych.");
-  const logId=auditId();
-  return runTransaction(db,async tx=>{
+  const logId=auditId(),backupRef=closing?doc(collection(db,BACKUP_COL)):null,timestamp=Date.now();
+  const result=await runTransaction(db,async tx=>{
     const snaps=await Promise.all(refs.map(ref=>tx.get(ref)));
     if(snaps.some(s=>!s.exists()))throw Error("Brak danych serwera.");
     const main=snaps[0].data(),event=snaps[1]?.data();
@@ -773,10 +793,12 @@ export async function zmienRozpiskeEventV4(request,actor){
     const w=main.aktywnaWymiana;
     if(plan.kind==="noop")return "bez_zmian";
     if(plan.kind==="close"){
-      const hs=await tx.get(HISTORIA_DOC),history=JSON.parse(hs.data()?.historia||"[]");
+      const [hs,eventSnap]=await Promise.all([tx.get(HISTORIA_DOC),tx.get(EVENT_DOC)]),history=JSON.parse(hs.data()?.historia||"[]");
       if(!Array.isArray(history))throw Error("Nieprawidłowa historia wymian.");
       const at=Date.now(),entry={id:at,idRozpiski:w.idRozpiski,data:w.data,typWymiany:"event",algorytm:w.algorytm,eventV4Schema:w.eventV4Schema,eventEpoch:w.eventEpoch,seasonId:w.seasonId,eventPolicy:w.eventPolicy,wymiany:w.wymiany,potwierdzone:w.potwierdzone,potwierdzonychCount:plan.completed,lacznieWymian:w.wymiany.length,logiPotwierdzen:logiRozpiski(w),zamknietaPrzez:actor.login,powodZamkniecia:plan.completed===w.wymiany.length?"zamkniecie":"zamkniecie_niepelnej"};
-      tx.set(HISTORIA_DOC,{historia:JSON.stringify([entry,...history.filter(x=>x.idRozpiski!==w.idRozpiski)].slice(0,50))});
+      const nextHistory={historia:JSON.stringify([entry,...history.filter(x=>x.idRozpiski!==w.idRozpiski)].slice(0,50))};
+      stageEventRoundBackup(tx,backupRef,timestamp,"po_zamknieciu_event_v4",{...main,aktywnaWymiana:null},eventSnap.exists()?eventSnap.data():null,nextHistory);
+      tx.set(HISTORIA_DOC,nextHistory);
       tx.update(GANG_DOC,"aktywnaWymiana",null);return true;
     }
     const args=[new FieldPath("aktywnaWymiana","wersjaRozpiski"),plan.revision];
@@ -790,6 +812,8 @@ export async function zmienRozpiskeEventV4(request,actor){
     }
     tx.update(GANG_DOC,...args);return true;
   });
+  if(closing&&result===true)await cleanupAutoBackups();
+  return result;
 }
 
 // V4-only publication: check the exact collection and season in the same transaction.
@@ -1047,13 +1071,14 @@ export async function przywrocPelnyBackup(backup) {
   const batch = restoreWrites(main.aktywnaWymiana);
   guardEventRestore((await getDocFromServer(GANG_DOC)).data()?.aktywnaWymiana,main.aktywnaWymiana);
   const revision=membershipRevision();
-  if (backup.main) batch.set(GANG_DOC, restoredMembership(main,revision));
+  if (backup.main) batch.set(GANG_DOC, {...restoredMembership(main,revision),eventImportRestoreRevision:revision});
   else {
     const fields = {};
     for (const k of ["talie", "czlonkowie", "posiadane", "duplikaty", "walki"]) {
       if (Object.prototype.hasOwnProperty.call(main, k)) fields[k] = main[k];
     }
     fields[MEMBERSHIP_FIELD]=emptyMembership(main.czlonkowie,revision);
+    fields.eventImportRestoreRevision=revision;
     batch.update(GANG_DOC, fields);
   }
   for (const [key, ref] of [["event", EVENT_DOC], ["historia", HISTORIA_DOC], ["kalendarz", KALENDARZ_DOC], ["taktyka", TAKTYKA_DOC], ["chat", CHAT_DOC]]) {
