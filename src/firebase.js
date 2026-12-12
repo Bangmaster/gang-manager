@@ -4,6 +4,7 @@ import {applyAttendancePatches} from "./walkiAttendance.mjs";
 import {validCircle,rewardFields} from "./circleRewards.mjs";
 import {zmienDecyzjeNickow} from "./gangiLogika.js";
 import {publicationPayload,signals} from "./v4Safety.mjs";
+import {MEMBERSHIP_FIELD,planMembershipChange,planMembershipRosterChange,restoredMembership,emptyMembership} from "./eventV4Membership.mjs";
 import { getMessaging, getToken, onMessage } from "firebase/messaging";
 import { getFirestore, doc, setDoc, onSnapshot, getDoc, updateDoc, deleteField, arrayUnion, collection, addDoc, getDocs, query, orderBy, limit as firestoreLimit, deleteDoc, FieldPath, writeBatch, runTransaction, getDocFromServer, serverTimestamp } from "firebase/firestore";
 
@@ -301,8 +302,8 @@ export async function loadGangData() {
 // Zapisuje cały obiekt (do inicjalizacji)
 export async function saveGangData(data) {
   try {
-    await setDoc(GANG_DOC, data, { merge: true });
-    return true;
+    // Initialization only: never replace an existing roster after a stale missing read.
+    return await runTransaction(db,async tx=>{const snap=await tx.get(GANG_DOC);if(snap.exists())return false;tx.set(GANG_DOC,data);return true;});
   } catch (e) {
     console.error("Błąd zapisu:", e);
     return false;
@@ -459,7 +460,7 @@ export async function przywrocAutoBackup(backupId) {
     const { main, eventBackupId, extraBackupIds } = snap.data();
     if (!main) throw new Error("Brak głównych danych w kopii.");
     const batch = writeBatch(db);
-    batch.set(GANG_DOC, main);
+    batch.set(GANG_DOC, restoredMembership(main,membershipRevision()));
     if (eventBackupId) {
       const eventSnap = await getDocFromServer(doc(db, BACKUP_COL, eventBackupId));
       if (!eventSnap.exists() || !eventSnap.data().event) throw new Error("Brak powiązanej kopii eventu.");
@@ -553,7 +554,21 @@ export async function zapiszObecnoscAtomowo(patches){
     });
   }catch(e){console.error("Błąd zapisu obecności:",e);return "blad";}
 }
-export async function setStructure(pole, wartosc) {
+const membershipRevision=()=>doc(collection(db,"gang")).id; // local ID generation only
+
+export async function zapiszCzlonkostwoEvent(request){
+  const revision=membershipRevision(),now=Date.now();
+  return runTransaction(db,async tx=>{
+    const [main,index]=await Promise.all([tx.get(GANG_DOC),tx.get(SEZONY_GANGOW_DOC)]);
+    if(!main.exists()||!index.exists())throw Error("Brak aktualnych danych gangu lub sezonu.");
+    const s=odczytSezonow(index),d=main.data();
+    const seasonStart=typeof s.rozpoczeto==="number"?s.rozpoczeto:typeof s.rozpoczeto==="string"?Date.parse(s.rozpoczeto):NaN;
+    const memory=planMembershipChange({main:d,source:{seasonId:s.aktywny,seasonStart,now,walki:d.walki,ready:true},request,revision});
+    tx.update(GANG_DOC,MEMBERSHIP_FIELD,memory);return true;
+  });
+}
+
+export async function setStructure(pole, wartosc, expected) {
   try {
     // GUARD: jeśli zapisujemy czlonkowie z domyślnymi nazwami, sprawdź czy nie nadpisujemy prawdziwych
     if (pole === "czlonkowie" && wartosc) {
@@ -570,6 +585,14 @@ export async function setStructure(pole, wartosc) {
           }
         }
       }
+    }
+    if(pole==="czlonkowie"){
+      const revision=membershipRevision();
+      return await runTransaction(db,async tx=>{
+        const snap=await tx.get(GANG_DOC);if(!snap.exists())return "konflikt";
+        let fields;try{fields=planMembershipRosterChange({main:snap.data(),members:wartosc,expected,revision});}catch(e){return "konflikt";}
+        tx.update(GANG_DOC,fields);return true;
+      });
     }
     return await zapiszPoleZRewizja(GANG_DOC, "gang", pole, wartosc);
   } catch (e) {
@@ -923,12 +946,14 @@ export async function przywrocPelnyBackup(backup) {
   const main = backup?.main || backup?.dane;
   if (!valid(main) || !Array.isArray(main.czlonkowie) || !Array.isArray(main.talie) || !valid(main.posiadane) || !valid(main.duplikaty)) throw new Error("Niepełny backup główny.");
   const batch = writeBatch(db);
-  if (backup.main) batch.set(GANG_DOC, main);
+  const revision=membershipRevision();
+  if (backup.main) batch.set(GANG_DOC, restoredMembership(main,revision));
   else {
     const fields = {};
     for (const k of ["talie", "czlonkowie", "posiadane", "duplikaty", "walki"]) {
       if (Object.prototype.hasOwnProperty.call(main, k)) fields[k] = main[k];
     }
+    fields[MEMBERSHIP_FIELD]=emptyMembership(main.czlonkowie,revision);
     batch.update(GANG_DOC, fields);
   }
   for (const [key, ref] of [["event", EVENT_DOC], ["historia", HISTORIA_DOC], ["kalendarz", KALENDARZ_DOC], ["taktyka", TAKTYKA_DOC], ["chat", CHAT_DOC]]) {
@@ -1151,7 +1176,9 @@ export async function resetSezonAtomowo(oczekiwany, kto) {
     }
     const archiwumWalk = [...(d.archiwumWalk||[])];
     if ((d.walki||[]).length) archiwumWalk.push({sezon:dzien,data,walki:d.walki});
-    tx.update(GANG_DOC,{posiadane:{},duplikaty:{},aktywnaWymiana:null,walki:[],talie,archiwumWalk});
+    const fields={posiadane:{},duplikaty:{},aktywnaWymiana:null,walki:[],talie,archiwumWalk};
+    if(Object.prototype.hasOwnProperty.call(d,MEMBERSHIP_FIELD))fields[MEMBERSHIP_FIELD]=emptyMembership(d.czlonkowie,nowyId);
+    tx.update(GANG_DOC,fields);
     tx.set(sezonRef(nowyId),{gangi:{}});
     tx.set(SEZONY_GANGOW_DOC,{aktywny:nowyId,historia,rozpoczeto:data});
     return nowyId;

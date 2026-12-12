@@ -5,7 +5,7 @@ import {useAttendanceQueue,AttendanceStatus} from "./walkiAttendanceUI";
 import { createPortal } from "react-dom";
 import TradeV4Live from "./TradeV4Live";
 import EventV4Live from "./EventV4Live";
-import {reconcileContinuity} from "./eventV4Continuity.mjs";
+import {membershipExpectation,readMembership} from "./eventV4Membership.mjs";
 import HistoryExport from "./HistoryExport";
 import {validCircle,rewardFields,unknownReward,unknownRewards,seasonReward} from "./circleRewards.mjs";
 import {CircleSelect,ExtraRewardFields} from "./CircleControls";
@@ -13,7 +13,7 @@ import "./gangStyles.css";
 import "./gameMirror.css";
 import { withConfirmationWrite, withProtectedOperation, measurePerformance, startProtectedBackup } from "./versionGuard";
 import {useEventSnapshot} from "./eventSync";
-import { resetEventAtomowo, epokaEventu, celTaliiSezonowej, polaNagrodTalii, zapiszTalieSezonowa, resetSezonAtomowo, subscribeSezonyGangow, loadGangData, saveGangData, subscribeGangData, setCardField, setStructure, ustawPotwierdzenie, ustawWymianyAktywnej, zapiszRozpiske, logiRozpiski, brakujaceLogiRozpiski, dodajWalkeAtomowo, edytujWalkiAtomowo, zapiszObecnoscAtomowo, setOnline, setOffline, subscribeOnline, zapiszKalendarz, subscribeKalendarz, zapiszLog, subscribeLogi, getFingerprint, pobierzFingerprinty, zapiszFingerprint, zapiszHistorieWymian, pobierzHistorieWymian, subscribeHistoria, obliczLicznikOtrzymanych, zablokujUrządzenie, odblokujUrządzenie, pobierzZablokowane, subscribeZablokowane, zapiszArchiwumWalk, subscribeArchiwumWalk, zapiszWiadomosc, subscribeChat, pobierzPelnyBackup, przywrocPelnyBackup, zapiszAutoBackup, zapiszSmartImport, pobierzListeBackupow, przywrocAutoBackup, zapiszPin, sprawdzPin, maPin, resetujPin, pobierzStatusyPinow, registerFCMToken, unregisterFCMToken, onForegroundMessage, loadEventData, setEventCardField, setEventStructure, subscribeEventData } from "./firebase"; // eslint-disable-line no-unused-vars
+import { resetEventAtomowo, epokaEventu, celTaliiSezonowej, polaNagrodTalii, zapiszTalieSezonowa, resetSezonAtomowo, subscribeSezonyGangow, zapiszCzlonkostwoEvent, loadGangData, saveGangData, subscribeGangData, setCardField, setStructure, ustawPotwierdzenie, ustawWymianyAktywnej, zapiszRozpiske, logiRozpiski, brakujaceLogiRozpiski, dodajWalkeAtomowo, edytujWalkiAtomowo, zapiszObecnoscAtomowo, setOnline, setOffline, subscribeOnline, zapiszKalendarz, subscribeKalendarz, zapiszLog, subscribeLogi, getFingerprint, pobierzFingerprinty, zapiszFingerprint, zapiszHistorieWymian, pobierzHistorieWymian, subscribeHistoria, obliczLicznikOtrzymanych, zablokujUrządzenie, odblokujUrządzenie, pobierzZablokowane, subscribeZablokowane, zapiszArchiwumWalk, subscribeArchiwumWalk, zapiszWiadomosc, subscribeChat, pobierzPelnyBackup, przywrocPelnyBackup, zapiszAutoBackup, zapiszSmartImport, pobierzListeBackupow, przywrocAutoBackup, zapiszPin, sprawdzPin, maPin, resetujPin, pobierzStatusyPinow, registerFCMToken, unregisterFCMToken, onForegroundMessage, loadEventData, setEventCardField, setEventStructure, subscribeEventData } from "./firebase"; // eslint-disable-line no-unused-vars
 import WalkiView from "./WalkiView";
 import PlayerProfile from "./PlayerProfile";
 import {profileMember} from "./playerProfile.mjs";
@@ -645,7 +645,7 @@ function App() {
   const [historiaWymian, setHistoriaWymian] = useState([]);
   const [intelHistoryReady,setIntelHistoryReady]=useState(false);
   const [intelGangReady,setIntelGangReady]=useState(false);
-  const [eventApprovals,setEventApprovals]=useState([]);
+  const [rosterReady,setRosterReady]=useState(false);
   const [eventSeason,setEventSeason]=useState(null);
   const [eventReviewStarted,setEventReviewStarted]=useState(false);
   const [eventSignalAt,setEventSignalAt]=useState(()=>Date.now());
@@ -656,10 +656,9 @@ function App() {
     if(!eventReviewSession){setEventSeason(null);return;}
     let active=true;
     const unsub=subscribeSezonyGangow((s,meta)=>{if(!active)return;const start=typeof s.rozpoczeto==='number'?s.rozpoczeto:typeof s.rozpoczeto==='string'?Date.parse(s.rozpoczeto):NaN;
-      if(meta?.ready!==true){setEventSeason(null);if(meta?.fromCache===true)setEventApprovals([]);return;}
+      if(meta?.ready!==true){setEventSeason(null);return;}
       setEventSeason({seasonId:s.aktywny,seasonStart:start});setEventSignalAt(Date.now());
-      setEventApprovals(old=>old.filter(a=>a.seasonId===s.aktywny&&a.seasonStart===start));
-    },()=>{if(active){setEventSeason(null);setEventApprovals([]);}});
+    },()=>{if(active){setEventSeason(null);}});
     return ()=>{active=false;unsub();};
   },[eventReviewSession]);
   useEffect(()=>{if(!eventReviewOpen)return;setEventSignalAt(Date.now());const tick=setInterval(()=>setEventSignalAt(Date.now()),60000);return ()=>clearInterval(tick);},[eventReviewOpen]);
@@ -828,14 +827,14 @@ function App() {
       let pendingDane = null;
       let daneTimer = null;
       unsub = subscribeGangData((d,meta) => {
-        setIntelGangReady(false);
-        // Observe every raw roster snapshot, even those coalesced by the display debounce.
-        setEventApprovals(old=>{if(!old.length)return old;const next=meta?.fromCache===true?[]:reconcileContinuity(old,d.czlonkowie);return next.length===old.length?old:next;});
+        setIntelGangReady(false);setRosterReady(false);
         setEventSignalAt(Date.now());
-        const intelReady=meta?.ready===true&&Array.isArray(d.czlonkowie)&&Array.isArray(d.walki);
+        const rosterFresh=meta?.ready===true&&Array.isArray(d.czlonkowie);
+        const intelReady=rosterFresh&&Array.isArray(d.walki);
         pendingDane = {
           talie: uzupelnijTalie(d.talie) || DOMYSLNE_DANE.talie,
           czlonkowie: d.czlonkowie || DOMYSLNE_DANE.czlonkowie,
+          eventMembershipV1: d.eventMembershipV1??null,
           posiadane: d.posiadane || {},
           duplikaty: d.duplikaty || {},
           walki: d.walki || [],
@@ -844,10 +843,10 @@ function App() {
         // Debounce — aktualizuj state max raz na 500ms
         if (daneTimer) clearTimeout(daneTimer);
         daneTimer = setTimeout(() => {
-          if (pendingDane) {const next=pendingDane;startTransition(() => {setDane(next);setIntelGangReady(intelReady);});}
+          if (pendingDane) {const next=pendingDane;startTransition(() => {setDane(next);setIntelGangReady(intelReady);setRosterReady(rosterFresh);});}
           pendingDane = null;
         }, 300);
-      },()=>{if(daneTimer)clearTimeout(daneTimer);pendingDane=null;setIntelGangReady(false);setEventApprovals([]);});
+      },()=>{if(daneTimer)clearTimeout(daneTimer);pendingDane=null;setIntelGangReady(false);setRosterReady(false);});
     })();
     return () => { if (unsub) unsub(); };
   }, []);
@@ -891,7 +890,7 @@ function App() {
     setStatusZapisu("⏳ Zapisywanie...");
     const aktualna=dane?.aktywnaWymiana;
     const ocz=aktualna?{id:aktualna.idRozpiski||aktualna.data,wersja:Number(aktualna.wersjaRozpiski||0)}:null;
-    const ok = pole==="aktywnaWymiana" ? await zapiszRozpiske(wartosc,ocz,zalogowany?.login) : await setStructure(pole, wartosc);
+    const ok = pole==="aktywnaWymiana" ? await zapiszRozpiske(wartosc,ocz,zalogowany?.login) : await setStructure(pole, wartosc,pole==="czlonkowie"&&rosterReady?membershipExpectation(dane):undefined);
     if(pole==="aktywnaWymiana" && ok!==true) {
       setStatusZapisu("❌ Błąd");
       throw new Error(ok==="brak"?"Rozpiska zmieniła się. Odśwież widok i spróbuj ponownie.":"Nie udało się zapisać rozpiski.");
@@ -980,7 +979,7 @@ function App() {
   // eslint-disable-next-line react-hooks/exhaustive-deps
   }, [dane?.aktywnaWymiana]);
 
-  const loginToApp=user=>{setEventApprovals([]);setEventReviewStarted(false);setCommandEntry(null);setPlayerProfile(null);setZakładka(commandStartTab(user,dane?.aktywnaWymiana));setZalogowany(user);};
+  const loginToApp=user=>{setEventReviewStarted(false);setCommandEntry(null);setPlayerProfile(null);setZakładka(commandStartTab(user,dane?.aktywnaWymiana));setZalogowany(user);};
   if (!zalogowany) return <LoginScreen onLogin={loginToApp} czlonkowie={dane?.czlonkowie||[]}/>;  
   if (!dane) return <LoadingScreen/>;
 
@@ -1149,7 +1148,7 @@ function App() {
             borderRadius:6,color:zakładka==="wyglad"?motyw.accent:"var(--muted)",
             fontSize:16,cursor:"pointer",lineHeight:1,
           }}>⚙️</button>
-          <FamilySessionActions isAdmin={isAdmin} onBackup={openBackup} onLogout={()=>{if(attendanceQueue.isBusy()){alert("Zakończ zapis lub rozwiąż błąd obecności przed wylogowaniem.");return;}setEventApprovals([]);setEventReviewStarted(false);setZalogowany(null);}}/>
+          <FamilySessionActions isAdmin={isAdmin} onBackup={openBackup} onLogout={()=>{if(attendanceQueue.isBusy()){alert("Zakończ zapis lub rozwiąż błąd obecności przed wylogowaniem.");return;}setEventReviewStarted(false);setZalogowany(null);}}/>
         </div>
       </div>
 
@@ -1258,7 +1257,7 @@ function App() {
           historiaWymian={historiaWymian}
           paczkiDiament={paczkiDiament} setPaczkiDiament={setPaczkiDiament}
         />}
-        {zakładka==="wynikV4"&&isAdmin&&(typWymiany==="event"?<EventV4Live gangData={dane} eventData={daneEvent} gangReady={intelGangReady} eventReady={eventReady} historySource={eventSeason?{...eventSeason,now:eventSignalAt,walki:dane.walki,ready:intelGangReady}:null} approvals={eventApprovals} onApprovals={setEventApprovals}/>:<TradeV4Live data={dane} talie={talieSorted} typWymiany={typWymiany} login={zalogowany.login} onPublished={()=>setZakładka("aktywna")}/>)}
+        {zakładka==="wynikV4"&&isAdmin&&(typWymiany==="event"?<EventV4Live gangData={dane} eventData={daneEvent} gangReady={intelGangReady} eventReady={eventReady} historySource={eventSeason?{...eventSeason,now:eventSignalAt,walki:dane.walki,ready:intelGangReady}:null} membership={{expected:membershipExpectation(dane),approvals:readMembership(dane,eventSeason?{...eventSeason,now:eventSignalAt,walki:dane.walki,ready:intelGangReady}:null),change:zapiszCzlonkostwoEvent}}/>:<TradeV4Live data={dane} talie={talieSorted} typWymiany={typWymiany} login={zalogowany.login} onPublished={()=>setZakładka("aktywna")}/>)}
         {zakładka==="edycja"&&isAdmin&&<EdycjaTalii
           talie={dane.talie} zapisz={(noweTalie)=>zapiszStrukture("talie",noweTalie)}
           talieEvent={daneEvent?.talieEvent||[]} eventEpoch={epokaEventu(daneEvent)}

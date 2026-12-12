@@ -1,5 +1,6 @@
 import assert from "node:assert/strict";
 import {snapshotKey,signals} from "../src/v4Safety.mjs";
+import {membershipExpectation,readMembership,MEMBERSHIP_FIELD} from "../src/eventV4Membership.mjs";
 import { test, after, beforeEach } from "node:test";
 import { readFile, writeFile, unlink } from "node:fs/promises";
 import { setDoc, getDocFromServer, doc, getDocs, collection, terminate, disableNetwork, enableNetwork } from "firebase/firestore";
@@ -11,7 +12,7 @@ const configPattern = /const firebaseConfig = \{[\s\S]*?\};/g;
 if ([...src.matchAll(configPattern)].length !== 1 || src.split("export const db = getFirestore(app);").length !== 2) throw new Error("Firebase initialization changed; refusing to run.");
 const logicSrc=await readFile(new URL("../src/gangiLogika.js",import.meta.url),"utf8");
 const logicUrl="data:text/javascript;base64,"+Buffer.from(logicSrc).toString("base64");
-const isolated = src.replace('"./gangiLogika.js"',JSON.stringify(logicUrl)).replace('"./v4Safety.mjs"','"../src/v4Safety.mjs"').replace('"./smartImport.mjs"','"../src/smartImport.mjs"').replace('"./circleRewards.mjs"','"../src/circleRewards.mjs"').replace('"./walkiAttendance.mjs"','"../src/walkiAttendance.mjs"').replace(configPattern, 'const firebaseConfig = {projectId:"demo-family-scanner",apiKey:"fake-key",appId:"1:123:web:test"};')
+const isolated = src.replace('"./gangiLogika.js"',JSON.stringify(logicUrl)).replace('"./v4Safety.mjs"','"../src/v4Safety.mjs"').replace('"./eventV4Membership.mjs"','"../src/eventV4Membership.mjs"').replace('"./smartImport.mjs"','"../src/smartImport.mjs"').replace('"./circleRewards.mjs"','"../src/circleRewards.mjs"').replace('"./walkiAttendance.mjs"','"../src/walkiAttendance.mjs"').replace(configPattern, 'const firebaseConfig = {projectId:"demo-family-scanner",apiKey:"fake-key",appId:"1:123:web:test"};')
   .replace("export const db = getFirestore(app);", 'export const db = getFirestore(app);\nconnectFirestoreEmulator(db, "127.0.0.1", 8080);');
 if (isolated.includes("gang-wymiana")) throw new Error("Production configuration remains in test module.");
 const temp = new URL("./firebase-isolated.generated.mjs", import.meta.url);
@@ -43,7 +44,7 @@ test("Import main and event atomically; restore paired backup",async()=>{
   const copies=await backups(); assert.equal(copies.length,1);
   assert.deepEqual(copies[0].data().main,main);
   await api.przywrocAutoBackup(copies[0].id);
-  assert.deepEqual(await read(mainRef),main);
+  const {[MEMBERSHIP_FIELD]:memory,...restored}=await read(mainRef);assert.deepEqual(restored,main);assert.equal(memory.version,1);assert.deepEqual(memory.approvals,[]);assert.ok(memory.revision);
   assert.deepEqual(await read(eventRef),event);
 });
 
@@ -549,7 +550,7 @@ test("SMART BACKUP safety copy retains every available section and can restore i
  }
  await api.przywrocAutoBackup(snapshot.id);
  for(const [,ref,data] of sections)assert.deepEqual(await read(ref),data);
- assert.deepEqual(await read(mainRef),main);assert.deepEqual(await read(eventRef),event);
+ const {[MEMBERSHIP_FIELD]:memory,...restored}=await read(mainRef);assert.deepEqual(restored,main);assert.equal(memory.version,1);assert.deepEqual(memory.approvals,[]);assert.ok(memory.revision);assert.deepEqual(await read(eventRef),event);
 });
 
 test("SMART BACKUP rejects suspicious default members and leaves existing copies untouched",async()=>{
@@ -713,4 +714,84 @@ test("GANGI CLASSIC starts empty and remains independent across saves, deletes, 
  assert.deepEqual((await C.export()).aktualny.gangi,{});
  assert.deepEqual((await api.pobierzKopieGangow()).aktualny.gangi,{});
  assert.equal((await api.pobierzPelnyBackup()).gangi.typ,"family-gangi");
+});
+
+const membershipSeasonStart=Date.now()-8*86400000;
+const membershipSeason=doc(db,'gang','porownanie_sezony');
+const membershipSource=(seasonId='membership-season')=>({seasonId,seasonStart:membershipSeasonStart,now:Date.now(),walki:[],ready:true});
+const membershipRequest=(d,action='confirm',memberIds=['1'])=>({action,memberIds,since:membershipSeasonStart,expected:membershipExpectation(d),seasonId:'membership-season',seasonStart:membershipSeasonStart});
+async function membershipSeed(){
+ const d={...main,czlonkowie:[{id:1,nazwa:'Alpha'},{id:2,nazwa:'Beta'}],walki:[]};
+ await setDoc(mainRef,d);await setDoc(membershipSeason,{aktywny:'membership-season',rozpoczeto:membershipSeasonStart,historia:[]});
+ await setDoc(doc(db,'gang','porownanie_sezon_membership-season'),{gangi:{}});
+ return d;
+}
+test('MEMBERSHIP transaction persists across fresh server reads, revokes and preserves all unrelated fields',async()=>{
+ const d=await membershipSeed();assert.equal(await api.zapiszCzlonkostwoEvent(membershipRequest(d,'confirm',['1','2'])),true);
+ const saved=await read(mainRef),{[MEMBERSHIP_FIELD]:memory,...other}=saved;assert.deepEqual(other,d);assert.equal(memory.approvals.length,2);
+ assert.deepEqual(readMembership(saved,membershipSource()).map(a=>a.memberId),['1','2']);
+ assert.equal(await api.zapiszCzlonkostwoEvent(membershipRequest(saved,'revoke',['1'])),true);
+ const next=await read(mainRef);assert.deepEqual(readMembership(next,membershipSource()).map(a=>a.memberId),['2']);
+ assert.equal(await api.zapiszCzlonkostwoEvent(membershipRequest(next,'clear',[])),true);assert.deepEqual(readMembership(await read(mainRef),membershipSource()),[]);
+});
+test('MEMBERSHIP concurrent confirmations from same snapshot never overwrite each other silently',async()=>{
+ const d=await membershipSeed();const results=await Promise.allSettled([api.zapiszCzlonkostwoEvent(membershipRequest(d,'confirm',['1'])),api.zapiszCzlonkostwoEvent(membershipRequest(d,'confirm',['2']))]);
+ assert.equal(results.filter(r=>r.status==='fulfilled'&&r.value===true).length,1);assert.equal(results.filter(r=>r.status==='rejected').length,1);assert.equal(readMembership(await read(mainRef),membershipSource()).length,1);
+});
+test('MEMBERSHIP roster edits preserve circles/reorder, revoke rename/removal and reject stale edits',async()=>{
+ const d=await membershipSeed();await api.zapiszCzlonkostwoEvent(membershipRequest(d,'confirm',['1','2']));let state=await read(mainRef);
+ const original=state.czlonkowie;const circles=original.slice().reverse().map(p=>({...p,krag:2,kragEvent:3}));
+ assert.equal(await api.setStructure('czlonkowie',circles,membershipExpectation(state)),true);
+ const newer=await read(mainRef);assert.deepEqual(newer[MEMBERSHIP_FIELD],state[MEMBERSHIP_FIELD]);
+ assert.equal(await api.setStructure('czlonkowie',original,membershipExpectation(state)),'konflikt');
+ assert.equal(await api.setStructure('czlonkowie',circles.map(p=>p.id===1?{...p,nazwa:'Changed'}:p),membershipExpectation(newer)),true);
+ state=await read(mainRef);assert.deepEqual(readMembership(state,membershipSource()).map(a=>a.memberId),['2']);
+ assert.equal(await api.setStructure('czlonkowie',original,membershipExpectation(state)),true);
+ state=await read(mainRef);assert.deepEqual(readMembership(state,membershipSource()).map(a=>a.memberId),['2']);
+ assert.equal(await api.setStructure('czlonkowie',original.filter(p=>p.id!==2),membershipExpectation(state)),true);
+ state=await read(mainRef);assert.equal(await api.setStructure('czlonkowie',original,membershipExpectation(state)),true);
+ assert.deepEqual(readMembership(await read(mainRef),membershipSource()),[]);
+});
+test('MEMBERSHIP full, legacy and automatic restore invalidate imported approvals and stale pre-restore requests',async()=>{
+ const d=await membershipSeed();await api.zapiszCzlonkostwoEvent(membershipRequest(d));const saved=await read(mainRef);
+ assert.equal(await api.zapiszAutoBackup('przed_przywracaniem'),true);const old=(await backups())[0].id;
+ for(const restore of [()=>api.przywrocPelnyBackup({main:saved}),()=>api.przywrocPelnyBackup({dane:saved}),()=>api.przywrocAutoBackup(old)]){
+  const before=await read(mainRef);await restore();const after=await read(mainRef);
+  assert.notEqual(after[MEMBERSHIP_FIELD].revision,before[MEMBERSHIP_FIELD].revision);assert.deepEqual(after[MEMBERSHIP_FIELD].approvals,[]);
+  await assert.rejects(api.zapiszCzlonkostwoEvent(membershipRequest(before)));
+ }
+});
+test('MEMBERSHIP restore before first confirmation rejects a stale request even for identical roster',async()=>{
+ const d=await membershipSeed();const stale=membershipRequest(d);await api.przywrocPelnyBackup({main:d});
+ await assert.rejects(api.zapiszCzlonkostwoEvent(stale));assert.deepEqual(readMembership(await read(mainRef),membershipSource()),[]);
+});
+test('MEMBERSHIP new season clears confirmations, stale season request rejected and event/circle changes preserve',async()=>{
+ const d=await membershipSeed();await api.zapiszCzlonkostwoEvent(membershipRequest(d));const saved=await read(mainRef);
+ // Ordinary unrelated structural writes do not mutate membership metadata.
+ assert.equal(await api.setStructure('talie',d.talie),true);assert.deepEqual((await read(mainRef))[MEMBERSHIP_FIELD],saved[MEMBERSHIP_FIELD]);
+ const nextSeason=await api.resetSezonAtomowo('membership-season','tester');assert.notEqual(nextSeason,'membership-season');assert.deepEqual((await read(mainRef))[MEMBERSHIP_FIELD].approvals,[]);
+ await assert.rejects(api.zapiszCzlonkostwoEvent(membershipRequest(await read(mainRef))));
+});
+test('MEMBERSHIP stale initialization cannot overwrite existing roster and memory; absent season cannot confirm',async()=>{
+ const d=await membershipSeed();await api.zapiszCzlonkostwoEvent(membershipRequest(d));const saved=await read(mainRef);assert.equal(await api.saveGangData(main),false);assert.deepEqual(await read(mainRef),saved);
+ await setDoc(membershipSeason,{aktywny:'legacy',historia:[]});await assert.rejects(api.zapiszCzlonkostwoEvent(membershipRequest(saved)));
+});
+
+test('MEMBERSHIP concurrent restore and confirmation ends without resurrected approvals',async()=>{
+ const d=await membershipSeed();
+ const result=await Promise.allSettled([api.zapiszCzlonkostwoEvent(membershipRequest(d)),api.przywrocPelnyBackup({main:d})]);
+ assert.equal(result[1].status,'fulfilled');const restored=await read(mainRef);
+ assert.deepEqual(restored[MEMBERSHIP_FIELD].approvals,[]);assert.deepEqual(restored.czlonkowie,d.czlonkowie);
+});
+test('MEMBERSHIP event reset preserves confirmed periods and existing ordinary circle',async()=>{
+ const d=await membershipSeed(),members=d.czlonkowie.map(p=>({...p,krag:2,kragEvent:3}));await setDoc(mainRef,{...d,czlonkowie:members});
+ const before=await read(mainRef);await api.zapiszCzlonkostwoEvent(membershipRequest(before));const saved=await read(mainRef);
+ const talie=Array.from({length:7},(_,i)=>eventSlot(i+1));await setDoc(eventRef,{talieEvent:talie,posiadaneEvent:{old:true},duplikatyEvent:{}});
+ await api.resetEventAtomowo('legacy',talie);const after=await read(mainRef);
+ assert.deepEqual(after[MEMBERSHIP_FIELD],saved[MEMBERSHIP_FIELD]);assert.deepEqual(after.czlonkowie,members.map(p=>({...p,kragEvent:1})));
+ assert.deepEqual(readMembership(after,membershipSource()).map(a=>a.memberId),['1']);
+});
+test('MEMBERSHIP offline transaction is not queued as successful and fresh read remains unchanged',async()=>{
+ const d=await membershipSeed();try{await disableNetwork(db);await assert.rejects(api.zapiszCzlonkostwoEvent(membershipRequest(d)));}finally{await enableNetwork(db);}
+ assert.deepEqual(await read(mainRef),d);
 });

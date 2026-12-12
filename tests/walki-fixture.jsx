@@ -17,6 +17,7 @@ import {useEventSnapshot} from "./eventSync";
 import {EventV4Demo} from "./EventV4Preview";
 import EventV4Live from "./EventV4Live";
 import {reconcileContinuity} from "./eventV4Continuity.mjs";
+import {membershipExpectation,readMembership,planMembershipChange,planMembershipRosterChange} from "./eventV4Membership.mjs";
 import {demoFixture} from "./eventV4Demo.mjs";
 import "./gangStyles.css";
 const raw=[["MarTur",3087,9960000,420],["Krystian",1983,6150000,120],["Ponton",1934,3850000,180],["B4stek",2618,3150000,240],["Trójkąt71",2381,2800000,60],["KaY4k",1721,2330000,420],["Arczi",2802,2330000,180],["Tatuś",2662,2100000,3],["Kasia",1416,1370000,120],["Chupacabra",2014,984940,60],["Sonny",2635,857610,4],["Bangmasta",2474,838190,0],["Zielu",1888,384880,180],["Szumi",2168,214590,480],["BUBU",2396,143800,38],["Krime",1909,66380,540],["CHMARSONN",2541,48560,120],["Joker",1784,41350,1],["Fallven",3072,11490,900]];
@@ -212,4 +213,29 @@ function EventV4LiveFixture(){
   <EventV4Live gangData={gang} eventData={event.dane} gangReady={gangReady} eventReady={event.ready} historySource={{seasonId:'synthetic-season',seasonStart:initial.seasonStart,now:initial.now,walki:gang.walki,ready:historyReady&&gangReady}} approvals={approvals} onApprovals={setApprovals}/>
  </main>;
 }
-ReactDOM.createRoot(document.getElementById("root")).render(view==="eventv4live"?<EventV4LiveFixture/>:view==="eventv4"?<EventV4Demo/>:view==="command"?<CommandFixture/>:view==="intelligence"?<IntelligenceFixture/>:view==="profile"?<PlayerProfileDemo/>:view==="clean"?<CleanFixture/>:view==="members"?<MembersFixture/>:view==="mirror"?<MirrorFixture/>:view==="gangi"?<GangiFixture/>:view==="talie"?<TalieFixture/>:view==="event"?<EventFixture/>:<Fixture/>);
+
+function EventV4MemoryFixture(){
+ const [initial]=useState(demoFixture);
+ const storageKey='synthetic-membership-fixture-v1';
+ const [gang,setGang]=useState(()=>{try{const raw=localStorage.getItem(storageKey);if(raw)return JSON.parse(raw);}catch{}return {czlonkowie:initial.members,walki:initial.walki};});
+ const [ready,setReady]=useState(true),[visible,setVisible]=useState(true),[fail,setFail]=useState(false);
+ const serial=useRef(0);
+ const source={seasonId:'synthetic-season',seasonStart:initial.seasonStart,now:initial.now,walki:gang.walki,ready};
+ const save=next=>{localStorage.setItem(storageKey,JSON.stringify(next));setGang(next);};
+ const change=async request=>{
+  if(fail){setFail(false);throw Error('Symulowany błąd zapisu');}
+  const memory=planMembershipChange({main:gang,source,request,revision:'fixture-'+Date.now()+'-'+(++serial.current)});
+  save({...gang,eventMembershipV1:memory});return true;
+ };
+ const rename=()=>{const members=gang.czlonkowie.map(p=>p.id==='P2'?{...p,nazwa:'TEST ZMIENIONY'}:p);
+  save({...gang,...planMembershipRosterChange({main:gang,members,expected:membershipExpectation(gang),revision:'rename-'+Date.now()})});
+ };
+ return <main className="ev4-demo">
+  <button onClick={()=>setVisible(v=>!v)}>Przełącz widok</button>
+  <button onClick={()=>setReady(v=>!v)}>Gotowość serwera</button>
+  <button onClick={()=>setFail(true)}>Następny zapis odrzucony</button>
+  <button onClick={rename}>Zmień tożsamość</button>
+  {visible&&<EventV4Live gangData={gang} eventData={initial.eventData} gangReady={ready} eventReady={true} historySource={source} membership={{expected:membershipExpectation(gang),approvals:readMembership(gang,source),change}}/>}
+ </main>;
+}
+ReactDOM.createRoot(document.getElementById("root")).render(view==="eventv4memory"?<EventV4MemoryFixture/>:view==="eventv4live"?<EventV4LiveFixture/>:view==="eventv4"?<EventV4Demo/>:view==="command"?<CommandFixture/>:view==="intelligence"?<IntelligenceFixture/>:view==="profile"?<PlayerProfileDemo/>:view==="clean"?<CleanFixture/>:view==="members"?<MembersFixture/>:view==="mirror"?<MirrorFixture/>:view==="gangi"?<GangiFixture/>:view==="talie"?<TalieFixture/>:view==="event"?<EventFixture/>:<Fixture/>);

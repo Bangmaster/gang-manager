@@ -50,3 +50,29 @@ test('EVENT V4 live preview: readiness, filters, names, stale epoch, no write UI
  }
  }finally{if(browser)await browser.close();await new Promise(r=>server.close(r))}
 });
+
+test('EVENT V4 membership memory: server-backed UI fixture persists across reload, rejects failure, revokes on rename',async()=>{
+ const root=resolve('build'),mime={'.html':'text/html','.js':'application/javascript','.css':'text/css','.json':'application/json'};
+ const server=createServer(async(req,res)=>{try{const p=new URL(req.url,'http://localhost').pathname,f=resolve(root,'.'+(p==='/'?'/index.html':p));if(!f.startsWith(root+'/'))throw Error('path');const bytes=await readFile(f);res.writeHead(200,{'Content-Type':mime[extname(f)]||'application/octet-stream'});res.end(bytes)}catch{if(!res.headersSent)res.writeHead(404);res.end()}});
+ await new Promise(r=>server.listen(0,'127.0.0.1',r));let browser;
+ try{browser=await chromium.launch();const base='http://127.0.0.1:'+server.address().port;
+ for(const width of [320,360,393,430]){
+  const page=await browser.newPage({viewport:{width,height:800},deviceScaleFactor:1,isMobile:true,hasTouch:true,serviceWorkers:'block'}),errors=[],external=[];
+  page.on('pageerror',e=>errors.push(e.message));await page.route('**/*',route=>{if(route.request().url().startsWith(base+'/'))return route.continue();external.push(route.request().url());return route.abort()});
+  const click=name=>page.getByRole('button',{name,exact:true}).click();
+  const panel=n=>page.getByText('Zaangażowanie ('+n+'/8 potwierdzonych)',{exact:true});
+  await page.goto(base+'/?view=eventv4memory');await panel(0).click();
+  await page.getByRole('checkbox',{name:'TEST 2',exact:true}).check();
+  await click('Następny zapis odrzucony');await click('Potwierdzam ciągłość (1)');
+  await page.getByText('Symulowany błąd zapisu',{exact:true}).waitFor();await panel(0).waitFor();
+  await click('Potwierdzam ciągłość (1)');await panel(1).waitFor();
+  await page.getByText(/Uwzględnione zapisy WALK: 2\./).waitFor();
+  await click('Przełącz widok');assert.equal(await panel(1).count(),0);await click('Przełącz widok');await panel(1).waitFor();
+  await page.reload();await panel(1).waitFor();await panel(1).click();await page.getByText(/Uwzględnione zapisy WALK: 2\./).waitFor();
+  await click('Gotowość serwera');assert.equal(await page.getByRole('button',{name:'Generuj podgląd'}).count(),0);await click('Gotowość serwera');await panel(1).waitFor();
+  await click('Zmień tożsamość');await panel(0).waitFor();await page.getByText(/Zaangażowanie neutralne/).waitFor();
+  assert.ok(await page.evaluate(()=>document.documentElement.scrollWidth<=innerWidth+1),width+'px overflow');
+  assert.deepEqual(errors,[]);assert.deepEqual(external,[]);await page.close();
+ }
+ }finally{if(browser)await browser.close();await new Promise(r=>server.close(r))}
+});
