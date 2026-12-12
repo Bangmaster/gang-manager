@@ -17,7 +17,7 @@ test("ordinary importer rejects event report",()=>{const f=fixture();assert.thro
 for(const [name,mutate] of [
  ["diagnostic format",f=>f.scan.program="family-event-auto"],["not ready",f=>f.scan.gotowy_do_importu=false],["resume",f=>f.scan.zrodlo_wznowienia="x"],["ordinary scope",f=>f.scan.zakres="zwykla"],
  ["old epoch reused deck IDs",f=>f.event.eventEpoch="epoch-b"],["missing baseline epoch",f=>delete f.scan.katalog_przed.eventEpoch],["missing marker",f=>delete f.scan.katalog_przed.eventImportVersion],["missing event",f=>f.event=null],
- ["legacy active exchange",f=>f.main.aktywnaWymiana={typWymiany:"event"}],["V4 active exchange",f=>f.main.aktywnaWymiana={typWymiany:"event",algorytm:"V4",eventV4Schema:1}],
+ ["legacy active exchange",f=>f.main.aktywnaWymiana={typWymiany:"event"}],["V4 active exchange",f=>f.main.aktywnaWymiana={typWymiany:"event",algorytm:"V4",eventV4Schema:1}],["V4 guarded malformed round",f=>f.main.aktywnaWymiana={typWymiany:"zwykla",eventV4Schema:1}],["V4 algorithm marker only",f=>f.main.aktywnaWymiana={algorytm:"event-v4"}],
  ["changed roster",f=>f.main.czlonkowie[0].nazwa="Other"],["changed event circle",f=>f.main.czlonkowie[0].kragEvent=2],["changed unrelated selected card",f=>f.event.posiadaneEvent["1_e1_Card 0"]=true],
  ["changed deck name",f=>f.event.talieEvent[0].nazwa="Other"],["changed card order",f=>f.event.talieEvent[0].karty.reverse()],["stale catalog",f=>f.scan.katalog_przed.data=at(-1800001)],["future report",f=>f.scan.data=at(1)],
  ["missing target",f=>f.scan.gracze.pop()],["duplicate target",f=>f.scan.cel_id[1]="1"],["incomplete",f=>f.scan.gracze[0].kompletny=false],["downgrade",f=>f.scan.gracze[0].runEvent=0],["wrong post run",f=>f.scan.gracze[0].runEvent_po=2],

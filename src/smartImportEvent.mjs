@@ -60,10 +60,12 @@ function frames(d){
   }
  }
 }
+// Match EVENT V4's guarded plan markers, even on a malformed round.
+export const eventImportBlocked=w=>w!=null&&(w.typWymiany==="event"||w.eventV4Schema!==undefined||w.algorytm==="event-v4");
 export function planEventImport(scan,main,event,now=Date.now()){
  need(record(scan)&&scan.program==="family-event-import"&&scan.wersja_importu===1&&scan.wersja==="1.0.1"&&scan.zakres==="event"&&scan.gotowy_do_importu===true&&scan.kompletny===true&&scan.zrodlo_wznowienia===null,"Raport niegotowy lub nieobsługiwany format.");
  need(record(main)&&record(event),"Brak wiarygodnych danych eventu.");
- need(main.aktywnaWymiana?.typWymiany!=="event","Najpierw zakończ aktywną wymianę eventową.");
+ need(!eventImportBlocked(main.aktywnaWymiana),"Najpierw zakończ aktywną wymianę eventową.");
  const b=scan.katalog_przed;
  need(record(b)&&b.eventImportVersion===1&&str(b.eventEpoch)&&b.eventEpoch===scan.eventEpoch&&str(epoch(event))&&b.eventEpoch===epoch(event),"Event zmienił się od pobrania katalogu.");
  const ct=time(b.data),st=time(scan.data_start),end=time(scan.data);

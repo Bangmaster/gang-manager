@@ -1,5 +1,5 @@
 import React,{useState,useRef} from "react";
-import {planEventImport,selectEventImport} from "./smartImportEvent.mjs";
+import {planEventImport,selectEventImport,eventImportBlocked} from "./smartImportEvent.mjs";
 
 const button={padding:"9px 14px",border:"1px solid #a68b49",background:"#302515",color:"#f1cb75",borderRadius:8,fontWeight:"bold",fontSize:13,maxWidth:"100%",whiteSpace:"normal",cursor:"pointer"};
 const label={display:"flex",gap:8,alignItems:"flex-start",overflowWrap:"anywhere"};
@@ -11,7 +11,7 @@ export default function SmartImportEventPanel({main,event,onSave}){
  const selected=plan?plan.filter(p=>ids.includes(p.id)):[];
  const selection={ids:selected.map(p=>p.id),confirmedLosses:losses.filter(k=>selected.some(p=>p.cards.some(c=>c.key===k&&c.requiresConfirmation)))};
  const active=plan&&selected.length?selectEventImport(plan,selection):null;
- const eventRound=main?.aktywnaWymiana?.typWymiany==="event";
+ const eventRound=eventImportBlocked(main?.aktywnaWymiana);
  const load=async e=>{
   const file=e.target.files?.[0];e.target.value="";
   if(!file||lock.current)return;

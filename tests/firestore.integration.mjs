@@ -741,6 +741,7 @@ for(const [name,mutate] of [
  ["unrelated selected card changed",f=>f.event.posiadaneEvent["1_e1_Card 0"]=true],
  ["active legacy event",f=>f.main.aktywnaWymiana={typWymiany:"event"}],
  ["active V4 event",f=>f.main.aktywnaWymiana={typWymiany:"event",algorytm:"V4",eventV4Schema:1}],
+ ["malformed guarded V4 round",f=>f.main.aktywnaWymiana={typWymiany:"zwykla",eventV4Schema:1}],
  ["backup denied",f=>f.main.testBlockBackup=true],
  ["event circle changed",f=>f.main.czlonkowie[1].kragEvent=3]
 ])test("SMART EVENT rejects "+name+" atomically",async()=>{const f=eventImportFixture();mutate(f);await seedEventImport(f);await assert.rejects(api.zapiszSmartImportEvent(f.scan,selectionEvent));assert.deepEqual(await read(mainRef),f.main);assert.deepEqual(await read(eventRef),f.event);assert.equal((await backups()).length,0);});
