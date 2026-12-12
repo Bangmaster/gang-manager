@@ -1,6 +1,11 @@
 import assert from "node:assert/strict";
 import {snapshotKey,signals} from "../src/v4Safety.mjs";
 import {membershipExpectation,readMembership,MEMBERSHIP_FIELD} from "../src/eventV4Membership.mjs";
+import {makeEventPublicationRequest} from "../src/eventV4Publication.mjs";
+import {prepareEventCollections} from "../src/eventV4LiveData.mjs";
+import {prepareEventPreview} from "../src/eventV4PreviewInput.mjs";
+import {solveEventV4} from "../src/eventV4Priority.mjs";
+import {demoFixture} from "../src/eventV4Demo.mjs";
 import { test, after, beforeEach } from "node:test";
 import { readFile, writeFile, unlink } from "node:fs/promises";
 import { setDoc, getDocFromServer, doc, getDocs, collection, terminate, disableNetwork, enableNetwork } from "firebase/firestore";
@@ -12,7 +17,7 @@ const configPattern = /const firebaseConfig = \{[\s\S]*?\};/g;
 if ([...src.matchAll(configPattern)].length !== 1 || src.split("export const db = getFirestore(app);").length !== 2) throw new Error("Firebase initialization changed; refusing to run.");
 const logicSrc=await readFile(new URL("../src/gangiLogika.js",import.meta.url),"utf8");
 const logicUrl="data:text/javascript;base64,"+Buffer.from(logicSrc).toString("base64");
-const isolated = src.replace('"./gangiLogika.js"',JSON.stringify(logicUrl)).replace('"./v4Safety.mjs"','"../src/v4Safety.mjs"').replace('"./eventV4Membership.mjs"','"../src/eventV4Membership.mjs"').replace('"./smartImport.mjs"','"../src/smartImport.mjs"').replace('"./circleRewards.mjs"','"../src/circleRewards.mjs"').replace('"./walkiAttendance.mjs"','"../src/walkiAttendance.mjs"').replace(configPattern, 'const firebaseConfig = {projectId:"demo-family-scanner",apiKey:"fake-key",appId:"1:123:web:test"};')
+const isolated = src.replace('"./gangiLogika.js"',JSON.stringify(logicUrl)).replace('"./v4Safety.mjs"','"../src/v4Safety.mjs"').replace('"./eventV4Membership.mjs"','"../src/eventV4Membership.mjs"').replace('"./eventV4Publication.mjs"','"../src/eventV4Publication.mjs"').replace('"./smartImport.mjs"','"../src/smartImport.mjs"').replace('"./circleRewards.mjs"','"../src/circleRewards.mjs"').replace('"./walkiAttendance.mjs"','"../src/walkiAttendance.mjs"').replace(configPattern, 'const firebaseConfig = {projectId:"demo-family-scanner",apiKey:"fake-key",appId:"1:123:web:test"};')
   .replace("export const db = getFirestore(app);", 'export const db = getFirestore(app);\nconnectFirestoreEmulator(db, "127.0.0.1", 8080);');
 if (isolated.includes("gang-wymiana")) throw new Error("Production configuration remains in test module.");
 const temp = new URL("./firebase-isolated.generated.mjs", import.meta.url);
@@ -825,4 +830,76 @@ test('MEMBERSHIP offline revoke and clear reject without erasing persisted appro
  await assert.rejects(api.zapiszCzlonkostwoEvent(clear),/zmieniły/);
  assert.equal(await api.zapiszCzlonkostwoEvent(membershipRequest(next,'clear',[])),true);
  assert.deepEqual(readMembership(await read(mainRef),membershipSource()),[]);
+});
+
+async function eventPublicationSeed(){
+ const d=demoFixture(),now=Date.now(),season={seasonId:'publication-season',seasonStart:now-8*86400000};
+ const walki=d.walki.map(w=>({...w,data:new Date(Date.parse(w.data)-d.seasonStart+season.seasonStart).toISOString()}));
+ const mainData={...main,czlonkowie:d.members,walki,aktywnaWymiana:null};
+ await setDoc(mainRef,mainData);await setDoc(eventRef,d.eventData);
+ await setDoc(membershipSeason,{aktywny:season.seasonId,rozpoczeto:season.seasonStart,historia:[]});
+ const filters={lastRound:false,receiverIds:d.members.map(p=>p.id),donorIds:d.members.map(p=>p.id),activeDeckIds:d.eventData.talieEvent.map(t=>t.id),receiveLimits:{}};
+ const build=async()=>{
+  const m=await read(mainRef),e=await read(eventRef),at=Date.now(),source={...season,now:at,walki:m.walki,ready:true};
+  const {data}=prepareEventCollections({gangData:m,eventData:e});
+  const p=prepareEventPreview({...data,...filters,continuity:{source,approvals:readMembership(m,source)}});
+  return makeEventPublicationRequest({main:m,event:e,season,signalAt:at,filters,previewInput:p.input,rows:solveEventV4(p.input).rows,ready:true});
+ };
+ return {mainData,eventData:d.eventData,season,build};
+}
+test('EVENT V4 publication atomic: stable rows, audit, no card consumption, legacy operations blocked',async()=>{
+ const x=await eventPublicationSeed(),r=await x.build();
+ assert.equal(await api.zapiszRozpiskeEventV4(r,'tester'),true);
+ const saved=await read(mainRef),w=saved.aktywnaWymiana;
+ assert.equal(w.eventV4Schema,1);assert.equal(w.eventEpoch,x.eventData.eventEpoch);assert.equal(w.typWymiany,'event');assert.equal(w.wersjaRozpiski,0);assert.ok(w.idRozpiski);
+ assert.deepEqual(w.potwierdzone,{});assert.equal(Object.values(w.logiPotwierdzen)[0].typ,'publikacja');
+ assert.deepEqual(w.wymiany.map(v=>[v.donorId,v.receiverId,v.deckId,v.karta]),r.rows.map(v=>[v.donorId,v.receiverId,v.deckId,v.card]));
+ assert.deepEqual({...saved,aktywnaWymiana:null},x.mainData);assert.deepEqual(await read(eventRef),x.eventData);
+ const ocz={id:w.idRozpiski,wersja:0};
+ assert.equal(await api.ustawPotwierdzenie(w.wymiany[0].od,true,ocz,'tester'),'brak');
+ assert.equal(await api.ustawWymianyAktywnej([],null,ocz,'tester'),'brak');
+ assert.equal(await api.zapiszRozpiske(null,ocz,'tester'),'brak');
+ assert.equal(await api.zapiszRozpiske({wymiany:[]},ocz,'tester'),'brak');
+ assert.equal(await api.setStructure('aktywnaWymiana',null),'brak');
+ await assert.rejects(api.zapiszRozpiskeEventV4(r,'tester'),/Aktywna rozpiska/);
+ assert.deepEqual(await read(mainRef),saved);assert.deepEqual(await read(eventRef),x.eventData);
+});
+test('EVENT V4 publication concurrent requests cannot replace or duplicate active plan',async()=>{
+ const x=await eventPublicationSeed(),r=await x.build();
+ const results=await Promise.allSettled([api.zapiszRozpiskeEventV4(r,'a'),api.zapiszRozpiskeEventV4(r,'b')]);
+ assert.equal(results.filter(v=>v.status==='fulfilled'&&v.value===true).length,1);assert.equal(results.filter(v=>v.status==='rejected').length,1);
+ assert.equal((await read(mainRef)).aktywnaWymiana.wymiany.length,r.rows.length);assert.deepEqual(await read(eventRef),x.eventData);
+});
+test('EVENT V4 publication rejects changes to event epoch, ownership, dupes, roster, circle, season and memory',async()=>{
+ for(const patch of [
+  async x=>setDoc(eventRef,{...x.eventData,eventEpoch:'next'}),
+  async x=>setDoc(eventRef,{...x.eventData,posiadaneEvent:{...x.eventData.posiadaneEvent,'P1_T1_Karta 1':true}}),
+  async x=>setDoc(eventRef,{...x.eventData,duplikatyEvent:{...x.eventData.duplikatyEvent,'P5_T1_Karta 1':false}}),
+  async x=>setDoc(mainRef,{...x.mainData,czlonkowie:x.mainData.czlonkowie.map(p=>p.id==='P1'?{...p,nazwa:'NEW'}:p)}),
+  async x=>setDoc(mainRef,{...x.mainData,czlonkowie:x.mainData.czlonkowie.map(p=>p.id==='P1'?{...p,kragEvent:2}:p)}),
+  async x=>setDoc(membershipSeason,{aktywny:'changed',rozpoczeto:x.season.seasonStart,historia:[]}),
+  async x=>setDoc(mainRef,{...x.mainData,eventMembershipV1:{version:1,revision:'other'}})
+ ]){
+  const x=await eventPublicationSeed(),r=await x.build();await patch(x);
+  const m=await read(mainRef),e=await read(eventRef),s=await read(membershipSeason);
+  await assert.rejects(api.zapiszRozpiskeEventV4(r,'tester'));
+  assert.deepEqual(await read(mainRef),m);assert.deepEqual(await read(eventRef),e);assert.deepEqual(await read(membershipSeason),s);
+ }
+});
+test('EVENT V4 publication rejects changed approved WALK evidence, leaves ordinary active round untouched',async()=>{
+ const x=await eventPublicationSeed(),m=await read(mainRef);
+ await api.zapiszCzlonkostwoEvent({action:'confirm',memberIds:['P2','P3'],since:x.season.seasonStart,expected:membershipExpectation(m),...x.season});
+ const r=await x.build(),before=await read(mainRef);const walki=before.walki.map((w,i)=>i===0?{...w,gracze:w.gracze.map(g=>g.nazwa==='TEST 2'?{...g,poziomAkt:g.poziomAkt+1}:g)}:w);
+ await setDoc(mainRef,{...before,walki});await assert.rejects(api.zapiszRozpiskeEventV4(r,'tester'),/zmieniły/);
+ const active={typWymiany:'złote',wymiany:[],potwierdzone:{},idRozpiski:'legacy-round',wersjaRozpiski:0};
+ await setDoc(mainRef,{...before,aktywnaWymiana:active});await assert.rejects(api.zapiszRozpiskeEventV4(r,'tester'),/Aktywna rozpiska/);
+ assert.deepEqual((await read(mainRef)).aktywnaWymiana,active);assert.deepEqual(await read(eventRef),x.eventData);
+});
+test('EVENT V4 publication offline and invalid rows never write; explicit fresh retry succeeds',async()=>{
+ const x=await eventPublicationSeed(),r=await x.build();
+ await assert.rejects(api.zapiszRozpiskeEventV4({...r,rows:[r.rows[0],r.rows[0]]},'tester'));
+ await assert.rejects(api.zapiszRozpiskeEventV4({...r,signalAt:Date.now()-121000},'tester'),/nieaktualny/);
+ try{await disableNetwork(db);await assert.rejects(api.zapiszRozpiskeEventV4(r,'tester'),/połączenia/);}finally{await enableNetwork(db);}
+ assert.deepEqual(await read(mainRef),x.mainData);assert.deepEqual(await read(eventRef),x.eventData);
+ assert.equal(await api.zapiszRozpiskeEventV4(await x.build(),'tester'),true);
 });

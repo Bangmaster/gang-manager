@@ -5,6 +5,7 @@ import {validCircle,rewardFields} from "./circleRewards.mjs";
 import {zmienDecyzjeNickow} from "./gangiLogika.js";
 import {publicationPayload,signals} from "./v4Safety.mjs";
 import {MEMBERSHIP_FIELD,planMembershipChange,planMembershipRosterChange,restoredMembership,emptyMembership} from "./eventV4Membership.mjs";
+import {planEventPublication,isGuardedEventPlan} from "./eventV4Publication.mjs";
 import { getMessaging, getToken, onMessage } from "firebase/messaging";
 import { getFirestore, doc, setDoc, onSnapshot, getDoc, updateDoc, deleteField, arrayUnion, collection, addDoc, getDocs, query, orderBy, limit as firestoreLimit, deleteDoc, FieldPath, writeBatch, runTransaction, getDocFromServer, serverTimestamp } from "firebase/firestore";
 
@@ -583,6 +584,15 @@ export async function zapiszCzlonkostwoEvent(request){
 
 export async function setStructure(pole, wartosc, expected) {
   try {
+    if(pole==="aktywnaWymiana"){
+      // Preserve the legacy merge behavior, but never let this generic path
+      // mutate or create a versioned EVENT V4 plan.
+      return await runTransaction(db,async tx=>{
+        const snap=await tx.get(GANG_DOC);
+        if(isGuardedEventPlan(snap.data()?.aktywnaWymiana)||isGuardedEventPlan(wartosc))return "brak";
+        tx.set(GANG_DOC,{aktywnaWymiana:wartosc},{merge:true});return true;
+      });
+    }
     // GUARD: jeśli zapisujemy czlonkowie z domyślnymi nazwami, sprawdź czy nie nadpisujemy prawdziwych
     if (pole === "czlonkowie" && wartosc) {
       const domyslne = wartosc.filter(c => c.nazwa?.match(/^Osoba \d+$/));
@@ -641,7 +651,7 @@ export async function ustawPotwierdzenie(nick, wartosc, ocz, kto) {
   try {
     return await runTransaction(db,async tx=>{
       const snap=await tx.get(GANG_DOC),w=snap.data()?.aktywnaWymiana;
-      if(!pasujeRozpiska(w,ocz)) return "brak";
+      if(isGuardedEventPlan(w)||!pasujeRozpiska(w,ocz)) return "brak";
       const canonical=aktualnyNick(w,nick);
       if(!canonical) return "brak";
       const poprzedni=!!(w.potwierdzone?.[canonical] ?? Object.entries(w.potwierdzone||{}).find(([k])=>normNick(k)===normNick(canonical))?.[1]);
@@ -659,7 +669,7 @@ export async function ustawWymianyAktywnej(wymiany, resetNick, ocz, kto) {
   try {
     return await runTransaction(db,async tx=>{
       const snap=await tx.get(GANG_DOC),w=snap.data()?.aktywnaWymiana;
-      if(!pasujeRozpiska(w,ocz)) return "brak";
+      if(isGuardedEventPlan(w)||!pasujeRozpiska(w,ocz)) return "brak";
       const canonical=resetNick ? aktualnyNick(w,resetNick) : null;
       if(resetNick && !canonical) return "brak";
       const args=[new FieldPath("aktywnaWymiana","wymiany"),wymiany,new FieldPath("aktywnaWymiana","wersjaRozpiski"),wersjaRozpiski(w)+1,
@@ -693,6 +703,7 @@ export async function zapiszRozpiske(wartosc, ocz, kto) {
   try {
     return await runTransaction(db,async tx=>{
       const snap=await tx.get(GANG_DOC),w=snap.data()?.aktywnaWymiana;
+      if(isGuardedEventPlan(w)||isGuardedEventPlan(wartosc)) return "brak";
       if(w ? !pasujeRozpiska(w,ocz) : !!ocz) return "brak";
       if(w) {
         const hs=await tx.get(HISTORIA_DOC);
@@ -705,6 +716,28 @@ export async function zapiszRozpiske(wartosc, ocz, kto) {
       return true;
     });
   } catch(e) { console.error("Błąd publikacji/zamknięcia rozpiski:",e); return false; }
+}
+
+// EVENT V4 staged publication API. Do not expose a production UI action until
+// the dedicated edit/confirm/close lifecycle has passed its own regression.
+export async function zapiszRozpiskeEventV4(request,kto){
+  if(typeof kto!=="string"||!kto.trim()||kto.length>200)throw Error("Brak operatora publikacji.");
+  // A server-only preflight blocks the SDK's offline path; transaction reads
+  // below are the sole authority for the atomic validation and write.
+  let fresh;
+  try{fresh=await Promise.all([GANG_DOC,EVENT_DOC,SEZONY_GANGOW_DOC].map(ref=>getDocFromServer(ref)));}
+  catch(e){throw Error("Brak potwierdzonego połączenia z serwerem.",{cause:e});}
+  if(fresh.some(s=>!s.exists()||s.metadata.fromCache!==false||s.metadata.hasPendingWrites!==false))throw Error("Brak aktualnych potwierdzonych danych.");
+  const logId=auditId(),noweId=auditId();
+  return runTransaction(db,async tx=>{
+    const [main,event,index]=await Promise.all([tx.get(GANG_DOC),tx.get(EVENT_DOC),tx.get(SEZONY_GANGOW_DOC)]);
+    if(!main.exists()||!event.exists()||!index.exists())throw Error("Brak danych gangu, eventu lub sezonu.");
+    const s=odczytSezonow(index),seasonStart=typeof s.rozpoczeto==="number"?s.rozpoczeto:typeof s.rozpoczeto==="string"?Date.parse(s.rozpoczeto):NaN;
+    const payload=planEventPublication({main:main.data(),event:event.data(),season:{seasonId:s.aktywny,seasonStart},request,now:Date.now(),ready:true});
+    const next={...payload,idRozpiski:noweId,wersjaRozpiski:0,potwierdzone:{},potwierdzoneTs:{},logiPotwierdzen:{[logId]:auditEntry("publikacja",kto,"")}};
+    tx.update(GANG_DOC,"aktywnaWymiana",next);
+    return true;
+  });
 }
 
 // V4-only publication: check the exact collection and season in the same transaction.
@@ -1165,6 +1198,7 @@ export async function resetSezonAtomowo(oczekiwany, kto) {
     const stary = await tx.get(staryRef);
     if (!stary.exists() && index.aktywny !== LEGACY_SEZON) throw new Error("Brak dokumentu aktywnego sezonu.");
     const d = main.data(), gangi = stary.data()?.gangi || {}, w = d.aktywnaWymiana;
+    if(isGuardedEventPlan(w))throw Error("Najpierw zakończ EVENT V4 w dedykowanym module.");
     const hs = w ? await tx.get(HISTORIA_DOC) : null;
     const maDane = Object.keys(gangi).length || (d.walki||[]).length || w ||
       Object.keys(d.posiadane||{}).length || Object.keys(d.duplikaty||{}).length ||
