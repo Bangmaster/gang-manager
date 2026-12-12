@@ -1,0 +1,30 @@
+name: EVENT v101 live offline tools (isolated)
+on:
+  push:
+    branches: ['test/event-v101-live-offline']
+  workflow_dispatch:
+permissions:
+  contents: read
+jobs:
+  offline:
+    if: github.ref_name == 'test/event-v101-live-offline'
+    runs-on: ubuntu-24.04
+    timeout-minutes: 10
+    steps:
+      - uses: actions/checkout@11bd71901bbe5b1630ceea73d27597364c9af683
+        with:
+          persist-credentials: false
+      - uses: actions/setup-node@v4
+        with:
+          node-version: '24'
+      - run: node --test tests/event-v101-live.test.mjs tests/smart-import-event.test.mjs
+      - run: node scripts/build-event-v101-live.mjs
+      - run: npm install --ignore-scripts --no-package-lock --no-audit --no-fund --no-save playwright@1.56.1
+      - run: npx playwright install --with-deps chromium
+      - run: node --test tests/event-v101-live-browser.test.mjs
+      - uses: actions/upload-artifact@v4
+        with:
+          name: family-event-scanner-live-test
+          path: build-event-v101-live/FAMILY-EVENT-SCANNER-LIVE-TEST.html
+          retention-days: 7
+          if-no-files-found: error
