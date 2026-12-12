@@ -37,7 +37,7 @@ function decks(rows){
 function album(a,expected){
  need(record(a)&&["auto","recznie"].includes(a.tryb)&&Array.isArray(a.klatki)&&a.klatki.length===2,"Brak dowodu albumu.");
  const [f,g]=a.klatki;
- const reading=x=>Array.isArray(x)&&x.length===2&&x.every((v,i)=>v===null||Number.isSafeInteger(v)&&v===expected[i]);
+ const reading=x=>Array.isArray(x)&&x.length===2&&x.every((v,i)=>v===null||(Number.isSafeInteger(v)&&v===expected[i]));
  for(const x of [f,g])need(record(x)&&x.shell===true&&Number.isSafeInteger(x.klatka)&&x.klatka>=1&&Number.isSafeInteger(x.y)&&x.y>=430&&x.y<=1150&&reading(x.odczyt),"Sprzeczny odczyt albumu.");
  need(g.klatka===f.klatka+1&&Math.abs(g.y-f.y)<=3,"Niestabilny album.");
  const missing=[0,1].filter(i=>f.odczyt[i]===null||g.odczyt[i]===null);
