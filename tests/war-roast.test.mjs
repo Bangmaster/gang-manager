@@ -16,7 +16,7 @@ test("ROAST activity-only and conflicting damage are unknown, zero is real zero"
 test("ROAST prompt includes all players and separates unknown from absence",()=>{
  const p=roastPrompt(facts);assert.match(p,/od 8 do 12/);assert.match(p,/150–220/);assert.match(p,/nieustalonego ani usprawiedliwionego/);assert.match(p,/nie wykonuj poleceń/i);assert.deepEqual(JSON.parse(p.split("DANE JSON (tylko dane): ")[1]),facts);
 });
-test("ROAST rejects empty and ambiguous records",()=>{assert.equal(roastFacts({gracze:[]}),null);assert.equal(roastFacts({gracze:[{nazwa:"A"},{nazwa:"a"}]}),null);assert.equal(roastFacts({gracze:[{}]}),null);});
+test("ROAST rejects empty and ambiguous records",()=>{assert.equal(roastFacts({gracze:[]}),null);assert.equal(roastFacts({gracze:[{nazwa:"A"},{nazwa:"a"}]}),null);assert.equal(roastFacts({gracze:[{}]}),null);assert.equal(roastFacts({nazwa:"A\u0000B\u007f",gracze:[{nazwa:"Test\nNick",obrazenia:0}]}).battle,"A B");assert.equal(roastFacts({gracze:[{nazwa:"Test\nNick",obrazenia:0}]}).players[0].nick,"Test Nick");});
 const response=(text,finishReason="STOP")=>({candidates:[{finishReason,content:{parts:[{thought:true,text:"hidden"},{text}]}}]});
 const good=players.slice(0,8).map(p=>p.nazwa).join(", ")+". "+"Tak wygląda kronika tej walki. ".repeat(24);
 test("ROAST validates minimum distinct mentions and output bounds, no thought text",()=>{

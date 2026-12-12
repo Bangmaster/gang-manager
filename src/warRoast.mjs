@@ -1,6 +1,9 @@
 // Only confirmed historical battle rows; never infer participation from damage or activity.
 const integer=v=> (typeof v==="number"||typeof v==="string")&&/^\d+$/.test(String(v).trim())&&Number.isSafeInteger(Number(v)) ? Number(v):null;
-const label=v=>typeof v==="string"?v.replace(/[\u0000-\u001f\u007f]/g," ").trim().slice(0,180):"";
+const label=v=>typeof v==="string"?Array.from(v,c=>{
+ const n=c.codePointAt(0);
+ return n<32||n===127?" ":c;
+}).join("").trim().slice(0,180):"";
 export function roastFacts(w){
  const rows=Array.isArray(w?.gracze)?w.gracze:[];
  if(!rows.length||rows.length>100) return null;
@@ -30,7 +33,7 @@ export function roastPrompt(facts){
 }
 export function roastText(data,facts){
  const candidate=data?.candidates?.[0];
- if(!candidate||candidate.finishReason&&candidate.finishReason!=="STOP")throw Error("Nie otrzymano pełnego komentarza.");
+ if(!candidate||(candidate.finishReason&&candidate.finishReason!=="STOP"))throw Error("Nie otrzymano pełnego komentarza.");
  const value=(candidate.content?.parts||[]).filter(p=>!p.thought&&typeof p.text==="string").map(p=>p.text).join("\n").trim();
  const words=value.split(/\s+/u).filter(Boolean).length;
  if(value.length>6500||words<(facts.players.length>=8?100:35)||words>300)throw Error("AI zwróciło komentarz o niewłaściwej długości.");
