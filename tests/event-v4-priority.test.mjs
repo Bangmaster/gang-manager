@@ -54,5 +54,29 @@ function registerTests(test,assert,engine){
  test("four missing with a filtered-out deck cannot qualify; remaining transfers stay legal",()=>{
   const {x,rows}=circleBoundary(4);x.activeDeckIds=["T0"];both(x,(input,maxStates)=>{const r=solve(input,{maxStates});assert.equal(r.score.circles,0);assert.equal(r.rows.length,2);assert.ok(r.rows.every(z=>z.deckId==="T0"));assert.throws(()=>validate(input,rows),/Illegal donor/);});
  });
+ test("STRATEGY GUARD reproduces bounded engagement loss and preserves neutral strategic baseline",()=>{
+  const x=fixture();x.receiverIds=["A","B"];x.donorIds=["E","F"];x.activeDeckIds=["T0","T1"];x.receiveLimits={B:1};
+  x.talieEvent[1].nagroda_amunicja=10000;
+  deck(x,"A",0,[0]);deck(x,"B",0,[1]);deck(x,"B",1,[0]);
+  gift(x,"E",0,0);gift(x,"E",0,1);gift(x,"F",1,0);x.engagement={A:0,B:1};
+  for(const lastRound of [false,true]){
+   const input={...x,lastRound},neutral=solve({...input,engagement:{}},{maxStates:1}),r=solve(input,{maxStates:1});
+   assert.deepEqual(r.score.closedByPriority,[{priority:12000,count:1},{priority:10000,count:1}]);
+   assert.deepEqual(r.rows,neutral.rows);
+   assert.deepEqual(r.score,validate(input,r.rows));
+   assert.equal(r.search.strategyGuard.selected,"neutral-baseline");
+   assert.deepEqual(r.search.strategyGuard.baselineVector,validate(input,neutral.rows).vector);
+   assert.equal(r.search.strategyGuard.totalStates,2);assert.equal(r.search.globalOptimalityProven,false);
+  }
+ });
+ test("STRATEGY GUARD still rewards engagement for equal strategic outcomes, including bounded search",()=>{
+  const x=fixture();x.receiverIds=["A","B"];x.donorIds=["E"];x.activeDeckIds=["T0"];deck(x,"A",0,[0]);deck(x,"B",0,[0]);gift(x,"E",0,0);x.engagement={A:0,B:1};
+  for(const lastRound of [false,true]){const r=solve({...x,lastRound},{maxStates:1});assert.ok(closed(r,"B",0));assert.equal(r.search.strategyGuard.selected,"engaged");assert.ok(compare(r.score.vector,r.search.strategyGuard.baselineVector)>0);}
+ });
+ test("STRATEGY GUARD avoids duplicate search for neutral and exhaustive inputs",()=>{
+  const x=fixture();x.receiverIds=["A","B"];x.donorIds=["E"];x.activeDeckIds=["T0"];deck(x,"A",0,[0]);deck(x,"B",0,[0]);gift(x,"E",0,0);
+  const a=solve({...x,engagement:{A:.5001,B:.4999}},{maxStates:1});assert.equal(a.search.strategyGuard,undefined);assert.deepEqual(a,solve(x,{maxStates:1}));
+  const r=solve({...x,engagement:{A:0,B:1}});assert.equal(r.search.globalOptimalityProven,true);assert.equal(r.search.strategyGuard,undefined);assert.ok(closed(r,"B",0));
+ });
 }
 registerTests(test,assert,engine);

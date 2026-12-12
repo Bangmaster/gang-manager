@@ -100,7 +100,7 @@ function engineFactory(){
   if(set.size>m.donorCount)return false;
   for(const g of m.groups){const n=g.missing.filter(k=>set.has(k)).length;if(n>g.explicit||(n>g.limit&&!(g.exception&&n===CIRCLE_LIMIT&&g.missing.length===CIRCLE_LIMIT)))return false;}return true;
  }
- function solve(input,{maxStates=2500}={}){
+ function solveSingle(input,{maxStates=2500}={}){
   if(!Number.isSafeInteger(maxStates)||maxStates<1||maxStates>20000)fail("Invalid search budget");
   const m=model(input);
   // Enumerate every donor choice on small graphs when the entire tree fits the
@@ -183,6 +183,21 @@ function engineFactory(){
   }
   const verified=validate(input,best.rows);if(compare(verified.vector,best.score.vector)!==0)fail("Independent score mismatch");
   return {rows:best.rows,score:verified,search:{states,maxStates,truncated,globalOptimalityProven:false,method:"bounded-bundle-search+matching+residual-fill"}};
+ }
+ // A bounded engagement-dependent traversal must not lose to its neutral baseline.
+ // Both passes use the same search budget and legal input; re-score baseline rows
+ // under the actual engagement, never compare vectors evaluated under different weights.
+ function solve(input,{maxStates=2500}={}){
+  const engaged=solveSingle(input,{maxStates});
+  if(engaged.search.globalOptimalityProven||Object.values(input.engagement??{}).every(v=>Math.round(v*1000)===500))return engaged;
+  const neutral=solveSingle({...input,engagement:{}},{maxStates});
+  const baselineScore=validate(input,neutral.rows);
+  const useBaseline=compare(baselineScore.vector,engaged.score.vector)>0;
+  const winner=useBaseline?{rows:neutral.rows,score:baselineScore}:engaged;
+  return {rows:winner.rows,score:winner.score,search:{
+   ...engaged.search,globalOptimalityProven:false,truncated:engaged.search.truncated||neutral.search.truncated,
+   strategyGuard:{selected:useBaseline?"neutral-baseline":"engaged",baselineStates:neutral.search.states,engagedStates:engaged.search.states,totalStates:neutral.search.states+engaged.search.states,baselineVector:baselineScore.vector}
+  }};
  }
  return {solveEventV4:solve,validateEventV4:validate,compareEventScores:compare};
 }

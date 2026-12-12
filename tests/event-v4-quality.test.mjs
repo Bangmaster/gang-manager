@@ -48,5 +48,19 @@ function qualitySuite(test,assert,engine,legacy){
    for(const fn of Object.values(legacy)){const old=fn({talie:talieEvent,czlonkowie,wszyscyCzlonkowie:czlonkowie,posiadane:x.posiadaneEvent,duplikaty:x.duplikatyEvent,typWymiany:"event",tryb:"priorytet",maxKartNaOsobe:3,sprawiedliwe:false});const rows=old.planoweWymiany.map(w=>({donorId:w.od,receiverId:w.do,deckId:w.talia,card:w.karta}));const s=validate(x,rows);const n=1+s.closedByPriority.length;assert.ok(compare(v4.score.vector.slice(0,n),s.vector.slice(0,n))>=0,"strategic regression "+i);}
   }
  });
+ test("STRATEGY GUARD A/B invariant on seeded 20-member dense, sparse and near-circle fixtures",()=>{
+  const rand=rng(326307);
+  for(let i=0;i<6;i++){
+   const x=fixture(rand,20,20,20,["dense","sparse","circle"][i%3]);x.engagement=Object.fromEntries(x.czlonkowie.map(p=>[p.id,rand()]));
+   if(i%2===0){x.activeDeckIds=["T0","T1","T2","T3"];x.receiveLimits={P00:1,P01:4,P02:0};}
+   for(const lastRound of [false,true]){
+    const input={...x,lastRound},budget=i%2===0?50:2500,neutral=solve({...input,engagement:{}},{maxStates:budget}),actual=solve(input,{maxStates:budget});
+    const baseline=validate(input,neutral.rows),verified=validate(input,actual.rows);
+    assert.deepEqual(actual.score,verified);assert.ok(compare(verified.vector,baseline.vector)>=0,"A/B regression "+i+" "+lastRound);
+    assert.equal(actual.search.globalOptimalityProven,false);assert.ok(actual.search.strategyGuard.totalStates<=2*budget);
+    assert.deepEqual(actual.search.strategyGuard.baselineVector,baseline.vector);
+   }
+  }
+ });
 }
 qualitySuite(test,assert,engine,legacy);

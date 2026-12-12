@@ -23,6 +23,7 @@ function Result({data,prepared,live=false,workerFactory=makeWorker}){
   {s&&<div data-testid="ev4-result">
    <div className="ev4-stats"><div><strong>{s.circles}</strong><span>Kręgi</span></div><div><strong>{s.closures.length}</strong><span>Talie</span></div><div><strong>{s.sends}</strong><span>Wysyłki</span></div></div>
    <p>{result.search.globalOptimalityProven?'Optimum dla tego modelu potwierdzone.':'Najlepszy znaleziony wynik; bez gwarancji optimum.'}</p>
+   {result.search.strategyGuard&&<p className="ev4-gold">Ochrona priorytetów: porównano wariant neutralny i z zaangażowaniem.{result.search.strategyGuard.selected==='neutral-baseline'?' Zachowano lepszy wariant neutralny.':''}</p>}
    <h3>Priorytety nagród</h3><div className="ev4-tiers">{s.closedByPriority.map(t=><div key={t.priority}><span>{t.priority.toLocaleString('pl-PL')}</span><strong>{polishCount(t.count,'talia','talie','talii')}</strong></div>)}</div>
    <h3>Odbiorcy</h3>{s.received.map(p=><div className="ev4-row" key={p.memberId}>{names.get(p.memberId)} · {polishCount(p.count,'karta','karty','kart')} {p.circleException&&<strong className="ev4-gold">👑 Wyjątek — pełny krąg</strong>}</div>)}
    <h3>Rozpiska</h3>{result.rows.map(r=><div className="ev4-row" key={r.donorId}><strong>{names.get(r.donorId)} → {names.get(r.receiverId)}</strong><span>{decks.get(r.deckId)} · {r.card}</span></div>)}
