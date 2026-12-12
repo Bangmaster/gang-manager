@@ -98,13 +98,13 @@ jobs:
           if-no-files-found: error
 
       - name: Build standalone EVENT V4 static lab
-        if: success() && github.ref_name == 'feature/event-v4-priority-engine'
+        if: success() && (github.ref_name == 'feature/event-v4-priority-engine' || github.ref_name == 'test/event-v4-smart-import-integration')
         run: node scripts/build-event-v4-lab.cjs
       - name: Test standalone EVENT V4 static lab
-        if: success() && github.ref_name == 'feature/event-v4-priority-engine'
+        if: success() && (github.ref_name == 'feature/event-v4-priority-engine' || github.ref_name == 'test/event-v4-smart-import-integration')
         run: node --test tests/event-v4-lab-browser.test.mjs
       - name: Save EVENT V4 static lab and screenshots
-        if: success() && github.ref_name == 'feature/event-v4-priority-engine'
+        if: success() && (github.ref_name == 'feature/event-v4-priority-engine' || github.ref_name == 'test/event-v4-smart-import-integration')
         uses: actions/upload-artifact@v4
         with:
           name: event-v4-static-lab
@@ -115,16 +115,31 @@ jobs:
           if-no-files-found: error
 
       - name: Build EVENT V4 offline backup tester
-        if: success() && github.ref_name == 'feature/event-v4-priority-engine'
+        if: success() && (github.ref_name == 'feature/event-v4-priority-engine' || github.ref_name == 'test/event-v4-smart-import-integration')
         run: node scripts/build-event-v4-offline.cjs
       - name: Test EVENT V4 offline backup tester
-        if: success() && github.ref_name == 'feature/event-v4-priority-engine'
+        if: success() && (github.ref_name == 'feature/event-v4-priority-engine' || github.ref_name == 'test/event-v4-smart-import-integration')
         run: node --test tests/event-v4-offline-browser.test.mjs
       - name: Save EVENT V4 offline backup tester
-        if: success() && github.ref_name == 'feature/event-v4-priority-engine'
+        if: success() && (github.ref_name == 'feature/event-v4-priority-engine' || github.ref_name == 'test/event-v4-smart-import-integration')
         uses: actions/upload-artifact@v4
         with:
           name: event-v4-offline-backup
           path: build-event-v4-offline/FAMILY-EVENT-V4-OFFLINE.html
+          retention-days: 7
+          if-no-files-found: error
+
+      - name: Build integrated acceptance tester (synthetic only)
+        if: success() && github.ref_name == 'test/event-v4-smart-import-integration'
+        run: node scripts/build-event-v4-smart-import-acceptance.cjs
+      - name: Test integrated offline acceptance
+        if: success() && github.ref_name == 'test/event-v4-smart-import-integration'
+        run: node --test tests/event-v4-smart-import-acceptance-browser.test.mjs
+      - name: Save integrated acceptance tester
+        if: success() && github.ref_name == 'test/event-v4-smart-import-integration'
+        uses: actions/upload-artifact@v4
+        with:
+          name: family-event-v4-smart-import-acceptance
+          path: build-event-v4-smart-import-acceptance/FAMILY-EVENT-V4-SMART-IMPORT-ACCEPTANCE.html
           retention-days: 7
           if-no-files-found: error
