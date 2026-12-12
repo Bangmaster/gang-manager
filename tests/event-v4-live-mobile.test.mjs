@@ -76,3 +76,39 @@ test('EVENT V4 membership memory: server-backed UI fixture persists across reloa
  }
  }finally{if(browser)await browser.close();await new Promise(r=>server.close(r))}
 });
+
+test('EVENT V4 end-to-end mobile: frozen preview, explicit publish, one member confirmation, admin close',async()=>{
+ const root=resolve('build'),mime={'.html':'text/html','.js':'application/javascript','.css':'text/css','.json':'application/json'};
+ const server=createServer(async(req,res)=>{try{const p=new URL(req.url,'http://localhost').pathname,f=resolve(root,'.'+(p==='/'?'/index.html':p));if(!f.startsWith(root+'/'))throw Error('path');const bytes=await readFile(f);res.writeHead(200,{'Content-Type':mime[extname(f)]||'application/octet-stream'});res.end(bytes)}catch{if(!res.headersSent)res.writeHead(404);res.end()}});
+ await new Promise(r=>server.listen(0,'127.0.0.1',r));let browser;
+ try{browser=await chromium.launch();const base='http://127.0.0.1:'+server.address().port;await mkdir('test-results',{recursive:true});
+ for(const width of [320,360,393,430]){
+  const page=await browser.newPage({viewport:{width,height:800},deviceScaleFactor:1,isMobile:true,hasTouch:true,serviceWorkers:'block'}),errors=[],external=[];
+  page.on('pageerror',e=>errors.push(e.message));await page.route('**/*',route=>{if(route.request().url().startsWith(base+'/'))return route.continue();external.push(route.request().url());return route.abort()});
+  page.on('dialog',d=>d.accept());await page.goto(base+'/?view=eventv4e2e');
+  const click=name=>page.getByRole('button',{name,exact:true}).click();
+  const publish=page.getByRole('button',{name:'Opublikuj EVENT V4',exact:true});
+  const result=page.getByTestId('ev4-result'),writes=page.getByTestId('ev4-fixture-writes'),owned=page.getByTestId('ev4-fixture-owned');
+  const run=async()=>{await click('Generuj podgląd');await page.getByText('Podgląd gotowy',{exact:true}).waitFor();await publish.waitFor();assert.equal(await publish.isEnabled(),true);};
+  assert.equal(await publish.count(),0);await run();assert.equal(await writes.textContent(),'0');
+  await click('Zmień źródło potwierdzeń');assert.equal(await result.count(),0);await run();
+  await click('Gotowość serwera');assert.equal(await publish.count(),0);await click('Gotowość serwera');await run();
+  await click('Odrzuć następny zapis');await publish.click();await page.getByText(/Symulowany konflikt publikacji/).waitFor();assert.equal(await writes.textContent(),'0');assert.equal(await publish.isEnabled(),false);
+  await run();await publish.click();await page.getByText(/AKTYWNA WYMIANA/).waitFor();assert.equal(await writes.textContent(),'1');assert.equal(await owned.textContent(),'0');
+  const role=page.getByRole('combobox',{name:'Rola EVENT V4'});await role.selectOption('czlonek');
+  const confirm=page.getByRole('button',{name:'Potwierdź wysyłkę',exact:true});
+  assert.equal(await confirm.count(),1);assert.equal(await page.getByRole('button',{name:'Podmień',exact:true}).count(),0);assert.equal(await page.getByRole('button',{name:'Zamknij wymianę',exact:true}).count(),0);
+  await click('Gotowość serwera');assert.equal(await confirm.isEnabled(),false);await click('Gotowość serwera');
+  await click('Odrzuć następny zapis');await confirm.click();await page.getByText(/Symulowany błąd zapisu/).waitFor();assert.equal(await owned.textContent(),'0');assert.equal(await writes.textContent(),'1');
+  await confirm.click();await page.getByText('✓ WYSŁANO',{exact:true}).waitFor();assert.equal(await confirm.count(),0);assert.equal(await owned.textContent(),'1');assert.equal(await writes.textContent(),'2');
+  assert.equal(await page.getByRole('button',{name:/Cofnij|Potwierdź odbiór/}).count(),0);
+  await role.selectOption('zastepca');const sent=page.locator('.ev4-active article').filter({hasText:'✓ WYSŁANO'});assert.equal(await sent.getByRole('button').count(),0);
+  const pending=page.locator('.ev4-active article').filter({hasText:'Oczekuje na wysyłkę'}).first();await pending.getByRole('button',{name:'Podmień',exact:true}).click();
+  await page.getByRole('combobox',{name:'Nowy odbiorca'}).waitFor();await click('Anuluj podmianę');
+  assert.ok(await page.evaluate(()=>document.documentElement.scrollWidth<=innerWidth+1),width+'px overflow');
+  await page.screenshot({path:'test-results/event-v4-active-'+width+'.png',fullPage:true});
+  await click('Zamknij wymianę');await page.getByRole('button',{name:'Generuj podgląd'}).waitFor();assert.equal(await page.getByTestId('ev4-fixture-history').textContent(),'1');assert.equal(await owned.textContent(),'1');assert.equal(await writes.textContent(),'3');
+  assert.deepEqual(errors,[]);assert.deepEqual(external,[]);await page.close();
+ }
+ }finally{if(browser)await browser.close();await new Promise(r=>server.close(r))}
+});

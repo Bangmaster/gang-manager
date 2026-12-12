@@ -4,7 +4,7 @@ import EventV4Preview from './EventV4Preview';
 import {prepareLiveEventData,polishCount} from './eventV4LiveData.mjs';
 import './eventV4Preview.css';
 
-export function Controls({prepared,source='live',workerFactory,historySource,approvals:externalApprovals,onApprovals,membership}){
+export function Controls({prepared,source='live',workerFactory,historySource,approvals:externalApprovals,onApprovals,membership,publication}){
  const {data,ignored,active}=prepared;
  const [localApprovals,setLocalApprovals]=useState([]),[manualStart,setManualStart]=useState('');
  const [membershipBusy,setMembershipBusy]=useState(false);
@@ -41,16 +41,18 @@ export function Controls({prepared,source='live',workerFactory,historySource,app
     <button onClick={()=>{setReceivers([]);setDonors([]);setDecks([]);setLimits({});}}>Wyczyść filtry</button>
    </details>
   </section>
-  {membershipBusy?<section className="ev4-preview"><p role="status">Generowanie wstrzymane do zakończenia zapisu członkostwa.</p></section>:<EventV4Preview data={input} live source={source} workerFactory={workerFactory}/>}
+  {membershipBusy?<section className="ev4-preview"><p role="status">Generowanie wstrzymane do zakończenia zapisu członkostwa.</p></section>:<EventV4Preview data={input} live source={source} workerFactory={workerFactory} publication={source==='live'&&!active&&engagementSource?publication:undefined}/>}
  </div>;
 }
-export default function EventV4Live({gangData,eventData,gangReady,eventReady,historySource,approvals,onApprovals,membership}){
+export default function EventV4Live({gangData,eventData,gangReady,eventReady,historySource,approvals,onApprovals,membership,onPublish}){
  let prepared;
  try{prepared=prepareLiveEventData({gangData,eventData,gangReady,eventReady});}
  catch(e){return <section className="ev4-preview"><h2>🃏 FAMILY EVENT V4 — LIVE PREVIEW</h2><p role="alert">{e.message}</p><p>Generowanie wstrzymane. Po odzyskaniu poprawnych danych filtry i wynik zostaną wyzerowane.</p></section>}
  const {data}=prepared;
+ const source=normalizeContinuitySource(historySource);
+ const publication=onPublish&&source&&!prepared.active?{send:onPublish,source:{main:gangData,event:eventData,season:{seasonId:source.seasonId,seasonStart:source.seasonStart},signalAt:source.now,ready:true},revision:JSON.stringify([gangData.czlonkowie,gangData.eventMembershipV1??null,gangData.walki,source.seasonId,source.seasonStart])}:undefined;
  const scope=JSON.stringify([data.eventData.eventEpoch,data.members.map(p=>String(p.id)).sort(),data.eventData.talieEvent.map(t=>String(t.id)).sort()]);
- return <Controls key={scope} prepared={prepared} historySource={historySource} approvals={approvals} onApprovals={onApprovals} membership={membership}/>;
+ return <Controls key={scope} prepared={prepared} historySource={historySource} approvals={approvals} onApprovals={onApprovals} membership={membership} publication={publication}/>;
 }
 
 function IdentityReview({members,source,approvals,setApprovals,evidence,membership,onBusy}){

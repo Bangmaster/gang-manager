@@ -1002,3 +1002,9 @@ test('EVENT V4 restore and publish cannot race into a silently restored active p
  else{assert.equal(m.aktywnaWymiana,null);assert.deepEqual(m.eventMembershipV1.approvals,[]);}
  assert.deepEqual(await read(eventRef),x.eventData);
 });
+
+test('EVENT V4 marked active plan cannot be replaced by ordinary V4 publication',async()=>{
+ await lifecycleSeed();const before=await read(mainRef),e=await read(eventRef);
+ assert.notEqual(await api.zapiszRozpiskeV4(v4Request(before),'admin'),true);
+ assert.deepEqual(await read(mainRef),before);assert.deepEqual(await read(eventRef),e);
+});

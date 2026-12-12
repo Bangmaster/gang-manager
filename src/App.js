@@ -5,6 +5,8 @@ import {useAttendanceQueue,AttendanceStatus} from "./walkiAttendanceUI";
 import { createPortal } from "react-dom";
 import TradeV4Live from "./TradeV4Live";
 import EventV4Live from "./EventV4Live";
+import EventV4Active from "./EventV4Active";
+import {isGuardedEventPlan} from "./eventV4Publication.mjs";
 import {membershipExpectation,readMembership} from "./eventV4Membership.mjs";
 import HistoryExport from "./HistoryExport";
 import {validCircle,rewardFields,unknownReward,unknownRewards,seasonReward} from "./circleRewards.mjs";
@@ -13,7 +15,7 @@ import "./gangStyles.css";
 import "./gameMirror.css";
 import { withConfirmationWrite, withProtectedOperation, measurePerformance, startProtectedBackup } from "./versionGuard";
 import {useEventSnapshot} from "./eventSync";
-import { resetEventAtomowo, epokaEventu, celTaliiSezonowej, polaNagrodTalii, zapiszTalieSezonowa, resetSezonAtomowo, subscribeSezonyGangow, zapiszCzlonkostwoEvent, loadGangData, saveGangData, subscribeGangData, setCardField, setStructure, ustawPotwierdzenie, ustawWymianyAktywnej, zapiszRozpiske, logiRozpiski, brakujaceLogiRozpiski, dodajWalkeAtomowo, edytujWalkiAtomowo, zapiszObecnoscAtomowo, setOnline, setOffline, subscribeOnline, zapiszKalendarz, subscribeKalendarz, zapiszLog, subscribeLogi, getFingerprint, pobierzFingerprinty, zapiszFingerprint, zapiszHistorieWymian, pobierzHistorieWymian, subscribeHistoria, obliczLicznikOtrzymanych, zablokujUrządzenie, odblokujUrządzenie, pobierzZablokowane, subscribeZablokowane, zapiszArchiwumWalk, subscribeArchiwumWalk, zapiszWiadomosc, subscribeChat, pobierzPelnyBackup, przywrocPelnyBackup, zapiszAutoBackup, zapiszSmartImport, pobierzListeBackupow, przywrocAutoBackup, zapiszPin, sprawdzPin, maPin, resetujPin, pobierzStatusyPinow, registerFCMToken, unregisterFCMToken, onForegroundMessage, loadEventData, setEventCardField, setEventStructure, subscribeEventData } from "./firebase"; // eslint-disable-line no-unused-vars
+import { resetEventAtomowo, epokaEventu, celTaliiSezonowej, polaNagrodTalii, zapiszTalieSezonowa, resetSezonAtomowo, subscribeSezonyGangow, zapiszCzlonkostwoEvent, zapiszRozpiskeEventV4, zmienRozpiskeEventV4, loadGangData, saveGangData, subscribeGangData, setCardField, setStructure, ustawPotwierdzenie, ustawWymianyAktywnej, zapiszRozpiske, logiRozpiski, brakujaceLogiRozpiski, dodajWalkeAtomowo, edytujWalkiAtomowo, zapiszObecnoscAtomowo, setOnline, setOffline, subscribeOnline, zapiszKalendarz, subscribeKalendarz, zapiszLog, subscribeLogi, getFingerprint, pobierzFingerprinty, zapiszFingerprint, zapiszHistorieWymian, pobierzHistorieWymian, subscribeHistoria, obliczLicznikOtrzymanych, zablokujUrządzenie, odblokujUrządzenie, pobierzZablokowane, subscribeZablokowane, zapiszArchiwumWalk, subscribeArchiwumWalk, zapiszWiadomosc, subscribeChat, pobierzPelnyBackup, przywrocPelnyBackup, zapiszAutoBackup, zapiszSmartImport, pobierzListeBackupow, przywrocAutoBackup, zapiszPin, sprawdzPin, maPin, resetujPin, pobierzStatusyPinow, registerFCMToken, unregisterFCMToken, onForegroundMessage, loadEventData, setEventCardField, setEventStructure, subscribeEventData } from "./firebase"; // eslint-disable-line no-unused-vars
 import WalkiView from "./WalkiView";
 import PlayerProfile from "./PlayerProfile";
 import {profileMember} from "./playerProfile.mjs";
@@ -1203,7 +1205,7 @@ function App() {
           talie={talieSorted} czlonkowie={dane.czlonkowie}
           duplikaty={dane.duplikaty||{}}
         />}
-        {zakładka==="aktywna"&&<AktywnaWymiana
+        {zakładka==="aktywna"&&(isGuardedEventPlan(dane.aktywnaWymiana)?<EventV4Active key={dane.aktywnaWymiana.idRozpiski} round={dane.aktywnaWymiana} members={dane.czlonkowie} eventData={daneEvent} gangReady={intelGangReady} eventReady={eventReady} actor={zalogowany} change={request=>withConfirmationWrite(()=>zmienRozpiskeEventV4(request,{login:zalogowany.login,rola:zalogowany.rola}))}/>:<AktywnaWymiana
           aktywnaWymiana={dane.aktywnaWymiana}
           zalogowany={zalogowany}
           czlonkowie={czlonkowieTyp}
@@ -1216,7 +1218,7 @@ function App() {
           zapiszPotwierdzenie={zapiszPotwierdzenie}
           zapiszWymianyAkt={zapiszWymianyAkt}
           zapiszKarte={typWymiany==="event" ? zapiszKarteEvent : zapiszKarte}
-        />}
+        />)}
 
         {zakładka==="gangi"&&isAdmin&&<GangiDualView isAdmin={isAdmin}/>}
         {zakładka==="raport"&&isAdmin&&<RaportView initialIntelligenceOpen={commandEntry?.tab==="raport"&&commandEntry?.sub==="intelligence"} czlonkowie={dane.czlonkowie} walki={dane.walki||[]} talie={dane.talie} posiadane={dane.posiadane} duplikaty={dane.duplikaty} intelligenceEnabled={isAdmin} intelligenceReady={intelGangReady&&intelHistoryReady} historiaWymian={historiaWymian} aktywnaWymiana={dane.aktywnaWymiana} onOpenProfile={openWarProfile}/>}
@@ -1257,7 +1259,7 @@ function App() {
           historiaWymian={historiaWymian}
           paczkiDiament={paczkiDiament} setPaczkiDiament={setPaczkiDiament}
         />}
-        {zakładka==="wynikV4"&&isAdmin&&(typWymiany==="event"?<EventV4Live gangData={dane} eventData={daneEvent} gangReady={intelGangReady} eventReady={eventReady} historySource={eventSeason?{...eventSeason,now:eventSignalAt,walki:dane.walki,ready:intelGangReady}:null} membership={{expected:membershipExpectation(dane),approvals:readMembership(dane,eventSeason?{...eventSeason,now:eventSignalAt,walki:dane.walki,ready:intelGangReady}:null),change:zapiszCzlonkostwoEvent}}/>:<TradeV4Live data={dane} talie={talieSorted} typWymiany={typWymiany} login={zalogowany.login} onPublished={()=>setZakładka("aktywna")}/>)}
+        {zakładka==="wynikV4"&&isAdmin&&(typWymiany==="event"?<EventV4Live gangData={dane} eventData={daneEvent} gangReady={intelGangReady} eventReady={eventReady} historySource={eventSeason?{...eventSeason,now:eventSignalAt,walki:dane.walki,ready:intelGangReady}:null} membership={{expected:membershipExpectation(dane),approvals:readMembership(dane,eventSeason?{...eventSeason,now:eventSignalAt,walki:dane.walki,ready:intelGangReady}:null),change:request=>withProtectedOperation(()=>zapiszCzlonkostwoEvent(request))}} onPublish={async request=>{if(!isAdmin)throw Error("Brak uprawnień.");const ok=await withProtectedOperation(()=>zapiszRozpiskeEventV4(request,zalogowany.login));if(ok===true)setZakładka("aktywna");return ok;}}/>:<TradeV4Live data={dane} talie={talieSorted} typWymiany={typWymiany} login={zalogowany.login} onPublished={()=>setZakładka("aktywna")}/>)}
         {zakładka==="edycja"&&isAdmin&&<EdycjaTalii
           talie={dane.talie} zapisz={(noweTalie)=>zapiszStrukture("talie",noweTalie)}
           talieEvent={daneEvent?.talieEvent||[]} eventEpoch={epokaEventu(daneEvent)}

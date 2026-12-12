@@ -799,6 +799,7 @@ export async function zapiszRozpiskeV4(request,kto) {
       const snap=await tx.get(GANG_DOC),seasonSnap=await tx.get(SEZONY_GANGOW_DOC);
       if(!snap.exists())return "Brak danych gangu.";
       const data=snap.data(),season=odczytSezonow(seasonSnap);
+      if(isGuardedEventPlan(data.aktywnaWymiana))return "Najpierw zakończ aktywny EVENT V4.";
       if(request.seasonId!==season.aktywny||request.seasonStart!==(season.rozpoczeto??null))return "Sezon zmienił się — przelicz rozpiski.";
       if(!Number.isFinite(request.signalAt))return "Brak aktualnego pomiaru zaangażowania.";
       const signal=signals(data.czlonkowie,data.walki,season.rozpoczeto??null,request.signalAt);

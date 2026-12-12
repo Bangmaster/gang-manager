@@ -16,6 +16,9 @@ import {EdycjaTalii,EdycjaTaliiEvent,DaneView,GAME_MIRROR_HEADER_IMAGE,EdycjaCzl
 import {useEventSnapshot} from "./eventSync";
 import {EventV4Demo} from "./EventV4Preview";
 import EventV4Live from "./EventV4Live";
+import EventV4Active from "./EventV4Active";
+import {planEventPublication} from "./eventV4Publication.mjs";
+import {planEventLifecycle} from "./eventV4Lifecycle.mjs";
 import {reconcileContinuity} from "./eventV4Continuity.mjs";
 import {membershipExpectation,readMembership,planMembershipChange,planMembershipRosterChange} from "./eventV4Membership.mjs";
 import {demoFixture} from "./eventV4Demo.mjs";
@@ -238,4 +241,39 @@ function EventV4MemoryFixture(){
   {visible&&<EventV4Live gangData={gang} eventData={initial.eventData} gangReady={ready} eventReady={true} historySource={source} membership={{expected:membershipExpectation(gang),approvals:readMembership(gang,source),change}}/>}
  </main>;
 }
-ReactDOM.createRoot(document.getElementById("root")).render(view==="eventv4memory"?<EventV4MemoryFixture/>:view==="eventv4live"?<EventV4LiveFixture/>:view==="eventv4"?<EventV4Demo/>:view==="command"?<CommandFixture/>:view==="intelligence"?<IntelligenceFixture/>:view==="profile"?<PlayerProfileDemo/>:view==="clean"?<CleanFixture/>:view==="members"?<MembersFixture/>:view==="mirror"?<MirrorFixture/>:view==="gangi"?<GangiFixture/>:view==="talie"?<TalieFixture/>:view==="event"?<EventFixture/>:<Fixture/>);
+
+function EventV4EndToEndFixture(){
+ const [initial]=useState(()=>{const d=demoFixture(),now=Date.now(),seasonStart=now-8*86400000;return {...d,now,seasonStart,walki:d.walki.map(w=>({...w,data:new Date(Date.parse(w.data)-d.seasonStart+seasonStart).toISOString()}))};});
+ const [gang,setGang]=useState(()=>({czlonkowie:initial.members,walki:initial.walki,aktywnaWymiana:null})),[event,setEvent]=useState(initial.eventData);
+ const [role,setRole]=useState('admin'),[ready,setReady]=useState(true),[fail,setFail]=useState(false),[history,setHistory]=useState([]),[writes,setWrites]=useState(0);
+ const season={seasonId:'synthetic-season',seasonStart:initial.seasonStart};
+ const actor={rola:role,login:role==='czlonek'?(gang.aktywnaWymiana?.wymiany[0]?.od||'TEST 5'):'Admin'};
+ const source={...season,now:initial.now,walki:gang.walki,ready};
+ const publish=async request=>{
+  if(fail){setFail(false);throw Error('Symulowany konflikt publikacji');}
+  const round=planEventPublication({main:gang,event,season,request,now:Date.now(),ready});
+  setWrites(v=>v+1);setGang(g=>({...g,aktywnaWymiana:{...round,idRozpiski:'fixture-round',wersjaRozpiski:0,potwierdzoneTs:{},logiPotwierdzen:{}}}));return true;
+ };
+ const change=async request=>{
+  if(fail){setFail(false);throw Error('Symulowany błąd zapisu');}
+  const p=planEventLifecycle({main:gang,event,season,request,actor,ready});
+  if(p.kind==='noop')return 'bez_zmian';
+  setWrites(v=>v+1);
+  if(p.kind==='close'){setHistory(h=>[...h,p.round]);setGang(g=>({...g,aktywnaWymiana:null}));return true;}
+  if(p.kind==='confirm'){
+   setEvent(e=>({...e,posiadaneEvent:{...e.posiadaneEvent,[p.cardKey]:true}}));
+   setGang(g=>{const w=g.aktywnaWymiana;return {...g,aktywnaWymiana:{...w,wersjaRozpiski:p.revision,potwierdzone:{...w.potwierdzone,[p.row.od]:true},potwierdzoneTs:{...w.potwierdzoneTs,[p.row.od]:Date.now()}}};});
+  }else setGang(g=>({...g,aktywnaWymiana:{...g.aktywnaWymiana,wymiany:p.rows,wersjaRozpiski:p.revision}}));
+  return true;
+ };
+ return <main className="ev4-demo">
+  <label>Rola<select aria-label="Rola EVENT V4" value={role} onChange={e=>setRole(e.target.value)}><option value="admin">Admin</option><option value="zastepca">Zastępca</option><option value="czlonek">Członek</option></select></label>
+  <button onClick={()=>setReady(v=>!v)}>Gotowość serwera</button>
+  <button onClick={()=>setFail(true)}>Odrzuć następny zapis</button>
+  <button onClick={()=>setGang(g=>({...g,eventMembershipV1:{version:1,revision:'changed-'+Date.now()}}))}>Zmień źródło potwierdzeń</button>
+  <output data-testid="ev4-fixture-writes">{writes}</output><output data-testid="ev4-fixture-history">{history.length}</output>
+  <output data-testid="ev4-fixture-owned">{Object.values(event.posiadaneEvent).filter(v=>v===true).length-Object.values(initial.eventData.posiadaneEvent).filter(v=>v===true).length}</output>
+  {gang.aktywnaWymiana?<EventV4Active key={gang.aktywnaWymiana.idRozpiski} round={gang.aktywnaWymiana} members={gang.czlonkowie} eventData={event} gangReady={ready} eventReady={ready} actor={actor} change={change}/>:role!=='czlonek'?<EventV4Live gangData={gang} eventData={event} gangReady={ready} eventReady={ready} historySource={source} onPublish={publish}/>:<p>Brak aktywnej wymiany</p>}
+ </main>;
+}
+ReactDOM.createRoot(document.getElementById("root")).render(view==="eventv4e2e"?<EventV4EndToEndFixture/>:view==="eventv4memory"?<EventV4MemoryFixture/>:view==="eventv4live"?<EventV4LiveFixture/>:view==="eventv4"?<EventV4Demo/>:view==="command"?<CommandFixture/>:view==="intelligence"?<IntelligenceFixture/>:view==="profile"?<PlayerProfileDemo/>:view==="clean"?<CleanFixture/>:view==="members"?<MembersFixture/>:view==="mirror"?<MirrorFixture/>:view==="gangi"?<GangiFixture/>:view==="talie"?<TalieFixture/>:view==="event"?<EventFixture/>:<Fixture/>);
