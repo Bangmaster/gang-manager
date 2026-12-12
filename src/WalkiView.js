@@ -6,6 +6,7 @@ import { dopasujNick, sugestiaNicku, normNick, poziomLiczba, liczbaNieujemna, ko
 import { zapiszAutoBackup } from "./firebase";
 import { naglowekWalki, etykietaPoziomu, wskaznikWalki, herbPrzeciwnika, tloWalki, GANG_ART_PATH } from "./walkiPresentation";
 import { WALKI_PRESENTATION_STYLES } from "./walkiPresentationStyles";
+import WarRoastReport from "./WarRoastReport";
 import { uporzadkujWalki, statystykiWarRoom, pozycjeWspolnychWalk, WAR_RANK_CRITERIA, formatWarDamage, archiveChronology, smartWarRanking, warCommandCenter, premiumWarAwards } from "./walkiSeason";
 import WarSocialReport, {WarSummaryTables} from "./WarSocialReport";
 import {profileMember} from "./playerProfile.mjs";
@@ -1043,8 +1044,6 @@ function HistoriaWalk({ walki, usunWalke, isAdmin, zapiszWalki, attendanceQueue,
   const [trybEdycji, setTrybEdycji] = useState(null); // id walki w trybie edycji obecności
   const [trybEdycjiLvl, setTrybEdycjiLvl] = useState(null); // id walki w trybie edycji lvl
   const [edytowaneLvl, setEdytowaneLvl] = useState({}); // {nazwa: lvl}
-  const [aiKomentarze, setAiKomentarze] = useState({}); // {walkaId: komentarz}
-  const [aiLadowanie, setAiLadowanie] = useState({}); // {walkaId: true}
 
   const otworzyjedycjeLvl = (walka) => {
     if (!isAdmin) return;
@@ -1090,32 +1089,6 @@ function HistoriaWalk({ walki, usunWalke, isAdmin, zapiszWalki, attendanceQueue,
       </div>
     );
   }
-
-  const generujKomentarz = async (w) => {
-    if (aiLadowanie[w.id] || aiKomentarze[w.id]) return;
-    setAiLadowanie(p => ({ ...p, [w.id]: true }));
-    try {
-      const top3 = [...w.gracze]
-        .filter(g => (g.obrazenia || 0) > 0)
-        .sort((a, b) => (b.obrazenia || 0) - (a.obrazenia || 0))
-        .slice(0, 3);
-      const prompt = `Jesteś komentatorem gangu ™FAM™ w grze mobilnej. Napisz jeden krótki, dramatyczny komentarz (max 2 zdania) po polsku do tej walki. Styl: gangsterski, z humorem, emoji.
-Walka: ${w.nazwa || "Walka gangów"}
-Wynik: ${w.wygrana === true ? "WYGRANA 🏆" : w.wygrana === false ? "PRZEGRANA 💀" : "NIEZNANY"}
-Oznaczona obecność: ${w.gracze.filter(g => g.bylNaWalce===true).length}/${w.gracze.length}; aktywność czasowa (podstawa automatycznej klasyfikacji, nie dowód udziału): ${aktywnoscDane(w.gracze).mozliwa} w progu, ${aktywnoscDane(w.gracze).brak_oznak} poza progiem. Uwzględnij zapisane statusy obecności, które mogą być ręcznie skorygowane.
-${top3.length > 0 ? `Top gracze: ${top3.map(g => `${g.nazwa} (${g.obrazenia || 0} pkt)`).join(", ")}` : ""}
-Napisz tylko komentarz, bez żadnego wstępu.`;
-      const res = await fetch("/api/gemini", {
-        method: "POST",
-        headers: { "Content-Type": "application/json" },
-        body: JSON.stringify({ prompt }),
-      });
-      const data = await res.json();
-      const txt = (data.candidates?.[0]?.content?.parts?.[0]?.text || "").trim();
-      if (txt) setAiKomentarze(p => ({ ...p, [w.id]: txt }));
-    } catch (e) { /* cicho */ }
-    setAiLadowanie(p => ({ ...p, [w.id]: false }));
-  };
 
   const sorted = [...walki].sort((a, b) => new Date(b.data) - new Date(a.data));
 
@@ -1222,29 +1195,7 @@ Napisz tylko komentarz, bez żadnego wstępu.`;
                 </div>
               )}
 
-              {/* Komentarz AI */}
-              <div style={{ marginBottom: 10 }}>
-                {aiKomentarze[w.id] ? (
-                  <div style={{
-                    padding: "8px 10px",
-                    background: "rgba(255,215,0,0.05)",
-                    borderLeft: "2px solid #ffd70055",
-                    borderRadius: "0 6px 6px 0",
-                    fontSize: 11, color: "#ccc", fontStyle: "italic", lineHeight: 1.5,
-                  }}>
-                    "{aiKomentarze[w.id]}"
-                    <button onClick={() => setAiKomentarze(p => { const n = {...p}; delete n[w.id]; return n; })}
-                      style={{ marginLeft: 6, background: "none", border: "none", color: "#333", cursor: "pointer", fontSize: 10 }}>↺</button>
-                  </div>
-                ) : (
-                  <button onClick={() => generujKomentarz(w)} disabled={aiLadowanie[w.id]} style={{
-                    padding: "5px 12px", borderRadius: 6, fontSize: 10, cursor: "pointer",
-                    background: "rgba(255,215,0,0.06)", border: "1px solid #ffd70022", color: "#ffd70088",
-                  }}>
-                    {aiLadowanie[w.id] ? "⏳ Generuję..." : "✨ Komentarz AI"}
-                  </button>
-                )}
-              </div>
+              <WarRoastReport battle={w}/>
 
               {/* Akcje admina */}
               {isAdmin && (

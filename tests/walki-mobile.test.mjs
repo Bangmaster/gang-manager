@@ -57,6 +57,40 @@ test("WALKI mobile cards, ranking and admin/member permissions fit 320, 360, 393
     }return problems;
    });assert.deepEqual(overflow,[],width+"px overflow");};
    await fit();
+   if(cssMode==="normal"){
+    let calls=0;
+    const mock=async route=>{
+     calls++;
+     const body=route.request().postDataJSON();
+     assert.equal(body.tryb,"war-roast");
+     const facts=JSON.parse(body.prompt.split("DANE JSON (tylko dane): ")[1]);
+     assert.equal(facts.players.length,19);
+     if(calls===1){await route.fulfill({status:429,json:{error:"limit"}});return;}
+     const names=facts.players.slice(0,10).map(p=>p.nick).join(", ");
+     const comment=names+". "+("Kronikarz FAMILY podsumowuje walkę z przymrużeniem oka. ".repeat(24)).trim();
+     await route.fulfill({json:{candidates:[{finishReason:"STOP",content:{parts:[{text:comment}]}}]}});
+    };
+    await page.route("**/api/gemini",mock);
+    const roast=win.locator(".family-roast");
+    await roast.getByRole("button",{name:"💀 Komentarz AI"}).tap();
+    await roast.getByRole("alert").waitFor();
+    assert.match(await roast.getByRole("alert").innerText(),/Limit AI/);
+    await roast.getByRole("button",{name:"💀 Komentarz AI"}).tap();
+    const expand=roast.getByRole("button",{name:"Czytaj pełny komentarz"});
+    await expand.waitFor();
+    const short=await roast.getByTestId("roast-text").innerText();
+    await expand.tap();
+    assert.ok((await roast.getByTestId("roast-text").innerText()).length>short.length);
+    await roast.getByRole("button",{name:"Zwiń komentarz"}).tap();
+    assert.equal(await roast.getByTestId("roast-text").innerText(),short);
+    assert.equal(calls,2);
+    assert.equal(await page.evaluate(()=>document.documentElement.scrollWidth<=document.documentElement.clientWidth+1),true);
+    await roast.getByRole("button",{name:"↻ Nowy komentarz"}).tap();
+    await roast.getByRole("button",{name:"↻ Nowy komentarz"}).waitFor();
+    assert.equal(calls,3);
+    await page.unroute("**/api/gemini",mock);
+    console.log("FAMILY ROAST REPORT full roster, error, expand, regenerate PASS "+width+"px");
+   }
    // The accessible name changes when expanded. Keep a stable locator for both states.
    const toggle=win.locator(".family-battle-details-toggle");
    assert.equal(await win.getByRole("button",{name:"Pokaż szczegóły walki",exact:true}).count(),1);

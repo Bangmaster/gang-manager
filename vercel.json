@@ -35,7 +35,8 @@
       "feature/event-v4-priority-engine": false,
       "feature/smart-import-event": false,
       "test/event-v4-smart-import-integration": false,
-      "fix/event-v4-release-hardening": false
+      "fix/event-v4-release-hardening": false,
+      "feature/family-roast-report-1-0": false
     }
   }
 }

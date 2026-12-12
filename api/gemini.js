@@ -76,7 +76,9 @@ export default async function handler(req, res) {
         contents: [{
           parts
         }],
-        generationConfig: { temperature: 0, maxOutputTokens: 8192 }
+        generationConfig: tryb==="war-roast" && trybTekstowy
+          ? { temperature: 0.9, maxOutputTokens: 2048, thinkingConfig: { thinkingBudget: 0 } }
+          : { temperature: 0, maxOutputTokens: 8192 }
       })
     });
 
