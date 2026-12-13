@@ -7,7 +7,7 @@ export const FAMILY_HEADER_IMAGE = 'url("/static/game-mirror/header-family-frien
 export default function FamilyHeader({metadata,actions}){
  return <div className="gm-header" style={{
   backgroundColor:"#080808","--gm-artwork":FAMILY_HEADER_IMAGE,
-  borderBottom:"2px solid #b8860b",display:"flex",justifyContent:"space-between",
+  borderBottom:"2px solid #b8860b",justifyContent:"space-between",
   alignItems:"center",flexWrap:"wrap",gap:8,position:"sticky",top:0,zIndex:100,
   transform:"translateZ(0)",willChange:"transform",
  }}>

@@ -47,7 +47,7 @@
 @media (pointer:fine) {.gm-ownership:hover:not([aria-disabled=true]) {background:rgba(255,255,255,.07);}}
 
 /* Static noir finish: no filters, loops, additional fonts or per-card images. */
-.gm-header {position:relative;isolation:isolate;box-sizing:border-box;padding:12px 16px;min-height:80px;text-shadow:0 1px 2px #000;}
+.gm-header {display:flex;position:relative;isolation:isolate;box-sizing:border-box;padding:12px 16px;min-height:80px;text-shadow:0 1px 2px #000;}
 /* Portrait as a full-height decorative layer. All edges dissolve into the
    same opaque header color, regardless of the viewport or header height. */
 .gm-header::before {
@@ -72,6 +72,13 @@
 .gm-header-copy {min-width:0;max-width:calc(100% - 420px);overflow-wrap:anywhere;}
 .gm-app-title {font-size:17px;font-weight:bold;letter-spacing:.65px;line-height:1.2;color:#ffe49a;text-shadow:0 1px 2px #080808;}
 .gm-header-actions {min-width:0;flex-wrap:wrap;}
+/* On desktop the portrait has its own grid track, regardless of role or action width. */
+@media (min-width:800px) {
+  .gm-header {display:grid;grid-template-columns:minmax(0,1fr) clamp(160px,24vw,300px) minmax(0,max-content);}
+  .gm-header-copy {grid-column:1;grid-row:1;max-width:100%;}
+  .gm-header-actions {grid-column:3;grid-row:1;justify-self:end;}
+  .gm-header::before {grid-column:2 / 3;grid-row:1 / 2;inset:-12px 0;height:auto;width:auto;max-width:none;aspect-ratio:auto;}
+}
 @media (max-width:799px) {
   /* Right-hand artwork lane: title, metadata and controls stay to its left. */
   .gm-header {--gm-art-reserve:clamp(96px,29vw,132px);padding:10px var(--gm-art-reserve) 10px 12px;min-height:100px;}

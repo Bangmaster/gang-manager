@@ -40,7 +40,7 @@ test("CLEAN INTERFACE: real header buttons and existing backup view, isolated br
   browser=await chromium.launch();
   const base="http://127.0.0.1:"+server.address().port;
   for(const role of ["admin","zastepca","czlonek"]){
-   for(const width of [320,393,430,900]){
+   for(const width of [320,393,430,799,800,900,1440]){
     const page=await browser.newPage({viewport:{width,height:900},serviceWorkers:"block"});
     await page.route("**/*",route=>route.request().url().startsWith(base+"/")?route.continue():route.abort());
     const errors=[];page.on("pageerror",e=>errors.push(e.message));
@@ -55,6 +55,23 @@ test("CLEAN INTERFACE: real header buttons and existing backup view, isolated br
      assert.match(layout.image,/header-family-friend\.webp/);
      assert.equal(layout.pointer,"none");assert.equal(layout.position,"sticky");assert.equal(layout.top,"0px");assert.equal(layout.overflow,false);
      assert.ok(await logout.isVisible());
+     const geometry=await h.evaluate(e=>{
+      const s=getComputedStyle(e),art=getComputedStyle(e,"::before"),rect=e.getBoundingClientRect();
+      const copy=e.querySelector(".gm-header-copy"),actions=e.querySelector(".gm-header-actions");
+      const cols=s.gridTemplateColumns.split(" ").map(parseFloat),gap=parseFloat(s.columnGap);
+      const left=rect.left+parseFloat(s.paddingLeft)+cols[0]+gap;
+      const right=left+cols[1];
+      return {display:s.display,cols:cols.length,start:art.gridColumnStart,end:art.gridColumnEnd,artWidth:parseFloat(art.width),artHeight:parseFloat(art.height),headerHeight:e.clientHeight,trackWidth:cols[1],copyRight:copy.getBoundingClientRect().right,actionsLeft:actions.getBoundingClientRect().left,buttonsLeft:[...actions.querySelectorAll("button")].map(b=>b.getBoundingClientRect().left),left,right,actionsOverflow:actions.scrollWidth>actions.clientWidth+1};
+     });
+     if(width>=800){
+      assert.equal(geometry.display,"grid");assert.equal(geometry.cols,3);
+      assert.equal(geometry.start,"2");assert.equal(geometry.end,"3");
+      assert.ok(Math.abs(geometry.artWidth-geometry.trackWidth)<=1,width+"px reserved artwork width");
+      assert.ok(Math.abs(geometry.artHeight-geometry.headerHeight)<=1,width+"px full-height artwork");
+      assert.ok(geometry.copyRight<=geometry.left+1,width+"px title/portrait overlap");
+      assert.ok(geometry.actionsLeft>=geometry.right-1&&geometry.buttonsLeft.every(x=>x>=geometry.right-1),width+"px "+role+" artwork/button overlap");
+      assert.equal(geometry.actionsOverflow,false);
+     }else assert.equal(geometry.display,"flex","unchanged mobile layout");
     };
     await checkHeader();
     const tabIds=["dane","duplikaty","aktywna","walki","wyglad",...(role==="czlonek"?[]:["command","wynik","wynikV3","wynikV4","gangi","raport","edycja","edycja_event","czlonkowie"])];
