@@ -24,32 +24,23 @@ test('standalone EVENT V4 acceptance: actual lifecycle, offline, four mobile wid
   await click('Zmień źródło potwierdzeń');assert.equal(await publish.count(),0);await run();
   await click('Gotowość EVENT: TAK');assert.equal(await publish.count(),0);await click('Gotowość EVENT: NIE');await run();
   await click('Odrzuć następny zapis');await publish.click();await page.getByText(/Symulowany błąd zapisu/).waitFor();assert.equal(await writes.textContent(),'0');await run();await publish.click();
-  await page.getByText(/AKTYWNA WYMIANA/).waitFor();assert.equal(await writes.textContent(),'1');assert.equal(await owned.textContent(),'0');
-  const role=page.getByRole('combobox',{name:'Rola EVENT V4'}),rows=page.locator('.ev4-active article');
-  const first=(await rows.first().locator('strong').first().textContent()).split(' → ')[0];
+  await page.getByTestId('ev4-active').waitFor();assert.equal(await writes.textContent(),'1');assert.equal(await owned.textContent(),'0');
+  const role=page.getByRole('combobox',{name:'Rola EVENT V4'}),rows=page.locator('[data-testid^="ev4-active-row-"]');
+  const first=await rows.first().getAttribute('data-donor');
   await role.selectOption('czlonek');await page.getByRole('combobox',{name:'Gracz testowy'}).selectOption({label:first});
   const confirm=page.getByRole('button',{name:'Potwierdź wysyłkę',exact:true});
   assert.equal(await confirm.count(),1);assert.equal(await page.getByRole('button',{name:'Podmień',exact:true}).count(),0);
   await click('Gotowość gangu: TAK');assert.equal(await confirm.isEnabled(),false);await click('Gotowość gangu: NIE');
   await click('Konflikt następnego zapisu');await confirm.click();await page.getByText(/Rozpiska zmieniła się/).waitFor();assert.equal(await owned.textContent(),'0');
-  await confirm.click();await page.getByText('✓ WYSŁANO',{exact:true}).waitFor();assert.equal(await owned.textContent(),'1');assert.equal(await confirm.count(),0);assert.equal(await writes.textContent(),'2');
-  await role.selectOption('zastepca');assert.equal(await rows.filter({hasText:'✓ WYSŁANO'}).getByRole('button').count(),0);
+  await confirm.click();await page.locator('[data-testid^="ev4-active-row-"][data-state="sent"]').first().waitFor();assert.equal(await owned.textContent(),'1');assert.equal(await confirm.count(),0);assert.equal(await writes.textContent(),'2');
+  await role.selectOption('zastepca');assert.equal(await page.locator('[data-testid^="ev4-active-row-"][data-state="sent"]').getByRole('button').count(),0);
   // Try a real valid alternative receiver through the actual replacement UI.
-  const pending=rows.filter({hasText:'Oczekuje na wysyłkę'});let replaced=false;
+  const pending=page.locator('[data-testid^="ev4-active-row-"][data-state="pending"]');let replaced=false;
   for(let i=0;i<await pending.count()&&!replaced;i++){
-   const row=pending.nth(i),before=await row.locator('strong').first().textContent(),old=before.split(' → ')[1],card=(await row.locator('span').first().textContent()).split(' · ')[1];
-   await row.getByRole('button',{name:'Podmień',exact:true}).click();
-   const receiver=page.getByRole('combobox',{name:'Nowy odbiorca'}),cardSelect=page.getByRole('combobox',{name:'Nowa karta'});
-   const opts=await receiver.locator('option').evaluateAll(os=>os.filter(o=>o.value).map(o=>({value:o.value,label:o.textContent})));
-   for(const opt of opts.filter(o=>o.label!==old)){
-    await receiver.selectOption(opt.value);
-    const available=await cardSelect.locator('option').evaluateAll(os=>os.map(o=>o.value));
-    if(!available.includes(card))continue;
-    await cardSelect.selectOption(card);await click('Zapisz podmianę');
-    if(await writes.textContent()==='3'){replaced=true;break;}
-    await page.getByText(/Sprawdź aktualny stan przed ponowieniem/).waitFor();
-   }
-   if(!replaced)await click('Anuluj podmianę');
+   const row=pending.nth(i);await row.getByRole('button',{name:'Podmień',exact:true}).click();
+   const options=page.getByTestId('ev4-alternatives').getByRole('button',{name:'✓ Wybierz',exact:true});
+   if(await options.count()){await options.first().click();await page.waitForFunction(()=>document.querySelector('[data-testid="ev4-fixture-writes"]').textContent==='3');replaced=true;}
+   else await row.getByRole('button',{name:'Podmień',exact:true}).click();
   }
   assert.equal(replaced,true,'no valid replacement');assert.equal(await owned.textContent(),'1');
   const count=await rows.count();await pending.first().getByRole('button',{name:'Usuń',exact:true}).click();await page.waitForFunction(()=>document.querySelector('[data-testid="ev4-fixture-writes"]').textContent==='4');
@@ -85,7 +76,7 @@ test('combined offline acceptance: real importer, stale preview, round guard, pa
   await page.getByText('Symulacja awarii i nieaktualnych danych',{exact:true}).click();await click('Odrzuć następny zapis');await save.click();await page.getByText(/Symulowany błąd zapisu/).waitFor();
   assert.equal(await writes.textContent(),'0');assert.equal(await backups.textContent(),'0');await save.click();await page.getByText('Zapisano 1 zmian eventowych.',{exact:true}).waitFor();
   assert.equal(await owned.textContent(),'1');assert.equal(await backups.textContent(),'1');assert.equal(await publish.count(),0);
-  await run();await publish.click();await page.getByText(/AKTYWNA WYMIANA/).waitFor();
+  await run();await publish.click();await page.getByTestId('ev4-active').waitFor();
   assert.equal(await input.isDisabled(),true);await click('Przywróć ostatnią kopię testową');await page.getByText(/Nie przywracamy backupu/).waitFor();assert.equal(await writes.textContent(),'2');
   await click('Zamknij wymianę');await page.getByRole('button',{name:'Generuj podgląd'}).waitFor();
   await input.setInputFiles(one);await page.getByText(/Kolekcja zmieniła się od pobrania katalogu/).waitFor();

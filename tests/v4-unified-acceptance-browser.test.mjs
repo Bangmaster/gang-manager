@@ -24,14 +24,22 @@ test('unified standalone V4.1: actual workers, both summary types and EVENT acti
   await page.getByText('Rozpiska i korzyści V1',{exact:true}).click();assert.equal(await page.getByTestId('unified-summary').count(),2);
   assert.ok(await page.evaluate(()=>document.documentElement.scrollWidth<=innerWidth+1),width+' EVENT overflow');
   await page.screenshot({path:'test-results/v4-unified-event-'+width+'.png',fullPage:true});
-  await click('Opublikuj EVENT V4');await page.getByText(/AKTYWNA WYMIANA/).waitFor();
-  const progress=page.getByRole('progressbar',{name:'Postęp wysyłek'});assert.equal(await progress.getAttribute('value'),'0');
+  await click('Opublikuj EVENT V4');await page.getByTestId('ev4-active').waitFor();
+  const progress=page.getByRole('progressbar',{name:'Postęp wysyłek'});assert.equal(await progress.getAttribute('aria-valuenow'),'0');
   await page.getByRole('combobox',{name:'Rola EVENT V4'}).selectOption('czlonek');
   const confirm=page.getByRole('button',{name:'Potwierdź wysyłkę',exact:true});assert.equal(await confirm.count(),1);await confirm.click();
-  await page.getByText('✓ WYSŁANO',{exact:true}).waitFor();assert.equal(await progress.getAttribute('value'),'1');
+  await page.locator('[data-testid^="ev4-active-row-"][data-state="sent"]').first().waitFor();assert.equal(await progress.getAttribute('aria-valuenow'),'1');
   assert.equal(await page.getByRole('button',{name:'Podmień',exact:true}).count(),0);
   await page.getByRole('combobox',{name:'Rola EVENT V4'}).selectOption('admin');
-  assert.equal(await page.locator('.unified-sent').getByRole('button').count(),0);
+  assert.equal(await page.locator('[data-testid^="ev4-active-row-"][data-state="sent"]').getByRole('button').count(),0);
+  assert.equal(await page.getByRole('button',{name:/Cofnij|Archiwizuj/}).count(),0);
+  const pending=page.locator('[data-testid^="ev4-active-row-"][data-state="pending"]');
+  assert.equal(await pending.first().getByRole('button',{name:'Usuń',exact:true}).textContent(),'✕');
+  assert.equal(await pending.first().getByRole('button',{name:'Podmień',exact:true}).textContent(),'🔄 Podmień');
+  assert.equal(await pending.first().getByRole('button',{name:/Potwierdź za/}).textContent(),'⏳');
+  let replaced=false;for(let i=0;i<await pending.count()&&!replaced;i++){const row=pending.nth(i);await row.getByRole('button',{name:'Podmień',exact:true}).click();const options=page.getByTestId('ev4-alternatives').getByRole('button',{name:'✓ Wybierz',exact:true});if(await options.count()){await options.first().click();await page.waitForFunction(()=>document.querySelector('[data-testid="ev4-fixture-writes"]').textContent==='3');replaced=true;}else await row.getByRole('button',{name:'Podmień',exact:true}).click();}
+  assert.equal(replaced,true);const count=await pending.count();await pending.first().getByRole('button',{name:'Usuń',exact:true}).click();await page.waitForFunction(()=>document.querySelector('[data-testid="ev4-fixture-writes"]').textContent==='4');assert.equal(await pending.count(),count-1);
+  assert.equal(await page.getByTestId('ev4-fixture-owned').textContent(),'1');
   assert.ok(await page.evaluate(()=>document.documentElement.scrollWidth<=innerWidth+1),width+' active overflow');
   await page.screenshot({path:'test-results/v4-unified-active-'+width+'.png',fullPage:true});
   await click('Zamknij wymianę');await page.getByText('Historia wymian (symulacja)',{exact:true}).waitFor();
