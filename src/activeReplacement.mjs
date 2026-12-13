@@ -11,6 +11,7 @@ export function activeCollection(main,event,round=main?.aktywnaWymiana){
  return {kind:valid?kind:null,isEvent,valid,czlonkowie:(main?.czlonkowie||[]).map(p=>isEvent?{...p,krag:p.kragEvent??1}:p),
   talie:(isEvent?event?.talieEvent:main?.talie)||[],posiadane:(isEvent?event?.posiadaneEvent:main?.posiadane)||{},duplikaty:(isEvent?event?.duplikatyEvent:main?.duplikaty)||{}};
 }
+export function activeCardWriter(ctx,ordinary,event){return ctx.valid?(ctx.isEvent?event:ordinary):undefined;}
 function confirmed(round,nick){return !!(round.potwierdzone?.[nick]??Object.entries(round.potwierdzone||{}).find(([n])=>norm(n)===norm(nick))?.[1]);}
 function unique(xs,name){const a=xs.filter(x=>x.nazwa===name);return a.length===1?a[0]:null;}
 function findRow(ctx,r){

@@ -13,7 +13,7 @@ import GangiView from "./GangiView";
 import GangiDualView from "./GangiDualView";
 import {zmienDecyzjeNickow} from "./gangiLogika";
 import {EdycjaTalii,EdycjaTaliiEvent,DaneView,EdycjaCzlonkow,FamilySessionActions,TestyView,AdminDashboard,AktywnaWymiana} from "./App";
-import {activeCollection,checkedReplacement} from "./activeReplacement.mjs";
+import {activeCollection,activeCardWriter,checkedReplacement} from "./activeReplacement.mjs";
 import FamilyHeader from "./FamilyHeader";
 import {useEventSnapshot} from "./eventSync";
 import SmartImportEventPanel from "./SmartImportEventPanel";
@@ -303,13 +303,13 @@ function ReplacementFixture(){
   const w={idRozpiski:'fixture-'+k,wersjaRozpiski:0,typWymiany:k,data:'2026-12-01',wymiany:[{od:'Dawca',do:'A',talia:selected.nazwa,karta:selected.karty[1].nazwa}],potwierdzone:{}};
   setData({czlonkowie:members,talie:[t],posiadane:m.has,duplikaty:m.dup,aktywnaWymiana:w});setEvent({talieEvent:[et],posiadaneEvent:e.has,duplikatyEvent:e.dup});setResult('');
  };
- const ctx=activeCollection(data,event);
+ const ctx=activeCollection(data?{...data,typWymiany:selector}:null,event);
  return <main style={{padding:12,'--accent':'#ffd700','--border':'#665020','--muted':'#aaa','--text':'#ddd','--card':'#17171e'}}>
  <label>Rozpiska <select aria-label="Typ rozpiski" value={kind} onChange={e=>setKind(e.target.value)}>{['złote','diamentowe','event'].map(k=><option key={k}>{k}</option>)}</select></label>
  <button onClick={()=>seed(kind)}>Otwórz testową rozpiskę</button>
  <label>Górny przełącznik <select aria-label="Górny przełącznik" value={selector} onChange={e=>setSelector(e.target.value)}>{['złote','diamentowe','event'].map(k=><option key={k}>{k}</option>)}</select></label>
  <output data-testid="replacement-result">{result}</output>
- {data&&<AktywnaWymiana key={data.aktywnaWymiana.idRozpiski} aktywnaWymiana={data.aktywnaWymiana} zalogowany={{login:'admin',rola:'admin'}} czlonkowie={ctx.czlonkowie} talie={ctx.talie} posiadane={ctx.posiadane} duplikaty={ctx.duplikaty} typWymiany={ctx.kind} collectionReady={ctx.valid} isAdmin loadHistory={emptyReplacementHistory} zapiszWymianyAkt={async(rows,nick,expected,request)=>{const checked=checkedReplacement(data,event,data.aktywnaWymiana,request);setData(d=>({...d,aktywnaWymiana:{...d.aktywnaWymiana,wymiany:checked.rows,wersjaRozpiski:d.aktywnaWymiana.wersjaRozpiski+1}}));setResult('podmieniono');return true;}} zapiszPotwierdzenie={async(nick,value)=>{setData(d=>({...d,aktywnaWymiana:{...d.aktywnaWymiana,potwierdzone:{[nick]:value}}}));return true;}} zapiszKarte={async(pole,k,value)=>{if(ctx.isEvent)setEvent(d=>({...d,posiadaneEvent:{...d.posiadaneEvent,[k]:value}}));else setData(d=>({...d,posiadane:{...d.posiadane,[k]:value}}));setResult(ctx.kind+':'+k);}}/>}
+ {data&&<AktywnaWymiana key={data.aktywnaWymiana.idRozpiski} aktywnaWymiana={data.aktywnaWymiana} zalogowany={{login:'admin',rola:'admin'}} czlonkowie={ctx.czlonkowie} talie={ctx.talie} posiadane={ctx.posiadane} duplikaty={ctx.duplikaty} typWymiany={ctx.kind} collectionReady={ctx.valid} isAdmin loadHistory={emptyReplacementHistory} zapiszWymianyAkt={async(rows,nick,expected,request)=>{const checked=checkedReplacement(data,event,data.aktywnaWymiana,request);setData(d=>({...d,aktywnaWymiana:{...d.aktywnaWymiana,wymiany:checked.rows,wersjaRozpiski:d.aktywnaWymiana.wersjaRozpiski+1}}));setResult('podmieniono');return true;}} zapiszPotwierdzenie={async(nick,value)=>{setData(d=>({...d,aktywnaWymiana:{...d.aktywnaWymiana,potwierdzone:{[nick]:value}}}));return true;}} zapiszKarte={activeCardWriter(ctx,async(pole,k,value)=>{setData(d=>({...d,posiadane:{...d.posiadane,[k]:value}}));setResult("ordinary:"+k);},async(pole,k,value)=>{setEvent(d=>({...d,posiadaneEvent:{...d.posiadaneEvent,[k]:value}}));setResult("event:"+k);})}/>}
  </main>;
 }
 ReactDOM.createRoot(document.getElementById("root")).render(view==="replacement"?<ReplacementFixture/>:view==="smart-event-import"?<SmartEventImportFixture/>:view==="eventv4e2e"?<EventV4EndToEndFixture/>:view==="eventv4memory"?<EventV4MemoryFixture/>:view==="eventv4live"?<EventV4LiveFixture/>:view==="eventv4"?<EventV4Demo/>:view==="command"?<CommandFixture/>:view==="intelligence"?<IntelligenceFixture/>:view==="profile"?<PlayerProfileDemo/>:view==="clean"?<CleanFixture/>:view==="members"?<MembersFixture/>:view==="mirror"?<MirrorFixture/>:view==="gangi"?<GangiFixture/>:view==="talie"?<TalieFixture/>:view==="event"?<EventFixture/>:<Fixture/>);

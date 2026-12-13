@@ -18,8 +18,11 @@ test('real legacy active UI: all 9 published-type / selector combinations, closu
   await page.getByRole('button',{name:'🔄 Podmień',exact:true}).click();
   await page.getByText(/ZAMKNIE TALIĘ/).first().waitFor();
   await page.getByRole('button',{name:'✓ Wybierz',exact:true}).first().click();
-  await page.getByTestId('replacement-result').getByText('podmieniono',{exact:true}).waitFor();
+  await page.waitForFunction(()=>document.querySelector('[data-testid="replacement-result"]').textContent==='podmieniono');
   assert.ok(await page.getByText((kind==='event'?'E':'O')+' karta 0',{exact:true}).count()>0);
+  await page.getByRole('button',{name:'⏳',exact:true}).click();
+  const expected=(kind==='event'?'event:B_E_E karta 0':'ordinary:B_O_O karta 0');
+  await page.waitForFunction(v=>document.querySelector('[data-testid="replacement-result"]').textContent===v,expected);
   assert.ok(await page.evaluate(()=>document.documentElement.scrollWidth<=innerWidth+1));
  }
  assert.deepEqual(errors,[]);

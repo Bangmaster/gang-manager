@@ -9,7 +9,7 @@ import TradeV4Live from "./TradeV4Live";
 import EventV4Live from "./EventV4Live";
 import EventV4Active from "./EventV4Active";
 import ActiveExchangeView from "./ActiveExchangeView";
-import {activeCollection,replacementAlternatives} from "./activeReplacement.mjs";
+import {activeCollection,activeCardWriter,replacementAlternatives} from "./activeReplacement.mjs";
 import {isGuardedEventPlan} from "./eventV4Publication.mjs";
 import {membershipExpectation,readMembership} from "./eventV4Membership.mjs";
 import HistoryExport from "./HistoryExport";
@@ -1208,7 +1208,7 @@ function App() {
           zapiszAktywna={(w)=>zapiszStrukture("aktywnaWymiana",w)}
           zapiszPotwierdzenie={zapiszPotwierdzenie}
           zapiszWymianyAkt={zapiszWymianyAkt}
-          zapiszKarte={activeData.valid?(activeData.isEvent?zapiszKarteEvent:zapiszKarte):undefined}
+          zapiszKarte={activeCardWriter(activeData,zapiszKarte,zapiszKarteEvent)}
         />)}
 
         {zakładka==="gangi"&&isAdmin&&<GangiDualView isAdmin={isAdmin}/>}

@@ -15,7 +15,7 @@ export default function ActiveExchangeView({typAkt,typWymiany,data,wymiany,isAdm
           : {background:"linear-gradient(135deg,rgba(26,58,143,0.25),rgba(135,206,235,0.1))",border:"1px solid #87CEEB55",color:"#87CEEB"}
         )
       }}>
-        {typAkt==="złote"?"⭐ WYMIANA ZŁOTYCH":typAkt==="event"?"🎉 WYMIANA EVENTOWA":"💎 WYMIANA DIAMENTOWYCH"}
+        {typAkt==="złote"?"⭐ WYMIANA ZŁOTYCH":typAkt==="event"?"🎉 WYMIANA EVENTOWA":typAkt==="diamentowe"?"💎 WYMIANA DIAMENTOWYCH":"⚠️ NIEZNANY TYP WYMIANY"}
       </div>
       {/* Nagłówek */}
       <div style={{background:"linear-gradient(135deg,rgba(0,200,100,0.1),rgba(0,100,50,0.1))",border:"1px solid #0c6",borderRadius:10,padding:14,marginBottom:14}}>
@@ -164,7 +164,7 @@ export default function ActiveExchangeView({typAkt,typWymiany,data,wymiany,isAdm
                     {isAdmin&&pokazPodmien&&(!eventGuard||!potw)&&(
                       <div data-testid={eventGuard?"ev4-alternatives":undefined} style={{padding:"8px 10px 10px 38px",background:"rgba(255,165,0,0.05)",borderTop:"1px solid #fa022"}}>
                         <div style={{fontSize:11,color:"#fa0",marginBottom:6}}>
-                          🔄 Karta <strong>{w.karta}</strong> wpadła {w.do} z paczki? Wybierz alternatywę dla <strong>{nadawca}</strong>:<div style={{color:"var(--muted)",marginTop:4}}>Przewidywany efekt przy realizacji pozostałych aktualnych wysyłek. {eventGuard?"Kolejność strategiczna EVENT V4.":legacyEvent?"Kręgi i priorytety talii.":"Najpierw rzeczywista znana nagroda AMMO (talia + próg)."}</div>
+                          🔄 Karta <strong>{w.karta}</strong> wpadła {w.do} z paczki? Wybierz alternatywę dla <strong>{nadawca}</strong>:<div style={{color:"var(--muted)",marginTop:4}}>Przewidywany efekt przy realizacji pozostałych aktualnych wysyłek. {eventGuard?"Kolejność strategiczna EVENT V4 (neutralne zaangażowanie).":legacyEvent?"Kręgi i priorytety talii.":"Najpierw przewidywana znana nagroda AMMO (talia + próg)."}</div>
                         </div>
                         {alternatywy.length===0?(
                           <div style={{fontSize:11,color:"#555"}}>Brak alternatyw — {nadawca} nie ma innych duplikatów których ktoś potrzebuje</div>
