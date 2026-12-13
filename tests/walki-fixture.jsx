@@ -298,7 +298,7 @@ function ReplacementFixture(){
  const seed=k=>{
   const make=(prefix,typ)=>({id:prefix,nazwa:prefix+' talia',numer:1,nagroda_amunicja:1000,karty:Array.from({length:9},(_,i)=>({nazwa:prefix+' karta '+i,typ}))});
   const t=make('O',k==='złote'?'złota':'diamentowa'),et=make('E','diamentowa'),members=[{id:'D',nazwa:'Dawca',krag:1,kragEvent:2},{id:'A',nazwa:'A'},{id:'B',nazwa:'B'}];
-  const maps=t=>{const has={'D_'+t.id+'_'+t.karty[0].nazwa:true,'D_'+t.id+'_'+t.karty[1].nazwa:true},dup={...has};for(const c of t.karty.slice(1))has['B_'+t.id+'_'+c.nazwa]=true;return {has,dup}};
+  const maps=t=>{const has={['D_'+t.id+'_'+t.karty[0].nazwa]:true,['D_'+t.id+'_'+t.karty[1].nazwa]:true},dup={...has};for(const c of t.karty.slice(1))has['B_'+t.id+'_'+c.nazwa]=true;return {has,dup}};
   const m=maps(t),e=maps(et),selected=k==='event'?et:t;
   const w={idRozpiski:'fixture-'+k,wersjaRozpiski:0,typWymiany:k,data:'2026-12-01',wymiany:[{od:'Dawca',do:'A',talia:selected.nazwa,karta:selected.karty[1].nazwa}],potwierdzone:{}};
   setData({czlonkowie:members,talie:[t],posiadane:m.has,duplikaty:m.dup,aktywnaWymiana:w});setEvent({talieEvent:[et],posiadaneEvent:e.has,duplikatyEvent:e.dup});setResult('');
