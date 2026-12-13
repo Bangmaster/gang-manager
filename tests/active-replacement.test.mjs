@@ -1,6 +1,6 @@
 import test from 'node:test';
 import assert from 'node:assert/strict';
-import {activeCollection,replacementAlternatives,checkedReplacement} from '../src/activeReplacement.mjs';
+import {activeCollection,replacementAlternatives,checkedReplacement,replacementPolicy} from '../src/activeReplacement.mjs';
 function fixture(kind){
  const members=[{id:'D',nazwa:'Dawca',krag:1,kragEvent:2},{id:'A',nazwa:'A',krag:2,kragEvent:1},{id:'B',nazwa:'B',krag:1,kragEvent:3},{id:'C',nazwa:'C',krag:1,kragEvent:1},{id:'E',nazwa:'E',krag:1,kragEvent:1}];
  const catalog=(prefix,event)=>Array.from({length:event?7:15},(_,i)=>({id:prefix+i,nazwa:prefix+' Talia '+i,numer:i+1,nagroda_amunicja:i===0?1000:i===1?12000:100,nagroda_amunicja_k2:i===0?2000:15000,karty:Array.from({length:9},(_,j)=>({nazwa:prefix+' Karta '+j,typ:event||j<4?'diamentowa':'złota'}))}));
@@ -49,4 +49,13 @@ test('AMMO threshold includes other pending rows, no nominal reward for unfinish
  assert.equal(bAlt.zamknieTalie,true);assert.equal(bAlt.progBonus,100);assert.equal(bAlt.immediate,null);assert.equal(bAlt.unknownReward,true);
  assert.ok(a.filter(r=>!r.zamknieTalie).every(r=>r.immediate===r.progBonus));
  x.round.replacementPolicy={receiveLimits:{B:1}};assert.ok(replacementAlternatives(activeCollection(x.main,x.event),x.round,0).every(r=>r.do!=='B'));
+});
+
+test('new legacy rounds preserve generation-time receiver and deck restrictions, zero individual limit, unlimited global default',()=>{
+ const x=fixture('diamentowe'),ctx=activeCollection(x.main,x.event);
+ const policy=replacementPolicy({typWymiany:'diamentowe',czlonkowie:x.main.czlonkowie.filter(p=>p.id==='A'||p.id==='B'),talie:[x.d[0]],limitKartOsoby:{B:0},maxKartNaOsobe:0});
+ assert.equal(policy.maxReceived,undefined);x.round.replacementPolicy=policy;
+ const a=replacementAlternatives(ctx,x.round,0);
+ assert.ok(a.length);assert.ok(a.every(r=>r.do==='A'&&r.talia===x.d[0].nazwa));
+ x.round.replacementPolicy={...policy,kind:'złote'};assert.deepEqual(replacementAlternatives(ctx,x.round,0),[]);
 });

@@ -12,6 +12,7 @@ export function activeCollection(main,event,round=main?.aktywnaWymiana){
   talie:(isEvent?event?.talieEvent:main?.talie)||[],posiadane:(isEvent?event?.posiadaneEvent:main?.posiadane)||{},duplikaty:(isEvent?event?.duplikatyEvent:main?.duplikaty)||{}};
 }
 export function activeCardWriter(ctx,ordinary,event){return ctx.valid?(ctx.isEvent?event:ordinary):undefined;}
+export function replacementPolicy(params){return {kind:params.typWymiany,receiverIds:params.czlonkowie.map(p=>String(p.id)),deckIds:params.talie.map(t=>String(t.id)),receiveLimits:{...params.limitKartOsoby},...(params.maxKartNaOsobe>0?{maxReceived:params.maxKartNaOsobe}:{})};}
 function confirmed(round,nick){return !!(round.potwierdzone?.[nick]??Object.entries(round.potwierdzone||{}).find(([n])=>norm(n)===norm(nick))?.[1]);}
 function unique(xs,name){const a=xs.filter(x=>x.nazwa===name);return a.length===1?a[0]:null;}
 function findRow(ctx,r){
@@ -22,7 +23,7 @@ function findRow(ctx,r){
 // Counterfactual: remove only the edited row, retain the actual collection and
 // count only remaining pending gifts which are still backed by a known duplicate.
 export function replacementAlternatives(ctx,round,index){
- if(!ctx.valid||!Number.isInteger(index)||!Array.isArray(round?.wymiany)||!round.wymiany[index])return [];
+ if(!ctx.valid||!Number.isInteger(index)||!Array.isArray(round?.wymiany)||!round.wymiany[index]||(round.replacementPolicy?.kind&&round.replacementPolicy.kind!==ctx.kind))return [];
  const old=round.wymiany[index],donor=unique(ctx.czlonkowie,old.od);
  if(!donor)return [];
  const {posiadane:owned,duplikaty:dup,talie:decks,czlonkowie:members}=ctx;
@@ -37,7 +38,7 @@ export function replacementAlternatives(ctx,round,index){
  }
  const candidates=[],type=ctx.kind==='złote'?'złota':'diamentowa';
  for(const p of members){
-  if(String(p.id)===String(donor.id))continue;
+  if(String(p.id)===String(donor.id)||Array.isArray(round.replacementPolicy?.receiverIds)&&!round.replacementPolicy.receiverIds.includes(String(p.id)))continue;
   // Older published rounds do not store generator caps. Do not invent a cap.
   // If explicit limits are present, never exceed them.
   const cap=round.replacementPolicy?.receiveLimits?.[String(p.id)]??round.replacementPolicy?.maxReceived;
@@ -45,6 +46,7 @@ export function replacementAlternatives(ctx,round,index){
   const total=decks.reduce((n,t)=>n+t.karty.length,0);
   const before=decks.reduce((n,t)=>n+t.karty.filter(c=>simulated[key(p,t,c)]===true).length,0);
   for(const t of decks){
+   if(Array.isArray(round.replacementPolicy?.deckIds)&&!round.replacementPolicy.deckIds.includes(String(t.id)))continue;
    const gaps=t.karty.filter(c=>simulated[key(p,t,c)]!==true);
    const brakT=gaps.filter(c=>c.typ===type).length,brakO=gaps.length-brakT;
    for(const c of gaps){

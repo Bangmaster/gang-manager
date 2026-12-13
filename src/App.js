@@ -9,7 +9,7 @@ import TradeV4Live from "./TradeV4Live";
 import EventV4Live from "./EventV4Live";
 import EventV4Active from "./EventV4Active";
 import ActiveExchangeView from "./ActiveExchangeView";
-import {activeCollection,activeCardWriter,replacementAlternatives} from "./activeReplacement.mjs";
+import {activeCollection,activeCardWriter,replacementAlternatives,replacementPolicy} from "./activeReplacement.mjs";
 import {isGuardedEventPlan} from "./eventV4Publication.mjs";
 import {membershipExpectation,readMembership} from "./eventV4Membership.mjs";
 import HistoryExport from "./HistoryExport";
@@ -2247,7 +2247,7 @@ function WynikView({wersja="v1",talie,czlonkowie,posiadane,duplikaty,typWymiany,
     setLiczy(true);
     const algorytm=wersja==="v3"?"v3":"v1";
     measurePerformance("rozpiska.obliczenia."+algorytm,()=>policzWymiane(algorytm,parametry))
-      .then(w=>{setHistoriaWyniku([]);setWynik(w);})
+      .then(w=>{setHistoriaWyniku([]);setWynik({...w,replacementPolicy:replacementPolicy(parametry)});})
       .catch(e=>alert("❌ Nie udało się wygenerować wymiany: "+e.message))
       .finally(()=>setLiczy(false));
   };
@@ -2897,10 +2897,12 @@ function WynikView({wersja="v1",talie,czlonkowie,posiadane,duplikaty,typWymiany,
           {wynik.nieobsluzone.length>0&&<span style={{color:"#fa0",marginLeft:12}}>⚠️ {wynik.nieobsluzone.length} bez dawcy</span>}
           <button onClick={async()=>{
             if(unknownRewards(talie,czlonkowie,posiadane,typWymiany==="event").length){alert(typWymiany==="event"?"Brak nagród eventowych K4+. Uzupełnij nagrody przed publikacją.":"Brak nagród K6+. Uzupełnij nagrody przed publikacją.");return;}
+            if(wynik.replacementPolicy?.kind&&wynik.replacementPolicy.kind!==typWymiany){alert("Typ wymiany zmienił się. Wygeneruj rozpiskę ponownie.");return;}
             setPublikowanie(true);
             // Firestore nie przyjmuje wartości undefined — czyścimy dane przed zapisem
             const aktywna=JSON.parse(JSON.stringify({
               wymiany: wynik.planoweWymiany,
+              replacementPolicy: wynik.replacementPolicy,
               typWymiany,
               data: new Date().toISOString(),
               potwierdzone: {},
