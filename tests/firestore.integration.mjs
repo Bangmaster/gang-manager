@@ -1431,7 +1431,7 @@ test("HARDEN late older import cannot replace latest repair receipt",async()=>{
   assert.equal(fixed.verification.status,"verified");assert.equal((await backups()).length,3);
  }finally{release();if(older)await older.catch(()=>{});delete globalThis.__familyImportTestAfterCommit;}
 });
-test("HARDEN EVENT consistent read-only verification does not write or create backup",async()=>{
+test("HARDEN EVENT server read-only verification does not write or create backup",async()=>{
  const f=await seedEventImport(),selection={ids:["1"],confirmedLosses:[]},manifest=eventImportManifest(f.scan,selection);
  const r=await guardedEventImport(f.scan,selection);assert.equal(r.verification.status,"verified");
  const beforeMain=await read(mainRef),beforeEvent=await read(eventRef);

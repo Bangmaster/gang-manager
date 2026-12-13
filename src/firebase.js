@@ -1272,11 +1272,10 @@ export async function zapiszSmartImportEvent(skan, selection, approvedManifest) 
 // Read-only, including explicit rechecks. Never calls the importer again.
 export async function sprawdzSmartImportEvent(manifest){
   const session=importRepairSessions.peek("event"),approved=structuredClone(manifest);
-  // One read-only transaction: both documents are checked together at commit.
-  // Never queues a write and never retries this observation automatically.
-  const verification=await verifyEventImportServer(approved,()=>runTransaction(db,async tx=>{
-    const main=await tx.get(GANG_DOC),event=await tx.get(EVENT_DOC);return [main,event];
-  },{maxAttempts:1}));
+  // Explicit server reads respect the SDK's offline setting and pending-write
+  // metadata. These are separate observations, not one atomic snapshot.
+  // The actual repair still revalidates both documents in its write transaction.
+  const verification=await verifyEventImportServer(approved,()=>Promise.all([getDocFromServer(GANG_DOC),getDocFromServer(EVENT_DOC)]));
   importRepairSessions.observe("event",session,approved,verification);
   return verification;
 }
