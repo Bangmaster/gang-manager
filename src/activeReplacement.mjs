@@ -38,7 +38,7 @@ export function replacementAlternatives(ctx,round,index){
  }
  const candidates=[],type=ctx.kind==='złote'?'złota':'diamentowa';
  for(const p of members){
-  if(String(p.id)===String(donor.id)||Array.isArray(round.replacementPolicy?.receiverIds)&&!round.replacementPolicy.receiverIds.includes(String(p.id)))continue;
+  if(String(p.id)===String(donor.id)||(Array.isArray(round.replacementPolicy?.receiverIds)&&!round.replacementPolicy.receiverIds.includes(String(p.id))))continue;
   // Older published rounds do not store generator caps. Do not invent a cap.
   // If explicit limits are present, never exceed them.
   const cap=round.replacementPolicy?.receiveLimits?.[String(p.id)]??round.replacementPolicy?.maxReceived;
