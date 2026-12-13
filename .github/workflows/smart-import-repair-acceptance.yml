@@ -1,0 +1,26 @@
+name: FAMILY GUARD REPAIR isolated acceptance
+on:
+  push:
+    branches: ['test/smart-import-guard-repair-acceptance']
+permissions:
+  contents: read
+jobs:
+  offline-acceptance:
+    runs-on: ubuntu-24.04
+    timeout-minutes: 12
+    steps:
+      - uses: actions/checkout@11bd71901bbe5b1630ceea73d27597364c9af683
+      - uses: actions/setup-node@v4
+        with:
+          node-version: '24'
+      - run: npm install --ignore-scripts --no-package-lock --no-audit --no-fund
+      - run: npm install --no-save --package-lock=false --ignore-scripts playwright@1.56.1
+      - run: npx playwright install --with-deps chromium
+      - run: node scripts/build-smart-import-repair-acceptance.cjs
+      - run: node --test tests/smart-import-repair-acceptance-browser.test.mjs
+      - uses: actions/upload-artifact@v4
+        with:
+          name: FAMILY-GUARD-REPAIR-ACCEPTANCE
+          path: build-smart-import-repair-acceptance/FAMILY-GUARD-REPAIR-ACCEPTANCE.html
+          retention-days: 7
+          if-no-files-found: error
