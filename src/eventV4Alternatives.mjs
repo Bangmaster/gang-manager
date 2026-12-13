@@ -1,5 +1,6 @@
 import {planEventLifecycle} from './eventV4Lifecycle.mjs';
 import {seasonReward} from './circleRewards.mjs';
+import {compareEventScores} from './eventV4Priority.mjs';
 // Suggestions only. The real write always revalidates the live season, revision and stock.
 export function eventAlternatives({round,row,members,eventData,actor,ready,limit=8}){
  if(!ready||!row||!['admin','zastepca'].includes(actor?.rola)||round.potwierdzone?.[row.od]===true)return {items:[],more:false};
@@ -18,17 +19,18 @@ export function eventAlternatives({round,row,members,eventData,actor,ready,limit
    for(const c of gaps){
     const donorKey=row.donorId+'_'+tid+'_'+c.nazwa;
     if(c.typ!=='diamentowa'||owned[donorKey]!==true||duplicates[donorKey]!==true||(pid===row.receiverId&&tid===row.deckId&&c.nazwa===row.karta))continue;
-    candidates.push({replacement:{receiverId:pid,deckId:tid,card:c.nazwa},do:p.nazwa,talia:t.nazwa,karta:c.nazwa,nagroda:seasonReward(t,p.kragEvent??1,true),zamknieTalie:gaps.length===1,circle:missing===1,progBonus:0});
+    candidates.push({replacement:{receiverId:pid,deckId:tid,card:c.nazwa},do:p.nazwa,talia:t.nazwa,karta:c.nazwa,nagroda:seasonReward(t,p.kragEvent??1,true),zamknieTalie:gaps.length===1,circle:missing===1,progBonus:0,beforeDeck:t.karty.length-gaps.length,afterDeck:t.karty.length-gaps.length+1,deckSize:t.karty.length});
    }
   }
  }
- candidates.sort((a,b)=>Number(b.circle)-Number(a.circle)||Number(b.zamknieTalie)-Number(a.zamknieTalie)||b.nagroda-a.nagroda||a.do.localeCompare(b.do)||a.talia.localeCompare(b.talia)||a.karta.localeCompare(b.karta));
- const items=[];
+ const ranked=[];
  for(const alt of candidates){
-  try{planEventLifecycle({main,event:eventData,season,actor,ready:true,request:{id:round.idRozpiski,revision:round.wersjaRozpiski,action:'replace',rowId:row.rowId,replacement:alt.replacement}});}
+  try{const plan=planEventLifecycle({main,event:eventData,season,actor,ready:true,request:{id:round.idRozpiski,revision:round.wersjaRozpiski,action:'replace',rowId:row.rowId,replacement:alt.replacement}});
+   ranked.push({...alt,vector:plan.score.vector});}
   catch{continue;}
-  if(items.length===limit)return {items,more:true};
-  items.push(alt);
  }
- return {items,more:false};
+ // All candidates share the same reconstructed snapshot and neutral engagement;
+ // compare complete legal round vectors before slicing, not nominal deck values.
+ ranked.sort((a,b)=>compareEventScores(b.vector,a.vector)||a.do.localeCompare(b.do)||a.talia.localeCompare(b.talia)||a.karta.localeCompare(b.karta));
+ return {items:ranked.slice(0,limit).map(({vector,...alt})=>alt),more:ranked.length>limit};
 }

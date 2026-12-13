@@ -9,6 +9,7 @@ import TradeV4Live from "./TradeV4Live";
 import EventV4Live from "./EventV4Live";
 import EventV4Active from "./EventV4Active";
 import ActiveExchangeView from "./ActiveExchangeView";
+import {activeCollection,replacementAlternatives} from "./activeReplacement.mjs";
 import {isGuardedEventPlan} from "./eventV4Publication.mjs";
 import {membershipExpectation,readMembership} from "./eventV4Membership.mjs";
 import HistoryExport from "./HistoryExport";
@@ -884,9 +885,9 @@ function App() {
     return ok;
   };
 
-  const zapiszWymianyAkt = async (wymiany, resetNick, ocz) => {
+  const zapiszWymianyAkt = async (wymiany, resetNick, ocz, replacement) => {
     setStatusZapisu("⏳ Zapisywanie...");
-    const ok = await ustawWymianyAktywnej(wymiany, resetNick, ocz, zalogowany?.login);
+    const ok = await ustawWymianyAktywnej(wymiany, resetNick, ocz, zalogowany?.login,replacement);
     setStatusZapisu(ok === true ? "✓ Zapisano" : "❌ Błąd");
     setTimeout(() => setStatusZapisu(""), 1200);
     return ok === true;
@@ -976,6 +977,8 @@ function App() {
   );
   const posiadaneEventMemo = useMemo(() => daneEvent?.posiadaneEvent || {}, [daneEvent]);
   const duplikatyEventMemo = useMemo(() => daneEvent?.duplikatyEvent || {}, [daneEvent]);
+
+  const activeData=useMemo(()=>activeCollection(dane,daneEvent),[dane,daneEvent]);
 
   // Przełącz na rozpiskę przy pierwszym załadowaniu jeśli jest aktywna wymiana
   useEffect(()=>{
@@ -1195,16 +1198,17 @@ function App() {
         {zakładka==="aktywna"&&(isGuardedEventPlan(dane.aktywnaWymiana)?<EventV4Active key={dane.aktywnaWymiana.idRozpiski} round={dane.aktywnaWymiana} members={dane.czlonkowie} eventData={daneEvent} gangReady={intelGangReady} eventReady={eventReady} actor={zalogowany} message={TEKSTY_ROZPISKI[Math.floor(Date.now()/3600000)%TEKSTY_ROZPISKI.length]} change={request=>withConfirmationWrite(()=>zmienRozpiskeEventV4(request,{login:zalogowany.login,rola:zalogowany.rola}))}/>:<AktywnaWymiana
           aktywnaWymiana={dane.aktywnaWymiana}
           zalogowany={zalogowany}
-          czlonkowie={czlonkowieTyp}
-          talie={typWymiany==="event" ? talieEventSorted : talieSorted}
-          posiadane={typWymiany==="event" ? (daneEvent?.posiadaneEvent||{}) : (dane.posiadane||{})}
-          duplikaty={typWymiany==="event" ? (daneEvent?.duplikatyEvent||{}) : (dane.duplikaty||{})}
-          typWymiany={typWymiany}
+          czlonkowie={activeData.czlonkowie}
+          talie={activeData.talie}
+          posiadane={activeData.posiadane}
+          duplikaty={activeData.duplikaty}
+          typWymiany={activeData.kind}
+          collectionReady={intelGangReady&&activeData.valid&&(!activeData.isEvent||eventReady)}
           isAdmin={isAdmin}
           zapiszAktywna={(w)=>zapiszStrukture("aktywnaWymiana",w)}
           zapiszPotwierdzenie={zapiszPotwierdzenie}
           zapiszWymianyAkt={zapiszWymianyAkt}
-          zapiszKarte={typWymiany==="event" ? zapiszKarteEvent : zapiszKarte}
+          zapiszKarte={activeData.valid?(activeData.isEvent?zapiszKarteEvent:zapiszKarte):undefined}
         />)}
 
         {zakładka==="gangi"&&isAdmin&&<GangiDualView isAdmin={isAdmin}/>}
@@ -3575,7 +3579,7 @@ function DuplikatyView({talie,czlonkowie,duplikaty}) {
   );
 }
 
-function AktywnaWymiana({aktywnaWymiana,zalogowany,czlonkowie,talie,posiadane,duplikaty,typWymiany,isAdmin,zapiszAktywna,zapiszPotwierdzenie,zapiszWymianyAkt,zapiszKarte}) {
+function AktywnaWymiana({aktywnaWymiana,zalogowany,czlonkowie,talie,posiadane,duplikaty,typWymiany,isAdmin,zapiszAktywna,zapiszPotwierdzenie,zapiszWymianyAkt,zapiszKarte,collectionReady}) {
   const [zamykanie,setZamykanie]=useState(false);
   const [podmienIdx,setPodmienIdx]=useState(null);
   const [streak, setStreak] = useState(0);
@@ -3629,7 +3633,7 @@ function AktywnaWymiana({aktywnaWymiana,zalogowany,czlonkowie,talie,posiadane,du
   );
 
   const {wymiany,data,potwierdzone={}} = aktywnaWymiana;
-  const typAkt=aktywnaWymiana.typWymiany||typWymiany;
+  const typAkt=aktywnaWymiana.typWymiany||null;
 
   // Dopasowanie nicku bez uwzględnienia wielkości liter
   const loginLower = normalizuj(zalogowany.login);
@@ -3644,7 +3648,7 @@ function AktywnaWymiana({aktywnaWymiana,zalogowany,czlonkowie,talie,posiadane,du
   const statusNadawcy=n=>lokalnePotw?.id===ocz.id&&lokalnePotw?.wersja===ocz.wersja&&lokalnePotw?.nick===n ? lokalnePotw.wartosc : !!(potwierdzone[n] ?? Object.entries(potwierdzone).find(([k])=>normalizuj(k)===normalizuj(n))?.[1]);
   const czyPotwierdzilem=statusNadawcy(mojNick);
   const bezpiecznePotw=async(nick,wartosc)=>{
-    if(blokadaPotw.current || lokalnePotw) return false;
+    if(!collectionReady || blokadaPotw.current || lokalnePotw) return false;
     blokadaPotw.current=true;setZapisPotw(true);
     try{
       const wynik=await zapiszPotwierdzenie(nick,wartosc,ocz);
@@ -3719,81 +3723,17 @@ function AktywnaWymiana({aktywnaWymiana,zalogowany,czlonkowie,talie,posiadane,du
     try { await zapiszAktywna(null); } catch(e) { alert(e.message); } finally {setZamykanie(false);}
   };
 
-  // Znajdź alternatywy dla dawcy (karta wpadła z paczki)
-  const znajdzAlternatywy=(dawcaNazwa,wykluczonaWymiana)=>{
-    const dawca=czlonkowie.find(c=>c.nazwa===dawcaNazwa);
-    if(!dawca||!talie) return [];
-    const typ=typAkt==="złote"?"złota":"diamentowa";
-    const oppTyp=typAkt==="złote"?"diamentowa":typAkt==="event"?null:"złota";
-
-    // Zbuduj mapę: kto już dostaje jaką kartę (z pominięciem podmienianej wymiany)
-    const juzOtrzymuje=new Set();
-    // Symuluj posiadane PO wszystkich wymianach (bez podmienianej)
-    const symPosiadane={...posiadane};
-    wymiany.forEach((w,i)=>{
-      if(i!==wykluczonaWymiana._idx){
-        juzOtrzymuje.add(`${w.do}_${w.talia}_${w.karta}`);
-        // Zaznacz kartę jako posiadaną w symulacji
-        const odbiorca=czlonkowie.find(c=>c.nazwa===w.do);
-        const talia=talie.find(t=>t.nazwa===w.talia);
-        if(odbiorca&&talia){
-          const karta=talia.karty.find(k=>k.nazwa===w.karta);
-          if(karta) symPosiadane[`${odbiorca.id}_${talia.id}_${karta.nazwa}`]=true;
-        }
-      }
-    });
-
-    const kandydaci=[];
-    czlonkowie.forEach(odbiorca=>{
-      if(odbiorca.id===dawca.id) return;
-      talie.forEach(talia=>{
-        const kartyT=talia.karty.filter(k=>k.typ===typ);
-        const kartyO=talia.karty.filter(k=>k.typ===oppTyp);
-        const brakT=kartyT.filter(k=>!posiadane[`${odbiorca.id}_${talia.id}_${k.nazwa}`]);
-        const brakO=kartyO.filter(k=>!posiadane[`${odbiorca.id}_${talia.id}_${k.nazwa}`]);
-        brakT.forEach(karta=>{
-          if(!duplikaty[`${dawca.id}_${talia.id}_${karta.nazwa}`]) return;
-          if(juzOtrzymuje.has(`${odbiorca.nazwa}_${talia.nazwa}_${karta.nazwa}`)) return;
-          const faza=obliczFaze(brakT.length,brakO.length,typWymiany);
-          const zamknieTalie=brakT.length===1&&brakO.length===0;
-          // Prog liczony PO wszystkich wymianach w planie (symulacja) — pomijany w evencie
-          const liczbaPoWymianach=liczKartyOsoby(odbiorca.id,talie,symPosiadane);
-          const liczbaPoTejKarcie=liczbaPoWymianach+(posiadane[`${odbiorca.id}_${talia.id}_${karta.nazwa}`]?0:1);
-          let progBonus=0,brakujeDoProg=null,nastepnyProg=null;
-          if(typAkt!=="event"){
-            const progInfo=obliczProg(liczbaPoWymianach);
-            const progPrzed=obliczProg(liczbaPoWymianach);
-            const progPo=obliczProg(liczbaPoTejKarcie);
-            const nowyProgTaKarta=progPo.ostatniProg?.prog>(progPrzed.ostatniProg?.prog||0);
-            progBonus=nowyProgTaKarta?(progPo.ostatniProg?.ammo||0):0;
-            brakujeDoProg=progInfo.brakujeDoProg;
-            nastepnyProg=progInfo.nastepnyProg;
-          }
-          kandydaci.push({
-            od:dawcaNazwa,do:odbiorca.nazwa,karta:karta.nazwa,talia:talia.nazwa,
-            nagroda:pobierzNagrode(talia,odbiorca?.krag||1,typAkt==="event"),faza,brakTCount:brakT.length,
-            brakOCount:brakO.length,trudna:TRUDNE_NUMERY.includes(talia.numer),
-            zamknieTalie,progBonus,brakujeDoProg,nastepnyProg,
-          });
-        });
-      });
-    });
-    return kandydaci.sort((a,b)=>{
-      if(b.zamknieTalie!==a.zamknieTalie) return (b.zamknieTalie?1:0)-(a.zamknieTalie?1:0);
-      if(b.progBonus!==a.progBonus) return b.progBonus-a.progBonus;
-      const fa=a.faza, fb=b.faza;
-      if(fa!==fb) return fa-fb;
-      if(b.nagroda!==a.nagroda) return b.nagroda-a.nagroda;
-      return a.brakTCount-b.brakTCount;
-    }).slice(0,8);
-  };
-
+  const znajdzAlternatywy=(dawca,w)=>collectionReady?replacementAlternatives({valid:true,kind:typAkt,isEvent:typAkt==="event",czlonkowie,talie,posiadane,duplikaty},aktywnaWymiana,w._idx).slice(0,8):[];
   const podmienWymiane=async(staryIdx,nowaWymiana)=>{
-    const noweWymiany=[...wymiany];
-    noweWymiany[staryIdx]={...nowaWymiana};
-    // Resetuj potwierdzenie dawcy bo musi wysłać inną kartę (zapis tylko tych pól)
-    if(await zapiszWymianyAkt(noweWymiany,nowaWymiana.od,ocz)) setPodmienIdx(null);
-    else alert("Rozpiska zmieniła się lub zapis nie powiódł się.");
+    if(!isAdmin||!collectionReady||blokadaPotw.current||lokalnePotw)return;
+    const before=wymiany[staryIdx];
+    if(!before)return;
+    const row={od:nowaWymiana.od,do:nowaWymiana.do,talia:nowaWymiana.talia,karta:nowaWymiana.karta};
+    const noweWymiany=wymiany.map((w,i)=>i===staryIdx?row:w);
+    blokadaPotw.current=true;setZapisPotw(true);
+    try{if(await zapiszWymianyAkt(noweWymiany,row.od,ocz,{index:staryIdx,before,row}))setPodmienIdx(null);
+    else alert("Rozpiska lub kolekcja zmieniła się. Sprawdź aktualne dane i spróbuj ponownie.");}
+    finally{blokadaPotw.current=false;setZapisPotw(false);}
   };
 
   const usunWymiane=async(idx)=>{
@@ -3818,7 +3758,7 @@ function AktywnaWymiana({aktywnaWymiana,zalogowany,czlonkowie,talie,posiadane,du
                 await zapiszHistorieWymian([wpis,...historia].slice(0,50));
                 alert("✅ Zarchiwizowano!");
               };
-  return <ActiveExchangeView typAkt={typAkt} typWymiany={typWymiany} data={data} wymiany={wymiany} isAdmin={isAdmin} archiwizuj={archiwizuj} zamknijWymiane={zamknijWymiane} zamykanie={zamykanie} potwierdzonychCount={potwierdzonychCount} wszystkichNadawcow={wszystkichNadawcow} message={TEKSTY_ROZPISKI[Math.floor(Date.now()/3600000)%TEKSTY_ROZPISKI.length]} mojePozycje={mojePozycje} czyPotwierdzilem={czyPotwierdzilem} streak={streak} potwierdz={potwierdz} zapisPotw={zapisPotw} lokalnePotw={lokalnePotw} cofnijPotwierdzenie={cofnijPotwierdzenie} komunikatPotw={komunikatPotw} poNadawcach={poNadawcach} potwierdzone={potwierdzone} statusNadawcy={statusNadawcy} potwierdzeZaKogos={potwierdzeZaKogos} podmienIdx={podmienIdx} setPodmienIdx={setPodmienIdx} znajdzAlternatywy={znajdzAlternatywy} usunWymiane={usunWymiane} podmienWymiane={podmienWymiane} opisFazy={opisFazy} logPanel={zalogowany.rola==="admin"&&<LogiRozpiskiPanel logi={logiRozpiski(aktywnaWymiana)} brakujace={brakujaceLogiRozpiski(aktywnaWymiana)}/>}/>;
+  return <ActiveExchangeView typAkt={typAkt} typWymiany={typWymiany} legacyEvent={typAkt==="event"} actionsDisabled={!collectionReady||zapisPotw||!!lokalnePotw} eventStatus={!collectionReady?<p role="alert">Brak aktualnej kolekcji lub nieznany typ rozpiski. Potwierdzenia i podmiany zablokowane.</p>:null} data={data} wymiany={wymiany} isAdmin={isAdmin} archiwizuj={archiwizuj} zamknijWymiane={zamknijWymiane} zamykanie={zamykanie} potwierdzonychCount={potwierdzonychCount} wszystkichNadawcow={wszystkichNadawcow} message={TEKSTY_ROZPISKI[Math.floor(Date.now()/3600000)%TEKSTY_ROZPISKI.length]} mojePozycje={mojePozycje} czyPotwierdzilem={czyPotwierdzilem} streak={streak} potwierdz={potwierdz} zapisPotw={zapisPotw} lokalnePotw={lokalnePotw} cofnijPotwierdzenie={cofnijPotwierdzenie} komunikatPotw={komunikatPotw} poNadawcach={poNadawcach} potwierdzone={potwierdzone} statusNadawcy={statusNadawcy} potwierdzeZaKogos={potwierdzeZaKogos} podmienIdx={podmienIdx} setPodmienIdx={setPodmienIdx} znajdzAlternatywy={znajdzAlternatywy} usunWymiane={usunWymiane} podmienWymiane={podmienWymiane} opisFazy={opisFazy} logPanel={zalogowany.rola==="admin"&&<LogiRozpiskiPanel logi={logiRozpiski(aktywnaWymiana)} brakujace={brakujaceLogiRozpiski(aktywnaWymiana)}/>}/>;
 }
 
 // ============================================================

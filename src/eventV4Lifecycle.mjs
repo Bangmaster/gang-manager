@@ -56,7 +56,7 @@ function verifyRows(data,w,rows){
  for(const r of rows.filter(r=>!confirmed(w,r))){
   if(e.duplikatyEvent[cardKey(r.donorId,r.deckId,r.karta)]!==true||e.posiadaneEvent[cardKey(r.receiverId,r.deckId,r.karta)]===true)fail('Karta nadawcy lub odbiorcy zmieniła się. Sprawdź rozpiskę.');
  }
- validateEventV4({...checkedPolicy(w.eventPolicy),eventEpoch:e.eventEpoch,talieEvent:e.talieEvent,czlonkowie:data.members,posiadaneEvent:has,duplikatyEvent:dup},rows.map(r=>({donorId:r.donorId,receiverId:r.receiverId,deckId:r.deckId,card:r.karta})));
+ return validateEventV4({...checkedPolicy(w.eventPolicy),eventEpoch:e.eventEpoch,talieEvent:e.talieEvent,czlonkowie:data.members,posiadaneEvent:has,duplikatyEvent:dup},rows.map(r=>({donorId:r.donorId,receiverId:r.receiverId,deckId:r.deckId,card:r.karta})));
 }
 export function planEventLifecycle({main,event,season,request,actor,ready=false}={}){
  if(ready!==true)fail('Brak aktualnych danych serwera.');
@@ -85,8 +85,8 @@ export function planEventLifecycle({main,event,season,request,actor,ready=false}
  if(Object.keys(w.logiPotwierdzen).length>=200)fail('Limit operacji rozpiski. Zamknij wymianę.');
  const replacement=request.action==='replace'?displayRow(data,row.rowId,request.replacement):null;
  const next=replacement?rows.map(r=>r.rowId===row.rowId?replacement:r):rows.filter(r=>r.rowId!==row.rowId);
- verifyRows(data,w,next);
- return {kind:request.action,row,replacement,rows:next,revision:w.wersjaRozpiski+1};
+ const score=verifyRows(data,w,next);
+ return {kind:request.action,row,replacement,rows:next,revision:w.wersjaRozpiski+1,score};
 }
 export function guardEventRestore(current,imported){
  if(isGuardedEventPlan(current)||isGuardedEventPlan(imported))fail('Nie przywracamy backupu z aktywnym EVENT V4 ani podczas takiej wymiany. Najpierw zakończ i zweryfikuj rozpiskę.');

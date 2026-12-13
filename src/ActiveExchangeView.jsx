@@ -1,7 +1,7 @@
 import React from 'react';
 // Original AktywnaWymiana (V1) presentation, with guarded EVENT actions injected.
 // This component contains no Firebase calls, writes or algorithm decisions.
-export default function ActiveExchangeView({typAkt,typWymiany,data,wymiany,isAdmin,archiwizuj,zamknijWymiane,zamykanie,potwierdzonychCount,wszystkichNadawcow,message,mojePozycje,czyPotwierdzilem,streak=0,potwierdz,zapisPotw,lokalnePotw,cofnijPotwierdzenie,komunikatPotw,poNadawcach,potwierdzone,statusNadawcy,potwierdzeZaKogos,podmienIdx,setPodmienIdx,znajdzAlternatywy,usunWymiane,podmienWymiane,opisFazy,logPanel,eventGuard=false,lastRound=false,closeDisabled=false,actionsDisabled=false,eventStatus=null,eventMore=null}){
+export default function ActiveExchangeView({typAkt,typWymiany,data,wymiany,isAdmin,archiwizuj,zamknijWymiane,zamykanie,potwierdzonychCount,wszystkichNadawcow,message,mojePozycje,czyPotwierdzilem,streak=0,potwierdz,zapisPotw,lokalnePotw,cofnijPotwierdzenie,komunikatPotw,poNadawcach,potwierdzone,statusNadawcy,potwierdzeZaKogos,podmienIdx,setPodmienIdx,znajdzAlternatywy,usunWymiane,podmienWymiane,opisFazy,logPanel,eventGuard=false,legacyEvent=false,lastRound=false,closeDisabled=false,actionsDisabled=false,eventStatus=null,eventMore=null}){
   return (
     <div className={eventGuard?'event-v1-active':undefined} data-testid={eventGuard?'ev4-active':undefined}>
       {/* Badge typu wymiany */}
@@ -23,7 +23,7 @@ export default function ActiveExchangeView({typAkt,typWymiany,data,wymiany,isAdm
           <div>
             <div style={{fontSize:15,fontWeight:"bold",color:"#0c6"}}>📤 Aktywna wymiana</div>
             <div style={{fontSize:11,color:"var(--muted)",marginTop:2}}>
-              {typAkt==="złote"?"⭐ Złote":eventGuard?"🎉 EVENT V4 · "+(lastRound?"FINAŁ":"STANDARD"):"💎 Diamentowe"} • {new Date(data).toLocaleString("pl-PL")} • {wymiany.length} wymian
+              {typAkt==="złote"?"⭐ Złote":eventGuard?"🎉 EVENT V4 · "+(lastRound?"FINAŁ":"STANDARD"):legacyEvent?"🎉 EVENT":typAkt==="diamentowe"?"💎 Diamentowe":"Nieznany typ"} • {new Date(data).toLocaleString("pl-PL")} • {wymiany.length} wymian
             </div>
           </div>
           {isAdmin&&(
@@ -82,7 +82,7 @@ export default function ActiveExchangeView({typAkt,typWymiany,data,wymiany,isAdm
           ))}
           <div style={{marginTop:12}}>
             {!czyPotwierdzilem?(
-              <button onClick={potwierdz} disabled={zapisPotw || !!lokalnePotw || (eventGuard&&actionsDisabled)} aria-label={eventGuard?"Potwierdź wysyłkę":undefined} style={{
+              <button onClick={potwierdz} disabled={zapisPotw || !!lokalnePotw || actionsDisabled} aria-label={eventGuard?"Potwierdź wysyłkę":undefined} style={{
                 width:"100%",padding:12,
                 background:"linear-gradient(135deg,#0c6,#0fa)",
                 border:"none",borderRadius:8,color:"#000",fontSize:14,fontWeight:"bold",
@@ -120,7 +120,7 @@ export default function ActiveExchangeView({typAkt,typWymiany,data,wymiany,isAdm
               {/* Nagłówek nadawcy */}
               <div style={{display:"flex",alignItems:"center",gap:8,padding:"8px 10px"}}>
                 {isAdmin&&(!eventGuard||!potw)?(
-                  <button disabled={zapisPotw || !!lokalnePotw || (eventGuard&&actionsDisabled)} onClick={()=>potwierdzeZaKogos(nadawca,!potw)} aria-label={eventGuard?"Potwierdź za "+nadawca:undefined}
+                  <button disabled={zapisPotw || !!lokalnePotw || actionsDisabled} onClick={()=>potwierdzeZaKogos(nadawca,!potw)} aria-label={eventGuard?"Potwierdź za "+nadawca:undefined}
                     style={{fontSize:16,background:"none",border:"none",cursor:"pointer",padding:0}}
                     title={potw?"Cofnij potwierdzenie":"Potwierdź za tę osobę"}>
                     {potw?"✅":"⏳"}
@@ -149,13 +149,13 @@ export default function ActiveExchangeView({typAkt,typWymiany,data,wymiany,isAdm
                       </span>
                       {isAdmin&&(!eventGuard||!potw)&&(
                         <div style={{display:"flex",gap:4}}>
-                          <button onClick={()=>setPodmienIdx(pokazPodmien?null:w._idx)} disabled={eventGuard?actionsDisabled:undefined} aria-label={eventGuard?"Podmień":undefined} style={{
+                          <button onClick={()=>setPodmienIdx(pokazPodmien?null:w._idx)} disabled={actionsDisabled||undefined} aria-label={eventGuard?"Podmień":undefined} style={{
                             padding:"2px 8px",fontSize:10,borderRadius:4,cursor:"pointer",
                             background:pokazPodmien?"rgba(255,215,0,0.2)":"rgba(255,165,0,0.08)",
                             border:`1px solid ${pokazPodmien?"var(--accent)":"#fa055"}`,
                             color:pokazPodmien?"var(--accent)":"#fa0",
                           }}>🔄 Podmień</button>
-                          <button onClick={()=>usunWymiane(w._idx)} disabled={eventGuard?actionsDisabled:undefined} aria-label={eventGuard?"Usuń":undefined} style={{padding:"2px 6px",fontSize:10,borderRadius:4,cursor:"pointer",background:"rgba(255,50,50,0.08)",border:"none",color:"#f5544488"}}>✕</button>
+                          <button onClick={()=>usunWymiane(w._idx)} disabled={actionsDisabled||undefined} aria-label={eventGuard?"Usuń":undefined} style={{padding:"2px 6px",fontSize:10,borderRadius:4,cursor:"pointer",background:"rgba(255,50,50,0.08)",border:"none",color:"#f5544488"}}>✕</button>
                         </div>
                       )}
                     </div>
@@ -164,7 +164,7 @@ export default function ActiveExchangeView({typAkt,typWymiany,data,wymiany,isAdm
                     {isAdmin&&pokazPodmien&&(!eventGuard||!potw)&&(
                       <div data-testid={eventGuard?"ev4-alternatives":undefined} style={{padding:"8px 10px 10px 38px",background:"rgba(255,165,0,0.05)",borderTop:"1px solid #fa022"}}>
                         <div style={{fontSize:11,color:"#fa0",marginBottom:6}}>
-                          🔄 Karta <strong>{w.karta}</strong> wpadła {w.do} z paczki? Wybierz alternatywę dla <strong>{nadawca}</strong>:
+                          🔄 Karta <strong>{w.karta}</strong> wpadła {w.do} z paczki? Wybierz alternatywę dla <strong>{nadawca}</strong>:<div style={{color:"var(--muted)",marginTop:4}}>Przewidywany efekt przy realizacji pozostałych aktualnych wysyłek. {eventGuard?"Kolejność strategiczna EVENT V4.":legacyEvent?"Kręgi i priorytety talii.":"Najpierw rzeczywista znana nagroda AMMO (talia + próg)."}</div>
                         </div>
                         {alternatywy.length===0?(
                           <div style={{fontSize:11,color:"#555"}}>Brak alternatyw — {nadawca} nie ma innych duplikatów których ktoś potrzebuje</div>
@@ -176,24 +176,24 @@ export default function ActiveExchangeView({typAkt,typWymiany,data,wymiany,isAdm
                           }}>
                             {alt.zamknieTalie&&(
                               <span style={{fontSize:10,padding:"2px 8px",borderRadius:8,background:"rgba(0,200,100,0.2)",border:"1px solid #0c6",color:"#0c6",fontWeight:"bold",width:"100%",marginBottom:2}}>
-                                🏆 ZAMKNIE TALIĘ — {eventGuard?"priorytet "+alt.nagroda?.toLocaleString():"+"+alt.nagroda?.toLocaleString()+" amunicji!"}
+                                🏆 ZAMKNIE TALIĘ — {eventGuard||legacyEvent?"priorytet "+(alt.nagroda??"nieznany"):alt.unknownReward?"nagroda nieznana":"+"+alt.nagroda?.toLocaleString()+" amunicji!"}
                               </span>
                             )}
-                            {!eventGuard&&!alt.zamknieTalie&&alt.progBonus>0&&(
+                            {!eventGuard&&!legacyEvent&&alt.progBonus>0&&(
                               <span style={{fontSize:10,padding:"2px 8px",borderRadius:8,background:"rgba(255,165,0,0.15)",border:"1px solid #fa055",color:"#fa0",fontWeight:"bold",width:"100%",marginBottom:2}}>
                                 🎯 PRÓG {alt.nastepnyProg?.prog} kart — brakuje {alt.brakujeDoProg} do progu (+{alt.progBonus.toLocaleString()} ammo)
                               </span>
                             )}
                             {!eventGuard&&<span style={{fontSize:10,padding:"1px 6px",borderRadius:8,background:"var(--card)",color:opisFazy(alt.faza,typWymiany)?.k||"#aaa"}}>
                               F{Math.floor(alt.faza/10)}.{alt.faza%10||"0"}
-                            </span>}{eventGuard&&alt.circle&&<span style={{fontSize:10,color:"#0c6"}}>👑 KOMPLET KRĘGU</span>}
+                            </span>}{alt.circle&&<span style={{fontSize:10,color:"#0c6"}}>👑 KOMPLET KRĘGU</span>}
                             <span style={{fontSize:11,flex:1,color:"var(--text)"}}>
                               <strong style={{color:"var(--accent)"}}>{alt.karta}</strong>
                               <span style={{color:"var(--muted)"}}> → {alt.do}</span>
                               <span style={{fontSize:10,color:"#555",marginLeft:4}}>[{alt.talia}]</span>
                             </span>
-                            {!alt.zamknieTalie&&!alt.progBonus&&<span style={{fontSize:10,color:"#fa0"}}>🎯{alt.nagroda?.toLocaleString()}</span>}
-                            <button onClick={()=>podmienWymiane(w._idx,alt)} disabled={eventGuard?actionsDisabled:undefined} style={{
+                            {alt.beforeDeck!==undefined&&<span style={{fontSize:10,color:"#aaa"}}>{alt.beforeDeck}/{alt.deckSize} → {alt.afterDeck}/{alt.deckSize}</span>}{!eventGuard&&!legacyEvent&&alt.immediate!==undefined&&<span style={{fontSize:10,color:"#fa0"}}>{alt.immediate===null?"AMMO: nieznane":"AMMO: +"+alt.immediate.toLocaleString()}</span>}{!alt.zamknieTalie&&!alt.progBonus&&(eventGuard||legacyEvent)&&<span style={{fontSize:10,color:"#fa0"}}>Priorytet przygotowania: {alt.nagroda?.toLocaleString()??"nieznany"}</span>}
+                            <button onClick={()=>podmienWymiane(w._idx,alt)} disabled={actionsDisabled||undefined} style={{
                               padding:"3px 10px",fontSize:11,fontWeight:"bold",borderRadius:4,cursor:"pointer",
                               background:alt.zamknieTalie?"rgba(0,200,100,0.25)":alt.progBonus?"rgba(255,165,0,0.2)":"rgba(0,200,100,0.15)",
                               border:`1px solid ${alt.zamknieTalie?"#0c6":alt.progBonus?"#fa0":"#0c644"}`,
@@ -201,7 +201,7 @@ export default function ActiveExchangeView({typAkt,typWymiany,data,wymiany,isAdm
                             }}>✓ Wybierz</button>
                           </div>
                         ))}
-                        {eventGuard&&eventMore}
+                        {eventMore}
                       </div>
                     )}
                   </div>

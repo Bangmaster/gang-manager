@@ -8,6 +8,7 @@ import {publicationPayload,signals} from "./v4Safety.mjs";
 import {MEMBERSHIP_FIELD,planMembershipChange,planMembershipRosterChange,restoredMembership,emptyMembership} from "./eventV4Membership.mjs";
 import {planEventPublication,isGuardedEventPlan} from "./eventV4Publication.mjs";
 import {planEventLifecycle,guardEventRestore} from "./eventV4Lifecycle.mjs";
+import {checkedReplacement} from "./activeReplacement.mjs";
 import { getMessaging, getToken, onMessage } from "firebase/messaging";
 import { getFirestore, doc, setDoc, onSnapshot, getDoc, updateDoc, deleteField, arrayUnion, collection, addDoc, getDocs, query, orderBy, limit as firestoreLimit, deleteDoc, FieldPath, writeBatch, runTransaction, getDocFromServer, serverTimestamp } from "firebase/firestore";
 
@@ -695,7 +696,7 @@ export async function ustawPotwierdzenie(nick, wartosc, ocz, kto) {
   } catch(e) { console.error("Błąd zapisu potwierdzenia:",e); return false; }
 }
 
-export async function ustawWymianyAktywnej(wymiany, resetNick, ocz, kto) {
+export async function ustawWymianyAktywnej(wymiany, resetNick, ocz, kto, replacement) {
   const logId=auditId();
   try {
     return await runTransaction(db,async tx=>{
@@ -703,7 +704,13 @@ export async function ustawWymianyAktywnej(wymiany, resetNick, ocz, kto) {
       if(isGuardedEventPlan(w)||!pasujeRozpiska(w,ocz)) return "brak";
       const canonical=resetNick ? aktualnyNick(w,resetNick) : null;
       if(resetNick && !canonical) return "brak";
-      const args=[new FieldPath("aktywnaWymiana","wymiany"),wymiany,new FieldPath("aktywnaWymiana","wersjaRozpiski"),wersjaRozpiski(w)+1,
+      let rows=wymiany;
+      if(replacement){
+        const event=w.typWymiany==="event"?(await tx.get(EVENT_DOC)).data():null;
+        let checked;try{checked=checkedReplacement(snap.data(),event,w,replacement);}catch{return "brak";}
+        if(checked.donor!==canonical)return "brak";rows=checked.rows;
+      }
+      const args=[new FieldPath("aktywnaWymiana","wymiany"),rows,new FieldPath("aktywnaWymiana","wersjaRozpiski"),wersjaRozpiski(w)+1,
         new FieldPath("aktywnaWymiana","logiPotwierdzen",logId),auditEntry(resetNick?"podmiana":"usuniecie_pozycji",kto,canonical||"",{przed:canonical?!!w.potwierdzone?.[canonical]:null,po:canonical?false:null})];
       if(canonical) args.push(...potwPola(w,canonical,false));
       tx.update(GANG_DOC,...args);
