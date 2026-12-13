@@ -3,7 +3,7 @@ import assert from 'node:assert/strict';
 import {demoFixture} from '../src/eventV4Demo.mjs';
 import {prepareEventCollections} from '../src/eventV4LiveData.mjs';
 import {prepareEventPreview} from '../src/eventV4PreviewInput.mjs';
-import {solveEventV4} from '../src/eventV4Priority.mjs';
+import {solveEventV4,compareEventScores} from '../src/eventV4Priority.mjs';
 import {makeEventPublicationRequest,planEventPublication} from '../src/eventV4Publication.mjs';
 import {planEventLifecycle,guardEventRestore} from '../src/eventV4Lifecycle.mjs';
 import {eventAlternatives} from '../src/eventV4Alternatives.mjs';
@@ -51,5 +51,22 @@ test('EVENT alternative list rejects catalogue or epoch drift without editing th
  for(const drift of [x=>x.event.eventEpoch='other',x=>x.main.czlonkowie[0].kragEvent=2]){
   const x=fixture(),r=w(x).wymiany[0];drift(x);
   assert.deepEqual(eventAlternatives({round:w(x),row:r,members:x.main.czlonkowie,eventData:x.event,actor:admin,ready:true}),{items:[],more:false});
+ }
+});
+
+test('EVENT alternatives ordered by validated complete round vector, labels match remaining projected ownership',()=>{
+ for(const lastRound of [false,true]){
+  const x=fixture(lastRound),r=w(x).wymiany.find(r=>r.receiverId==='P1');
+  const a=eventAlternatives({round:w(x),row:r,members:x.main.czlonkowie,eventData:x.event,actor:dep,ready:true,limit:Infinity}).items;
+  assert.ok(a.length);
+  const vectors=a.map(alt=>plan(x,{...req(x,'replace',r.rowId),replacement:alt.replacement},dep).score.vector);
+  for(let i=1;i<vectors.length;i++)assert.ok(compareEventScores(vectors[i-1],vectors[i])>=0);
+  for(const alt of a){
+   const {receiverId,deckId,card}=alt.replacement,t=x.event.talieEvent.find(t=>t.id===deckId);
+   const projected={...x.event.posiadaneEvent};
+   for(const other of w(x).wymiany.filter(o=>o.rowId!==r.rowId))projected[other.receiverId+'_'+other.deckId+'_'+other.karta]=true;
+   const before=t.karty.filter(c=>projected[receiverId+'_'+deckId+'_'+c.nazwa]).length;
+   assert.equal(alt.beforeDeck,before);assert.equal(alt.zamknieTalie,before+1===t.karty.length);
+  }
  }
 });

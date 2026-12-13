@@ -1214,3 +1214,24 @@ test("HARDENING bounded round backup retention deletes old history companion too
  assert.equal((await backups()).length,10);
  for(const id of ["old_round_0","old_round_0_event","old_round_0_historia"])assert.equal((await getDocFromServer(doc(db,"gang_backupy",id))).exists(),false);
 });
+
+test('REPLACEMENT FIX: actual changed ordinary and legacy event row, fresh stock, conflict and collection isolation',async()=>{
+ for(const kind of ['złote','diamentowe','event']){
+  const ev=kind==='event',typ=kind==='złote'?'złota':'diamentowa',prefix=ev?'E':'O',t={id:prefix,nazwa:prefix+' deck',karty:[{nazwa:'old',typ},{nazwa:'new',typ}]};
+  const members=[{id:'D',nazwa:'D'},{id:'A',nazwa:'A'},{id:'B',nazwa:'B'}];
+  const old={od:'D',do:'A',talia:t.nazwa,karta:'old'},row={od:'D',do:'B',talia:t.nazwa,karta:'new'},k='D_'+prefix+'_new';
+  const w={idRozpiski:'replace-'+kind,wersjaRozpiski:0,typWymiany:kind,wymiany:[old],potwierdzone:{},potwierdzoneTs:{},logiPotwierdzen:{}};
+  const m={czlonkowie:members,talie:ev?[]:[t],posiadane:ev?{}:{[k]:true},duplikaty:ev?{}:{[k]:true},aktywnaWymiana:w};
+  const e={talieEvent:ev?[t]:[],posiadaneEvent:ev?{[k]:true}:{},duplikatyEvent:ev?{[k]:true}:{}};
+  await setDoc(mainRef,m);await setDoc(eventRef,e);
+  const ocz={id:w.idRozpiski,wersja:0},request={index:0,before:old,row};
+  const stale=ev?{...e,duplikatyEvent:{}}:{...m,duplikaty:{}};
+  await setDoc(ev?eventRef:mainRef,stale);
+  assert.equal(await api.ustawWymianyAktywnej([row],'D',ocz,'admin',request),'brak');
+  await setDoc(mainRef,m);await setDoc(eventRef,e);
+  const result=await Promise.all([api.ustawWymianyAktywnej([row],'D',ocz,'admin',request),api.ustawWymianyAktywnej([row],'D',ocz,'deputy',request)]);
+  assert.equal(result.filter(r=>r===true).length,1);assert.equal(result.filter(r=>r==='brak').length,1);
+  const saved=await read(mainRef);
+  assert.deepEqual(saved.aktywnaWymiana.wymiany,[row]);assert.equal(saved.aktywnaWymiana.wersjaRozpiski,1);assert.deepEqual(saved.posiadane,m.posiadane);assert.deepEqual(await read(eventRef),e);
+ }
+});

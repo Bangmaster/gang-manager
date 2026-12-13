@@ -5,7 +5,9 @@ const norm=s=>String(s??'').toLowerCase().replace(/ą/g,'a').replace(/ć/g,'c').
 const same=(a,b)=>a&&b&&['od','do','talia','karta'].every(k=>a[k]===b[k]);
 const thresholds=[[20,100],[40,250],[60,500],[80,1000],[100,2500],[110,3500],[120,5000],[135,2000]];
 export function activeCollection(main,event,round=main?.aktywnaWymiana){
- const kind=round?.typWymiany,valid=types.includes(kind),isEvent=kind==='event';
+ const kind=round?.typWymiany,isEvent=kind==='event';
+ const decks=isEvent?event?.talieEvent:main?.talie,owned=isEvent?event?.posiadaneEvent:main?.posiadane,duplicates=isEvent?event?.duplikatyEvent:main?.duplikaty;
+ const valid=types.includes(kind)&&Array.isArray(main?.czlonkowie)&&Array.isArray(decks)&&decks.length>0&&owned!=null&&duplicates!=null;
  return {kind:valid?kind:null,isEvent,valid,czlonkowie:(main?.czlonkowie||[]).map(p=>isEvent?{...p,krag:p.kragEvent??1}:p),
   talie:(isEvent?event?.talieEvent:main?.talie)||[],posiadane:(isEvent?event?.posiadaneEvent:main?.posiadane)||{},duplikaty:(isEvent?event?.duplikatyEvent:main?.duplikaty)||{}};
 }
@@ -22,7 +24,7 @@ export function replacementAlternatives(ctx,round,index){
  if(!ctx.valid||!Number.isInteger(index)||!Array.isArray(round?.wymiany)||!round.wymiany[index])return [];
  const old=round.wymiany[index],donor=unique(ctx.czlonkowie,old.od);
  if(!donor)return [];
- const {posiadane:owned,duplikaty:dup,talie,decks=talie,czlonkowie:members}=ctx;
+ const {posiadane:owned,duplikaty:dup,talie:decks,czlonkowie:members}=ctx;
  const simulated={...owned},scheduled=new Set(),counts=new Map();
  for(let i=0;i<round.wymiany.length;i++){
   if(i===index)continue;

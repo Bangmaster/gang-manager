@@ -3579,7 +3579,7 @@ function DuplikatyView({talie,czlonkowie,duplikaty}) {
   );
 }
 
-function AktywnaWymiana({aktywnaWymiana,zalogowany,czlonkowie,talie,posiadane,duplikaty,typWymiany,isAdmin,zapiszAktywna,zapiszPotwierdzenie,zapiszWymianyAkt,zapiszKarte,collectionReady}) {
+export function AktywnaWymiana({aktywnaWymiana,zalogowany,czlonkowie,talie,posiadane,duplikaty,typWymiany,isAdmin,zapiszAktywna,zapiszPotwierdzenie,zapiszWymianyAkt,zapiszKarte,collectionReady,loadHistory=pobierzHistorieWymian}) {
   const [zamykanie,setZamykanie]=useState(false);
   const [podmienIdx,setPodmienIdx]=useState(null);
   const [streak, setStreak] = useState(0);
@@ -3613,7 +3613,7 @@ function AktywnaWymiana({aktywnaWymiana,zalogowany,czlonkowie,talie,posiadane,du
     const wymianyNick = Object.keys(
       (aktywnaWymiana.wymiany||[]).reduce((acc,w)=>{acc[w.od]=1;return acc;},{})
     ).find(nick => normalizuj(nick) === loginLowerHook) || zalogowany.login;
-    pobierzHistorieWymian().then(historia => {
+    loadHistory().then(historia => {
       let s = 0;
       for (const w of historia) {
         const kPotw = Object.keys(w.potwierdzone||{}).find(k => normalizuj(k) === normalizuj(wymianyNick));
@@ -3622,7 +3622,7 @@ function AktywnaWymiana({aktywnaWymiana,zalogowany,czlonkowie,talie,posiadane,du
       }
       setStreak(s);
     }).catch(()=>{});
-  }, [aktywnaWymiana, loginLowerHook, zalogowany.login]); // eslint-disable-line react-hooks/exhaustive-deps
+  }, [aktywnaWymiana, loginLowerHook, zalogowany.login, loadHistory]); // eslint-disable-line react-hooks/exhaustive-deps
 
   if(!aktywnaWymiana) return (
     <div style={{textAlign:"center",padding:50,color:"#555"}}>
