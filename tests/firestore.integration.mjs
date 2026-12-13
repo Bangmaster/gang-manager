@@ -1330,3 +1330,15 @@ test("GUARD LAB MAIN intentionally incomplete plan accepted by actual transactio
  assert.equal(actual.posiadane["1_t0_Karta 1"],undefined);assert.equal(actual.posiadane["1_t0_Karta 2"],undefined);
  assert.equal((await backups()).length,1);
 });
+
+test("GUARD LAB EVENT deliberate loss confirmation and skipped loss remain distinct",async()=>{
+ const f=await seedEventImport(eventImportFixture());
+ const r=await api.zapiszSmartImportEvent(f.scan,{ids:["1","2"],confirmedLosses:[f.key]});
+ assert.deepEqual(r,{total:9,skipped:1});
+ const actual=await read(eventRef);
+ assert.equal(actual.posiadaneEvent[f.key],undefined);
+ assert.equal(actual.duplikatyEvent[f.key],undefined);
+ assert.equal(actual.posiadaneEvent[f.key2],true);
+ assert.equal((await read(mainRef)).czlonkowie[1].kragEvent,2);
+ assert.equal((await backups()).length,1);
+});
