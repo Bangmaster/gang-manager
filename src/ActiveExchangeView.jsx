@@ -31,7 +31,7 @@ export default function ActiveExchangeView({typAkt,typWymiany,data,wymiany,isAdm
               {!eventGuard&&<button onClick={archiwizuj} style={{padding:"5px 12px",background:"rgba(135,206,235,0.15)",border:"1px solid #87CEEB88",borderRadius:6,color:"#87CEEB",cursor:"pointer",fontSize:11}}>
                 📥 Archiwizuj
               </button>}
-              <button onClick={zamknijWymiane} disabled={zamykanie||eventGuard&&closeDisabled} aria-label={eventGuard?"Zamknij wymianę":undefined} style={{padding:"5px 12px",background:"rgba(255,50,50,0.15)",border:"1px solid #f5544488",borderRadius:6,color:"#f55",cursor:"pointer",fontSize:11}}>
+              <button onClick={zamknijWymiane} disabled={zamykanie||(eventGuard&&closeDisabled)} aria-label={eventGuard?"Zamknij wymianę":undefined} style={{padding:"5px 12px",background:"rgba(255,50,50,0.15)",border:"1px solid #f5544488",borderRadius:6,color:"#f55",cursor:"pointer",fontSize:11}}>
                 {zamykanie?"⏳":"🗑"} Zamknij
               </button>
             </div>
@@ -82,7 +82,7 @@ export default function ActiveExchangeView({typAkt,typWymiany,data,wymiany,isAdm
           ))}
           <div style={{marginTop:12}}>
             {!czyPotwierdzilem?(
-              <button onClick={potwierdz} disabled={zapisPotw || !!lokalnePotw || eventGuard&&actionsDisabled} aria-label={eventGuard?"Potwierdź wysyłkę":undefined} style={{
+              <button onClick={potwierdz} disabled={zapisPotw || !!lokalnePotw || (eventGuard&&actionsDisabled)} aria-label={eventGuard?"Potwierdź wysyłkę":undefined} style={{
                 width:"100%",padding:12,
                 background:"linear-gradient(135deg,#0c6,#0fa)",
                 border:"none",borderRadius:8,color:"#000",fontSize:14,fontWeight:"bold",
@@ -120,7 +120,7 @@ export default function ActiveExchangeView({typAkt,typWymiany,data,wymiany,isAdm
               {/* Nagłówek nadawcy */}
               <div style={{display:"flex",alignItems:"center",gap:8,padding:"8px 10px"}}>
                 {isAdmin&&(!eventGuard||!potw)?(
-                  <button disabled={zapisPotw || !!lokalnePotw || eventGuard&&actionsDisabled} onClick={()=>potwierdzeZaKogos(nadawca,!potw)} aria-label={eventGuard?"Potwierdź za "+nadawca:undefined}
+                  <button disabled={zapisPotw || !!lokalnePotw || (eventGuard&&actionsDisabled)} onClick={()=>potwierdzeZaKogos(nadawca,!potw)} aria-label={eventGuard?"Potwierdź za "+nadawca:undefined}
                     style={{fontSize:16,background:"none",border:"none",cursor:"pointer",padding:0}}
                     title={potw?"Cofnij potwierdzenie":"Potwierdź za tę osobę"}>
                     {potw?"✅":"⏳"}
