@@ -1,5 +1,5 @@
 import React, { useState, useEffect, useRef, useMemo, startTransition } from "react";
-import {validateSmartImport} from "./smartImport.mjs";
+import {validateSmartImport,mainImportManifest,assertMainImportManifest} from "./smartImport.mjs";
 import {eventImportEpoch} from "./smartImportEvent.mjs";
 import SmartImportEventPanel from "./SmartImportEventPanel";
 import {useAttendanceQueue,AttendanceStatus} from "./walkiAttendanceUI";
@@ -19,7 +19,7 @@ import "./gangStyles.css";
 import "./gameMirror.css";
 import { withConfirmationWrite, withProtectedOperation, measurePerformance, startProtectedBackup } from "./versionGuard";
 import {useEventSnapshot} from "./eventSync";
-import { resetEventAtomowo, epokaEventu, celTaliiSezonowej, polaNagrodTalii, zapiszTalieSezonowa, resetSezonAtomowo, subscribeSezonyGangow, zapiszCzlonkostwoEvent, zapiszRozpiskeEventV4, zmienRozpiskeEventV4, loadGangData, saveGangData, subscribeGangData, setCardField, setStructure, ustawPotwierdzenie, ustawWymianyAktywnej, zapiszRozpiske, logiRozpiski, brakujaceLogiRozpiski, dodajWalkeAtomowo, edytujWalkiAtomowo, zapiszObecnoscAtomowo, setOnline, setOffline, subscribeOnline, zapiszKalendarz, subscribeKalendarz, zapiszLog, subscribeLogi, getFingerprint, pobierzFingerprinty, zapiszFingerprint, zapiszHistorieWymian, pobierzHistorieWymian, subscribeHistoria, obliczLicznikOtrzymanych, zablokujUrządzenie, odblokujUrządzenie, pobierzZablokowane, subscribeZablokowane, zapiszArchiwumWalk, subscribeArchiwumWalk, zapiszWiadomosc, subscribeChat, pobierzPelnyBackup, przywrocPelnyBackup, zapiszAutoBackup, zapiszSmartImport, zapiszSmartImportEvent, sprawdzSmartImportEvent, pobierzListeBackupow, przywrocAutoBackup, zapiszPin, sprawdzPin, maPin, resetujPin, pobierzStatusyPinow, registerFCMToken, unregisterFCMToken, onForegroundMessage, loadEventData, setEventCardField, setEventStructure, subscribeEventData } from "./firebase"; // eslint-disable-line no-unused-vars
+import { resetEventAtomowo, epokaEventu, celTaliiSezonowej, polaNagrodTalii, zapiszTalieSezonowa, resetSezonAtomowo, subscribeSezonyGangow, zapiszCzlonkostwoEvent, zapiszRozpiskeEventV4, zmienRozpiskeEventV4, loadGangData, saveGangData, subscribeGangData, setCardField, setStructure, ustawPotwierdzenie, ustawWymianyAktywnej, zapiszRozpiske, logiRozpiski, brakujaceLogiRozpiski, dodajWalkeAtomowo, edytujWalkiAtomowo, zapiszObecnoscAtomowo, setOnline, setOffline, subscribeOnline, zapiszKalendarz, subscribeKalendarz, zapiszLog, subscribeLogi, getFingerprint, pobierzFingerprinty, zapiszFingerprint, zapiszHistorieWymian, pobierzHistorieWymian, subscribeHistoria, obliczLicznikOtrzymanych, zablokujUrządzenie, odblokujUrządzenie, pobierzZablokowane, subscribeZablokowane, zapiszArchiwumWalk, subscribeArchiwumWalk, zapiszWiadomosc, subscribeChat, pobierzPelnyBackup, przywrocPelnyBackup, zapiszAutoBackup, zapiszSmartImport, sprawdzSmartImport, zapiszSmartImportEvent, sprawdzSmartImportEvent, pobierzListeBackupow, przywrocAutoBackup, zapiszPin, sprawdzPin, maPin, resetujPin, pobierzStatusyPinow, registerFCMToken, unregisterFCMToken, onForegroundMessage, loadEventData, setEventCardField, setEventStructure, subscribeEventData } from "./firebase"; // eslint-disable-line no-unused-vars
 import WalkiView from "./WalkiView";
 import PlayerProfile from "./PlayerProfile";
 import {profileMember} from "./playerProfile.mjs";
@@ -4412,12 +4412,14 @@ function AutoBackupPanel() {
 // ============================================================
 // SKANER KART — eksport danych dla skanera i import wyniku z podglądem zmian
 // ============================================================
-function ImportSkanu({dane, daneEvent}) {
+export function ImportSkanu({dane, daneEvent, onSave=zapiszSmartImport, onVerify=sprawdzSmartImport}) {
   const [plan, setPlan] = useState(null);
   const [wylaczone, setWylaczone] = useState({});
   const [szczegoly, setSzczegoly] = useState(null);
   const [stosuje, setStosuje] = useState(false);
   const [usunPotw, setUsunPotw] = useState({});
+  const [guardResult,setGuardResult]=useState(null),[guardReview,setGuardReview]=useState(null),[guardError,setGuardError]=useState("");
+  const lock=useRef(false),readSeq=useRef(0);
 
   const pobierzKatalog = () => {
     const mapuj = (t) => ({ id: t.id, numer: t.numer, nazwa: t.nazwa, karty: (t.karty || []).map(c => ({ nazwa: c.nazwa, typ: c.typ })) });
@@ -4514,22 +4516,18 @@ function ImportSkanu({dane, daneEvent}) {
     return { osoby, ostrzezenia, niepotwierdzona: skan.niepotwierdzona_kolejnosc || [], data: skan.data, skan };
   };
 
-  const wczytaj = (e) => {
-    if (stosuje) return;
-    const file = e.target.files?.[0];
-    if (!file) return;
-    e.target.value = "";
-    const reader = new FileReader();
-    reader.onload = (ev) => {
-      try {
-        setPlan(null);
-        const skan = JSON.parse(ev.target.result);
-        if (skan.program !== "skaner-kart") { alert("To nie jest plik wyniku ze skanera kart (wynik_skanu.json)."); return; }
-        setWylaczone({}); setSzczegoly(null); setUsunPotw({});
-        setPlan(zbudujPlan(skan));
-      } catch (err) { alert(err.message || "Nie udało się odczytać pliku."); }
-    };
-    reader.readAsText(file);
+  const wczytaj = async (e) => {
+    const file=e.target.files?.[0];e.target.value="";
+    if(!file||lock.current)return;
+    const seq=++readSeq.current;
+    setPlan(null);setGuardResult(null);setGuardReview(null);setGuardError("");
+    setWylaczone({});setSzczegoly(null);setUsunPotw({});
+    try{
+      const skan=JSON.parse(await file.text());
+      if(seq!==readSeq.current)return;
+      if(skan.program!=="skaner-kart")throw Error("To nie jest plik wyniku ze skanera kart (wynik_skanu.json).");
+      setPlan(zbudujPlan(skan));
+    }catch(error){if(seq===readSeq.current)setGuardError(error.message||"Nie udało się odczytać pliku.");}
   };
 
   const wybrane = plan ? plan.osoby.filter(o => !wylaczone[o.id]) : [];
@@ -4543,16 +4541,40 @@ function ImportSkanu({dane, daneEvent}) {
   const sumaPominietych = wybrane.reduce((s,o)=>s+pomijane(o).size,0);
 
   const zastosuj = async () => {
-    if (!plan || sumaZmian === 0 || plan.niepotwierdzona.length || stosuje) return;
-    if (!window.confirm(`Zapisać ${sumaZmian} zmian dla ${wybrane.length} osób?${sumaUsuniec ? `\n\nUWAGA: ${sumaUsuniec} kart zostanie USUNIĘTYCH (skan nie widzi ich u gracza).` : ""}\n\nPrzed zapisem zostanie zrobiony automatyczny backup.`)) return;
-    setStosuje(true);
-    try {
+    if (!plan || sumaZmian === 0 || plan.niepotwierdzona.length || lock.current) return;
+    let invoked=false;
+    try{
       validateSmartImport(plan.skan,dane);
-      const ok = await withProtectedOperation(() => zapiszSmartImport(plan.skan,wybrane.flatMap(aktywneZm), wybrane.flatMap(o => o.kragZm ? [o.kragZm] : [])));
-      alert(ok ? `✅ Zapisano ${sumaZmian} zmian.` : "❌ Nie zapisano zmian. Wczytaj skan ponownie.");
-      if (ok) setPlan(null);
-    } catch (e) { alert("❌ Błąd: " + e.message); }
-    setStosuje(false);
+      const selection={ids:wybrane.map(o=>String(o.id)),confirmedLosses:wybrane.flatMap(o=>usuniecia(o).filter(z=>usunPotw[kluczUsuniecia(z)]).map(z=>z.klucz))};
+      const changes=wybrane.flatMap(aktywneZm),runs=wybrane.flatMap(o=>o.kragZm?[o.kragZm]:[]);
+      const manifest=mainImportManifest(plan.skan,selection);
+      assertMainImportManifest(manifest,manifest,changes,runs);
+      const omitted=manifest.excluded.length?"\nPOMINIĘCI GRACZE: "+manifest.excluded.map(p=>p.nazwa).join(", "):"";
+      const protectedLosses=manifest.skipped.length?"\nNiepotwierdzone utraty pominięte: "+manifest.skipped.length:"";
+      if(!window.confirm("Zapisać "+sumaZmian+" zmian dla "+wybrane.length+" osób?"+omitted+protectedLosses+(sumaUsuniec?"\nUWAGA: "+sumaUsuniec+" kart zostanie USUNIĘTYCH.":"")+"\nPrzed zapisem zostanie zrobiony automatyczny backup."))return;
+      lock.current=true;++readSeq.current;setStosuje(true);setGuardError("");setGuardResult(null);
+      invoked=true;setGuardReview({manifest,committed:false,rechecked:false});
+      const result=await withProtectedOperation(()=>onSave(plan.skan,changes,runs,{selection,manifest}));
+      setPlan(null);
+      if(result?.total!==manifest.total||result?.skipped!==manifest.skipped.length||!result.verification){
+        setGuardError("Nie można potwierdzić wyniku zapisu. Sprawdź dane przed kolejnym importem.");return;
+      }
+      setGuardReview({manifest,committed:true,rechecked:false});setGuardResult(result.verification);
+      if(result.verification.status!=="verified")setGuardError("Zapis zatwierdzony, ale wynik nie został zweryfikowany. Nie ponawiaj importu w ciemno.");
+    }catch(error){
+      if(invoked){setPlan(null);if(error.importOutcome==="rejected")setGuardReview(null);}
+      setGuardError((invoked&&error.importOutcome!=="rejected"?"Nie można potwierdzić wyniku zapisu. Sprawdź dane przed kolejnym importem. ":"")+(error.message||"Import nie powiódł się."));
+    }finally{lock.current=false;setStosuje(false);}
+  };
+  const recheck=async()=>{
+    if(lock.current||!guardReview)return;
+    lock.current=true;setStosuje(true);setGuardError("");setGuardResult(null);setGuardReview({...guardReview,rechecked:true});
+    try{
+      const result=await withProtectedOperation(()=>onVerify(guardReview.manifest));
+      setGuardResult(result);
+      if(result?.status!=="verified")setGuardError("Kontrola nie potwierdziła zgodności danych.");
+    }catch{setGuardError("Ponowny odczyt serwera nie powiódł się.");}
+    finally{lock.current=false;setStosuje(false);}
   };
 
   const btn = (kolor) => ({padding:"9px 14px",background:`rgba(${kolor},0.14)`,border:`1px solid rgba(${kolor},0.6)`,borderRadius:8,color:`rgb(${kolor})`,fontWeight:"bold",cursor:"pointer",fontSize:13});
@@ -4568,9 +4590,18 @@ function ImportSkanu({dane, daneEvent}) {
       <div style={{display:"flex",gap:8,flexWrap:"wrap",marginBottom:10}}>
         <button onClick={pobierzKatalog} style={btn("77,184,255")}>⬇️ Pobierz dane dla skanera</button>
         <label style={{...btn("0,200,100"),display:"inline-block"}}>⬆️ Wczytaj wynik skanu
-          <input type="file" accept=".json" onChange={wczytaj} style={{display:"none"}}/>
+          <input aria-label="Wczytaj wynik skanu" type="file" accept=".json" disabled={stosuje} onChange={wczytaj} style={{display:"none"}}/>
         </label>
       </div>
+      {guardResult&&<div role="status" style={{fontSize:12,marginBottom:8,overflowWrap:"anywhere",color:guardResult.status==="verified"&&guardReview?.committed?"#0c6":"#fa0"}}>
+        <strong>{{verified:guardReview?.rechecked?"STAN DANYCH ZGODNY":"IMPORT ZWERYFIKOWANY",mismatch:"ROZBIEŻNOŚĆ PO ZAPISIE",context_changed:"KONTEKST KOLEKCJI ZMIENIONY",unavailable:"BRAK POTWIERDZENIA SERWERA"}[guardResult.status]}</strong>
+        {guardResult.status==="verified"&&!guardReview?.committed&&<div>Stan danych zgodny, ale nie potwierdza wykonania transakcji.</div>}
+        <div>Sprawdzone miejsca kart: {guardResult.checkedSlots} · Kręgi: {guardResult.checkedCircles} · Pominięci gracze: {guardResult.excluded.length} · Chronione utraty: {guardResult.skipped.length} · Poza skanem: {guardResult.notScanned.length}</div>
+        {guardResult.excluded.length>0&&<div>Pominięci: {guardResult.excluded.map(p=>p.nazwa).join(", ")}</div>}
+        {guardResult.mismatches.map((d,i)=><div key={i}>{d.nazwa} · {d.kind==="circle"?"Krąg":d.talia+" / "+d.karta}: {d.expected} → {d.observed}</div>)}
+      </div>}
+      {guardReview&&<button type="button" disabled={stosuje} onClick={recheck} style={{...btn("77,184,255"),maxWidth:"100%",whiteSpace:"normal"}}>Sprawdź ponownie (bez zapisu)</button>}
+      {guardError&&<p role="alert" style={{color:"#fa0",fontSize:12,overflowWrap:"anywhere"}}>{guardError}</p>}
       {plan && (
         <div>
           <div style={{fontSize:11,color:"var(--muted)",marginBottom:6}}>Skan z: {plan.data ? new Date(plan.data).toLocaleString("pl-PL") : "?"}</div>
@@ -4583,6 +4614,7 @@ function ImportSkanu({dane, daneEvent}) {
           {plan.ostrzezenia.map((t, i) => (
             <div key={i} style={{fontSize:11,color:"#fa0",marginBottom:4}}>⚠️ {t}</div>
           ))}
+          {wybrane.length<plan.osoby.length&&<p style={{color:"#fa0",fontSize:12}}>Pominięci gracze: {plan.osoby.filter(o=>wylaczone[o.id]).map(o=>o.nazwa).join(", ")}.</p>}
           {sumaPominietych > 0 && <div style={{color:"#fa0",fontSize:12,marginBottom:8}}>⚠️ {sumaPominietych} usunięć kart pominiętych domyślnie. Zaznacz tylko te, które sprawdzono w grze. Reset przy zmianie kręgu pozostaje niepodzielny.</div>}
           {plan.osoby.map(o => {
             const d = o.detal;
@@ -4590,7 +4622,7 @@ function ImportSkanu({dane, daneEvent}) {
             return (
               <div key={o.id} style={{padding:"8px 0",borderBottom:"1px solid #12122a",opacity:wyl?0.45:1}}>
                 <div style={{display:"flex",alignItems:"center",gap:8,flexWrap:"wrap"}}>
-                  <input type="checkbox" checked={!wyl} onChange={()=>setWylaczone(w=>({...w,[o.id]:!w[o.id]}))}/>
+                  <input aria-label={"Uwzględnij "+o.nazwa} type="checkbox" checked={!wyl} disabled={stosuje} onChange={()=>{setWylaczone(w=>({...w,[o.id]:!w[o.id]}));if(!wyl)setUsunPotw(old=>Object.fromEntries(Object.entries(old).filter(([k])=>!usuniecia(o).some(z=>kluczUsuniecia(z)===k))));}}/>
                   <span style={{fontSize:13,color:"var(--text)",fontWeight:"bold",flex:1,minWidth:120}}>{o.nazwa}</span>
                   {o.kragZm && <span style={{fontSize:11,color:"#da70d6",fontWeight:"bold"}}>Krąg K{o.kragZm.przed} → K{o.kragZm.run}</span>}
                   <span style={{fontSize:11,color:"#0c6"}}>+{d.nowe.length} kart</span>

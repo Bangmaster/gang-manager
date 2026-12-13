@@ -12,11 +12,12 @@ import {profileMember} from "./playerProfile.mjs";
 import GangiView from "./GangiView";
 import GangiDualView from "./GangiDualView";
 import {zmienDecyzjeNickow} from "./gangiLogika";
-import {EdycjaTalii,EdycjaTaliiEvent,DaneView,EdycjaCzlonkow,FamilySessionActions,TestyView,AdminDashboard,AktywnaWymiana} from "./App";
+import {EdycjaTalii,EdycjaTaliiEvent,DaneView,EdycjaCzlonkow,FamilySessionActions,TestyView,AdminDashboard,AktywnaWymiana,ImportSkanu} from "./App";
 import {activeCollection,activeCardWriter,checkedReplacement} from "./activeReplacement.mjs";
 import FamilyHeader from "./FamilyHeader";
 import {useEventSnapshot} from "./eventSync";
 import SmartImportEventPanel from "./SmartImportEventPanel";
+import {validateSmartWrites,compareMainImportReadback} from "./smartImport.mjs";
 import {planEventImport,selectEventImport,eventImportManifest,assertEventImportManifest,compareEventImportReadback} from "./smartImportEvent.mjs";
 import {EventV4Demo} from "./EventV4Preview";
 import EventV4Live from "./EventV4Live";
@@ -210,6 +211,22 @@ function SmartEventImportFixture(){
  }}/>
  </main>;
 }
+function SmartMainImportFixture(){
+ const seed=window.__testMainImport;
+ const [main,setMain]=useState(seed.main),[calls,setCalls]=useState(0);
+ const store=useRef(seed.main);
+ return <main style={{padding:8,boxSizing:"border-box",color:"#ddd","--text":"#ddd","--muted":"#aaa"}}>
+ <output data-testid="main-save-calls">{calls}</output>
+ <ImportSkanu dane={main} daneEvent={null} onVerify={async manifest=>compareMainImportReadback(manifest,store.current)} onSave={async(scan,changes,runs,approval)=>{
+  validateSmartWrites(scan,store.current,changes,runs,Date.now(),approval);
+  const next=structuredClone(store.current);
+  for(const z of changes){if(z.wart)next[z.pole][z.klucz]=true;else delete next[z.pole][z.klucz];}
+  for(const r of runs)next.czlonkowie.find(p=>String(p.id)===String(r.id)).krag=r.run;
+  store.current=next;setMain(next);setCalls(c=>c+1);
+  return {total:changes.length+runs.length,skipped:approval.manifest.skipped.length,verification:compareMainImportReadback(approval.manifest,next)};
+ }}/>
+ </main>;
+}
 const view=new URLSearchParams(window.location.search).get("view");
 function EventV4LiveFixture(){
  const [initial]=useState(demoFixture);
@@ -315,4 +332,4 @@ function ReplacementFixture(){
  {data&&<AktywnaWymiana key={data.aktywnaWymiana.idRozpiski} aktywnaWymiana={data.aktywnaWymiana} zalogowany={{login:'admin',rola:'admin'}} czlonkowie={ctx.czlonkowie} talie={ctx.talie} posiadane={ctx.posiadane} duplikaty={ctx.duplikaty} typWymiany={ctx.kind} collectionReady={ctx.valid} isAdmin loadHistory={emptyReplacementHistory} zapiszWymianyAkt={async(rows,nick,expected,request)=>{const checked=checkedReplacement(data,event,data.aktywnaWymiana,request);setData(d=>({...d,aktywnaWymiana:{...d.aktywnaWymiana,wymiany:checked.rows,wersjaRozpiski:d.aktywnaWymiana.wersjaRozpiski+1}}));setResult('podmieniono');return true;}} zapiszPotwierdzenie={async(nick,value)=>{setData(d=>({...d,aktywnaWymiana:{...d.aktywnaWymiana,potwierdzone:{[nick]:value}}}));return true;}} zapiszKarte={activeCardWriter(ctx,async(pole,k,value)=>{setData(d=>({...d,posiadane:{...d.posiadane,[k]:value}}));setResult("ordinary:"+k);},async(pole,k,value)=>{setEvent(d=>({...d,posiadaneEvent:{...d.posiadaneEvent,[k]:value}}));setResult("event:"+k);})}/>}
  </main>;
 }
-ReactDOM.createRoot(document.getElementById("root")).render(view==="replacement"?<ReplacementFixture/>:view==="smart-event-import"?<SmartEventImportFixture/>:view==="eventv4e2e"?<EventV4EndToEndFixture/>:view==="eventv4memory"?<EventV4MemoryFixture/>:view==="eventv4live"?<EventV4LiveFixture/>:view==="eventv4"?<EventV4Demo/>:view==="command"?<CommandFixture/>:view==="intelligence"?<IntelligenceFixture/>:view==="profile"?<PlayerProfileDemo/>:view==="clean"?<CleanFixture/>:view==="members"?<MembersFixture/>:view==="mirror"?<MirrorFixture/>:view==="gangi"?<GangiFixture/>:view==="talie"?<TalieFixture/>:view==="event"?<EventFixture/>:<Fixture/>);
+ReactDOM.createRoot(document.getElementById("root")).render(view==="replacement"?<ReplacementFixture/>:view==="smart-event-import"?<SmartEventImportFixture/>:view==="smart-main-import"?<SmartMainImportFixture/>:view==="eventv4e2e"?<EventV4EndToEndFixture/>:view==="eventv4memory"?<EventV4MemoryFixture/>:view==="eventv4live"?<EventV4LiveFixture/>:view==="eventv4"?<EventV4Demo/>:view==="command"?<CommandFixture/>:view==="intelligence"?<IntelligenceFixture/>:view==="profile"?<PlayerProfileDemo/>:view==="clean"?<CleanFixture/>:view==="members"?<MembersFixture/>:view==="mirror"?<MirrorFixture/>:view==="gangi"?<GangiFixture/>:view==="talie"?<TalieFixture/>:view==="event"?<EventFixture/>:<Fixture/>);

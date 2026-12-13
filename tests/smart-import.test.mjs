@@ -1,13 +1,7 @@
 import {test} from "node:test";
 import assert from "node:assert/strict";
-import {validateSmartImport,validateSmartWrites} from "../src/smartImport.mjs";
-function fixture(now=Date.now()) {
- const talie=Array.from({length:15},(_,i)=>({id:"t"+i,numer:i+1,nazwa:"Talia "+i,karty:Array.from({length:9},(_,j)=>({nazwa:"Karta "+j,typ:"złota"}))}));
- const key="1_t0_Karta 0", current={czlonkowie:[{id:1,nazwa:"Test",krag:1}],talie,posiadane:{[key]:true},duplikaty:{}};
- const base=JSON.parse(JSON.stringify(current));base.data=new Date(now-60000).toISOString();
- const o={nazwa:"Test",run:1,czas_skanu:new Date(now-30000).toISOString(),aktualnosc:"aktualny",kontrola_licznika:"zgodny",licznik_kart:1,do_sprawdzenia:[],brakuje:[],talie:Object.fromEntries(talie.map(d=>[d.id,{typ:"zwykla",talia_id:d.id,nazwa:d.nazwa,karty:d.karty.map(k=>({nazwa:k.nazwa,status:d.id==="t0"&&k.nazwa==="Karta 0"?"posiada":"brak",dup:d.id==="t0"&&k.nazwa==="Karta 0"}))}]))};
- return {now,current,key,scan:{program:"skaner-kart",wersja_importu:1,zakres:"zwykla",kompletny:true,gotowy_do_importu:true,niepotwierdzona_kolejnosc:[],pelny_gang:true,cel_id:["1"],data:new Date(now-1000).toISOString(),katalog_przed:base,osoby:{"1":o}}};
-}
+import {validateSmartImport,validateSmartWrites,mainImportManifest,compareMainImportReadback,verifyMainImportServer} from "../src/smartImport.mjs";
+import {fixture,mainGuardFixture} from "./smart-import-main-fixture.mjs";
 const tests=[
  ["valid",f=>{},true],
  ["old format",f=>delete f.scan.wersja_importu,false],
@@ -31,14 +25,58 @@ const tests=[
  ["missing baseline",f=>delete f.scan.katalog_przed,false]
 ];
 for(const [name,mutate,ok] of tests) test(name,()=>{const f=fixture();mutate(f);if(ok)assert.equal(validateSmartImport(f.scan,f.current,f.now),true);else assert.throws(()=>validateSmartImport(f.scan,f.current,f.now));});
-test("event write blocked",()=>{const f=fixture();assert.throws(()=>validateSmartWrites(f.scan,f.current,[{doc:"event"}],[],f.now));});
-test("correct write accepted",()=>{const f=fixture();assert.equal(validateSmartWrites(f.scan,f.current,[{doc:"zwykla",pole:"duplikaty",klucz:f.key,wart:true,kontrola:{osobaId:1}}],[],f.now),true);});
-test("wrong write blocked",()=>{const f=fixture();assert.throws(()=>validateSmartWrites(f.scan,f.current,[{doc:"zwykla",pole:"posiadane",klucz:f.key,wart:null,kontrola:{osobaId:1}}],[],f.now));});
-
-function resetFixture(){const f=fixture(),o=f.scan.osoby["1"];o.run=2;const run={id:1,nazwa:"Test",przed:1,run:2,karty:Object.values(o.talie).flatMap(d=>d.karty.map(k=>({taliaId:d.talia_id,karta:k.nazwa,status:k.status,nowyDup:k.dup})))};return {f,run};}
-test("full run matches scan",()=>{const {f,run}=resetFixture();assert.equal(validateSmartWrites(f.scan,f.current,[],[run],f.now),true);});
-test("run cannot omit card",()=>{const {f,run}=resetFixture();run.karty.pop();assert.throws(()=>validateSmartWrites(f.scan,f.current,[],[run],f.now));});
-test("run cannot substitute old card state",()=>{const {f,run}=resetFixture();run.karty[0].nowyDup=false;assert.throws(()=>validateSmartWrites(f.scan,f.current,[],[run],f.now));});
-test("run cannot be skipped when writing its cards",()=>{const {f}=resetFixture();assert.throws(()=>validateSmartWrites(f.scan,f.current,[{doc:"zwykla",pole:"duplikaty",klucz:f.key,wart:true,kontrola:{osobaId:1}}],[],f.now));});
-
-test("K6 to K7 full import, rejects invalid high circles",()=>{const {f,run}=resetFixture();f.current.czlonkowie[0].krag=6;f.scan.katalog_przed.czlonkowie[0].krag=6;f.scan.osoby["1"].run=7;run.przed=6;run.run=7;assert.equal(validateSmartWrites(f.scan,f.current,[],[run],f.now),true);f.scan.osoby["1"].run=1001;assert.throws(()=>validateSmartImport(f.scan,f.current,f.now));});
+const approval=(f,selection={ids:f.scan.cel_id,confirmedLosses:[]})=>({selection,manifest:mainImportManifest(f.scan,selection)});
+const verify=(f,a,changes=a.manifest.changes,runs=a.manifest.runs)=>validateSmartWrites(f.scan,f.current,changes,runs,f.now,a);
+test("correct write accepted",()=>{const f=fixture(),a=approval(f);assert.equal(verify(f,a),true);assert.equal(a.manifest.changes.length,1);assert.equal(a.manifest.changes[0].pole,"duplikaty");});
+test("event write blocked",()=>{const f=fixture(),a=approval(f);assert.throws(()=>verify(f,a,[{...a.manifest.changes[0],doc:"event"}]));});
+test("wrong write blocked",()=>{const f=fixture(),a=approval(f);assert.throws(()=>verify(f,a,[{...a.manifest.changes[0],wart:null}]));});
+test("missing approval rejected",()=>{const f=fixture(),a=approval(f);assert.throws(()=>validateSmartWrites(f.scan,f.current,a.manifest.changes,[],f.now),/GUARD/);});
+function resetFixture(){const f=fixture();f.scan.osoby["1"].run=2;return f;}
+test("full run matches scan",()=>{const f=resetFixture(),a=approval(f);assert.equal(verify(f,a),true);assert.equal(a.manifest.runs[0].karty.length,135);});
+test("run cannot omit card",()=>{const f=resetFixture(),a=approval(f),runs=structuredClone(a.manifest.runs);runs[0].karty.pop();assert.throws(()=>verify(f,a,a.manifest.changes,runs));});
+test("run cannot substitute old card state",()=>{const f=resetFixture(),a=approval(f),runs=structuredClone(a.manifest.runs);runs[0].karty[0].nowyDup=false;assert.throws(()=>verify(f,a,a.manifest.changes,runs));});
+test("run cannot be skipped when writing its cards",()=>{const f=resetFixture(),a=approval(f);assert.throws(()=>verify(f,a,a.manifest.changes,[]));});
+test("K6 to K7 full import, rejects invalid high circles",()=>{const f=resetFixture();f.current.czlonkowie[0].krag=6;f.scan.katalog_przed.czlonkowie[0].krag=6;f.scan.osoby["1"].run=7;assert.equal(verify(f,approval(f)),true);f.scan.osoby["1"].run=1001;assert.throws(()=>validateSmartImport(f.scan,f.current,f.now));});
+test("MAIN GUARD rejects a one-of-three truncated selected plan",()=>{const f=mainGuardFixture(),a=approval(f,{ids:["1"],confirmedLosses:[]});const adds=a.manifest.changes.filter(z=>z.pole==="posiadane"&&z.wart===true);assert.equal(adds.length,3);assert.throws(()=>verify(f,a,[adds[0]],[]),/GUARD/);assert.equal(verify(f,a),true);});
+test("MAIN GUARD rejects same-count substitution, duplicate, prior-state drift or changed approval",()=>{
+ const f=mainGuardFixture(),a=approval(f),changes=a.manifest.changes;
+ for(const bad of [[{...changes[0],klucz:"wrong"},...changes.slice(1)],[changes[0],changes[0],...changes.slice(2)],[{...changes[0],przed:!changes[0].przed},...changes.slice(1)]])assert.throws(()=>verify(f,a,bad),/GUARD/);
+ assert.throws(()=>verify(f,{...a,manifest:{...a.manifest,total:0}}),/GUARD/);
+});
+test("MAIN GUARD protects possession loss and its duplicate, not duplicate-only loss",()=>{
+ const f=mainGuardFixture(),a=approval(f,{ids:["1"],confirmedLosses:[]});
+ assert.equal(a.manifest.skipped.length,1);assert.equal(a.manifest.excluded.length,2);
+ assert(!a.manifest.changes.some(z=>z.klucz==="1_t0_Karta 0"));
+ assert(a.manifest.changes.some(z=>z.klucz==="1_t0_Karta 4"&&z.pole==="duplikaty"&&z.wart===null));
+ const b=approval(f,{ids:["1"],confirmedLosses:["1_t0_Karta 0"]});
+ assert.equal(b.manifest.changes.filter(z=>z.klucz==="1_t0_Karta 0"&&z.wart===null).length,2);
+ assert.throws(()=>approval(f,{ids:["1"],confirmedLosses:["1_t0_Karta 4"]}),/GUARD/);
+ assert.throws(()=>approval(f,{ids:["1"],confirmedLosses:["2_t0_Karta 0"]}),/GUARD/);
+});
+function applied(f,a){
+ const m=structuredClone(f.current);
+ for(const z of a.manifest.changes){if(z.wart)m[z.pole][z.klucz]=true;else delete m[z.pole][z.klucz];}
+ for(const r of a.manifest.runs)m.czlonkowie.find(p=>String(p.id)===r.id).krag=r.run;
+ return m;
+}
+test("MAIN GUARD checks all 2700 slots including unchanged, protected losses and circles",()=>{
+ const f=mainGuardFixture(Date.now(),20),a=approval(f),m=applied(f,a);
+ const r=compareMainImportReadback(a.manifest,m);assert.equal(r.status,"verified");assert.equal(r.checkedSlots,2700);assert.equal(r.checkedCircles,20);
+ delete m.posiadane["1_t0_Karta 1"];delete m.posiadane["1_t0_Karta 2"];m.posiadane["1_t1_Karta 5"]=true;m.czlonkowie[1].krag=1;
+ const bad=compareMainImportReadback(a.manifest,m);assert.equal(bad.status,"mismatch");assert.equal(bad.mismatches.length,4);
+});
+test("MAIN GUARD selected and not scanned distinguished; event changes ignored",()=>{
+ const f=mainGuardFixture();delete f.scan.osoby["3"];f.scan.cel_id=["1","2"];f.scan.pelny_gang=false;
+ const a=approval(f,{ids:["1"],confirmedLosses:[]}),m=applied(f,a);
+ m.czlonkowie[1].kragEvent=7;m.posiadaneEvent={new:true};m.posiadane["2_t1_Karta 5"]=true;
+ const r=compareMainImportReadback(a.manifest,m);assert.equal(r.status,"verified");assert.equal(r.checkedSlots,135);assert.equal(r.excluded.length,1);assert.equal(r.notScanned.length,1);
+});
+test("MAIN GUARD readback never verifies cache, pending, offline, changed roster or deck",async()=>{
+ const f=mainGuardFixture(),a=approval(f),m=applied(f,a);
+ const snap=(data,metadata={fromCache:false,hasPendingWrites:false})=>({metadata,exists:()=>true,data:()=>data});
+ assert.equal((await verifyMainImportServer(a.manifest,async()=>snap(m))).status,"verified");
+ for(const metadata of [{fromCache:true,hasPendingWrites:false},{fromCache:false,hasPendingWrites:true},{}])assert.equal((await verifyMainImportServer(a.manifest,async()=>snap(m,metadata))).status,"unavailable");
+ assert.equal((await verifyMainImportServer(a.manifest,async()=>{throw Error("offline")})).status,"unavailable");
+ const renamed=structuredClone(m);renamed.czlonkowie[0].nazwa="Other";assert.equal(compareMainImportReadback(a.manifest,renamed).status,"context_changed");
+ const deck=structuredClone(m);deck.talie[0].nazwa="Other";assert.equal(compareMainImportReadback(a.manifest,deck).status,"context_changed");
+});

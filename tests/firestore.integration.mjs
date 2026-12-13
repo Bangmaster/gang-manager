@@ -1,5 +1,7 @@
 import assert from "node:assert/strict";
 import {eventImportFixture} from "./smart-import-event-fixture.mjs";
+import {fixture,mainGuardFixture} from "./smart-import-main-fixture.mjs";
+import {mainImportManifest} from "../src/smartImport.mjs";
 import {eventImportEpoch,eventImportManifest} from "../src/smartImportEvent.mjs";
 import {snapshotKey,signals} from "../src/v4Safety.mjs";
 import {membershipExpectation,readMembership,MEMBERSHIP_FIELD} from "../src/eventV4Membership.mjs";
@@ -595,15 +597,10 @@ test("V4 rejects invalid row and changed season",async()=>{
 
 
 // SMART IMPORT: actual Firestore emulator transaction, never production.
-function fixture(now=Date.now()) {
- const talie=Array.from({length:15},(_,i)=>({id:"t"+i,numer:i+1,nazwa:"Talia "+i,karty:Array.from({length:9},(_,j)=>({nazwa:"Karta "+j,typ:"złota"}))}));
- const key="1_t0_Karta 0", current={czlonkowie:[{id:1,nazwa:"Test",krag:1}],talie,posiadane:{[key]:true},duplikaty:{}};
- const base=JSON.parse(JSON.stringify(current));base.data=new Date(now-60000).toISOString();
- const o={nazwa:"Test",run:1,czas_skanu:new Date(now-30000).toISOString(),aktualnosc:"aktualny",kontrola_licznika:"zgodny",licznik_kart:1,do_sprawdzenia:[],brakuje:[],talie:Object.fromEntries(talie.map(d=>[d.id,{typ:"zwykla",talia_id:d.id,nazwa:d.nazwa,karty:d.karty.map(k=>({nazwa:k.nazwa,status:d.id==="t0"&&k.nazwa==="Karta 0"?"posiada":"brak",dup:d.id==="t0"&&k.nazwa==="Karta 0"}))}]))};
- return {now,current,key,scan:{program:"skaner-kart",wersja_importu:1,zakres:"zwykla",kompletny:true,gotowy_do_importu:true,niepotwierdzona_kolejnosc:[],pelny_gang:true,cel_id:["1"],data:new Date(now-1000).toISOString(),katalog_przed:base,osoby:{"1":o}}};
-}
-test("SMART IMPORT adds a duplicate and preserves event",async()=>{const f=fixture();await setDoc(mainRef,f.current);const ch={doc:"zwykla",pole:"duplikaty",klucz:f.key,wart:true,przed:false,kontrola:{osobaId:1,osoba:"Test",taliaId:"t0",karta:"Karta 0",mam:true,dup:false,krag:1}};assert.equal(await api.zapiszSmartImport(f.scan,[ch]),true);assert.equal((await read(mainRef)).duplikaty[f.key],true);assert.deepEqual(await read(eventRef),event);assert.equal((await backups()).length,1);});
-test("SMART IMPORT detects changed unrelated card inside transaction",async()=>{const f=fixture();const changed={...f.current,posiadane:{...f.current.posiadane,"1_t1_Karta 3":true}};await setDoc(mainRef,changed);const ch={doc:"zwykla",pole:"duplikaty",klucz:f.key,wart:true,przed:false,kontrola:{osobaId:1,osoba:"Test",taliaId:"t0",karta:"Karta 0",mam:true,dup:false,krag:1}};await assert.rejects(api.zapiszSmartImport(f.scan,[ch]));assert.deepEqual(await read(mainRef),changed);assert.equal((await backups()).length,0);});
+const mainApproval=(f,selection={ids:f.scan.cel_id,confirmedLosses:[]})=>({selection,manifest:mainImportManifest(f.scan,selection)});
+const guardedMainImport=(f,a=mainApproval(f))=>api.zapiszSmartImport(f.scan,a.manifest.changes,a.manifest.runs,a);
+test("SMART IMPORT adds a duplicate and preserves event",async()=>{const f=fixture();await setDoc(mainRef,f.current);const ch={doc:"zwykla",pole:"duplikaty",klucz:f.key,wart:true,przed:false,kontrola:{osobaId:1,osoba:"Test",taliaId:"t0",karta:"Karta 0",mam:true,dup:false,krag:1}};const a=mainApproval(f),r=await api.zapiszSmartImport(f.scan,[ch],[],a);assert.equal(r.total,1);assert.equal(r.verification.status,"verified");assert.equal((await read(mainRef)).duplikaty[f.key],true);assert.deepEqual(await read(eventRef),event);assert.equal((await backups()).length,1);});
+test("SMART IMPORT detects changed unrelated card inside transaction",async()=>{const f=fixture();const changed={...f.current,posiadane:{...f.current.posiadane,"1_t1_Karta 3":true}};await setDoc(mainRef,changed);const ch={doc:"zwykla",pole:"duplikaty",klucz:f.key,wart:true,przed:false,kontrola:{osobaId:1,osoba:"Test",taliaId:"t0",karta:"Karta 0",mam:true,dup:false,krag:1}};await assert.rejects(api.zapiszSmartImport(f.scan,[ch],[],mainApproval(f)),/Kolekcja zmieniła/);assert.deepEqual(await read(mainRef),changed);assert.equal((await backups()).length,0);});
 
 test("EVENT new high-circle rewards persist without changing ordinary data",async()=>{
  const before={...main,czlonkowie:[{id:1,nazwa:"Test",krag:7,kragEvent:5}]};
@@ -1316,4 +1313,30 @@ test("EVENT GUARD offline read-only recheck cannot report verified and adds no b
  try{assert.equal((await api.sprawdzSmartImportEvent(manifest)).status,"unavailable");}
  finally{await enableNetwork(db);}
  assert.deepEqual(await read(eventRef),before);assert.equal((await backups()).length,1);
+});
+
+test("MAIN GUARD rejects truncated plan, missing approval and missing circle atomically",async()=>{
+ const f=mainGuardFixture(),a=mainApproval(f);await setDoc(mainRef,f.current);
+ await assert.rejects(api.zapiszSmartImport(f.scan,a.manifest.changes.slice(0,1),[],a),/GUARD/);
+ await assert.rejects(api.zapiszSmartImport(f.scan,a.manifest.changes,a.manifest.runs),/GUARD/);
+ await assert.rejects(api.zapiszSmartImport(f.scan,a.manifest.changes,[],a),/GUARD/);
+ await assert.rejects(api.zapiszKartyHurtem(a.manifest.changes,a.manifest.runs,f.scan),/GUARD/);
+ assert.deepEqual(await read(mainRef),f.current);assert.deepEqual(await read(eventRef),event);assert.equal((await backups()).length,0);
+});
+test("MAIN GUARD full 2700 slots, protected loss, circle, read-only two-card mismatch",async()=>{
+ const f=mainGuardFixture(Date.now(),20),a=mainApproval(f);await setDoc(mainRef,f.current);
+ const r=await guardedMainImport(f,a);assert.equal(r.verification.status,"verified");assert.equal(r.verification.checkedSlots,2700);assert.equal(r.verification.checkedCircles,20);assert.equal(r.skipped,1);
+ const m=await read(mainRef);assert.equal(m.posiadane["1_t0_Karta 0"],true);assert.equal(m.duplikaty["1_t0_Karta 0"],true);assert.equal(m.duplikaty["1_t0_Karta 4"],undefined);
+ assert.equal(m.czlonkowie[1].krag,2);assert.equal(m.posiadane["2_t0_Karta 0"],undefined);assert.equal(m.duplikaty["2_t0_Karta 1"],true);
+ for(const p of f.current.czlonkowie){assert.equal(m.posiadane[p.id+"_t0_Karta 1"],true);assert.equal(m.czlonkowie[p.id-1].kragEvent,1);}
+ assert.deepEqual(await read(eventRef),event);assert.equal((await backups()).length,1);
+ delete m.posiadane["1_t0_Karta 1"];delete m.posiadane["1_t0_Karta 2"];await setDoc(mainRef,m);
+ const check=await api.sprawdzSmartImport(a.manifest);assert.equal(check.status,"mismatch");assert.deepEqual(check.mismatches.map(x=>x.karta),["Karta 1","Karta 2"]);assert.deepEqual(await read(mainRef),m);assert.equal((await backups()).length,1);
+});
+test("MAIN GUARD explicit loss consent and excluded players, offline recheck",async()=>{
+ const f=mainGuardFixture(),a=mainApproval(f,{ids:["1"],confirmedLosses:["1_t0_Karta 0"]});await setDoc(mainRef,f.current);
+ const r=await guardedMainImport(f,a);assert.equal(r.verification.status,"verified");assert.equal(r.verification.checkedSlots,135);assert.equal(r.skipped,0);assert.equal(r.verification.excluded.length,2);
+ const m=await read(mainRef);assert.equal(m.posiadane["1_t0_Karta 0"],undefined);assert.equal(m.duplikaty["1_t0_Karta 0"],undefined);assert.equal(m.posiadane["2_t0_Karta 0"],true);assert.equal(m.czlonkowie[1].krag,1);
+ await disableNetwork(db);try{assert.equal((await api.sprawdzSmartImport(a.manifest)).status,"unavailable");}finally{await enableNetwork(db);}
+ assert.deepEqual(await read(mainRef),m);assert.deepEqual(await read(eventRef),event);assert.equal((await backups()).length,1);
 });

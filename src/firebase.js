@@ -1,5 +1,5 @@
 import { initializeApp } from "firebase/app";
-import {validateSmartWrites} from "./smartImport.mjs";
+import {validateSmartWrites,verifyMainImportServer} from "./smartImport.mjs";
 import {planEventImport,selectEventImport,eventImportManifest,assertEventImportManifest,verifyEventImportServer} from "./smartImportEvent.mjs";
 import {applyAttendancePatches} from "./walkiAttendance.mjs";
 import {validCircle,rewardFields} from "./circleRewards.mjs";
@@ -1119,14 +1119,25 @@ export async function zapiszTaktyke(dane) {
 // zmiany: [{doc:"zwykla"|"event", pole:"posiadane"|"duplikaty"|"posiadaneEvent"|"duplikatyEvent", klucz, wart:true|null}]
 // Używa updateDoc + FieldPath, więc usuwa klucze naprawdę (setDoc+merge nie usuwa kluczy z mapy)
 // i działa też dla nazw kart zawierających kropki.
-export async function zapiszSmartImport(skan, zmiany, kregi = []) {
-  if (!skan) throw new Error("Brak raportu SMART IMPORT.");
-  return zapiszKartyHurtem(zmiany,kregi,skan);
+export async function zapiszSmartImport(skan, zmiany, kregi = [], approval) {
+  if (!skan||!approval?.manifest||!approval?.selection||!Array.isArray(zmiany)||!Array.isArray(kregi)||(!zmiany.length&&!kregi.length)) {
+    const error=new Error("SMART IMPORT GUARD: brak raportu, zatwierdzonego zakresu lub zmian.");error.importOutcome="rejected";throw error;
+  }
+  await zapiszKartyHurtem(zmiany,kregi,skan,approval);
+  const verification=await sprawdzSmartImport(approval.manifest);
+  return {total:zmiany.length+kregi.length,skipped:approval.manifest.skipped.length,verification};
 }
 
-export async function zapiszKartyHurtem(zmiany, kregi = [], skan = null) {
+export function sprawdzSmartImport(manifest){
+  return verifyMainImportServer(manifest,()=>getDocFromServer(GANG_DOC));
+}
+
+export async function zapiszKartyHurtem(zmiany, kregi = [], skan = null, approval = null) {
   if (!Array.isArray(zmiany) || !Array.isArray(kregi)) throw new Error("Nieprawidłowy format skanu.");
-  if (!zmiany.length && !kregi.length) return false;
+  if (!zmiany.length && !kregi.length) {
+    if(skan!==null)throw new Error("SMART IMPORT GUARD: pusty plan.");
+    return false;
+  }
   const ids = new Set();
   for (const k of kregi) {
     if (!k || !validCircle(k.przed) || !validCircle(k.run) || k.run <= k.przed || !Array.isArray(k.karty) || ids.has(String(k.id))) throw new Error("Nieprawidłowa zmiana kręgu.");
@@ -1142,13 +1153,14 @@ export async function zapiszKartyHurtem(zmiany, kregi = [], skan = null) {
   const backupRef = doc(collection(db, BACKUP_COL));
   const eventRef = doc(db, BACKUP_COL, backupRef.id + "_event");
   const timestamp = Date.now();
-  await runTransaction(db, async tx => {
+  let writeQueued=false;
+  try { await runTransaction(db, async tx => {
     const main = await tx.get(GANG_DOC);
     const event = await tx.get(EVENT_DOC);
     if (!main.exists() || czyDomyslneDane(main.data())) throw new Error("Brak wiarygodnych danych głównych.");
     if (!event.exists() && zmiany.some(z => z.doc === "event")) throw new Error("Brak danych eventu.");
     const mainData = main.data();
-    if (skan !== null) validateSmartWrites(skan,mainData,zmiany,kregi);
+    if (skan !== null) validateSmartWrites(skan,mainData,zmiany,kregi,Date.now(),approval);
     const members = mainData.czlonkowie || [];
     for (const k of kregi) {
       const member = members.find(c => String(c.id) === String(k.id));
@@ -1190,12 +1202,12 @@ export async function zapiszKartyHurtem(zmiany, kregi = [], skan = null) {
           if (z.wart === null) delete fields[z.pole][z.klucz];
           else fields[z.pole][z.klucz] = true;
         }
-        tx.update(ref, fields);
+        writeQueued=true;tx.update(ref, fields);
       }
     }
-    tx.set(backupRef, {timestamp, powod: "przed_importem_skanu", data: new Date(timestamp).toLocaleString("pl-PL"), main: main.data(), eventBackupId: event.exists() ? eventRef.id : null});
+    writeQueued=true;tx.set(backupRef, {timestamp, powod: "przed_importem_skanu", data: new Date(timestamp).toLocaleString("pl-PL"), main: main.data(), eventBackupId: event.exists() ? eventRef.id : null});
     if (event.exists()) tx.set(eventRef, {timestamp, kind: "event", event: event.data()});
-  });
+  }); }catch(error){if(skan!==null&&!error.importOutcome)error.importOutcome=writeQueued?"unknown":"rejected";throw error;}
   return true;
 }
 

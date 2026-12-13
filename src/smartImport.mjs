@@ -58,33 +58,77 @@ export function validateSmartImport(scan,current,now=Date.now()) {
   }
   return true;
 }
-export function validateSmartWrites(scan,current,changes,runs,now=Date.now()) {
+// Independent approved plan derived from the validated scanner report and its
+// baseline. Main keeps its existing policy: only same-circle possession loss
+// requires confirmation; skipping that loss keeps both flags unchanged.
+export function mainImportManifest(scan,selection){
+  const b=scan.katalog_przed,people=scan.osoby,selected=selection?.ids,consent=selection?.confirmedLosses;
+  if(!Array.isArray(selected)||!selected.length||new Set(selected).size!==selected.length||selected.some(id=>typeof id!=="string"||!own(people,id))||!Array.isArray(consent)||new Set(consent).size!==consent.length)fail("GUARD: nieprawidłowy zakres.");
+  const members=roster(b.czlonkowie),catalog=decks(b.talie),allKeys=new Set(),eligible=new Set();
+  for(const [id] of members)for(const d of catalog)for(const c of d.karty){
+    const key=keyOf(id,d.id,c.nazwa);
+    if(allKeys.has(key))fail("GUARD: kolizja klucza karty.");
+    allKeys.add(key);
+  }
+  const slots=[],circles=[],changes=[],runs=[],excluded=[],skipped=[];
+  for(const [id,o] of Object.entries(people)){
+    if(!selected.includes(id)){excluded.push({id,nazwa:o.nazwa});continue;}
+    const member=b.czlonkowie.find(p=>String(p.id)===id),before=member.krag,reset=o.run>before;
+    circles.push({id,nazwa:o.nazwa,before,expected:o.run});
+    const cards=[];
+    for(const d of catalog)for(const k of o.talie[d.id].karty){
+      const key=keyOf(id,d.id,k.nazwa),mam=flag(b.posiadane,key),dup=flag(b.duplikaty,key);
+      let expected=k.status==="posiada",expectedDup=k.dup;
+      const loss=!reset&&mam&&!expected;
+      const item={id,nazwa:o.nazwa,talia:d.nazwa,karta:k.nazwa,key};
+      if(loss)eligible.add(key);
+      if(loss&&!consent.includes(key)){skipped.push({...item,scanStatus:"BRAK"});expected=mam;expectedDup=dup;}
+      slots.push({...item,expected,expectedDup});
+      if(reset)cards.push({taliaId:d.id,karta:k.nazwa,mam,dup,status:k.status,nowyDup:k.dup});
+      for(const [pole,old,next] of [["posiadane",mam,expected],["duplikaty",dup,expectedDup]]){
+        if(old!==next)changes.push({doc:"zwykla",pole,klucz:key,wart:next?true:null,przed:old,kontrola:{osobaId:id,osoba:o.nazwa,taliaId:d.id,karta:k.nazwa,mam,dup,krag:before}});
+      }
+    }
+    if(reset)runs.push({id,nazwa:o.nazwa,przed:before,run:o.run,karty:cards});
+  }
+  if(consent.some(k=>typeof k!=="string"||!eligible.has(k)))fail("GUARD: nieprawidłowe potwierdzenie utraty.");
+  const notScanned=members.filter(([id])=>!own(people,id)).map(([id,nazwa])=>({id,nazwa}));
+  return {members,catalog,ids:ids(selected),confirmedLosses:[...consent].sort(),slots,circles,changes,runs,excluded,notScanned,skipped,total:changes.length+runs.length};
+}
+const canonicalChanges=xs=>xs.map(z=>JSON.stringify([z.doc,z.pole,z.klucz,z.wart,z.przed,String(z.kontrola?.osobaId),z.kontrola?.osoba,String(z.kontrola?.taliaId),z.kontrola?.karta,z.kontrola?.mam,z.kontrola?.dup,z.kontrola?.krag])).sort();
+const canonicalRuns=xs=>xs.map(r=>JSON.stringify([String(r.id),r.nazwa,r.przed,r.run,r.karty.map(c=>JSON.stringify([String(c.taliaId),c.karta,c.mam,c.dup,c.status,c.nowyDup])).sort()])).sort();
+export function assertMainImportManifest(expected,submitted,changes,runs){
+  if(!record(submitted)||!same(expected,submitted))fail("GUARD: zatwierdzony zakres nie odpowiada raportowi.");
+  if(!Array.isArray(changes)||!Array.isArray(runs)||changes.some(z=>!record(z)||!record(z.kontrola))||runs.some(r=>!record(r)||!Array.isArray(r.karty)||r.karty.some(c=>!record(c))))fail("GUARD: nieprawidłowy plan zapisu.");
+  if(!same(canonicalChanges(expected.changes),canonicalChanges(changes))||!same(canonicalRuns(expected.runs),canonicalRuns(runs)))fail("GUARD: niekompletny lub niezgodny plan zapisu.");
+}
+export function validateSmartWrites(scan,current,changes,runs,now=Date.now(),approval){
   validateSmartImport(scan,current,now);
-  if (!Array.isArray(changes)||!Array.isArray(runs)) fail("Nieprawidłowy plan.");
-  const desired = new Map(), expectedRuns=new Map();
-  for (const [id,o] of Object.entries(scan.osoby)) {
-    const b=scan.katalog_przed.czlonkowie.find(m=>String(m.id)===id);
-    if (o.run>b.krag) expectedRuns.set(id,o.run);
-    for(const d of Object.values(o.talie)) for(const k of d.karty) {
-      const key=keyOf(id,d.talia_id,k.nazwa);
-      desired.set(key,{id,mam:k.status==="posiada",dup:k.dup});
-    }
-  }
-  const runIds=new Set(runs.map(r=>String(r.id)));
-  for(const r of runs) {
-    const id=String(r.id), o=scan.osoby[id], b=scan.katalog_przed.czlonkowie.find(m=>String(m.id)===id);
-    if (!o||!b||expectedRuns.get(id)!==r.run||r.przed!==b.krag||r.nazwa!==o.nazwa||!Array.isArray(r.karty)||r.karty.length!==135) fail("Zmiana kręgu niezgodna ze skanem.");
-    const seen=new Set();
-    for(const c of r.karty) {
-      const key=keyOf(id,c.taliaId,c.karta), k=desired.get(key);
-      if(!k||k.id!==id||seen.has(key)||c.status!==(k.mam?"posiada":"brak")||c.nowyDup!==k.dup) fail("Reset kręgu niezgodny z raportem.");
-      seen.add(key);
-    }
-  }
-  for(const z of changes) {
-    if(!record(z)||z.doc!=="zwykla"||!["posiadane","duplikaty"].includes(z.pole)) fail("Import główny nie może zmieniać eventu.");
-    const k=desired.get(z.klucz);
-    if(!k||String(z.kontrola?.osobaId)!==k.id||![true,null].includes(z.wart)||(z.wart===true)!==(z.pole==="posiadane"?k.mam:k.dup)||(expectedRuns.has(k.id)&&!runIds.has(k.id))) fail("Zmiana niezgodna z raportem.");
-  }
+  if(!record(approval)||!record(approval.selection))fail("GUARD: brak zatwierdzonego zakresu.");
+  const expected=mainImportManifest(scan,approval.selection);
+  assertMainImportManifest(expected,approval.manifest,changes,runs);
   return true;
+}
+export function compareMainImportReadback(manifest,main){
+  const base={checkedSlots:manifest.slots.length,checkedCircles:manifest.circles.length,excluded:manifest.excluded,notScanned:manifest.notScanned,skipped:manifest.skipped,expectedOperations:manifest.total,mismatches:[]};
+  try{
+    if(!record(main)||!same(roster(main.czlonkowie),manifest.members)||!same(decks(main.talie),manifest.catalog)||!record(main.posiadane??{})||!record(main.duplikaty??{}))fail("Katalog lub skład zmienił się.");
+  }catch{return {...base,status:"context_changed",checkedSlots:0,checkedCircles:0};}
+  const status=(has,dup)=>dup?(has?"DUPLIKAT":"NIESPÓJNY DUPLIKAT"):has?"POSIADA":"BRAK";
+  for(const c of manifest.slots){
+    const has=flag(main.posiadane,c.key),dup=flag(main.duplikaty,c.key);
+    if(has!==c.expected||dup!==c.expectedDup)base.mismatches.push({kind:"card",id:c.id,nazwa:c.nazwa,talia:c.talia,karta:c.karta,expected:status(c.expected,c.expectedDup),observed:status(has,dup)});
+  }
+  for(const c of manifest.circles){
+    const actual=main.czlonkowie.find(p=>String(p.id)===c.id)?.krag||1;
+    if(actual!==c.expected)base.mismatches.push({kind:"circle",id:c.id,nazwa:c.nazwa,expected:c.expected,observed:actual});
+  }
+  return {...base,status:base.mismatches.length?"mismatch":"verified"};
+}
+export async function verifyMainImportServer(manifest,readSnapshot){
+  try{
+    const snap=await readSnapshot();
+    if(!snap||snap.metadata?.fromCache!==false||snap.metadata?.hasPendingWrites!==false)throw Error("Niepotwierdzony odczyt.");
+    return compareMainImportReadback(manifest,snap.exists()?snap.data():null);
+  }catch{return {status:"unavailable",checkedSlots:0,checkedCircles:0,excluded:manifest.excluded,notScanned:manifest.notScanned,skipped:manifest.skipped,expectedOperations:manifest.total,mismatches:[]};}
 }
