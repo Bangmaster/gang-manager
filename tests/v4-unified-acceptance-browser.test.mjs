@@ -27,7 +27,7 @@ test('unified standalone V4.1: actual workers, both summary types and EVENT acti
   await click('Opublikuj EVENT V4');await page.getByTestId('ev4-active').waitFor();
   const progress=page.getByRole('progressbar',{name:'Postęp wysyłek'});assert.equal(await progress.getAttribute('aria-valuenow'),'0');
   await page.getByRole('combobox',{name:'Rola EVENT V4'}).selectOption('czlonek');
-  const confirm=page.getByRole('button',{name:'Potwierdź wysyłkę',exact:true});assert.equal(await confirm.count(),1);await confirm.click();
+  const confirm=page.getByRole('button',{name:'Potwierdź wysyłkę',exact:true});assert.equal(await confirm.count(),1);assert.equal(await confirm.textContent(),'✅ Potwierdzam — wysłałem kartę!');assert.equal(await confirm.evaluate(e=>e.style.background),'linear-gradient(135deg, rgb(0, 204, 102), rgb(0, 255, 170))');await confirm.click();
   await page.locator('[data-testid^="ev4-active-row-"][data-state="sent"]').first().waitFor();assert.equal(await progress.getAttribute('aria-valuenow'),'1');
   assert.equal(await page.getByRole('button',{name:'Podmień',exact:true}).count(),0);
   await page.getByRole('combobox',{name:'Rola EVENT V4'}).selectOption('admin');
@@ -36,6 +36,8 @@ test('unified standalone V4.1: actual workers, both summary types and EVENT acti
   const pending=page.locator('[data-testid^="ev4-active-row-"][data-state="pending"]');
   assert.equal(await pending.first().getByRole('button',{name:'Usuń',exact:true}).textContent(),'✕');
   assert.equal(await pending.first().getByRole('button',{name:'Podmień',exact:true}).textContent(),'🔄 Podmień');
+  assert.equal(await pending.first().getByRole('button',{name:'Podmień',exact:true}).evaluate(e=>e.style.padding),'2px 8px');
+  assert.equal(await pending.first().getByRole('button',{name:'Usuń',exact:true}).evaluate(e=>e.style.padding),'2px 6px');
   assert.equal(await pending.first().getByRole('button',{name:/Potwierdź za/}).textContent(),'⏳');
   let replaced=false;for(let i=0;i<await pending.count()&&!replaced;i++){const row=pending.nth(i);await row.getByRole('button',{name:'Podmień',exact:true}).click();const options=page.getByTestId('ev4-alternatives').getByRole('button',{name:'✓ Wybierz',exact:true});if(await options.count()){await options.first().click();await page.waitForFunction(()=>document.querySelector('[data-testid="ev4-fixture-writes"]').textContent==='3');replaced=true;}else await row.getByRole('button',{name:'Podmień',exact:true}).click();}
   assert.equal(replaced,true);const count=await pending.count();await pending.first().getByRole('button',{name:'Usuń',exact:true}).click();await page.waitForFunction(()=>document.querySelector('[data-testid="ev4-fixture-writes"]').textContent==='4');assert.equal(await pending.count(),count-1);

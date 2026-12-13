@@ -100,13 +100,13 @@ jobs:
           if-no-files-found: error
 
       - name: Build standalone EVENT V4 static lab
-        if: success() && (github.ref_name == 'feature/event-v4-priority-engine' || github.ref_name == 'test/event-v4-smart-import-integration' || github.ref_name == 'fix/event-v4-release-hardening')
+        if: success() && (github.ref_name == 'feature/event-v4-priority-engine' || github.ref_name == 'test/event-v4-smart-import-integration' || github.ref_name == 'fix/event-v4-release-hardening' || github.ref_name == 'feature/v4-1-unified-edition')
         run: node scripts/build-event-v4-lab.cjs
       - name: Test standalone EVENT V4 static lab
-        if: success() && (github.ref_name == 'feature/event-v4-priority-engine' || github.ref_name == 'test/event-v4-smart-import-integration' || github.ref_name == 'fix/event-v4-release-hardening')
+        if: success() && (github.ref_name == 'feature/event-v4-priority-engine' || github.ref_name == 'test/event-v4-smart-import-integration' || github.ref_name == 'fix/event-v4-release-hardening' || github.ref_name == 'feature/v4-1-unified-edition')
         run: node --test tests/event-v4-lab-browser.test.mjs
       - name: Save EVENT V4 static lab and screenshots
-        if: success() && (github.ref_name == 'feature/event-v4-priority-engine' || github.ref_name == 'test/event-v4-smart-import-integration' || github.ref_name == 'fix/event-v4-release-hardening')
+        if: success() && (github.ref_name == 'feature/event-v4-priority-engine' || github.ref_name == 'test/event-v4-smart-import-integration' || github.ref_name == 'fix/event-v4-release-hardening' || github.ref_name == 'feature/v4-1-unified-edition')
         uses: actions/upload-artifact@v4
         with:
           name: event-v4-static-lab
@@ -117,13 +117,13 @@ jobs:
           if-no-files-found: error
 
       - name: Build EVENT V4 offline backup tester
-        if: success() && (github.ref_name == 'feature/event-v4-priority-engine' || github.ref_name == 'test/event-v4-smart-import-integration' || github.ref_name == 'fix/event-v4-release-hardening')
+        if: success() && (github.ref_name == 'feature/event-v4-priority-engine' || github.ref_name == 'test/event-v4-smart-import-integration' || github.ref_name == 'fix/event-v4-release-hardening' || github.ref_name == 'feature/v4-1-unified-edition')
         run: node scripts/build-event-v4-offline.cjs
       - name: Test EVENT V4 offline backup tester
-        if: success() && (github.ref_name == 'feature/event-v4-priority-engine' || github.ref_name == 'test/event-v4-smart-import-integration' || github.ref_name == 'fix/event-v4-release-hardening')
+        if: success() && (github.ref_name == 'feature/event-v4-priority-engine' || github.ref_name == 'test/event-v4-smart-import-integration' || github.ref_name == 'fix/event-v4-release-hardening' || github.ref_name == 'feature/v4-1-unified-edition')
         run: node --test tests/event-v4-offline-browser.test.mjs
       - name: Save EVENT V4 offline backup tester
-        if: success() && (github.ref_name == 'feature/event-v4-priority-engine' || github.ref_name == 'test/event-v4-smart-import-integration' || github.ref_name == 'fix/event-v4-release-hardening')
+        if: success() && (github.ref_name == 'feature/event-v4-priority-engine' || github.ref_name == 'test/event-v4-smart-import-integration' || github.ref_name == 'fix/event-v4-release-hardening' || github.ref_name == 'feature/v4-1-unified-edition')
         uses: actions/upload-artifact@v4
         with:
           name: event-v4-offline-backup
@@ -132,13 +132,13 @@ jobs:
           if-no-files-found: error
 
       - name: Build integrated acceptance tester (synthetic only)
-        if: success() && (github.ref_name == 'test/event-v4-smart-import-integration' || github.ref_name == 'fix/event-v4-release-hardening')
+        if: success() && (github.ref_name == 'test/event-v4-smart-import-integration' || github.ref_name == 'fix/event-v4-release-hardening' || github.ref_name == 'feature/v4-1-unified-edition')
         run: node scripts/build-event-v4-smart-import-acceptance.cjs
       - name: Test integrated offline acceptance
-        if: success() && (github.ref_name == 'test/event-v4-smart-import-integration' || github.ref_name == 'fix/event-v4-release-hardening')
+        if: success() && (github.ref_name == 'test/event-v4-smart-import-integration' || github.ref_name == 'fix/event-v4-release-hardening' || github.ref_name == 'feature/v4-1-unified-edition')
         run: node --test tests/event-v4-smart-import-acceptance-browser.test.mjs
       - name: Save integrated acceptance tester
-        if: success() && (github.ref_name == 'test/event-v4-smart-import-integration' || github.ref_name == 'fix/event-v4-release-hardening')
+        if: success() && (github.ref_name == 'test/event-v4-smart-import-integration' || github.ref_name == 'fix/event-v4-release-hardening' || github.ref_name == 'feature/v4-1-unified-edition')
         uses: actions/upload-artifact@v4
         with:
           name: family-event-v4-smart-import-acceptance

@@ -6,6 +6,7 @@ import {prepareEventPreview} from '../src/eventV4PreviewInput.mjs';
 import {solveEventV4} from '../src/eventV4Priority.mjs';
 import {makeEventPublicationRequest,planEventPublication} from '../src/eventV4Publication.mjs';
 import {planEventLifecycle,guardEventRestore} from '../src/eventV4Lifecycle.mjs';
+import {eventAlternatives} from '../src/eventV4Alternatives.mjs';
 const admin={login:'tester',rola:'admin'},dep={login:'deputy',rola:'zastepca'};
 function fixture(lastRound=false){
  const d=demoFixture(),main={czlonkowie:d.members,walki:d.walki,aktywnaWymiana:null},season={seasonId:'S1',seasonStart:d.seasonStart},now=d.now;
@@ -33,3 +34,22 @@ test('roster, circle, catalogue, epoch and season drift block confirmation; expl
 test('close requires administrator and explicit incomplete acknowledgement, keeps accurate counts',()=>{const x=fixture();assert.throws(()=>plan(x,req(x,'close')), /niepełnej/);assert.throws(()=>plan(x,{...req(x,'close'),allowIncomplete:true},{login:'TEST 1',rola:'czlonek'}),/administrator/);confirm(x,w(x).wymiany[0]);const p=plan(x,{...req(x,'close'),allowIncomplete:true});assert.equal(p.completed,1);assert.equal(p.round,w(x));});
 test('restore rejects active or imported marked schema, legacy unchanged',()=>{const x=fixture();assert.throws(()=>guardEventRestore(w(x),null),/backupu/);assert.throws(()=>guardEventRestore(null,w(x)),/backupu/);assert.throws(()=>guardEventRestore(null,{algorytm:'event-v4'}));assert.doesNotThrow(()=>guardEventRestore({typWymiany:'event'},null));});
 test('malformed status/row binding and unavailable source rejected',()=>{const x=fixture();assert.throws(()=>plan({...x,ready:false}));w(x).potwierdzone={other:true};assert.throws(()=>plan(x),/potwierdzenia/);const y=fixture();w(y).wymiany[0].od='wrong';assert.throws(()=>plan(y),/Tożsamość/);});
+
+test('V1-style EVENT replacement list uses the actual lifecycle gate and preserves every legal alternative',()=>{
+ const x=fixture(),r=w(x).wymiany.find(r=>r.receiverId==='P1');
+ const args={round:w(x),row:r,members:x.main.czlonkowie,eventData:x.event,actor:dep,ready:true};
+ const before=JSON.stringify(x),all=eventAlternatives({...args,limit:Infinity}),first=eventAlternatives({...args,limit:1});
+ assert.ok(all.items.length>0);assert.deepEqual(first.items,all.items.slice(0,1));assert.equal(first.more,all.items.length>1);
+ for(const a of all.items){const p=plan(x,{...req(x,'replace',r.rowId),replacement:a.replacement},dep);assert.equal(p.kind,'replace');assert.equal(p.replacement.donorId,r.donorId);assert.notDeepEqual(a.replacement,{receiverId:r.receiverId,deckId:r.deckId,card:r.karta});}
+ const legal=[];for(const p of x.main.czlonkowie)for(const d of x.event.talieEvent)for(const c of d.karty){const replacement={receiverId:p.id,deckId:d.id,card:c.nazwa};if(p.id===r.receiverId&&d.id===r.deckId&&c.nazwa===r.karta)continue;try{plan(x,{...req(x,'replace',r.rowId),replacement},dep);legal.push(JSON.stringify(replacement));}catch{}}
+ assert.deepEqual(all.items.map(a=>JSON.stringify(a.replacement)).sort(),legal.sort());
+ assert.equal(JSON.stringify(x),before);
+ assert.deepEqual(eventAlternatives({...args,ready:false}),{items:[],more:false});assert.deepEqual(eventAlternatives({...args,actor:{login:r.od,rola:'czlonek'}}),{items:[],more:false});
+ confirm(x,r);assert.deepEqual(eventAlternatives({...args,round:w(x)}),{items:[],more:false});
+});
+test('EVENT alternative list rejects catalogue or epoch drift without editing the round',()=>{
+ for(const drift of [x=>x.event.eventEpoch='other',x=>x.main.czlonkowie[0].kragEvent=2]){
+  const x=fixture(),r=w(x).wymiany[0];drift(x);
+  assert.deepEqual(eventAlternatives({round:w(x),row:r,members:x.main.czlonkowie,eventData:x.event,actor:admin,ready:true}),{items:[],more:false});
+ }
+});
