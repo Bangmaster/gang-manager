@@ -51,13 +51,13 @@ test("GAME MIRROR: order, stable controls, filters, roles and responsive grid",a
    const card=deck.getByRole("button",{name:"Karta Karta 1",exact:true});
    const dup=deck.getByRole("button",{name:"Duplikat Karta 1",exact:true});
    await card.waitFor();
-   const artwork=await page.evaluate(async()=>{const image=new Image();image.src="/static/game-mirror/header-noir.webp";await image.decode();return [image.naturalWidth,image.naturalHeight];});
-   assert.deepEqual(artwork,[480,160]);
+   const artwork=await page.evaluate(async()=>{const image=new Image();image.src="/static/game-mirror/header-family-friend.webp";await image.decode();return [image.naturalWidth,image.naturalHeight];});
+   assert.deepEqual(artwork,[1774,887]);
    const layers=await page.locator(".gm-header").evaluate(e=>{
     const layer=getComputedStyle(e,"::before"),parent=getComputedStyle(e);
     return {image:layer.backgroundImage,position:layer.position,pointerEvents:layer.pointerEvents,backgroundSize:layer.backgroundSize,height:parseFloat(layer.height),headerHeight:e.clientHeight,isolation:parent.isolation,background:parent.backgroundColor};
    });
-   assert.match(layers.image,/header-noir\.webp/);
+   assert.match(layers.image,/header-family-friend\.webp/);
    assert.equal((layers.image.match(/linear-gradient\(/g)||[]).length,2,"soft horizontal and vertical edges");
    assert.equal(layers.position,"absolute");
    assert.equal(layers.pointerEvents,"none");
@@ -123,6 +123,7 @@ test("GAME MIRROR: order, stable controls, filters, roles and responsive grid",a
    await deck.getByRole("button",{name:"⚡ Uzupełnij",exact:true}).click();assert.equal(await deck.locator(".gm-ownership[aria-pressed=true]").count(),9);
    await deck.getByRole("button",{name:"🗑 Usuń",exact:true}).click();assert.equal(await deck.locator(".gm-ownership[aria-pressed=true]").count(),0);
    await card.click();await dup.click();await deck.getByRole("button",{name:"Karta Karta 2",exact:true}).click();
+   await page.locator(".gm-header").screenshot({path:"test-results/family-header-"+width+".png"});
    await page.screenshot({path:"test-results/game-mirror-"+width+".png",fullPage:true});
    assert.deepEqual(errors,[]);await page.close();
   }

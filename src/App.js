@@ -28,7 +28,7 @@ import {commandLeader,commandStartTab} from "./commandCenter.mjs";
 import { analyzeDeckStructure } from "./gemini";
 
 // Static, local header artwork; applied only to the DANE tab.
-export const GAME_MIRROR_HEADER_IMAGE = 'url("/static/game-mirror/header-noir.webp")';
+export const GAME_MIRROR_HEADER_IMAGE = 'url("/static/game-mirror/header-family-friend.webp")';
 
 // Page Visibility API — zapobiega lagowi przy powrocie do karty
 if (typeof document !== "undefined") {
