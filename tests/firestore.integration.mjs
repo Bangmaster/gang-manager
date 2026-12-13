@@ -1251,3 +1251,69 @@ test("EVENT GUARD explicit exclusion and protected losses reported separately",a
  assert.deepEqual(r.verification.excluded,[{id:"2",nazwa:"Two"}]);assert.equal(r.verification.skipped.length,2);
  assert.equal((await read(mainRef)).czlonkowie[1].kragEvent,1);
 });
+
+// Full synthetic reproduction carried over from diagnostic branch; no MAIN changes.
+function guardLabFixture(now=Date.now()){
+ const f=eventImportFixture(now), stamp=offset=>new Date(now+offset).toISOString();
+ const members=Array.from({length:19},(_,i)=>({id:i+1,nazwa:"Lab "+(i+1),krag:2,kragEvent:1}));
+ const oldKey="2_e0_Card 0", disputed=["1_e0_Card 0","1_e0_Card 1"];
+ const m={...f.main,czlonkowie:members};
+ const e={...f.event,posiadaneEvent:{[oldKey]:true},duplikatyEvent:{}};
+ const expected={};
+ const players=members.map((p,i)=>{
+  const limit=i===0?2:i<=7?6:5,run=i===1?2:1;
+  const talie=e.talieEvent.map((d,j)=>{
+   const karty=d.karty.map((k,x)=>{
+    const key=p.id+"_"+d.id+"_"+k.nazwa;
+    const status=j===0&&x<limit&&key!==oldKey?"POSIADA":"BRAK";
+    if(status==="POSIADA")expected[key]=true;
+    return {nazwa:k.nazwa,status};
+   });
+   const values=karty.map(k=>k.status),frame={tozsamosc:{ok:true},glowny:values,glowny_surowy:values,kontrolny:values,statusy:values,korekty:[]};
+   return {numer:d.numer,talia_id:d.id,nazwa:d.nazwa,typ:"event",karty,precision:{klatki:[structuredClone(frame),structuredClone(frame)]}};
+  });
+  const count=talie.flatMap(d=>d.karty).filter(k=>k.status!=="BRAK").length;
+  const album={tryb:"auto",klatki:[{klatka:1,shell:true,y:700,odczyt:[run,count]},{klatka:2,shell:true,y:701,odczyt:[run,count]}]};
+  return {...f.scan.gracze[0],id:p.id,nazwa:p.nazwa,czas_skanu:stamp(-30000),runEvent:run,runEvent_po:run,licznikEvent:count,licznikEvent_po:count,odczytane:count,album_przed:album,album_po:structuredClone(album),talie};
+ });
+ const ids=members.map(p=>String(p.id));
+ const scan={...f.scan,cel_id:ids,gracze:players,pelny_gang:true,katalog_przed:structuredClone({data:stamp(-60000),eventEpoch:e.eventEpoch,eventImportVersion:1,czlonkowie:members,talieEvent:e.talieEvent,posiadaneEvent:e.posiadaneEvent,duplikatyEvent:e.duplikatyEvent})};
+ assert.equal(players.flatMap(p=>p.talie).flatMap(d=>d.karty).length,1197);
+ assert.equal(Object.keys(expected).length,98);
+ return {main:m,event:e,scan,ids,expected,disputed};
+}
+function labDiff(f,e){
+ return f.scan.gracze.flatMap(p=>p.talie.flatMap(d=>d.karty.flatMap(k=>{
+  const key=p.id+"_"+d.talia_id+"_"+k.nazwa;
+  return (!!e.posiadaneEvent[key] !== (k.status!=="BRAK") || !!e.duplikatyEvent[key] !== (k.status==="DUPLIKAT"))?[key]:[];
+ })));
+}
+
+test("EVENT GUARD full 1197 slots, 99 changes plus circle",async()=>{
+ const f=await seedEventImport(guardLabFixture()),selection={ids:f.ids,confirmedLosses:[]},manifest=eventImportManifest(f.scan,selection);
+ assert.equal(labDiff(f,f.event).length,99);
+ const r=await api.zapiszSmartImportEvent(f.scan,selection,manifest);
+ assert.equal(r.total,100);assert.equal(r.verification.status,"verified");
+ assert.equal(r.verification.checkedSlots,1197);assert.equal(r.verification.checkedCircles,19);
+ assert.deepEqual(labDiff(f,await read(eventRef)),[]);assert.equal((await backups()).length,1);
+ for(const key of f.disputed)assert.equal(await api.setEventCardField("posiadaneEvent",key,null,f.event.eventEpoch),true);
+ const before=await read(eventRef),check=await api.sprawdzSmartImportEvent(manifest);
+ assert.equal(check.status,"mismatch");assert.equal(check.mismatches.length,2);
+ assert.deepEqual(check.mismatches.map(x=>x.karta),["Card 0","Card 1"]);
+ assert.deepEqual(await read(eventRef),before);assert.equal((await backups()).length,1);
+});
+test("EVENT GUARD 97 of 99 intentionally selected reports explicit exclusion",async()=>{
+ const f=await seedEventImport(guardLabFixture()),selection={ids:f.ids.slice(1),confirmedLosses:[]};
+ const r=await guardedEventImport(f.scan,selection);
+ assert.equal(r.total,98);assert.equal(r.verification.status,"verified");assert.equal(r.verification.checkedSlots,1134);
+ assert.deepEqual(r.verification.excluded,[{id:"1",nazwa:"Lab 1"}]);assert.deepEqual(labDiff(f,await read(eventRef)),f.disputed);
+});
+test("EVENT GUARD offline read-only recheck cannot report verified and adds no backup",async()=>{
+ const f=await seedEventImport(),manifest=eventImportManifest(f.scan,selectionEvent);
+ const r=await api.zapiszSmartImportEvent(f.scan,selectionEvent,manifest);assert.equal(r.verification.status,"verified");
+ const before=await read(eventRef);
+ await disableNetwork(db);
+ try{assert.equal((await api.sprawdzSmartImportEvent(manifest)).status,"unavailable");}
+ finally{await enableNetwork(db);}
+ assert.deepEqual(await read(eventRef),before);assert.equal((await backups()).length,1);
+});

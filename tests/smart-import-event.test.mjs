@@ -85,3 +85,10 @@ test("GUARD server failures, cache and pending overlays never verify",async()=>{
  for(const metadata of [{fromCache:true,hasPendingWrites:false},{fromCache:false,hasPendingWrites:true},{}])assert.equal((await verifyEventImportServer(manifest,async()=>[snap(m),snap(e,metadata)])).status,"unavailable");
  assert.equal((await verifyEventImportServer(manifest,async()=>{throw Error("offline")})).status,"unavailable");
 });
+
+test("GUARD targeted scan separates not-scanned members from excluded selections",()=>{
+ const f=fixture();f.scan.cel_id=["2"];f.scan.gracze.shift();f.scan.pelny_gang=false;
+ const selection={ids:["2"],confirmedLosses:[]},manifest=eventImportManifest(f.scan,selection);
+ assertEventImportManifest(manifest,manifest,selectEventImport(plan(f),selection));
+ assert.equal(manifest.notScanned.length,1);assert.equal(manifest.notScanned[0].id,"1");assert.equal(manifest.excluded.length,0);
+});

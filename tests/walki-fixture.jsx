@@ -199,7 +199,7 @@ function SmartEventImportFixture(){
  return <main style={{padding:8,boxSizing:"border-box",color:"#ddd","--text":"#ddd","--muted":"#aaa"}}>
  <button type="button" onClick={()=>setMain(m=>({...m,aktywnaWymiana:{typWymiany:"event"}}))}>Start testowej wymiany</button>
  <output data-testid="event-save-calls">{calls}</output>
- <SmartImportEventPanel main={main} event={event} onSave={async(scan,selection,approved)=>{
+ <SmartImportEventPanel main={main} event={event} onVerify={async manifest=>compareEventImportReadback(manifest,main,event)} onSave={async(scan,selection,approved)=>{
   const result=selectEventImport(planEventImport(scan,main,event),selection),manifest=eventImportManifest(scan,selection);
   assertEventImportManifest(manifest,approved,result);
   const nextMain={...main,czlonkowie:main.czlonkowie.map(c=>{const next=result.circles.find(k=>k.id===String(c.id));return next?{...c,kragEvent:next.run}:c})};

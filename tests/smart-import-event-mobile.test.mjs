@@ -28,7 +28,8 @@ test("SMART EVENT mobile import preview, explicit losses, active round guard and
    await page.getByRole("button",{name:"Zapisz 9 zmian eventowych (2 osób)"}).waitFor();
    assert.ok(await page.evaluate(()=>document.documentElement.scrollWidth<=innerWidth+1),width+"px overflow");
    await page.getByRole("button",{name:"Zapisz 9 zmian eventowych (2 osób)"}).click();
-   await page.getByText("Zapisano 9 zmian eventowych.").waitFor();assert.equal(await page.getByTestId("event-save-calls").textContent(),"1");
+   await page.getByText("Zapisano 9 zmian eventowych.").waitFor();await page.getByText("IMPORT ZWERYFIKOWANY",{exact:true}).waitFor();assert.equal(await page.getByTestId("event-save-calls").textContent(),"1");
+   await page.getByRole("button",{name:"Sprawdź ponownie (bez zapisu)"}).click();await page.getByText("STAN DANYCH ZGODNY",{exact:true}).waitFor();assert.equal(await page.getByTestId("event-save-calls").textContent(),"1");
    await page.getByRole("button",{name:"Start testowej wymiany"}).click();await page.getByText("Najpierw zakończ aktywną wymianę eventową.").waitFor();assert.equal(await input.isDisabled(),true);
    assert.deepEqual(errors,[]);await page.close();
   }

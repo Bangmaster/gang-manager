@@ -164,7 +164,8 @@ export function eventImportManifest(scan,selection){
  }
  need(consent.every(k=>typeof k==="string"&&eligible.has(k)),"Nieprawidłowe potwierdzenie GUARD.");
  const circleChanges=circles.filter(c=>c.before!==c.expected).map(c=>({id:c.id,run:c.expected}));
- return {epoch:scan.eventEpoch,members,catalog,ids:sorted(ids),confirmedLosses:sorted(consent),slots,circles,changes,circleChanges,excluded,skipped,total:changes.length+circleChanges.length};
+ const notScanned=members.filter(p=>!people.some(q=>String(q.id)===p.id));
+ return {epoch:scan.eventEpoch,members,catalog,ids:sorted(ids),confirmedLosses:sorted(consent),slots,circles,changes,circleChanges,excluded,notScanned,skipped,total:changes.length+circleChanges.length};
 }
 const canonicalChanges=xs=>xs.map(z=>JSON.stringify([z.pole,z.key,z.value])).sort();
 const canonicalCircles=xs=>xs.map(z=>JSON.stringify([z.id,z.run])).sort();
@@ -173,7 +174,7 @@ export function assertEventImportManifest(expected,submitted,chosen){
  need(same(canonicalChanges(expected.changes),canonicalChanges(chosen.changes))&&same(canonicalCircles(expected.circleChanges),canonicalCircles(chosen.circles))&&expected.total===chosen.total&&expected.skipped.length===chosen.skipped,"GUARD: plan zapisu nie odpowiada zatwierdzonym kartom.");
 }
 export function compareEventImportReadback(manifest,main,event){
- const base={checkedSlots:manifest.slots.length,checkedCircles:manifest.circles.length,excluded:manifest.excluded,skipped:manifest.skipped,expectedOperations:manifest.total,mismatches:[]};
+ const base={checkedSlots:manifest.slots.length,checkedCircles:manifest.circles.length,excluded:manifest.excluded,notScanned:manifest.notScanned,skipped:manifest.skipped,expectedOperations:manifest.total,mismatches:[]};
  try{
   need(eventImportEpoch(main,event)===manifest.epoch&&!eventImportBlocked(main.aktywnaWymiana),"Kontekst eventu zmienił się.");
   const members=[...roster(main.czlonkowie).values()].map(p=>({id:String(p.id),nazwa:p.nazwa})).sort((a,b)=>a.id.localeCompare(b.id));
@@ -195,5 +196,5 @@ export async function verifyEventImportServer(manifest,readSnapshots){
   const [main,event]=await readSnapshots();
   if([main,event].some(s=>!s||s.metadata?.fromCache!==false||s.metadata?.hasPendingWrites!==false))throw Error("Niepotwierdzony odczyt.");
   return compareEventImportReadback(manifest,main.exists()?main.data():null,event.exists()?event.data():null);
- }catch{return {status:"unavailable",checkedSlots:0,checkedCircles:0,excluded:manifest.excluded,skipped:manifest.skipped,expectedOperations:manifest.total,mismatches:[]};}
+ }catch{return {status:"unavailable",checkedSlots:0,checkedCircles:0,excluded:manifest.excluded,notScanned:manifest.notScanned,skipped:manifest.skipped,expectedOperations:manifest.total,mismatches:[]};}
 }

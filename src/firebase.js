@@ -1205,7 +1205,7 @@ export async function zapiszSmartImportEvent(skan, selection, approvedManifest) 
   const backupRef=doc(collection(db,BACKUP_COL));
   const eventRef=doc(db,BACKUP_COL,backupRef.id+"_event");
   const timestamp=Date.now();
-  let attempts=0, result;
+  let attempts=0, result, writeQueued=false;
   try { result=await runTransaction(db,async tx=>{
     attempts++;
     const main=await tx.get(GANG_DOC),event=await tx.get(EVENT_DOC);
@@ -1219,6 +1219,7 @@ export async function zapiszSmartImportEvent(skan, selection, approvedManifest) 
       assertEventImportManifest(manifest,approvedManifest,chosen);
     }catch(error){if(attempts===1)error.importOutcome="rejected";throw error;}
     if(!chosen.total)return {total:0,skipped:chosen.skipped};
+    writeQueued=true;
     if(chosen.changes.length){
       const fields={};
       for(const field of ["posiadaneEvent","duplikatyEvent"]){
@@ -1237,11 +1238,16 @@ export async function zapiszSmartImportEvent(skan, selection, approvedManifest) 
     tx.set(backupRef,{timestamp,powod:"przed_importem_skanu_event",data:new Date(timestamp).toLocaleString("pl-PL"),main:m,eventBackupId:eventRef.id});
     tx.set(eventRef,{timestamp,kind:"event",event:e});
     return {total:chosen.total,skipped:chosen.skipped,manifest};
-  }); }catch(error){if(!error.importOutcome)error.importOutcome="unknown";throw error;}
+  }); }catch(error){if(!error.importOutcome)error.importOutcome=(!writeQueued||(attempts===1&&error.code==="permission-denied"))?"rejected":"unknown";throw error;}
   if(!result.total)return {...result,verification:null};
   const {manifest,...counts}=result;
-  const verification=await verifyEventImportServer(manifest,()=>Promise.all([getDocFromServer(GANG_DOC),getDocFromServer(EVENT_DOC)]));
+  const verification=await sprawdzSmartImportEvent(manifest);
   return {...counts,verification};
+}
+
+// Read-only, including explicit rechecks. Never calls the importer again.
+export function sprawdzSmartImportEvent(manifest){
+  return verifyEventImportServer(manifest,()=>Promise.all([getDocFromServer(GANG_DOC),getDocFromServer(EVENT_DOC)]));
 }
 
 // === GANGI 2.0: aktywny sezon i odrębne archiwa ===

@@ -3,8 +3,8 @@ import {planEventImport,selectEventImport,eventImportBlocked,eventImportManifest
 
 const button={padding:"9px 14px",border:"1px solid #a68b49",background:"#302515",color:"#f1cb75",borderRadius:8,fontWeight:"bold",fontSize:13,maxWidth:"100%",whiteSpace:"normal",cursor:"pointer"};
 const label={display:"flex",gap:8,alignItems:"flex-start",overflowWrap:"anywhere"};
-export default function SmartImportEventPanel({main,event,onSave}){
- const [scan,setScan]=useState(null),[ids,setIds]=useState([]),[losses,setLosses]=useState([]),[busy,setBusy]=useState(false),[error,setError]=useState(""),[notice,setNotice]=useState(""),[verification,setVerification]=useState(null);
+export default function SmartImportEventPanel({main,event,onSave,onVerify}){
+ const [scan,setScan]=useState(null),[ids,setIds]=useState([]),[losses,setLosses]=useState([]),[busy,setBusy]=useState(false),[error,setError]=useState(""),[notice,setNotice]=useState(""),[verification,setVerification]=useState(null),[review,setReview]=useState(null);
  const lock=useRef(false),readSeq=useRef(0);
  let plan=null,problem="";
  if(scan){try{plan=planEventImport(scan,main,event);}catch(e){problem=e.message;}}
@@ -16,7 +16,7 @@ export default function SmartImportEventPanel({main,event,onSave}){
   const file=e.target.files?.[0];e.target.value="";
   if(!file||lock.current)return;
   const seq=++readSeq.current;
-  setScan(null);setError("");setNotice("");setVerification(null);setIds([]);setLosses([]);
+  setScan(null);setError("");setNotice("");setVerification(null);setReview(null);setIds([]);setLosses([]);
   try{
    if(file.size>16*1024*1024)throw Error("Plik przekracza 16 MB.");
    const data=JSON.parse(await file.text());
@@ -38,19 +38,30 @@ export default function SmartImportEventPanel({main,event,onSave}){
    const protectedLosses=manifest.skipped.length?"\nNiepotwierdzone utraty pominięte: "+manifest.skipped.length:"";
    if(!window.confirm("Zapisać "+preview.total+" zmian EVENT dla "+selection.ids.length+" osób?"+omitted+protectedLosses+"\nZmiany kręgów są niepodzielne. Przed zapisem powstanie backup."))return;
    lock.current=true;setBusy(true);setError("");setNotice("");
-   invoked=true;
+   invoked=true;setReview({manifest,committed:false,rechecked:false});
    const result=await onSave(scan,selection,manifest);
    setScan(null);setIds([]);setLosses([]);
    if(result?.total!==manifest.total||result?.skipped!==manifest.skipped.length||!result.verification){
     setError("Nie można potwierdzić wyniku zapisu. Sprawdź dane serwera przed kolejnym importem.");return;
    }
-   setVerification(result.verification);
+   setReview({manifest,committed:true,rechecked:false});setVerification(result.verification);
    if(result.verification.status==="verified")setNotice("Zapisano "+result.total+" zmian eventowych.");
    else setError("Zapis zatwierdzony, ale wynik nie został zweryfikowany. Nie ponawiaj importu w ciemno.");
   }catch(e){
-   if(invoked){setScan(null);setIds([]);setLosses([]);}
+   if(invoked){setScan(null);setIds([]);setLosses([]);if(e.importOutcome==="rejected")setReview(null);}
    setError((invoked&&e.importOutcome!=="rejected"?"Nie można potwierdzić wyniku zapisu. Sprawdź dane przed kolejnym importem. ":"")+(e.message||"Import nie powiódł się."));
   }
+  finally{lock.current=false;setBusy(false);}
+ };
+ const recheck=async()=>{
+  if(lock.current||!review||!onVerify)return;
+  lock.current=true;setBusy(true);setError("");setNotice("");
+  try{
+   const result=await onVerify(review.manifest);
+   setVerification(result);setReview({...review,rechecked:true});
+   if(result?.status==="verified")setNotice(review.committed?"Stan danych zgodny podczas ponownej kontroli.":"Stan danych zgodny, ale nie potwierdza wykonania transakcji.");
+   else setError("Kontrola nie potwierdziła zgodności danych.");
+  }catch{setError("Ponowny odczyt serwera nie powiódł się.");}
   finally{lock.current=false;setBusy(false);}
  };
  return <section aria-label="SMART IMPORT EVENT" style={{marginTop:14,padding:14,border:"1px solid #94713a",background:"rgba(170,125,40,.07)",borderRadius:10,minWidth:0,overflowWrap:"anywhere"}}>
@@ -61,13 +72,14 @@ export default function SmartImportEventPanel({main,event,onSave}){
   <label style={{...button,display:"inline-block",boxSizing:"border-box",opacity:busy||eventRound||!event?.talieEvent?.length?0.6:1}}>⬆ Wczytaj wynik eventowy
    <input aria-label="Wczytaj wynik eventowy" type="file" accept=".json,application/json" disabled={busy||eventRound||!event?.talieEvent?.length} onChange={load} style={{display:"block",width:"100%",maxWidth:"100%",marginTop:6,color:"#ddd",fontSize:12}}/>
   </label>
-  {notice&&<p role="status" style={{color:"#00e676",fontSize:13}}>{notice}</p>}
-  {verification&&<div role="status" style={{fontSize:12,marginTop:8,color:verification.status==="verified"?"#00e676":"#fa0"}}>
-   <strong>{{verified:"IMPORT ZWERYFIKOWANY",mismatch:"ROZBIEŻNOŚĆ PO ZAPISIE",context_changed:"KONTEKST EVENTU ZMIENIONY",unavailable:"BRAK POTWIERDZENIA SERWERA"}[verification.status]}</strong>
-   <div>Sprawdzone miejsca kart: {verification.checkedSlots} · Kręgi: {verification.checkedCircles} · Pominięci gracze: {verification.excluded.length} · Chronione utraty: {verification.skipped.length}</div>
+  {notice&&<p role="status" style={{color:review&&!review.committed?"#fa0":"#00e676",fontSize:13}}>{notice}</p>}
+  {verification&&<div role="status" style={{fontSize:12,marginTop:8,color:verification.status==="verified"&&review?.committed?"#00e676":"#fa0"}}>
+   <strong>{{verified:review?.rechecked?"STAN DANYCH ZGODNY":"IMPORT ZWERYFIKOWANY",mismatch:"ROZBIEŻNOŚĆ PO ZAPISIE",context_changed:"KONTEKST EVENTU ZMIENIONY",unavailable:"BRAK POTWIERDZENIA SERWERA"}[verification.status]}</strong>
+   <div>Sprawdzone miejsca kart: {verification.checkedSlots} · Kręgi: {verification.checkedCircles} · Pominięci gracze: {verification.excluded.length} · Chronione utraty: {verification.skipped.length} · Poza skanem: {verification.notScanned.length}</div>
    {verification.excluded.length>0&&<div>Pominięci: {verification.excluded.map(p=>p.nazwa).join(", ")}</div>}
    {verification.mismatches.map((d,i)=><div key={i}>{d.nazwa} · {d.kind==="circle"?"Krąg":d.talia+" / "+d.karta}: {d.expected} → {d.observed}</div>)}
   </div>
+  {review&&onVerify&&<button type="button" disabled={busy} onClick={recheck} style={{...button,marginTop:8}}>{busy?"Sprawdzam…":"Sprawdź ponownie (bez zapisu)"}</button>}
   {(error||problem)&&<p role="alert" style={{color:"#ff9366",fontSize:12}}>{error||problem}</p>}
   {plan&&<div style={{marginTop:12}}>
    <div style={{fontSize:11,color:"var(--muted)"}}>Skan: {new Date(scan.data).toLocaleString("pl-PL")} · Epoka eventu zweryfikowana · Maks. 30 min od katalogu i skanu.</div>
