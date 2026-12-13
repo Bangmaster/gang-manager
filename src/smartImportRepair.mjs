@@ -48,3 +48,26 @@ export function planImportRepair(session,main,event,request,now=Date.now()){
  const changes=candidates.filter(c=>request.keys.includes(c.key)).flatMap(c=>c.fields.map(pole=>({pole,key:c.key})));
  return {changes,cards:request.keys.length};
 }
+
+export function createImportRepairSessions(){
+ const leases=new Map(),sessions=new Map();
+ function begin(kind){const lease={};leases.set(kind,lease);sessions.delete(kind);return lease;}
+ function current(kind,lease){return leases.get(kind)===lease;}
+ function issue(kind,lease,manifest,report,deadline,revision,now=Date.now()){
+  if(!current(kind,lease)||!Number.isFinite(deadline)||now>deadline||!repairCandidates(kind,manifest,report).length)return null;
+  const token=Object.freeze({deadline});
+  sessions.set(kind,{token,lease,kind,manifest:JSON.parse(JSON.stringify(manifest)),report:JSON.parse(JSON.stringify(report)),deadline,revision});
+  return token;
+ }
+ function peek(kind){return sessions.get(kind);}
+ function observe(kind,session,manifest,report){
+  if(!session||sessions.get(kind)!==session||!same(session.manifest,manifest))return;
+  if(!same(session.report,report))begin(kind);
+ }
+ function take(kind,token){
+  const session=sessions.get(kind);
+  if(!session||session.token!==token||!current(kind,session.lease))return null;
+  const lease=begin(kind);return {...session,lease};
+ }
+ return {begin,current,issue,peek,observe,take};
+}

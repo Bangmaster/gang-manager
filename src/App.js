@@ -1,5 +1,5 @@
 import React, { useState, useEffect, useRef, useMemo, startTransition } from "react";
-import {validateSmartImport,mainImportManifest,assertMainImportManifest} from "./smartImport.mjs";
+import {validateSmartImport,mainImportManifest,assertMainImportManifest,mainImportRevision} from "./smartImport.mjs";
 import {eventImportEpoch} from "./smartImportEvent.mjs";
 import SmartImportEventPanel from "./SmartImportEventPanel";
 import SmartImportGuardReport from "./SmartImportGuardReport";
@@ -4514,7 +4514,7 @@ export function ImportSkanu({dane, daneEvent, onSave=zapiszSmartImport, onVerify
         }))} : null;
       osoby.push({ id: cz.id, nazwa: cz.nazwa, zm, detal, kragZm, doSprawdzenia: o.do_sprawdzenia || [], brakuje: o.brakuje || [] });
     });
-    return { osoby, ostrzezenia, niepotwierdzona: skan.niepotwierdzona_kolejnosc || [], data: skan.data, skan };
+    return { osoby, ostrzezenia, niepotwierdzona: skan.niepotwierdzona_kolejnosc || [], data: skan.data, skan, revision:mainImportRevision(dane) };
   };
 
   const wczytaj = async (e) => {
@@ -4548,7 +4548,8 @@ export function ImportSkanu({dane, daneEvent, onSave=zapiszSmartImport, onVerify
       validateSmartImport(plan.skan,dane);
       const selection={ids:wybrane.map(o=>String(o.id)),confirmedLosses:wybrane.flatMap(o=>usuniecia(o).filter(z=>usunPotw[kluczUsuniecia(z)]).map(z=>z.klucz))};
       const changes=wybrane.flatMap(aktywneZm),runs=wybrane.flatMap(o=>o.kragZm?[o.kragZm]:[]);
-      const manifest=mainImportManifest(plan.skan,selection);
+      if(mainImportRevision(dane)!==plan.revision)throw Error("Przywrócono backup. Wczytaj świeży skan.");
+      const manifest=mainImportManifest(plan.skan,selection,plan.revision);
       assertMainImportManifest(manifest,manifest,changes,runs);
       const omitted=manifest.excluded.length?"\nPOMINIĘCI GRACZE: "+manifest.excluded.map(p=>p.nazwa).join(", "):"";
       const protectedLosses=manifest.skipped.length?"\nNiepotwierdzone utraty pominięte: "+manifest.skipped.length:"";
@@ -4573,8 +4574,9 @@ export function ImportSkanu({dane, daneEvent, onSave=zapiszSmartImport, onVerify
     try{
       const result=await withProtectedOperation(()=>onVerify(guardReview.manifest));
       setGuardResult(result);
+      if(JSON.stringify(result)!==JSON.stringify(guardReview.repairReport))setGuardReview({...guardReview,rechecked:true,repair:null});
       if(result?.status!=="verified")setGuardError("Kontrola nie potwierdziła zgodności danych.");
-    }catch{setGuardError("Ponowny odczyt serwera nie powiódł się.");}
+    }catch{setGuardReview({...guardReview,rechecked:true,repair:null});setGuardError("Ponowny odczyt serwera nie powiódł się.");}
     finally{lock.current=false;setStosuje(false);}
   };
 

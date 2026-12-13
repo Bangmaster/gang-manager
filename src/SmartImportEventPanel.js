@@ -59,10 +59,10 @@ export default function SmartImportEventPanel({main,event,onSave,onVerify,onRepa
   lock.current=true;setBusy(true);setError("");setNotice("");setVerification(null);setReview({...review,rechecked:true});
   try{
    const result=await onVerify(review.manifest);
-   setVerification(result);setReview({...review,rechecked:true});
+   setVerification(result);setReview({...review,rechecked:true,repair:JSON.stringify(result)===JSON.stringify(review.repairReport)?review.repair:null});
    if(result?.status==="verified")setNotice(review.committed?"Stan danych zgodny podczas ponownej kontroli.":"Stan danych zgodny, ale nie potwierdza wykonania transakcji.");
    else setError("Kontrola nie potwierdziła zgodności danych.");
-  }catch{setError("Ponowny odczyt serwera nie powiódł się.");}
+  }catch{setReview({...review,rechecked:true,repair:null});setError("Ponowny odczyt serwera nie powiódł się.");}
   finally{lock.current=false;setBusy(false);}
  };
  const repair=async(token,request)=>{

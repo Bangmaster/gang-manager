@@ -23,12 +23,26 @@ function decks(rows) {
   if (result.some((d,i)=>d.numer!==i+1) || new Set(result.map(d=>d.id)).size!==15) fail("Powtórzona talia.");
   return result;
 }
-const flag = (m,k) => !!m?.[k];
+const flag = (m,k) => record(m)&&own(m,k)&&m[k]===true;
+const validFlags=m=>record(m)&&Object.values(m).every(v=>v===true);
+const currentCircle=p=>own(p,"krag")?p.krag:1;
+export function mainImportRevision(main){
+  if(!record(main))fail("Brak kontekstu kolekcji.");
+  if(!own(main,"eventImportRestoreRevision"))return null;
+  const r=main.eventImportRestoreRevision;
+  if(typeof r!=="string"||! /^[A-Za-z0-9]{20}$/.test(r))fail("Nieprawidłowy znacznik przywracania.");
+  return r;
+}
+function validateCurrentFlags(main){
+  // Missing legacy map is empty; an explicitly invalid map or entry is not.
+  for(const field of ["posiadane","duplikaty"])if(own(main,field)&&!validFlags(main[field]))fail("Nieprawidłowe flagi kolekcji głównej.");
+}
 export function validateSmartImport(scan,current,now=Date.now()) {
   if (!record(scan) || scan.program!=="skaner-kart" || scan.wersja_importu!==1 || scan.zakres!=="zwykla" || scan.kompletny!==true || scan.gotowy_do_importu!==true || !Array.isArray(scan.niepotwierdzona_kolejnosc) || scan.niepotwierdzona_kolejnosc.length) fail("Raport niegotowy lub stary format. Użyj v0892 lub nowszego.");
   const base=scan.katalog_przed;
   if (!record(base)||!record(current)||!record(base.posiadane)||!record(base.duplikaty)||!record(scan.osoby)||!Array.isArray(scan.cel_id)||!scan.cel_id.length||typeof scan.pelny_gang!=="boolean") fail("Brak pełnego stanu sprzed skanu.");
   if (Object.values(base.posiadane).some(v=>v!==true)||Object.values(base.duplikaty).some(v=>v!==true)) fail("Nieprawidłowe flagi katalogu.");
+  validateCurrentFlags(current);mainImportRevision(current);
   const catalogTime=time(base.data), reportTime=time(scan.data);
   if (!Number.isFinite(catalogTime)||!Number.isFinite(reportTime)||!Number.isFinite(now)||catalogTime>reportTime||reportTime>now) fail("Nieprawidłowy czas katalogu lub raportu.");
   const br=roster(base.czlonkowie), cr=roster(current.czlonkowie);
@@ -39,7 +53,7 @@ export function validateSmartImport(scan,current,now=Date.now()) {
   if (new Set(selected).size!==selected.length||!same(selected,actual)||scan.pelny_gang!==(selected.length===br.length)) fail("Niekompletny zestaw graczy.");
   for (const id of selected) {
     const o=scan.osoby[id], b=base.czlonkowie.find(x=>String(x.id)===id), c=current.czlonkowie.find(x=>String(x.id)===id);
-    if (!record(o)||!b||!c||o.nazwa!==b.nazwa||!runOK(b.krag)||!runOK(c.krag||1)||b.krag!==(c.krag||1)||!runOK(o.run)||o.run<b.krag) fail("Niezgodny gracz lub krąg: "+id);
+    if (!record(o)||!b||!c||o.nazwa!==b.nazwa||!runOK(b.krag)||!runOK(currentCircle(c))||b.krag!==currentCircle(c)||!runOK(o.run)||o.run<b.krag) fail("Niezgodny gracz lub krąg: "+id);
     const t=time(o.czas_skanu);
     if (!Number.isFinite(t)||t<catalogTime||t>reportTime||now-t>MAX_AGE||t-catalogTime>MAX_AGE||o.aktualnosc!=="aktualny") fail("Skan przeterminowany lub nieprawidłowy czas: "+o.nazwa);
     if (o.kontrola_licznika!=="zgodny"||!Number.isInteger(o.licznik_kart)||!Array.isArray(o.do_sprawdzenia)||o.do_sprawdzenia.length||!Array.isArray(o.brakuje)||o.brakuje.length||!record(o.talie)||Object.keys(o.talie).length!==bd.length) fail("Niezweryfikowana kolekcja: "+o.nazwa);
@@ -61,7 +75,8 @@ export function validateSmartImport(scan,current,now=Date.now()) {
 // Independent approved plan derived from the validated scanner report and its
 // baseline. Main keeps its existing policy: only same-circle possession loss
 // requires confirmation; skipping that loss keeps both flags unchanged.
-export function mainImportManifest(scan,selection){
+export function mainImportManifest(scan,selection,revision=null){
+  if(revision!==null&&(typeof revision!=="string"||! /^[A-Za-z0-9]{20}$/.test(revision)))fail("Nieprawidłowy znacznik zatwierdzenia.");
   const b=scan.katalog_przed,people=scan.osoby,selected=selection?.ids,consent=selection?.confirmedLosses;
   if(!Array.isArray(selected)||!selected.length||new Set(selected).size!==selected.length||selected.some(id=>typeof id!=="string"||!own(people,id))||!Array.isArray(consent)||new Set(consent).size!==consent.length)fail("GUARD: nieprawidłowy zakres.");
   const members=roster(b.czlonkowie),catalog=decks(b.talie),allKeys=new Set(),eligible=new Set();
@@ -93,7 +108,7 @@ export function mainImportManifest(scan,selection){
   }
   if(consent.some(k=>typeof k!=="string"||!eligible.has(k)))fail("GUARD: nieprawidłowe potwierdzenie utraty.");
   const notScanned=members.filter(([id])=>!own(people,id)).map(([id,nazwa])=>({id,nazwa}));
-  return {members,catalog,ids:ids(selected),confirmedLosses:[...consent].sort(),slots,circles,changes,runs,excluded,notScanned,skipped,total:changes.length+runs.length};
+  return {revision,members,catalog,ids:ids(selected),confirmedLosses:[...consent].sort(),slots,circles,changes,runs,excluded,notScanned,skipped,total:changes.length+runs.length};
 }
 const canonicalChanges=xs=>xs.map(z=>JSON.stringify([z.doc,z.pole,z.klucz,z.wart,z.przed,String(z.kontrola?.osobaId),z.kontrola?.osoba,String(z.kontrola?.taliaId),z.kontrola?.karta,z.kontrola?.mam,z.kontrola?.dup,z.kontrola?.krag])).sort();
 const canonicalRuns=xs=>xs.map(r=>JSON.stringify([String(r.id),r.nazwa,r.przed,r.run,r.karty.map(c=>JSON.stringify([String(c.taliaId),c.karta,c.mam,c.dup,c.status,c.nowyDup])).sort()])).sort();
@@ -105,14 +120,16 @@ export function assertMainImportManifest(expected,submitted,changes,runs){
 export function validateSmartWrites(scan,current,changes,runs,now=Date.now(),approval){
   validateSmartImport(scan,current,now);
   if(!record(approval)||!record(approval.selection))fail("GUARD: brak zatwierdzonego zakresu.");
-  const expected=mainImportManifest(scan,approval.selection);
+  const expected=mainImportManifest(scan,approval.selection,mainImportRevision(current));
   assertMainImportManifest(expected,approval.manifest,changes,runs);
   return true;
 }
 export function compareMainImportReadback(manifest,main){
   const base={checkedSlots:manifest.slots.length,checkedCircles:manifest.circles.length,excluded:manifest.excluded,notScanned:manifest.notScanned,skipped:manifest.skipped,expectedOperations:manifest.total,mismatches:[]};
   try{
-    if(!record(main)||!same(roster(main.czlonkowie),manifest.members)||!same(decks(main.talie),manifest.catalog)||!record(main.posiadane??{})||!record(main.duplikaty??{}))fail("Katalog lub skład zmienił się.");
+    if(!record(main)||mainImportRevision(main)!==manifest.revision||!same(roster(main.czlonkowie),manifest.members)||!same(decks(main.talie),manifest.catalog))fail("Katalog, skład lub przywracanie zmieniły się.");
+    validateCurrentFlags(main);
+    for(const c of manifest.circles)if(!runOK(currentCircle(main.czlonkowie.find(p=>String(p.id)===c.id))))fail("Nieprawidłowy krąg.");
   }catch{return {...base,status:"context_changed",checkedSlots:0,checkedCircles:0};}
   const status=(has,dup)=>dup?(has?"DUPLIKAT":"NIESPÓJNY DUPLIKAT"):has?"POSIADA":"BRAK";
   for(const c of manifest.slots){
@@ -120,7 +137,7 @@ export function compareMainImportReadback(manifest,main){
     if(has!==c.expected||dup!==c.expectedDup)base.mismatches.push({kind:"card",key:c.key,id:c.id,nazwa:c.nazwa,talia:c.talia,karta:c.karta,expected:status(c.expected,c.expectedDup),observed:status(has,dup)});
   }
   for(const c of manifest.circles){
-    const actual=main.czlonkowie.find(p=>String(p.id)===c.id)?.krag||1;
+    const actual=currentCircle(main.czlonkowie.find(p=>String(p.id)===c.id));
     if(actual!==c.expected)base.mismatches.push({kind:"circle",id:c.id,nazwa:c.nazwa,expected:c.expected,observed:actual});
   }
   return {...base,status:base.mismatches.length?"mismatch":"verified"};

@@ -1380,3 +1380,61 @@ test("REPAIR rejects new selected-state change atomically, no repair backup",asy
  await assert.rejects(api.naprawSmartImport("main",r.repair,{keys,confirmedInGame:true}),/zmieniły/);
  assert.deepEqual(await read(mainRef),changed);assert.equal((await backups()).length,1);
 });
+
+test("HARDEN MAIN malformed flags and circles reject atomically, legacy absent circle accepted",async()=>{
+ const f=fixture(),a=mainApproval(f);
+ for(const bad of ["false",false,0,null]){
+  const changed=structuredClone(f.current);changed.posiadane[f.key]=bad;await setDoc(mainRef,changed);
+  await assert.rejects(guardedMainImport(f,a),/flagi/);assert.deepEqual(await read(mainRef),changed);assert.equal((await backups()).length,0);
+ }
+ const changed=structuredClone(f.current);changed.czlonkowie[0].krag=0;await setDoc(mainRef,changed);
+ await assert.rejects(guardedMainImport(f,a),/krąg/);assert.equal((await backups()).length,0);
+ delete changed.czlonkowie[0].krag;await setDoc(mainRef,changed);
+ assert.equal((await guardedMainImport(f,a)).verification.status,"verified");
+ const data=await read(mainRef);data.duplikaty[f.key]="false";await setDoc(mainRef,data);
+ assert.equal((await api.sprawdzSmartImport(a.manifest)).status,"context_changed");assert.equal((await backups()).length,1);
+});
+test("HARDEN MAIN restore revision rejects old approval and invalidates identical readback",async()=>{
+ const f=fixture(),a=mainApproval(f),revision="abcdefghijklmnopqrst";await setDoc(mainRef,{...f.current,eventImportRestoreRevision:revision});
+ await assert.rejects(guardedMainImport(f,a),/GUARD/);assert.equal((await backups()).length,0);
+ const b={selection:a.selection,manifest:mainImportManifest(f.scan,a.selection,revision)};
+ assert.equal((await guardedMainImport(f,b)).verification.status,"verified");
+ const m=await read(mainRef);m.eventImportRestoreRevision="ABCDEFGHIJKLMNOPQRST";await setDoc(mainRef,m);
+ assert.equal((await api.sprawdzSmartImport(b.manifest)).status,"context_changed");assert.equal((await backups()).length,1);
+});
+test("HARDEN conflicting server recheck cannot revive old repair receipt after values return",async()=>{
+ const f=mainGuardFixture(),a=mainApproval(f,{ids:["1"],confirmedLosses:[]});await setDoc(mainRef,f.current);
+ const keys=["1_t0_Karta 1","1_t0_Karta 2"],r=await withMissingGains("main",keys,()=>guardedMainImport(f,a));assert.ok(r.repair);
+ const observed=await read(mainRef),changed=structuredClone(observed);changed.posiadane["1_t1_Karta 8"]=true;await setDoc(mainRef,changed);
+ assert.equal((await api.sprawdzSmartImport(a.manifest)).status,"mismatch");await setDoc(mainRef,observed);
+ assert.deepEqual(await api.sprawdzSmartImport(a.manifest),r.verification);
+ await assert.rejects(api.naprawSmartImport("main",r.repair,{keys,confirmedInGame:true}),/aktualnego/);
+ assert.deepEqual(await read(mainRef),observed);assert.equal((await backups()).length,1);
+});
+test("HARDEN late older import cannot replace latest repair receipt",async()=>{
+ const f=mainGuardFixture(),a=mainApproval(f,{ids:["1"],confirmedLosses:[]});await setDoc(mainRef,f.current);
+ const key="1_t0_Karta 1";let release,entered,attempt=0;
+ const enteredPromise=new Promise(r=>{entered=r;}),gate=new Promise(r=>{release=r;});
+ globalThis.__familyImportTestAfterCommit=async(kind)=>{
+  assert.equal(kind,"main");const n=++attempt;
+  if(n===1){entered();await gate;return;}
+  const data=await read(mainRef);delete data.posiadane[key];await setDoc(mainRef,data);
+ };
+ let older;
+ try{
+  older=guardedMainImport(f,a);await enteredPromise;
+  // Simulate fresh valid baseline for second import, using original synthetic data.
+  await setDoc(mainRef,f.current);
+  const newer=await guardedMainImport(f,a);assert.ok(newer.repair);
+  release();const late=await older;assert.equal(late.verification.status,"mismatch");assert.equal(late.repair,undefined);
+  const fixed=await api.naprawSmartImport("main",newer.repair,{keys:[key],confirmedInGame:true});
+  assert.equal(fixed.verification.status,"verified");assert.equal((await backups()).length,3);
+ }finally{release();if(older)await older.catch(()=>{});delete globalThis.__familyImportTestAfterCommit;}
+});
+test("HARDEN EVENT consistent read-only verification does not write or create backup",async()=>{
+ const f=await seedEventImport(),selection={ids:["1"],confirmedLosses:[]},manifest=eventImportManifest(f.scan,selection);
+ const r=await guardedEventImport(f.scan,selection);assert.equal(r.verification.status,"verified");
+ const beforeMain=await read(mainRef),beforeEvent=await read(eventRef);
+ assert.equal((await api.sprawdzSmartImportEvent(manifest)).status,"verified");
+ assert.deepEqual(await read(mainRef),beforeMain);assert.deepEqual(await read(eventRef),beforeEvent);assert.equal((await backups()).length,1);
+});

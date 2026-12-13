@@ -1,6 +1,6 @@
 import { initializeApp } from "firebase/app";
 import {validateSmartWrites,verifyMainImportServer} from "./smartImport.mjs";
-import {repairDeadline,repairContext,repairCandidates,planImportRepair} from "./smartImportRepair.mjs";
+import {repairDeadline,repairContext,createImportRepairSessions,planImportRepair} from "./smartImportRepair.mjs";
 import {planEventImport,selectEventImport,eventImportManifest,assertEventImportManifest,verifyEventImportServer} from "./smartImportEvent.mjs";
 import {applyAttendancePatches} from "./walkiAttendance.mjs";
 import {validCircle,rewardFields} from "./circleRewards.mjs";
@@ -1124,15 +1124,20 @@ export async function zapiszSmartImport(skan, zmiany, kregi = [], approval) {
   if (!skan||!approval?.manifest||!approval?.selection||!Array.isArray(zmiany)||!Array.isArray(kregi)||(!zmiany.length&&!kregi.length)) {
     const error=new Error("SMART IMPORT GUARD: brak raportu, zatwierdzonego zakresu lub zmian.");error.importOutcome="rejected";throw error;
   }
-  invalidateImportRepair("main");
+  // Capture immutable inputs before any asynchronous transaction work.
+  skan=structuredClone(skan);zmiany=structuredClone(zmiany);kregi=structuredClone(kregi);approval=structuredClone(approval);
+  const lease=importRepairSessions.begin("main");
   const receipt=await zapiszKartyHurtem(zmiany,kregi,skan,approval);
   const verification=await sprawdzSmartImport(approval.manifest);
-  const repair=issueImportRepair("main",approval.manifest,verification,repairDeadline("main",skan),receipt.revision);
+  const repair=importRepairSessions.issue("main",lease,approval.manifest,verification,repairDeadline("main",skan),receipt.revision);
   return {total:zmiany.length+kregi.length,skipped:approval.manifest.skipped.length,verification,...(repair?{repair}:{})};
 }
 
-export function sprawdzSmartImport(manifest){
-  return verifyMainImportServer(manifest,()=>getDocFromServer(GANG_DOC));
+export async function sprawdzSmartImport(manifest){
+  const session=importRepairSessions.peek("main"),approved=structuredClone(manifest);
+  const verification=await verifyMainImportServer(approved,()=>getDocFromServer(GANG_DOC));
+  importRepairSessions.observe("main",session,approved,verification);
+  return verification;
 }
 
 export async function zapiszKartyHurtem(zmiany, kregi = [], skan = null, approval = null) {
@@ -1218,7 +1223,8 @@ export async function zapiszKartyHurtem(zmiany, kregi = [], skan = null, approva
 // SMART IMPORT EVENT: independent transaction. No arbitrary client write plan.
 // Never changes ordinary card maps, ordinary circles, rewards or round state.
 export async function zapiszSmartImportEvent(skan, selection, approvedManifest) {
-  invalidateImportRepair("event");
+  skan=structuredClone(skan);selection=structuredClone(selection);approvedManifest=structuredClone(approvedManifest);
+  const lease=importRepairSessions.begin("event");
   const backupRef=doc(collection(db,BACKUP_COL));
   const eventRef=doc(db,BACKUP_COL,backupRef.id+"_event");
   const timestamp=Date.now();
@@ -1259,30 +1265,30 @@ export async function zapiszSmartImportEvent(skan, selection, approvedManifest) 
   if(!result.total)return {...result,verification:null};
   const {manifest,revision,...counts}=result;
   const verification=await sprawdzSmartImportEvent(manifest);
-  const repair=issueImportRepair("event",manifest,verification,repairDeadline("event",skan),revision);
+  const repair=importRepairSessions.issue("event",lease,manifest,verification,repairDeadline("event",skan),revision);
   return {...counts,verification,...(repair?{repair}:{})};
 }
 
 // Read-only, including explicit rechecks. Never calls the importer again.
-export function sprawdzSmartImportEvent(manifest){
-  return verifyEventImportServer(manifest,()=>Promise.all([getDocFromServer(GANG_DOC),getDocFromServer(EVENT_DOC)]));
+export async function sprawdzSmartImportEvent(manifest){
+  const session=importRepairSessions.peek("event"),approved=structuredClone(manifest);
+  // One read-only transaction: both documents are checked together at commit.
+  // Never queues a write and never retries this observation automatically.
+  const verification=await verifyEventImportServer(approved,()=>runTransaction(db,async tx=>{
+    const main=await tx.get(GANG_DOC),event=await tx.get(EVENT_DOC);return [main,event];
+  },{maxAttempts:1}));
+  importRepairSessions.observe("event",session,approved,verification);
+  return verification;
 }
 
 // Volatile, one outstanding receipt per collection; never persisted or shared.
 // An acknowledged import and its first server observation are prerequisites.
-const importRepairSessions=new Map();
-function invalidateImportRepair(kind){importRepairSessions.delete(kind);}
-function issueImportRepair(kind,manifest,report,deadline,revision){
- if(Date.now()>deadline||!repairCandidates(kind,manifest,report).length)return null;
- const token={deadline};
- importRepairSessions.set(kind,{token,kind,manifest:JSON.parse(JSON.stringify(manifest)),report:JSON.parse(JSON.stringify(report)),deadline,revision});
- return token;
-}
+const importRepairSessions=createImportRepairSessions();
 export async function naprawSmartImport(kind,token,request){
- const session=importRepairSessions.get(kind);
- if(!session||session.token!==token)throw Error("Brak aktualnego potwierdzonego importu. Wykonaj nowy skan.");
- // Consume on explicit attempt. No automatic replay, even on uncertain outcome.
- invalidateImportRepair(kind);
+ const session=importRepairSessions.take(kind,token);
+ if(!session)throw Error("Brak aktualnego potwierdzonego importu. Wykonaj nowy skan.");
+ request=structuredClone(request);
+ // Consumed before the first await: no automatic replay.
  const backupRef=doc(collection(db,BACKUP_COL)),eventRef=doc(db,BACKUP_COL,backupRef.id+"_event"),timestamp=Date.now();
  let queued=false;
  let result;
@@ -1291,6 +1297,7 @@ export async function naprawSmartImport(kind,token,request){
    const main=await tx.get(GANG_DOC),event=await tx.get(EVENT_DOC);
    if(!main.exists()||czyDomyslneDane(main.data())||(kind==="event"&&!event.exists()))throw Error("Brak wiarygodnych danych.");
    const m=main.data(),e=event.exists()?event.data():null;
+   if(!importRepairSessions.current(kind,session.lease))throw Error("Nowsza sesja importu. Naprawa anulowana.");
    const plan=planImportRepair(session,m,e,request);
    const fields={},source=kind==="event"?e:m;
    for(const z of plan.changes){
@@ -1308,7 +1315,7 @@ export async function naprawSmartImport(kind,token,request){
  // Only allow a second explicit partial repair if the remaining report equals
  // the original report minus the deliberately repaired cards.
  const remaining=session.report.mismatches.filter(d=>!request.keys.includes(d.key));
- const repair=verification.status==="mismatch"&&JSON.stringify(verification.mismatches)===JSON.stringify(remaining)?issueImportRepair(kind,session.manifest,verification,session.deadline,session.revision):null;
+ const repair=verification.status==="mismatch"&&JSON.stringify(verification.mismatches)===JSON.stringify(remaining)?importRepairSessions.issue(kind,session.lease,session.manifest,verification,session.deadline,session.revision):null;
  return {...result,verification,repair};
 }
 

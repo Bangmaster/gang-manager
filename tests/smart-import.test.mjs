@@ -80,3 +80,34 @@ test("MAIN GUARD readback never verifies cache, pending, offline, changed roster
  const renamed=structuredClone(m);renamed.czlonkowie[0].nazwa="Other";assert.equal(compareMainImportReadback(a.manifest,renamed).status,"context_changed");
  const deck=structuredClone(m);deck.talie[0].nazwa="Other";assert.equal(compareMainImportReadback(a.manifest,deck).status,"context_changed");
 });
+
+test("HARDEN MAIN rejects malformed map entries before import and after readback",()=>{
+ for(const bad of ["false",false,0,1,null,{},[]]){
+  const f=fixture(),a=approval(f),m=applied(f,a);f.current.posiadane[f.key]=bad;m.posiadane[f.key]=bad;
+  assert.throws(()=>validateSmartImport(f.scan,f.current,f.now),/flagi/);
+  assert.equal(compareMainImportReadback(a.manifest,m).status,"context_changed");
+ }
+ for(const bad of [null,[],false,"empty"]){
+  const f=fixture(),a=approval(f),m=applied(f,a);f.current.duplikaty=bad;m.duplikaty=bad;
+  assert.throws(()=>validateSmartImport(f.scan,f.current,f.now),/flagi/);assert.equal(compareMainImportReadback(a.manifest,m).status,"context_changed");
+ }
+});
+test("HARDEN MAIN absent legacy circle is K1; malformed explicit circle never verified",()=>{
+ const f=fixture(),a=approval(f),m=applied(f,a);
+ delete f.current.czlonkowie[0].krag;delete m.czlonkowie[0].krag;
+ assert.equal(validateSmartImport(f.scan,f.current,f.now),true);assert.equal(compareMainImportReadback(a.manifest,m).status,"verified");
+ for(const bad of [0,null,false,"1",-1,1001]){
+  f.current.czlonkowie[0].krag=bad;m.czlonkowie[0].krag=bad;
+  assert.throws(()=>validateSmartImport(f.scan,f.current,f.now),/krąg/);
+  assert.equal(compareMainImportReadback(a.manifest,m).status,"context_changed");
+ }
+});
+test("HARDEN MAIN binds approval and readback to restore revision, legacy scan unchanged",()=>{
+ const f=fixture(),a=approval(f),m=applied(f,a),revision="abcdefghijklmnopqrst";
+ f.current.eventImportRestoreRevision=revision;m.eventImportRestoreRevision=revision;
+ assert.throws(()=>verify(f,a),/GUARD/);
+ assert.equal(compareMainImportReadback(a.manifest,m).status,"context_changed");
+ const b={selection:a.selection,manifest:mainImportManifest(f.scan,a.selection,revision)};
+ assert.equal(verify(f,b),true);assert.equal(compareMainImportReadback(b.manifest,m).status,"verified");
+ m.eventImportRestoreRevision="ABCDEFGHIJKLMNOPQRST";assert.equal(compareMainImportReadback(b.manifest,m).status,"context_changed");
+});
