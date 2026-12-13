@@ -4,6 +4,7 @@ import {readFile,mkdir} from 'node:fs/promises';
 import {pathToFileURL} from 'node:url';
 import {resolve} from 'node:path';
 import {chromium} from 'playwright';
+import {assertReplacementLayout} from './replacement-layout-check.mjs';
 test('unified standalone V4.1: actual workers, both summary types and EVENT active UI on four widths',async()=>{
  const file=resolve('build-v4-unified-acceptance/FAMILY-V4-1-UNIFIED.html'),url=pathToFileURL(file).href,html=await readFile(file,'utf8');
  assert.match(html,/connect-src 'none'/);assert.doesNotMatch(html,/firebaseio\.com|firestore\.googleapis\.com|firebaseapp\.com/);
@@ -39,7 +40,7 @@ test('unified standalone V4.1: actual workers, both summary types and EVENT acti
   assert.equal(await pending.first().getByRole('button',{name:'Podmień',exact:true}).evaluate(e=>e.style.padding),'2px 8px');
   assert.equal(await pending.first().getByRole('button',{name:'Usuń',exact:true}).evaluate(e=>e.style.padding),'2px 6px');
   assert.equal(await pending.first().getByRole('button',{name:/Potwierdź za/}).textContent(),'⏳');
-  let replaced=false;for(let i=0;i<await pending.count()&&!replaced;i++){const row=pending.nth(i);await row.getByRole('button',{name:'Podmień',exact:true}).click();const options=page.getByTestId('ev4-alternatives').getByRole('button',{name:'✓ Wybierz',exact:true});if(await options.count()){await options.first().click();await page.waitForFunction(()=>document.querySelector('[data-testid="ev4-fixture-writes"]').textContent==='3');replaced=true;}else await row.getByRole('button',{name:'Podmień',exact:true}).click();}
+  let replaced=false;for(let i=0;i<await pending.count()&&!replaced;i++){const row=pending.nth(i);await row.getByRole('button',{name:'Podmień',exact:true}).click();const options=page.getByTestId('ev4-alternatives').getByRole('button',{name:'✓ Wybierz',exact:true});if(await options.count()){await assertReplacementLayout(page.getByTestId('ev4-alternatives'),width);await options.first().scrollIntoViewIfNeeded();await page.screenshot({path:'test-results/v4-unified-replacement-'+width+'.png',fullPage:true});await options.first().click();await page.waitForFunction(()=>document.querySelector('[data-testid="ev4-fixture-writes"]').textContent==='3');replaced=true;}else await row.getByRole('button',{name:'Podmień',exact:true}).click();}
   assert.equal(replaced,true);const count=await pending.count();await pending.first().getByRole('button',{name:'Usuń',exact:true}).click();await page.waitForFunction(()=>document.querySelector('[data-testid="ev4-fixture-writes"]').textContent==='4');assert.equal(await pending.count(),count-1);
   assert.equal(await page.getByTestId('ev4-fixture-owned').textContent(),'1');
   assert.ok(await page.evaluate(()=>document.documentElement.scrollWidth<=innerWidth+1),width+' active overflow');
