@@ -1102,7 +1102,7 @@ test("COMBINED actual publication and import race allow exactly one write",async
  assert.equal(result.filter(v=>v.status==="fulfilled").length,1);assert.equal(result.filter(v=>v.status==="rejected").length,1);
  const m=await read(mainRef),e=await read(eventRef),copies=await backups();
  if(result[0].status==="fulfilled"){assert.equal(result[0].value,true);assert.equal(m.aktywnaWymiana.eventV4Schema,1);assert.deepEqual(e,x.eventData);assert.equal(copies.length,1);assert.equal(copies[0].data().powod,"przed_publikacja_event_v4");}
- else{assert.deepEqual(result[1].value,{total:1,skipped:0});assert.deepEqual(m,x.mainData);assert.deepEqual(e,{...x.eventData,posiadaneEvent:{...x.eventData.posiadaneEvent,[f.key]:true}});assert.equal(copies.length,1);assert.deepEqual(copies[0].data().main,x.mainData);}
+ else{assert.deepEqual(counts(result[1].value),{total:1,skipped:0});assert.equal(result[1].value.verification.status,"verified");assert.deepEqual(m,x.mainData);assert.deepEqual(e,{...x.eventData,posiadaneEvent:{...x.eventData.posiadaneEvent,[f.key]:true}});assert.equal(copies.length,1);assert.deepEqual(copies[0].data().main,x.mainData);}
 });
 test("COMBINED published plan blocks import, confirmation and close invalidate stale report",async()=>{
  const x=await eventPublicationSeed(),r=await x.build(),f=combinedEventScan(x.mainData,x.eventData,r.rows[0]);
