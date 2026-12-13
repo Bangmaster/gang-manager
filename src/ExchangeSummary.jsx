@@ -20,7 +20,7 @@ export default function ExchangeSummary({report,label='V4'}){
     {p.groups.map(g=><div key={g.id} className={'unified-deck'+(g.complete?' unified-complete':'')}><b>{g.name}</b> · {g.before}/{g.total} → {g.after}/{g.total}
      {g.complete&&<strong> 🏆 KOMPLET</strong>}{g.cards.map(c=><div key={c.card}>{c.card} <small>← {c.donor}</small></div>)}
     </div>)}
-    {p.crossed.map(t=><p key={t.n}>🎯 Próg {t.n}: +{fmt(t.ammo)} AMMO</p>)}
+    {p.crossed.map(t=><p key={t.n}>🎯 Próg {t.n} kart{t.ammo===null?' (model V1)':' · +'+fmt(t.ammo)+' AMMO'}</p>)}
    </article>)}
   </section>
  </div>;

@@ -4,7 +4,7 @@ import EventV4Preview from './EventV4Preview';
 import {prepareLiveEventData,polishCount} from './eventV4LiveData.mjs';
 import './eventV4Preview.css';
 
-export function Controls({prepared,source='live',workerFactory,historySource,approvals:externalApprovals,onApprovals,membership,publication}){
+export function Controls({prepared,source='live',workerFactory,baselineWorkerFactory,historySource,approvals:externalApprovals,onApprovals,membership,publication}){
  const {data,ignored,active}=prepared;
  const [localApprovals,setLocalApprovals]=useState([]),[manualStart,setManualStart]=useState('');
  const [membershipBusy,setMembershipBusy]=useState(false);
@@ -41,7 +41,7 @@ export function Controls({prepared,source='live',workerFactory,historySource,app
     <button onClick={()=>{setReceivers([]);setDonors([]);setDecks([]);setLimits({});}}>Wyczyść filtry</button>
    </details>
   </section>
-  {membershipBusy?<section className="ev4-preview"><p role="status">Generowanie wstrzymane do zakończenia zapisu członkostwa.</p></section>:<EventV4Preview data={input} live source={source} workerFactory={workerFactory} publication={source==='live'&&!active&&engagementSource?publication:undefined}/>}
+  {membershipBusy?<section className="ev4-preview"><p role="status">Generowanie wstrzymane do zakończenia zapisu członkostwa.</p></section>:<EventV4Preview data={input} live source={source} workerFactory={workerFactory} baselineWorkerFactory={baselineWorkerFactory} publication={source==='live'&&!active&&engagementSource?publication:undefined}/>}
  </div>;
 }
 export default function EventV4Live({gangData,eventData,gangReady,eventReady,historySource,approvals,onApprovals,membership,onPublish}){

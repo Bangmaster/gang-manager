@@ -145,3 +145,20 @@ jobs:
           path: build-event-v4-smart-import-acceptance/FAMILY-EVENT-V4-SMART-IMPORT-ACCEPTANCE.html
           retention-days: 7
           if-no-files-found: error
+
+      - name: Build unified standalone acceptance
+        if: success() && github.ref_name == 'feature/v4-1-unified-edition'
+        run: node scripts/build-v4-unified-acceptance.cjs
+      - name: Test unified standalone acceptance
+        if: success() && github.ref_name == 'feature/v4-1-unified-edition'
+        run: node --test tests/v4-unified-acceptance-browser.test.mjs
+      - name: Save unified acceptance HTML and screenshots
+        if: success() && github.ref_name == 'feature/v4-1-unified-edition'
+        uses: actions/upload-artifact@v4
+        with:
+          name: family-v4-unified-acceptance
+          path: |
+            build-v4-unified-acceptance/FAMILY-V4-1-UNIFIED.html
+            test-results/v4-unified-*.png
+          retention-days: 7
+          if-no-files-found: error

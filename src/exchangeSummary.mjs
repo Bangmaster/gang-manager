@@ -30,7 +30,7 @@ function report(members,decks,owned,rows,{event=false,score,analysis}={}){
   });
   const circle=before<total&&before+cards.length===total;
   if(event&&circle!==score.circleRecipients.includes(id(p.id)))throw Error('Niespójne domknięcie kręgu.');
-  return [{id:id(p.id),name:p.nazwa,run,before,after:before+cards.length,total,circle,exception:event&&circle&&cards.length===4,cards,groups,crossed:old?.crossed||[]}];
+  return [{id:id(p.id),name:p.nazwa,run,before,after:before+cards.length,total,circle,exception:event&&circle&&cards.length===4,cards,groups,crossed:event?[5,15,25,35,45,55,63].filter(n=>before<n&&n<=before+cards.length).map(n=>({n,ammo:null})):old?.crossed||[]}];
  });
  const closures=players.flatMap(p=>p.groups.filter(g=>g.complete).map(g=>({...g,player:p.name,run:p.run})));
  return {event,players,closures,circles:players.filter(p=>p.circle).length,sends:rows.length,receivers:players.length,maxReceived:Math.max(0,...players.map(p=>p.cards.length)),knownAmmo:!event?closures.reduce((n,g)=>n+(g.ammo??0),0)+players.reduce((n,p)=>n+p.crossed.reduce((s,t)=>s+t.ammo,0),0):null,unknownAmmo:!event&&closures.some(g=>g.ammo===null)};

@@ -9,7 +9,7 @@ import EventV1Comparison from './EventV1Comparison';
 import {eventReport} from './exchangeSummary.mjs';
 import {polishCount} from './eventV4LiveData.mjs';
 const makeWorker=()=>new Worker(new URL('./eventV4Preview.worker.js',import.meta.url),{type:'module'});
-function Result({data,prepared,live=false,workerFactory=makeWorker,publication}){
+function Result({data,prepared,live=false,workerFactory=makeWorker,baselineWorkerFactory,publication}){
  const names=new Map(data.members.map(p=>[String(p.id),p.nazwa])),decks=new Map(data.eventData.talieEvent.map(t=>[String(t.id),t.nazwa]));
  const [status,setStatus]=useState('idle'),[result,setResult]=useState(null),[error,setError]=useState('');
  const job=useRef(null),publishing=useRef(false);
@@ -63,7 +63,7 @@ function Result({data,prepared,live=false,workerFactory=makeWorker,publication})
    {result.search.strategyGuard&&<p className="ev4-gold">Ochrona priorytetów: porównano wariant neutralny i z zaangażowaniem.{result.search.strategyGuard.selected==='neutral-baseline'?' Zachowano lepszy wariant neutralny.':''}</p>}
    <h3>Priorytety nagród</h3><div className="ev4-tiers">{s.closedByPriority.map(t=><div key={t.priority}><span>{t.priority.toLocaleString('pl-PL')}</span><strong>{polishCount(t.count,'talia','talie','talii')}</strong></div>)}</div>
    {summaryError?<p role="alert">Podsumowanie niedostępne: {summaryError}</p>:<ExchangeSummary report={summary}/>}
-   {summary&&workerFactory===makeWorker&&<EventV1Comparison key={JSON.stringify(result.rows)} data={data} input={prepared.input} current={summary}/>}
+   {summary&&(workerFactory===makeWorker||baselineWorkerFactory)&&<EventV1Comparison key={JSON.stringify(result.rows)} data={data} input={prepared.input} current={summary} workerFactory={baselineWorkerFactory}/>}
    {publication&&<div className="ev4-publish">
     <button disabled={!request||busy||expired||published} onClick={publish}>{busy?'Publikowanie…':'Opublikuj EVENT V4'}</button>
     {expired&&<p role="alert">Podgląd wygasł. Wygeneruj go ponownie.</p>}
@@ -75,14 +75,14 @@ function Result({data,prepared,live=false,workerFactory=makeWorker,publication})
   </div>}
  </>;
 }
-export default function EventV4Preview({data,live=false,source='live',workerFactory,publication}){
+export default function EventV4Preview({data,live=false,source='live',workerFactory,baselineWorkerFactory,publication}){
  const [lastRound,setLastRound]=useState(false);
  let prepared,error;
  try{prepared=prepareEventPreview({...data,lastRound});}catch(e){error=e.message;}
  return <section className="ev4-preview"><h2>🃏 FAMILY EVENT V4</h2><p className="ev4-gold">PRIORITY ENGINE • {live?(source==='backup'?'OFFLINE BACKUP':'LIVE PREVIEW'):'LAB'}</p><p>{live?(source==='backup'?'Podgląd lokalnego backupu — nie jest bieżącym stanem Firebase.':(publication?'Podgląd rzeczywistych danych — publikacja po osobnym zatwierdzeniu.':'Podgląd rzeczywistych danych — bez publikacji i zapisu.')):'Symulacja. Brak publikacji i zapisu do Firebase.'} Priorytety nie oznaczają AMMO.</p>
  <p>Limit: 3 karty na odbiorcę, 4 wyłącznie przy domknięciu całego kręgu czterema kartami.</p>
  <label className="ev4-switch"><input type="checkbox" checked={lastRound} onChange={e=>setLastRound(e.target.checked)}/> Ostatnia wymiana eventu</label><p>{lastRound?'FINAŁ — bez premii za przygotowanie talii.':'STANDARD — uwzględnia przygotowanie następnych talii.'}</p>
- {error?<p role="alert">{error}</p>:<Result key={JSON.stringify([prepared.input,data.members.map(p=>[p.id,p.nazwa]),data.sourceRevision??null,prepared.signal.approvedIds,prepared.signal.acceptedIdentityRows,prepared.signal.identityIssues,prepared.signal.identityEvidenceRevision,publication?.revision??null])} data={data} prepared={prepared} live={live} workerFactory={workerFactory} publication={publication}/>}
+ {error?<p role="alert">{error}</p>:<Result key={JSON.stringify([prepared.input,data.members.map(p=>[p.id,p.nazwa]),data.sourceRevision??null,prepared.signal.approvedIds,prepared.signal.acceptedIdentityRows,prepared.signal.identityIssues,prepared.signal.identityEvidenceRevision,publication?.revision??null])} data={data} prepared={prepared} live={live} workerFactory={workerFactory} baselineWorkerFactory={baselineWorkerFactory} publication={publication}/>}
  </section>;
 }
 export function EventV4Demo(){

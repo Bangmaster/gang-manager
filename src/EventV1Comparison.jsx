@@ -26,6 +26,7 @@ export default function EventV1Comparison({data,input,current,workerFactory=defa
  };
  const b=state.report;
  const cmp=b?compareEventScores(current.score.vector,b.score.vector):0;
+ const difference=b?(current.circles!==b.circles?'Różnica kręgów: '+(current.circles-b.circles)+'.':current.score.closedByPriority.find(t=>t.count!==(b.score.closedByPriority.find(x=>x.priority===t.priority)?.count??0))):null;
  return <section className="unified-receivers"><h3>⚔️ V1 vs EVENT V4</h3>
   <p>Ta sama migawka kolekcji, filtry i górne limity. V1 priorytetowy bez sprawiedliwości; nie ma trybu FINAŁ ani indeksu zaangażowania. Przy wyłączonych taliach V1 liczy własne cele na ich podzbiorze; wyniki oceniamy na pełnej kolekcji.</p>
   <button disabled={state.status==='running'} onClick={start}>Porównaj z V1</button>{state.status==='running'&&<button onClick={()=>{stop();setState({status:'idle'});}}>Anuluj V1</button>}
@@ -35,7 +36,7 @@ export default function EventV1Comparison({data,input,current,workerFactory=defa
    {['circles','sends','receivers','maxReceived'].map((k,i)=><tr key={k}><th scope="row">{['Kręgi','Wysyłki','Odbiorcy','Maks. kart'][i]}</th><td>{b[k]}</td><td>{current[k]}</td></tr>)}
    <tr><th scope="row">Talie</th><td>{b.closures.length}</td><td>{current.closures.length}</td></tr>
    {current.score.closedByPriority.map(t=><tr key={t.priority}><th scope="row">Priorytet {t.priority.toLocaleString('pl-PL')}</th><td>{b.score.closedByPriority.find(x=>x.priority===t.priority)?.count??0}</td><td>{t.count}</td></tr>)}
-  </tbody></table><p>{cmp>0?'V4 wyżej według strategii EVENT V4.':cmp<0?'V1 wyżej według strategii EVENT V4 — sprawdź różnice.':'Remis według strategii EVENT V4.'} To porównanie, nie dowód optimum.</p>
+  </tbody></table><p>{cmp>0?'V4 wyżej według strategii EVENT V4.':cmp<0?'V1 wyżej według strategii EVENT V4 — sprawdź różnice.':'Remis według strategii EVENT V4.'} To porównanie, nie dowód optimum.</p>{difference&&<p>{typeof difference==='string'?difference:'Pierwszy różniący się poziom priorytetu: '+difference.priority.toLocaleString('pl-PL')+'.'}</p>}
    <details><summary>Rozpiska i korzyści V1</summary><ExchangeSummary report={b} label="V1"/></details></>}
  </section>;
 }

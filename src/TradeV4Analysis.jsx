@@ -9,7 +9,7 @@ function Summary({base,other,label,incompleteRewards}){
  const v=verdict(base,other);
  return <div className="fgm-v4-summary"><h3 className={v.tone==='up'?'fgm-v4-up':v.tone==='down'?'fgm-v4-down':''}>{v.title} · {label}</h3><p>{v.explanation}</p>{v.plus.length>0&&<p className="fgm-v4-up">V4 zyskuje: {v.plus.map(x=>x.label+' +'+fmt(x.delta)).join(' • ')}</p>}{v.minus.length>0&&<p className="fgm-v4-down">V4 traci: {v.minus.map(x=>x.label+' '+fmt(x.delta)).join(' • ')}</p>}<p>Prognoza po wykonaniu wszystkich wysyłek; nie gwarancja nagród ani wyniku sezonu.</p></div>;
 }
-export default function TradeV4Analysis({input,result,hidden,incompleteRewards}){
+export default function TradeV4Analysis({input,result,hidden,incompleteRewards,WorkerClass}){
  const [targets,setTargets]=useState(()=>autoTargets(input)),[targeted,setTargeted]=useState(null),[status,setStatus]=useState(''),[onlyChanges,setOnlyChanges]=useState(false);
  const job=useRef(null);
  const cancel=useCallback(()=>{const active=job.current;job.current=null;active?.cancel();},[]);
@@ -18,7 +18,7 @@ export default function TradeV4Analysis({input,result,hidden,incompleteRewards})
  if(data.error)return <p className="fgm-v4-warning">Analiza szczegółowa niedostępna: {data.error}. Skorzystaj z podstawowego porównania.</p>;
  const {a,b}=data, t=targeted?.analysis;
  const mismatch=['ammo','circles','priority_circles','prepared','diamonds','decks','threshold80','threshold60','sends','receivers','unused_donors'].some(k=>a.metrics[k]!==result.v1[k]||b.metrics[k]!==result.v4[k]);
- const start=()=>{if(job.current)return;setTargeted(null);setStatus('Obliczam V1 celowany…');const j=startTargeted(input,targets);job.current=j;j.promise.then(out=>{if(job.current!==j)return;job.current=null;if(out.status!=='done'){setStatus(out.error||out.status);return;}try{setTargeted({analysis:analyze(input,out.rows),targets:{...targets}});setStatus('V1 celowany — obliczenia zakończone');}catch(e){setStatus(e.message);}});};
+ const start=()=>{if(job.current)return;setTargeted(null);setStatus('Obliczam V1 celowany…');const j=startTargeted(input,targets,{WorkerClass});job.current=j;j.promise.then(out=>{if(job.current!==j)return;job.current=null;if(out.status!=='done'){setStatus(out.error||out.status);return;}try{setTargeted({analysis:analyze(input,out.rows),targets:{...targets}});setStatus('V1 celowany — obliczenia zakończone');}catch(e){setStatus(e.message);}});};
  const edit=(id,n)=>{cancel();setTargeted(null);setStatus('');setTargets(old=>{const next={...old};if(n)next[id]=n;else delete next[id];return next;});};
  const near=a.players.filter(p=>p.before>=1&&p.before<=4);
  const pairs=a.players.map((p,i)=>[p,b.players[i],t?.players[i]]);
