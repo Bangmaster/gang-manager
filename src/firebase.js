@@ -1,5 +1,6 @@
 import { initializeApp } from "firebase/app";
 import {validateSmartWrites,verifyMainImportServer} from "./smartImport.mjs";
+import {repairDeadline,repairContext,repairCandidates,planImportRepair} from "./smartImportRepair.mjs";
 import {planEventImport,selectEventImport,eventImportManifest,assertEventImportManifest,verifyEventImportServer} from "./smartImportEvent.mjs";
 import {applyAttendancePatches} from "./walkiAttendance.mjs";
 import {validCircle,rewardFields} from "./circleRewards.mjs";
@@ -1123,9 +1124,11 @@ export async function zapiszSmartImport(skan, zmiany, kregi = [], approval) {
   if (!skan||!approval?.manifest||!approval?.selection||!Array.isArray(zmiany)||!Array.isArray(kregi)||(!zmiany.length&&!kregi.length)) {
     const error=new Error("SMART IMPORT GUARD: brak raportu, zatwierdzonego zakresu lub zmian.");error.importOutcome="rejected";throw error;
   }
-  await zapiszKartyHurtem(zmiany,kregi,skan,approval);
+  invalidateImportRepair("main");
+  const receipt=await zapiszKartyHurtem(zmiany,kregi,skan,approval);
   const verification=await sprawdzSmartImport(approval.manifest);
-  return {total:zmiany.length+kregi.length,skipped:approval.manifest.skipped.length,verification};
+  const repair=issueImportRepair("main",approval.manifest,verification,repairDeadline("main",skan),receipt.revision);
+  return {total:zmiany.length+kregi.length,skipped:approval.manifest.skipped.length,verification,...(repair?{repair}:{})};
 }
 
 export function sprawdzSmartImport(manifest){
@@ -1153,8 +1156,8 @@ export async function zapiszKartyHurtem(zmiany, kregi = [], skan = null, approva
   const backupRef = doc(collection(db, BACKUP_COL));
   const eventRef = doc(db, BACKUP_COL, backupRef.id + "_event");
   const timestamp = Date.now();
-  let writeQueued=false;
-  try { await runTransaction(db, async tx => {
+  let writeQueued=false,receipt;
+  try { receipt=await runTransaction(db, async tx => {
     const main = await tx.get(GANG_DOC);
     const event = await tx.get(EVENT_DOC);
     if (!main.exists() || czyDomyslneDane(main.data())) throw new Error("Brak wiarygodnych danych głównych.");
@@ -1207,13 +1210,15 @@ export async function zapiszKartyHurtem(zmiany, kregi = [], skan = null, approva
     }
     writeQueued=true;tx.set(backupRef, {timestamp, powod: "przed_importem_skanu", data: new Date(timestamp).toLocaleString("pl-PL"), main: main.data(), eventBackupId: event.exists() ? eventRef.id : null});
     if (event.exists()) tx.set(eventRef, {timestamp, kind: "event", event: event.data()});
+    return {revision:repairContext(mainData)};
   }); }catch(error){if(skan!==null&&!error.importOutcome)error.importOutcome=writeQueued?"unknown":"rejected";throw error;}
-  return true;
+  return skan!==null?receipt:true;
 }
 
 // SMART IMPORT EVENT: independent transaction. No arbitrary client write plan.
 // Never changes ordinary card maps, ordinary circles, rewards or round state.
 export async function zapiszSmartImportEvent(skan, selection, approvedManifest) {
+  invalidateImportRepair("event");
   const backupRef=doc(collection(db,BACKUP_COL));
   const eventRef=doc(db,BACKUP_COL,backupRef.id+"_event");
   const timestamp=Date.now();
@@ -1249,17 +1254,62 @@ export async function zapiszSmartImportEvent(skan, selection, approvedManifest) 
     }
     tx.set(backupRef,{timestamp,powod:"przed_importem_skanu_event",data:new Date(timestamp).toLocaleString("pl-PL"),main:m,eventBackupId:eventRef.id});
     tx.set(eventRef,{timestamp,kind:"event",event:e});
-    return {total:chosen.total,skipped:chosen.skipped,manifest};
+    return {total:chosen.total,skipped:chosen.skipped,manifest,revision:repairContext(m)};
   }); }catch(error){if(!error.importOutcome)error.importOutcome=(!writeQueued||(attempts===1&&error.code==="permission-denied"))?"rejected":"unknown";throw error;}
   if(!result.total)return {...result,verification:null};
-  const {manifest,...counts}=result;
+  const {manifest,revision,...counts}=result;
   const verification=await sprawdzSmartImportEvent(manifest);
-  return {...counts,verification};
+  const repair=issueImportRepair("event",manifest,verification,repairDeadline("event",skan),revision);
+  return {...counts,verification,...(repair?{repair}:{})};
 }
 
 // Read-only, including explicit rechecks. Never calls the importer again.
 export function sprawdzSmartImportEvent(manifest){
   return verifyEventImportServer(manifest,()=>Promise.all([getDocFromServer(GANG_DOC),getDocFromServer(EVENT_DOC)]));
+}
+
+// Volatile, one outstanding receipt per collection; never persisted or shared.
+// An acknowledged import and its first server observation are prerequisites.
+const importRepairSessions=new Map();
+function invalidateImportRepair(kind){importRepairSessions.delete(kind);}
+function issueImportRepair(kind,manifest,report,deadline,revision){
+ if(Date.now()>deadline||!repairCandidates(kind,manifest,report).length)return null;
+ const token={deadline};
+ importRepairSessions.set(kind,{token,kind,manifest:JSON.parse(JSON.stringify(manifest)),report:JSON.parse(JSON.stringify(report)),deadline,revision});
+ return token;
+}
+export async function naprawSmartImport(kind,token,request){
+ const session=importRepairSessions.get(kind);
+ if(!session||session.token!==token)throw Error("Brak aktualnego potwierdzonego importu. Wykonaj nowy skan.");
+ // Consume on explicit attempt. No automatic replay, even on uncertain outcome.
+ invalidateImportRepair(kind);
+ const backupRef=doc(collection(db,BACKUP_COL)),eventRef=doc(db,BACKUP_COL,backupRef.id+"_event"),timestamp=Date.now();
+ let queued=false;
+ let result;
+ try{
+  result=await runTransaction(db,async tx=>{
+   const main=await tx.get(GANG_DOC),event=await tx.get(EVENT_DOC);
+   if(!main.exists()||czyDomyslneDane(main.data())||(kind==="event"&&!event.exists()))throw Error("Brak wiarygodnych danych.");
+   const m=main.data(),e=event.exists()?event.data():null;
+   const plan=planImportRepair(session,m,e,request);
+   const fields={},source=kind==="event"?e:m;
+   for(const z of plan.changes){
+    if(!fields[z.pole])fields[z.pole]={...(source[z.pole]||{})};
+    fields[z.pole][z.key]=true;
+   }
+   queued=true;
+   tx.update(kind==="event"?EVENT_DOC:GANG_DOC,fields);
+   tx.set(backupRef,{timestamp,powod:"przed_naprawa_importu_"+kind,data:new Date(timestamp).toLocaleString("pl-PL"),main:m,eventBackupId:event.exists()?eventRef.id:null});
+   if(event.exists())tx.set(eventRef,{timestamp,kind:"event",event:e});
+   return {repairedCards:plan.cards,repairedFlags:plan.changes.length};
+  },{maxAttempts:1});
+ }catch(error){error.importOutcome=queued?"unknown":"rejected";throw error;}
+ const verification=await (kind==="event"?sprawdzSmartImportEvent(session.manifest):sprawdzSmartImport(session.manifest));
+ // Only allow a second explicit partial repair if the remaining report equals
+ // the original report minus the deliberately repaired cards.
+ const remaining=session.report.mismatches.filter(d=>!request.keys.includes(d.key));
+ const repair=verification.status==="mismatch"&&JSON.stringify(verification.mismatches)===JSON.stringify(remaining)?issueImportRepair(kind,session.manifest,verification,session.deadline,session.revision):null;
+ return {...result,verification,repair};
 }
 
 // === GANGI 2.0: aktywny sezon i odrębne archiwa ===

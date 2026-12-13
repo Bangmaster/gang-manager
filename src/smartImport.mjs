@@ -117,7 +117,7 @@ export function compareMainImportReadback(manifest,main){
   const status=(has,dup)=>dup?(has?"DUPLIKAT":"NIESPÓJNY DUPLIKAT"):has?"POSIADA":"BRAK";
   for(const c of manifest.slots){
     const has=flag(main.posiadane,c.key),dup=flag(main.duplikaty,c.key);
-    if(has!==c.expected||dup!==c.expectedDup)base.mismatches.push({kind:"card",id:c.id,nazwa:c.nazwa,talia:c.talia,karta:c.karta,expected:status(c.expected,c.expectedDup),observed:status(has,dup)});
+    if(has!==c.expected||dup!==c.expectedDup)base.mismatches.push({kind:"card",key:c.key,id:c.id,nazwa:c.nazwa,talia:c.talia,karta:c.karta,expected:status(c.expected,c.expectedDup),observed:status(has,dup)});
   }
   for(const c of manifest.circles){
     const actual=main.czlonkowie.find(p=>String(p.id)===c.id)?.krag||1;

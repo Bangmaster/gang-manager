@@ -21,7 +21,7 @@ const configPattern = /const firebaseConfig = \{[\s\S]*?\};/g;
 if ([...src.matchAll(configPattern)].length !== 1 || src.split("export const db = getFirestore(app);").length !== 2) throw new Error("Firebase initialization changed; refusing to run.");
 const logicSrc=await readFile(new URL("../src/gangiLogika.js",import.meta.url),"utf8");
 const logicUrl="data:text/javascript;base64,"+Buffer.from(logicSrc).toString("base64");
-const isolated = src.replace('"./gangiLogika.js"',JSON.stringify(logicUrl)).replace('"./v4Safety.mjs"','"../src/v4Safety.mjs"').replace('"./eventV4Membership.mjs"','"../src/eventV4Membership.mjs"').replace('"./eventV4Publication.mjs"','"../src/eventV4Publication.mjs"').replace('"./eventV4Lifecycle.mjs"','"../src/eventV4Lifecycle.mjs"').replace('"./smartImport.mjs"','"../src/smartImport.mjs"').replace('"./smartImportEvent.mjs"','"../src/smartImportEvent.mjs"').replace('"./circleRewards.mjs"','"../src/circleRewards.mjs"').replace('"./activeReplacement.mjs"','"../src/activeReplacement.mjs"').replace('"./walkiAttendance.mjs"','"../src/walkiAttendance.mjs"').replace(configPattern, 'const firebaseConfig = {projectId:"demo-family-scanner",apiKey:"fake-key",appId:"1:123:web:test"};')
+const isolated = src.replace("const verification=await sprawdzSmartImport(approval.manifest);","await globalThis.__familyImportTestAfterCommit?.('main',approval.manifest);const verification=await sprawdzSmartImport(approval.manifest);").replace("const verification=await sprawdzSmartImportEvent(manifest);","await globalThis.__familyImportTestAfterCommit?.('event',manifest);const verification=await sprawdzSmartImportEvent(manifest);").replace('"./gangiLogika.js"',JSON.stringify(logicUrl)).replace('"./v4Safety.mjs"','"../src/v4Safety.mjs"').replace('"./eventV4Membership.mjs"','"../src/eventV4Membership.mjs"').replace('"./eventV4Publication.mjs"','"../src/eventV4Publication.mjs"').replace('"./eventV4Lifecycle.mjs"','"../src/eventV4Lifecycle.mjs"').replace('"./smartImport.mjs"','"../src/smartImport.mjs"').replace('"./smartImportRepair.mjs"','"../src/smartImportRepair.mjs"').replace('"./smartImportEvent.mjs"','"../src/smartImportEvent.mjs"').replace('"./circleRewards.mjs"','"../src/circleRewards.mjs"').replace('"./activeReplacement.mjs"','"../src/activeReplacement.mjs"').replace('"./walkiAttendance.mjs"','"../src/walkiAttendance.mjs"').replace(configPattern, 'const firebaseConfig = {projectId:"demo-family-scanner",apiKey:"fake-key",appId:"1:123:web:test"};')
   .replace("export const db = getFirestore(app);", 'export const db = getFirestore(app);\nconnectFirestoreEmulator(db, "127.0.0.1", 8080);');
 if (isolated.includes("gang-wymiana")) throw new Error("Production configuration remains in test module.");
 const temp = new URL("./firebase-isolated.generated.mjs", import.meta.url);
@@ -1339,4 +1339,44 @@ test("MAIN GUARD explicit loss consent and excluded players, offline recheck",as
  const m=await read(mainRef);assert.equal(m.posiadane["1_t0_Karta 0"],undefined);assert.equal(m.duplikaty["1_t0_Karta 0"],undefined);assert.equal(m.posiadane["2_t0_Karta 0"],true);assert.equal(m.czlonkowie[1].krag,1);
  await disableNetwork(db);try{assert.equal((await api.sprawdzSmartImport(a.manifest)).status,"unavailable");}finally{await enableNetwork(db);}
  assert.deepEqual(await read(mainRef),m);assert.deepEqual(await read(eventRef),event);assert.equal((await backups()).length,1);
+});
+
+async function withMissingGains(kind,keys,fn){
+ globalThis.__familyImportTestAfterCommit=async(k,manifest)=>{
+  assert.equal(k,kind);
+  const ref=k==="event"?eventRef:mainRef,p=k==="event"?"posiadaneEvent":"posiadane",d=k==="event"?"duplikatyEvent":"duplikaty";
+  const data=await read(ref);
+  for(const key of keys){delete data[p][key];delete data[d][key];}
+  await setDoc(ref,data);
+ };
+ try{return await fn();}finally{delete globalThis.__familyImportTestAfterCommit;}
+}
+test("REPAIR MAIN actual atomic partial and remaining gain, new backups, no event changes",async()=>{
+ const f=mainGuardFixture(),a=mainApproval(f,{ids:["1"],confirmedLosses:[]});await setDoc(mainRef,f.current);
+ const keys=["1_t0_Karta 1","1_t0_Karta 2"];
+ const r=await withMissingGains("main",keys,()=>guardedMainImport(f,a));
+ assert.equal(r.verification.status,"mismatch");assert.ok(r.repair);assert.equal((await backups()).length,1);
+ const first=await api.naprawSmartImport("main",r.repair,{keys:[keys[0]],confirmedInGame:true});
+ assert.equal(first.verification.status,"mismatch");assert.ok(first.repair);assert.equal(first.repairedCards,1);assert.equal((await backups()).length,2);
+ await assert.rejects(api.naprawSmartImport("main",r.repair,{keys,confirmedInGame:true}));
+ const second=await api.naprawSmartImport("main",first.repair,{keys:[keys[1]],confirmedInGame:true});
+ assert.equal(second.verification.status,"verified");assert.equal(second.verification.checkedSlots,135);assert.equal(second.repair,null);
+ assert.equal((await backups()).length,3);assert.deepEqual(await read(eventRef),event);
+ const m=await read(mainRef);assert.equal(m.posiadane[keys[0]],true);assert.equal(m.posiadane[keys[1]],true);assert.equal(m.duplikaty["1_t0_Karta 0"],true);
+});
+test("REPAIR EVENT actual missing gain restored, MAIN untouched, original receipt cannot replay",async()=>{
+ const f=await seedEventImport(),selection={ids:["1"],confirmedLosses:[]},manifest=eventImportManifest(f.scan,selection);
+ const key=manifest.changes.find(z=>z.pole==="posiadaneEvent"&&z.value).key;
+ const r=await withMissingGains("event",[key],()=>guardedEventImport(f.scan,selection));
+ assert.equal(r.verification.status,"mismatch");assert.ok(r.repair);
+ const repaired=await api.naprawSmartImport("event",r.repair,{keys:[key],confirmedInGame:true});
+ assert.equal(repaired.verification.status,"verified");assert.equal(repaired.verification.checkedSlots,63);assert.deepEqual(await read(mainRef),f.main);assert.equal((await backups()).length,2);
+ await assert.rejects(api.naprawSmartImport("event",r.repair,{keys:[key],confirmedInGame:true}));assert.equal((await backups()).length,2);
+});
+test("REPAIR rejects new selected-state change atomically, no repair backup",async()=>{
+ const f=mainGuardFixture(),a=mainApproval(f,{ids:["1"],confirmedLosses:[]});await setDoc(mainRef,f.current);
+ const keys=["1_t0_Karta 1","1_t0_Karta 2"],r=await withMissingGains("main",keys,()=>guardedMainImport(f,a));
+ const changed=await read(mainRef);changed.posiadane["1_t1_Karta 8"]=true;await setDoc(mainRef,changed);
+ await assert.rejects(api.naprawSmartImport("main",r.repair,{keys,confirmedInGame:true}),/zmieniły/);
+ assert.deepEqual(await read(mainRef),changed);assert.equal((await backups()).length,1);
 });

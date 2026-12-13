@@ -183,7 +183,7 @@ export function compareEventImportReadback(manifest,main,event){
  const status=(has,dup)=>dup?(has?"DUPLIKAT":"NIESPÓJNY DUPLIKAT"):has?"POSIADA":"BRAK";
  for(const c of manifest.slots){
   const has=flag(event.posiadaneEvent,c.key),dup=flag(event.duplikatyEvent,c.key);
-  if(has!==c.expected||dup!==c.expectedDup)base.mismatches.push({kind:"card",id:c.id,nazwa:c.nazwa,talia:c.talia,karta:c.karta,expected:status(c.expected,c.expectedDup),observed:status(has,dup)});
+  if(has!==c.expected||dup!==c.expectedDup)base.mismatches.push({kind:"card",key:c.key,id:c.id,nazwa:c.nazwa,talia:c.talia,karta:c.karta,expected:status(c.expected,c.expectedDup),observed:status(has,dup)});
  }
  const current=roster(main.czlonkowie);
  for(const c of manifest.circles){const actual=current.get(c.id)?.kragEvent;if(actual!==c.expected)base.mismatches.push({kind:"circle",id:c.id,nazwa:c.nazwa,expected:c.expected,observed:actual});}
