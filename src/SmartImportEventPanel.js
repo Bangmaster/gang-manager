@@ -55,7 +55,7 @@ export default function SmartImportEventPanel({main,event,onSave,onVerify}){
  };
  const recheck=async()=>{
   if(lock.current||!review||!onVerify)return;
-  lock.current=true;setBusy(true);setError("");setNotice("");
+  lock.current=true;setBusy(true);setError("");setNotice("");setVerification(null);setReview({...review,rechecked:true});
   try{
    const result=await onVerify(review.manifest);
    setVerification(result);setReview({...review,rechecked:true});
@@ -78,7 +78,7 @@ export default function SmartImportEventPanel({main,event,onSave,onVerify}){
    <div>Sprawdzone miejsca kart: {verification.checkedSlots} · Kręgi: {verification.checkedCircles} · Pominięci gracze: {verification.excluded.length} · Chronione utraty: {verification.skipped.length} · Poza skanem: {verification.notScanned.length}</div>
    {verification.excluded.length>0&&<div>Pominięci: {verification.excluded.map(p=>p.nazwa).join(", ")}</div>}
    {verification.mismatches.map((d,i)=><div key={i}>{d.nazwa} · {d.kind==="circle"?"Krąg":d.talia+" / "+d.karta}: {d.expected} → {d.observed}</div>)}
-  </div>
+  </div>}
   {review&&onVerify&&<button type="button" disabled={busy} onClick={recheck} style={{...button,marginTop:8}}>{busy?"Sprawdzam…":"Sprawdź ponownie (bez zapisu)"}</button>}
   {(error||problem)&&<p role="alert" style={{color:"#ff9366",fontSize:12}}>{error||problem}</p>}
   {plan&&<div style={{marginTop:12}}>
