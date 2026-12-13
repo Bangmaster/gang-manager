@@ -18,6 +18,7 @@ import FamilyHeader from "./FamilyHeader";
 import {useEventSnapshot} from "./eventSync";
 import SmartImportEventPanel from "./SmartImportEventPanel";
 import {validateSmartWrites,compareMainImportReadback} from "./smartImport.mjs";
+import {repairDeadline,planImportRepair} from "./smartImportRepair.mjs";
 import {planEventImport,selectEventImport,eventImportManifest,assertEventImportManifest,compareEventImportReadback} from "./smartImportEvent.mjs";
 import {EventV4Demo} from "./EventV4Preview";
 import EventV4Live from "./EventV4Live";
@@ -196,34 +197,59 @@ function CommandFixture(){
 }
 function SmartEventImportFixture(){
  const seed=window.__testEventImport;
- const [main,setMain]=useState(seed.main),[event,setEvent]=useState(seed.event),[calls,setCalls]=useState(0);
+ const [main,setMain]=useState(seed.main),[event,setEvent]=useState(seed.event),[calls,setCalls]=useState(0),[repairs,setRepairs]=useState(0);
+ const session=useRef(null);
  return <main style={{padding:8,boxSizing:"border-box",color:"#ddd","--text":"#ddd","--muted":"#aaa"}}>
  <button type="button" onClick={()=>setMain(m=>({...m,aktywnaWymiana:{typWymiany:"event"}}))}>Start testowej wymiany</button>
- <output data-testid="event-save-calls">{calls}</output>
- <SmartImportEventPanel main={main} event={event} onVerify={async manifest=>compareEventImportReadback(manifest,main,event)} onSave={async(scan,selection,approved)=>{
+ <output data-testid="event-save-calls">{calls}</output><output data-testid="event-repair-calls">{repairs}</output>
+ <SmartImportEventPanel main={main} event={event} onRepair={async(token,request)=>{
+  if(session.current?.token!==token)throw Error("invalid receipt");
+  const s=session.current;session.current=null;
+  const plan=planImportRepair(s,main,event,request),next=structuredClone(event);
+  for(const z of plan.changes)next[z.pole][z.key]=true;
+  setEvent(next);setRepairs(c=>c+1);
+  return {repairedCards:plan.cards,repairedFlags:plan.changes.length,verification:compareEventImportReadback(s.manifest,main,next),repair:null};
+ }} onVerify={async manifest=>compareEventImportReadback(manifest,main,event)} onSave={async(scan,selection,approved)=>{
   const result=selectEventImport(planEventImport(scan,main,event),selection),manifest=eventImportManifest(scan,selection);
   assertEventImportManifest(manifest,approved,result);
   const nextMain={...main,czlonkowie:main.czlonkowie.map(c=>{const next=result.circles.find(k=>k.id===String(c.id));return next?{...c,kragEvent:next.run}:c})};
   const nextEvent={...event,posiadaneEvent:{...event.posiadaneEvent},duplikatyEvent:{...event.duplikatyEvent}};
   for(const z of result.changes){if(z.value)nextEvent[z.pole][z.key]=true;else delete nextEvent[z.pole][z.key];}
+  if(seed.missing)for(const key of seed.missing){delete nextEvent.posiadaneEvent[key];delete nextEvent.duplikatyEvent[key];}
   setCalls(c=>c+1);setMain(nextMain);setEvent(nextEvent);
-  return {...result,verification:compareEventImportReadback(manifest,nextMain,nextEvent)};
+  const verification=compareEventImportReadback(manifest,nextMain,nextEvent),repair=seed.missing?{deadline:repairDeadline("event",scan)}:null;
+  if(repair)session.current={token:repair,kind:"event",manifest,report:verification,deadline:repair.deadline,revision:null};
+  return {...result,verification,repair};
  }}/>
  </main>;
 }
 function SmartMainImportFixture(){
  const seed=window.__testMainImport;
  const [main,setMain]=useState(seed.main),[calls,setCalls]=useState(0);
- const store=useRef(seed.main);
+ const store=useRef(seed.main),session=useRef(null),[repairs,setRepairs]=useState(0);
  return <main style={{padding:8,boxSizing:"border-box",color:"#ddd","--text":"#ddd","--muted":"#aaa"}}>
- <output data-testid="main-save-calls">{calls}</output>
- <ImportSkanu dane={main} daneEvent={null} onVerify={async manifest=>compareMainImportReadback(manifest,store.current)} onSave={async(scan,changes,runs,approval)=>{
+ <output data-testid="main-save-calls">{calls}</output><output data-testid="main-repair-calls">{repairs}</output>
+ <ImportSkanu dane={main} daneEvent={null} onRepair={async(token,request)=>{
+  if(session.current?.token!==token)throw Error("invalid receipt");
+  const s=session.current;session.current=null;
+  const plan=planImportRepair(s,store.current,null,request),next=structuredClone(store.current);
+  for(const z of plan.changes)next[z.pole][z.key]=true;
+  store.current=next;setMain(next);setRepairs(c=>c+1);
+  const verification=compareMainImportReadback(s.manifest,next);
+  const repair=verification.status==="mismatch"?{deadline:s.deadline}:null;
+  if(repair)session.current={...s,token:repair,report:verification};
+  return {repairedCards:plan.cards,repairedFlags:plan.changes.length,verification,repair};
+ }} onVerify={async manifest=>compareMainImportReadback(manifest,store.current)} onSave={async(scan,changes,runs,approval)=>{
   validateSmartWrites(scan,store.current,changes,runs,Date.now(),approval);
   const next=structuredClone(store.current);
   for(const z of changes){if(z.wart)next[z.pole][z.klucz]=true;else delete next[z.pole][z.klucz];}
   for(const r of runs)next.czlonkowie.find(p=>String(p.id)===String(r.id)).krag=r.run;
+  if(seed.missing)for(const key of seed.missing){delete next.posiadane[key];delete next.duplikaty[key];}
   store.current=next;setMain(next);setCalls(c=>c+1);
-  return {total:changes.length+runs.length,skipped:approval.manifest.skipped.length,verification:compareMainImportReadback(approval.manifest,next)};
+  const verification=compareMainImportReadback(approval.manifest,next);
+  const repair=seed.missing?{deadline:repairDeadline("main",scan)}:null;
+  if(repair)session.current={token:repair,kind:"main",manifest:approval.manifest,report:verification,deadline:repair.deadline,revision:null};
+  return {total:changes.length+runs.length,skipped:approval.manifest.skipped.length,verification,repair};
  }}/>
  </main>;
 }

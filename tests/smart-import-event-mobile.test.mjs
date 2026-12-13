@@ -32,6 +32,19 @@ test("SMART EVENT mobile import preview, explicit losses, active round guard and
    await page.getByRole("button",{name:"Sprawdź ponownie (bez zapisu)"}).click();await page.getByText("STAN DANYCH ZGODNY",{exact:true}).waitFor();assert.equal(await page.getByTestId("event-save-calls").textContent(),"1");
    await page.getByRole("button",{name:"Start testowej wymiany"}).click();await page.getByText("Najpierw zakończ aktywną wymianę eventową.").waitFor();assert.equal(await input.isDisabled(),true);
    assert.deepEqual(errors,[]);await page.close();
+   const f2=eventImportFixture(),p=await browser.newPage({viewport:{width,height:800},deviceScaleFactor:1,isMobile:true,hasTouch:true,serviceWorkers:"block"});
+   await p.route("**/*",route=>route.request().url().startsWith(base+"/")?route.continue():route.abort());
+   const failures=[];p.on("pageerror",e=>failures.push(e.message));p.on("dialog",d=>d.accept());
+   await p.addInitScript(f=>{window.__testEventImport=f;},{main:f2.main,event:f2.event,missing:["1_e0_Card 2"]});
+   await p.goto(base+"/?view=smart-event-import");
+   await p.getByLabel("Wczytaj wynik eventowy",{exact:true}).setInputFiles({name:"wynik_skanu_event.json",mimeType:"application/json",buffer:Buffer.from(JSON.stringify(f2.scan))});
+   await p.getByRole("button",{name:"Zapisz 7 zmian eventowych (2 osób)"}).click();
+   await p.getByText("ROZBIEŻNOŚĆ PO ZAPISIE",{exact:true}).waitFor();
+   await p.getByLabel("Napraw: Card 2",{exact:true}).check();await p.getByLabel(/Sprawdziłem w grze/).check();
+   await p.getByRole("button",{name:"NAPRAW ZAZNACZONE (1)",exact:true}).click();
+   await p.getByText("IMPORT ZWERYFIKOWANY PO NAPRAWIE",{exact:true}).waitFor();
+   assert.equal(await p.getByTestId("event-save-calls").textContent(),"1");assert.equal(await p.getByTestId("event-repair-calls").textContent(),"1");
+   assert.ok(await p.evaluate(()=>document.documentElement.scrollWidth<=innerWidth+1),width+"px repair overflow");assert.deepEqual(failures,[]);await p.close();
   }
  }finally{if(browser)await browser.close();await new Promise(r=>server.close(r));}
 });

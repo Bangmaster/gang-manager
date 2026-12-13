@@ -31,6 +31,24 @@ test("MAIN GUARD mobile selection, consent, verified report and read-only rechec
    await page.getByRole("button",{name:"Sprawdź ponownie (bez zapisu)"}).click();await page.getByText("STAN DANYCH ZGODNY",{exact:true}).waitFor();
    assert.equal(await page.getByTestId("main-save-calls").textContent(),"1");assert.ok(await page.evaluate(()=>document.documentElement.scrollWidth<=innerWidth+1),width+"px overflow");
    assert.deepEqual(errors,[]);await page.close();
+   const p=await browser.newPage({viewport:{width,height:800},deviceScaleFactor:1,isMobile:true,hasTouch:true,serviceWorkers:"block"});
+   await p.route("**/*",route=>route.request().url().startsWith(base+"/")?route.continue():route.abort());
+   const failures=[];p.on("pageerror",e=>failures.push(e.message));p.on("dialog",d=>d.accept());
+   const f2=mainGuardFixture();await p.addInitScript(seed=>{window.__testMainImport=seed;},{main:f2.current,missing:["1_t0_Karta 1","1_t0_Karta 2"]});
+   await p.goto(base+"/?view=smart-main-import");
+   await p.getByLabel("Wczytaj wynik skanu",{exact:true}).setInputFiles({name:"wynik_skanu.json",mimeType:"application/json",buffer:Buffer.from(JSON.stringify(f2.scan))});
+   await p.getByLabel("Uwzględnij Lab 2",{exact:true}).uncheck();await p.getByLabel("Uwzględnij Lab 3",{exact:true}).uncheck();
+   await p.getByRole("button",{name:"✅ Zapisz 4 zmian (1 osób)",exact:true}).click();
+   await p.getByText("ROZBIEŻNOŚĆ PO ZAPISIE",{exact:true}).waitFor();
+   await p.getByLabel("Napraw: Karta 1",{exact:true}).check();
+   assert.equal(await p.getByRole("button",{name:"NAPRAW ZAZNACZONE (1)",exact:true}).isDisabled(),true);
+   await p.getByLabel(/Sprawdziłem w grze/).check();await p.getByRole("button",{name:"NAPRAW ZAZNACZONE (1)",exact:true}).click();
+   await p.waitForFunction(()=>document.querySelector('[data-testid="main-repair-calls"]')?.textContent==="1");
+   await p.getByLabel("Napraw: Karta 2",{exact:true}).check();
+   await p.getByLabel(/Sprawdziłem w grze/).check();await p.getByRole("button",{name:"NAPRAW ZAZNACZONE (1)",exact:true}).click();
+   await p.getByText("IMPORT ZWERYFIKOWANY PO NAPRAWIE",{exact:true}).waitFor();
+   assert.equal(await p.getByTestId("main-save-calls").textContent(),"1");assert.equal(await p.getByTestId("main-repair-calls").textContent(),"2");
+   assert.ok(await p.evaluate(()=>document.documentElement.scrollWidth<=innerWidth+1),width+"px repair overflow");assert.deepEqual(failures,[]);await p.close();
   }
  }finally{if(browser)await browser.close();await new Promise(r=>server.close(r));}
 });

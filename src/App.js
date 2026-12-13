@@ -2,6 +2,7 @@ import React, { useState, useEffect, useRef, useMemo, startTransition } from "re
 import {validateSmartImport,mainImportManifest,assertMainImportManifest} from "./smartImport.mjs";
 import {eventImportEpoch} from "./smartImportEvent.mjs";
 import SmartImportEventPanel from "./SmartImportEventPanel";
+import SmartImportGuardReport from "./SmartImportGuardReport";
 import {useAttendanceQueue,AttendanceStatus} from "./walkiAttendanceUI";
 
 import { createPortal } from "react-dom";
@@ -19,7 +20,7 @@ import "./gangStyles.css";
 import "./gameMirror.css";
 import { withConfirmationWrite, withProtectedOperation, measurePerformance, startProtectedBackup } from "./versionGuard";
 import {useEventSnapshot} from "./eventSync";
-import { resetEventAtomowo, epokaEventu, celTaliiSezonowej, polaNagrodTalii, zapiszTalieSezonowa, resetSezonAtomowo, subscribeSezonyGangow, zapiszCzlonkostwoEvent, zapiszRozpiskeEventV4, zmienRozpiskeEventV4, loadGangData, saveGangData, subscribeGangData, setCardField, setStructure, ustawPotwierdzenie, ustawWymianyAktywnej, zapiszRozpiske, logiRozpiski, brakujaceLogiRozpiski, dodajWalkeAtomowo, edytujWalkiAtomowo, zapiszObecnoscAtomowo, setOnline, setOffline, subscribeOnline, zapiszKalendarz, subscribeKalendarz, zapiszLog, subscribeLogi, getFingerprint, pobierzFingerprinty, zapiszFingerprint, zapiszHistorieWymian, pobierzHistorieWymian, subscribeHistoria, obliczLicznikOtrzymanych, zablokujUrządzenie, odblokujUrządzenie, pobierzZablokowane, subscribeZablokowane, zapiszArchiwumWalk, subscribeArchiwumWalk, zapiszWiadomosc, subscribeChat, pobierzPelnyBackup, przywrocPelnyBackup, zapiszAutoBackup, zapiszSmartImport, sprawdzSmartImport, zapiszSmartImportEvent, sprawdzSmartImportEvent, pobierzListeBackupow, przywrocAutoBackup, zapiszPin, sprawdzPin, maPin, resetujPin, pobierzStatusyPinow, registerFCMToken, unregisterFCMToken, onForegroundMessage, loadEventData, setEventCardField, setEventStructure, subscribeEventData } from "./firebase"; // eslint-disable-line no-unused-vars
+import { resetEventAtomowo, epokaEventu, celTaliiSezonowej, polaNagrodTalii, zapiszTalieSezonowa, resetSezonAtomowo, subscribeSezonyGangow, zapiszCzlonkostwoEvent, zapiszRozpiskeEventV4, zmienRozpiskeEventV4, loadGangData, saveGangData, subscribeGangData, setCardField, setStructure, ustawPotwierdzenie, ustawWymianyAktywnej, zapiszRozpiske, logiRozpiski, brakujaceLogiRozpiski, dodajWalkeAtomowo, edytujWalkiAtomowo, zapiszObecnoscAtomowo, setOnline, setOffline, subscribeOnline, zapiszKalendarz, subscribeKalendarz, zapiszLog, subscribeLogi, getFingerprint, pobierzFingerprinty, zapiszFingerprint, zapiszHistorieWymian, pobierzHistorieWymian, subscribeHistoria, obliczLicznikOtrzymanych, zablokujUrządzenie, odblokujUrządzenie, pobierzZablokowane, subscribeZablokowane, zapiszArchiwumWalk, subscribeArchiwumWalk, zapiszWiadomosc, subscribeChat, pobierzPelnyBackup, przywrocPelnyBackup, zapiszAutoBackup, zapiszSmartImport, sprawdzSmartImport, naprawSmartImport, zapiszSmartImportEvent, sprawdzSmartImportEvent, pobierzListeBackupow, przywrocAutoBackup, zapiszPin, sprawdzPin, maPin, resetujPin, pobierzStatusyPinow, registerFCMToken, unregisterFCMToken, onForegroundMessage, loadEventData, setEventCardField, setEventStructure, subscribeEventData } from "./firebase"; // eslint-disable-line no-unused-vars
 import WalkiView from "./WalkiView";
 import PlayerProfile from "./PlayerProfile";
 import {profileMember} from "./playerProfile.mjs";
@@ -3828,7 +3829,7 @@ export function TestyView({tryb,setTryb,daneEvent=null,talie,czlonkowie,posiadan
       {tryb==="postep"&&<PostepSezonu talie={talie} czlonkowie={czlonkowie} posiadane={posiadane}/>}
       {tryb==="historia"&&<HistoriaWymian pokazLogi={zalogowany.rola==="admin"} zapiszStrukture={zapiszStrukture} aktywnaWymiana={aktywnaWymiana} czlonkowie={czlonkowie}/>}
       {tryb==="reset"&&<ResetSezonu talie={talie} czlonkowie={czlonkowie} kto={zalogowany?.login}/>}
-      {tryb==="backup"&&<><BackupDanych dane={dane} zapiszStrukture={zapiszStrukture}/><ImportSkanu dane={dane} daneEvent={daneEvent}/><SmartImportEventPanel main={dane} event={daneEvent} onSave={(scan,selection,manifest)=>withProtectedOperation(()=>zapiszSmartImportEvent(scan,selection,manifest))} onVerify={manifest=>withProtectedOperation(()=>sprawdzSmartImportEvent(manifest))}/></>}
+      {tryb==="backup"&&<><BackupDanych dane={dane} zapiszStrukture={zapiszStrukture}/><ImportSkanu dane={dane} daneEvent={daneEvent}/><SmartImportEventPanel main={dane} event={daneEvent} onSave={(scan,selection,manifest)=>withProtectedOperation(()=>zapiszSmartImportEvent(scan,selection,manifest))} onVerify={manifest=>withProtectedOperation(()=>sprawdzSmartImportEvent(manifest))} onRepair={(token,request)=>withProtectedOperation(()=>naprawSmartImport("event",token,request))}/></>}
       {tryb==="push"&&<PowiadomieniaPush zalogowany={zalogowany} isAdmin={isAdmin} historiaPush={historiaPush}/>}
       {tryb==="duple"&&<DupleView czlonkowie={czlonkowie} talie={talie} duplikaty={duplikaty}/>}
       {tryb==="logi"&&<>
@@ -4412,7 +4413,7 @@ function AutoBackupPanel() {
 // ============================================================
 // SKANER KART — eksport danych dla skanera i import wyniku z podglądem zmian
 // ============================================================
-export function ImportSkanu({dane, daneEvent, onSave=zapiszSmartImport, onVerify=sprawdzSmartImport}) {
+export function ImportSkanu({dane, daneEvent, onSave=zapiszSmartImport, onVerify=sprawdzSmartImport, onRepair=(token,request)=>naprawSmartImport("main",token,request)}) {
   const [plan, setPlan] = useState(null);
   const [wylaczone, setWylaczone] = useState({});
   const [szczegoly, setSzczegoly] = useState(null);
@@ -4559,7 +4560,7 @@ export function ImportSkanu({dane, daneEvent, onSave=zapiszSmartImport, onVerify
       if(result?.total!==manifest.total||result?.skipped!==manifest.skipped.length||!result.verification){
         setGuardError("Nie można potwierdzić wyniku zapisu. Sprawdź dane przed kolejnym importem.");return;
       }
-      setGuardReview({manifest,committed:true,rechecked:false});setGuardResult(result.verification);
+      setGuardReview({manifest,committed:true,rechecked:false,repair:result.repair,repairReport:result.verification});setGuardResult(result.verification);
       if(result.verification.status!=="verified")setGuardError("Zapis zatwierdzony, ale wynik nie został zweryfikowany. Nie ponawiaj importu w ciemno.");
     }catch(error){
       if(invoked){setPlan(null);if(error.importOutcome==="rejected")setGuardReview(null);}
@@ -4574,6 +4575,17 @@ export function ImportSkanu({dane, daneEvent, onSave=zapiszSmartImport, onVerify
       setGuardResult(result);
       if(result?.status!=="verified")setGuardError("Kontrola nie potwierdziła zgodności danych.");
     }catch{setGuardError("Ponowny odczyt serwera nie powiódł się.");}
+    finally{lock.current=false;setStosuje(false);}
+  };
+
+  const repair=async(token,request)=>{
+    if(lock.current||!guardReview?.committed||guardReview.repair!==token)return;
+    lock.current=true;setStosuje(true);setGuardError("");setGuardResult(null);setGuardReview({...guardReview,repair:null});
+    try{
+      const result=await withProtectedOperation(()=>onRepair(token,request));
+      setGuardResult(result.verification);setGuardReview({...guardReview,repair:result.repair,repairReport:result.verification,repaired:(guardReview.repaired||0)+result.repairedCards});
+      if(result.verification.status!=="verified")setGuardError("Nie wszystkie dane są jeszcze zgodne. Sprawdź raport.");
+    }catch(error){setGuardError((error.importOutcome==="unknown"?"Niepotwierdzony wynik naprawy. Sprawdź ponownie bez zapisu. ":"")+(error.message||"Naprawa nie powiodła się."));}
     finally{lock.current=false;setStosuje(false);}
   };
 
@@ -4593,14 +4605,7 @@ export function ImportSkanu({dane, daneEvent, onSave=zapiszSmartImport, onVerify
           <input aria-label="Wczytaj wynik skanu" type="file" accept=".json" disabled={stosuje} onChange={wczytaj} style={{display:"none"}}/>
         </label>
       </div>
-      {guardResult&&<div role="status" style={{fontSize:12,marginBottom:8,overflowWrap:"anywhere",color:guardResult.status==="verified"&&guardReview?.committed?"#0c6":"#fa0"}}>
-        <strong>{{verified:guardReview?.rechecked?"STAN DANYCH ZGODNY":"IMPORT ZWERYFIKOWANY",mismatch:"ROZBIEŻNOŚĆ PO ZAPISIE",context_changed:"KONTEKST KOLEKCJI ZMIENIONY",unavailable:"BRAK POTWIERDZENIA SERWERA"}[guardResult.status]}</strong>
-        {guardResult.status==="verified"&&!guardReview?.committed&&<div>Stan danych zgodny, ale nie potwierdza wykonania transakcji.</div>}
-        <div>Sprawdzone miejsca kart: {guardResult.checkedSlots} · Kręgi: {guardResult.checkedCircles} · Pominięci gracze: {guardResult.excluded.length} · Chronione utraty: {guardResult.skipped.length} · Poza skanem: {guardResult.notScanned.length}</div>
-        {guardResult.excluded.length>0&&<div>Pominięci: {guardResult.excluded.map(p=>p.nazwa).join(", ")}</div>}
-        {guardResult.mismatches.map((d,i)=><div key={i}>{d.nazwa} · {d.kind==="circle"?"Krąg":d.talia+" / "+d.karta}: {d.expected} → {d.observed}</div>)}
-      </div>}
-      {guardReview&&<button type="button" disabled={stosuje} onClick={recheck} style={{...btn("77,184,255"),maxWidth:"100%",whiteSpace:"normal"}}>Sprawdź ponownie (bez zapisu)</button>}
+      <SmartImportGuardReport kind="main" verification={guardResult} review={guardReview} busy={stosuje} onRecheck={recheck} onRepair={repair}/>
       {guardError&&<p role="alert" style={{color:"#fa0",fontSize:12,overflowWrap:"anywhere"}}>{guardError}</p>}
       {plan && (
         <div>
