@@ -12,7 +12,7 @@ const reactScripts=path.dirname(require.resolve('react-scripts/package.json'));
 const resolveDep=name=>require.resolve(name,{paths:[root,reactScripts]});
 const webpack=require(resolveDep('webpack'));
 const exact=(s,a,b)=>{if(s.split(a).length!==2)throw Error('Unexpected offline worker module shape');return s.replace(a,b)};
-const core=exact(read('src/eventV4Priority.mjs'),'export const {solveEventV4,validateEventV4,compareEventScores}=engineFactory();','const {solveEventV4,validateEventV4,compareEventScores}=engineFactory();');
+const core=exact(read('src/eventV4Priority.mjs'),'export const {solveEventV4,validateEventV4,compareEventScores,prepareEventV4Validator}=engineFactory();','const {solveEventV4,validateEventV4,compareEventScores,prepareEventV4Validator}=engineFactory();');
 const handler=exact(read('src/eventV4Preview.worker.js'),"import {solveEventV4} from './eventV4Priority.mjs';",'');
 const worker=core+'\n'+handler;
 const version=execFileSync('git',['rev-parse','--short=12','HEAD'],{cwd:root,encoding:'utf8'}).trim();
