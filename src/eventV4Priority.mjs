@@ -75,8 +75,8 @@ function engineFactory(){
  }
  function compare(a,b){if(a.length!==b.length)fail("Incompatible score vectors");for(let i=0;i<a.length;i++){if(a[i]!==b[i])return cmp(a[i],b[i])}return 0}
  // Independent row validator; does not use matching or search.
- function validate(input,rows){
-  const m=model(input);if(!Array.isArray(rows)||rows.length>m.donorCount)fail("Invalid schedule length");
+ function validateModel(m,rows){
+  if(!Array.isArray(rows)||rows.length>m.donorCount)fail("Invalid schedule length");
   const used=new Set(),selected=new Set();
   for(const r of rows){
    if(!object(r))fail("Invalid row");
@@ -87,6 +87,8 @@ function engineFactory(){
   for(const g of m.groups){const n=g.missing.filter(k=>selected.has(k)).length;if(n>g.explicit||(n>g.limit&&!(g.exception&&n===CIRCLE_LIMIT&&g.missing.length===CIRCLE_LIMIT)))fail("Receiver limit or false circle exception");}
   return score(m,selected);
  }
+ function prepareValidator(input){const m=model(input);return rows=>validateModel(m,rows);}
+ function validate(input,rows){return validateModel(model(input),rows);}
  // Maximum bipartite matching for a fixed set of recipient-card slots.
  function matching(m,selected){
   if(selected.size>m.donorCount)return null;
@@ -199,6 +201,6 @@ function engineFactory(){
    strategyGuard:{selected:useBaseline?"neutral-baseline":"engaged",baselineStates:neutral.search.states,engagedStates:engaged.search.states,totalStates:neutral.search.states+engaged.search.states,baselineVector:baselineScore.vector}
   }};
  }
- return {solveEventV4:solve,validateEventV4:validate,compareEventScores:compare};
+ return {solveEventV4:solve,validateEventV4:validate,compareEventScores:compare,prepareEventV4Validator:prepareValidator};
 }
-export const {solveEventV4,validateEventV4,compareEventScores}=engineFactory();
+export const {solveEventV4,validateEventV4,compareEventScores,prepareEventV4Validator}=engineFactory();

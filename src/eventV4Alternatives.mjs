@@ -1,4 +1,4 @@
-import {planEventLifecycle} from './eventV4Lifecycle.mjs';
+import {prepareEventReplacementEvaluator} from './eventV4Lifecycle.mjs';
 import {seasonReward} from './circleRewards.mjs';
 import {compareEventScores} from './eventV4Priority.mjs';
 // Suggestions only. The real write always revalidates the live season, revision and stock.
@@ -24,8 +24,9 @@ export function eventAlternatives({round,row,members,eventData,actor,ready,limit
   }
  }
  const ranked=[];
+ let evaluate;try{evaluate=prepareEventReplacementEvaluator({main,event:eventData,season,actor,ready:true,request:{id:round.idRozpiski,revision:round.wersjaRozpiski,action:'replace',rowId:row.rowId}});}catch{return {items:[],more:false};}
  for(const alt of candidates){
-  try{const plan=planEventLifecycle({main,event:eventData,season,actor,ready:true,request:{id:round.idRozpiski,revision:round.wersjaRozpiski,action:'replace',rowId:row.rowId,replacement:alt.replacement}});
+  try{const plan=evaluate(alt.replacement);
    ranked.push({...alt,vector:plan.score.vector});}
   catch{continue;}
  }

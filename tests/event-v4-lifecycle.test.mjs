@@ -5,7 +5,7 @@ import {prepareEventCollections} from '../src/eventV4LiveData.mjs';
 import {prepareEventPreview} from '../src/eventV4PreviewInput.mjs';
 import {solveEventV4,compareEventScores} from '../src/eventV4Priority.mjs';
 import {makeEventPublicationRequest,planEventPublication} from '../src/eventV4Publication.mjs';
-import {planEventLifecycle,guardEventRestore} from '../src/eventV4Lifecycle.mjs';
+import {planEventLifecycle,guardEventRestore,prepareEventReplacementEvaluator} from '../src/eventV4Lifecycle.mjs';
 import {eventAlternatives} from '../src/eventV4Alternatives.mjs';
 const admin={login:'tester',rola:'admin'},dep={login:'deputy',rola:'zastepca'};
 function fixture(lastRound=false){
@@ -68,5 +68,22 @@ test('EVENT alternatives ordered by validated complete round vector, labels matc
    const before=t.karty.filter(c=>projected[receiverId+'_'+deckId+'_'+c.nazwa]).length;
    assert.equal(alt.beforeDeck,before);assert.equal(alt.zamknieTalie,before+1===t.karty.length);
   }
+ }
+});
+
+test('prepared replacement evaluator exactly matches fresh lifecycle on confirmed rows, stale old row, and both round types',()=>{
+ for(const lastRound of [false,true]){
+  const x=fixture(lastRound),r=w(x).wymiany.find(r=>r.receiverId==='P1');
+  const other=w(x).wymiany.find(o=>o.rowId!==r.rowId);confirm(x,other);
+  // A received card from a pack can invalidate only the edited row.
+  x.event.posiadaneEvent[r.receiverId+'_'+r.deckId+'_'+r.karta]=true;
+  const request=req(x,'replace',r.rowId),before=JSON.stringify(x),evaluate=prepareEventReplacementEvaluator({...x,request,actor:dep});
+  let legal=0;
+  for(const p of x.main.czlonkowie)for(const t of x.event.talieEvent)for(const c of t.karty){
+   const replacement={receiverId:p.id,deckId:t.id,card:c.nazwa};
+   let reference;try{reference=plan(x,{...request,replacement},dep);}catch{assert.throws(()=>evaluate(replacement));continue;}
+   assert.deepEqual(evaluate(replacement),reference);legal++;
+  }
+  assert.ok(legal>0);assert.equal(JSON.stringify(x),before);
  }
 });

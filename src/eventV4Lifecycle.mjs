@@ -1,7 +1,7 @@
 // Dedicated client-side EVENT V4 lifecycle. No Firebase dependency.
 import {prepareEventCollections} from './eventV4LiveData.mjs';
 import {eventRoundBinding,isGuardedEventPlan} from './eventV4Publication.mjs';
-import {validateEventV4} from './eventV4Priority.mjs';
+import {prepareEventV4Validator} from './eventV4Priority.mjs';
 const fail=m=>{throw Error(m)};
 const obj=v=>v!==null&&typeof v==='object'&&!Array.isArray(v);
 const text=v=>typeof v==='string'&&v.trim()&&v.length<=200;
@@ -38,9 +38,9 @@ function displayRow(data,rowId,replacement){
  if(!d||!p||!t||!t.karty.some(c=>c.nazwa===replacement.card&&c.typ==='diamentowa'))fail('Nieznana karta lub członek.');
  return {rowId,donorId:rowId,receiverId:replacement.receiverId,deckId:replacement.deckId,od:d.nazwa,do:p.nazwa,talia:t.nazwa,karta:replacement.card};
 }
-function verifyRows(data,w,rows){
+function prepareRowsVerification(data,w,rows){
  const e=data.eventData,has={...e.posiadaneEvent},dup={...e.duplikatyEvent};
- for(const r of rows){
+ for(const r of rows.filter(r=>confirmed(w,r))){
   const canonical=displayRow(data,r.rowId,{receiverId:r.receiverId,deckId:r.deckId,card:r.karta});
   if(rowKeys.some(k=>r[k]!==canonical[k]))fail('Tożsamość pozycji zmieniła się.');
   if(confirmed(w,r)){
@@ -51,12 +51,34 @@ function verifyRows(data,w,rows){
    has[receive]=false;dup[receive]=false;has[donate]=true;dup[donate]=true;
   }
  }
+ const validate=prepareEventV4Validator({...checkedPolicy(w.eventPolicy),eventEpoch:e.eventEpoch,talieEvent:e.talieEvent,czlonkowie:data.members,posiadaneEvent:has,duplikatyEvent:dup});
+ return next=>{
+  for(const r of next){
+   const canonical=displayRow(data,r.rowId,{receiverId:r.receiverId,deckId:r.deckId,card:r.karta});
+   if(rowKeys.some(k=>r[k]!==canonical[k]))fail('Tożsamość pozycji zmieniła się.');
+  }
  // Check pending rows against actual current stock too, independently of
  // reconstruction (a confirmed recipient may also appear as a donor).
- for(const r of rows.filter(r=>!confirmed(w,r))){
+ for(const r of next.filter(r=>!confirmed(w,r))){
   if(e.duplikatyEvent[cardKey(r.donorId,r.deckId,r.karta)]!==true||e.posiadaneEvent[cardKey(r.receiverId,r.deckId,r.karta)]===true)fail('Karta nadawcy lub odbiorcy zmieniła się. Sprawdź rozpiskę.');
  }
- return validateEventV4({...checkedPolicy(w.eventPolicy),eventEpoch:e.eventEpoch,talieEvent:e.talieEvent,czlonkowie:data.members,posiadaneEvent:has,duplikatyEvent:dup},rows.map(r=>({donorId:r.donorId,receiverId:r.receiverId,deckId:r.deckId,card:r.karta})));
+  return validate(next.map(r=>({donorId:r.donorId,receiverId:r.receiverId,deckId:r.deckId,card:r.karta})));
+ };
+}
+function verifyRows(data,w,rows){return prepareRowsVerification(data,w,rows)(rows);}
+// One immutable read-only context for a single row's alternatives. Actual
+// transaction still rebuilds current data and verifies the selected row.
+export function prepareEventReplacementEvaluator({main,event,season,request,actor,ready=false}={}){
+ if(ready!==true)fail('Brak aktualnych danych serwera.');
+ const w=round(main,request,actor),row=w.wymiany.find(r=>r.rowId===request.rowId);
+ if(request.action!=='replace'||!row||!admin(actor))fail('Nieprawidłowa podmiana lub brak uprawnień.');
+ if(confirmed(w,row))fail('Potwierdzona wysyłka jest niezmienna.');
+ if(Object.keys(w.logiPotwierdzen).length>=200)fail('Limit operacji rozpiski. Zamknij wymianę.');
+ const data=current(main,event,season,w),verify=prepareRowsVerification(data,w,w.wymiany);
+ return replacement=>{
+  const nextRow=displayRow(data,row.rowId,replacement),rows=w.wymiany.map(r=>r.rowId===row.rowId?nextRow:r);
+  return {kind:'replace',row,replacement:nextRow,rows,revision:w.wersjaRozpiski+1,score:verify(rows)};
+ };
 }
 export function planEventLifecycle({main,event,season,request,actor,ready=false}={}){
  if(ready!==true)fail('Brak aktualnych danych serwera.');
