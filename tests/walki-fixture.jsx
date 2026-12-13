@@ -17,7 +17,7 @@ import {activeCollection,activeCardWriter,checkedReplacement} from "./activeRepl
 import FamilyHeader from "./FamilyHeader";
 import {useEventSnapshot} from "./eventSync";
 import SmartImportEventPanel from "./SmartImportEventPanel";
-import {planEventImport,selectEventImport} from "./smartImportEvent.mjs";
+import {planEventImport,selectEventImport,eventImportManifest,assertEventImportManifest,compareEventImportReadback} from "./smartImportEvent.mjs";
 import {EventV4Demo} from "./EventV4Preview";
 import EventV4Live from "./EventV4Live";
 import EventV4Active from "./EventV4Active";
@@ -199,11 +199,14 @@ function SmartEventImportFixture(){
  return <main style={{padding:8,boxSizing:"border-box",color:"#ddd","--text":"#ddd","--muted":"#aaa"}}>
  <button type="button" onClick={()=>setMain(m=>({...m,aktywnaWymiana:{typWymiany:"event"}}))}>Start testowej wymiany</button>
  <output data-testid="event-save-calls">{calls}</output>
- <SmartImportEventPanel main={main} event={event} onSave={async(scan,selection)=>{
-  const result=selectEventImport(planEventImport(scan,main,event),selection);
-  setCalls(c=>c+1);setMain(m=>({...m,czlonkowie:m.czlonkowie.map(c=>{const next=result.circles.find(k=>k.id===String(c.id));return next?{...c,kragEvent:next.run}:c})}));
-  setEvent(e=>{const maps={posiadaneEvent:{...e.posiadaneEvent},duplikatyEvent:{...e.duplikatyEvent}};for(const z of result.changes){if(z.value)maps[z.pole][z.key]=true;else delete maps[z.pole][z.key];}return {...e,...maps};});
-  return result;
+ <SmartImportEventPanel main={main} event={event} onSave={async(scan,selection,approved)=>{
+  const result=selectEventImport(planEventImport(scan,main,event),selection),manifest=eventImportManifest(scan,selection);
+  assertEventImportManifest(manifest,approved,result);
+  const nextMain={...main,czlonkowie:main.czlonkowie.map(c=>{const next=result.circles.find(k=>k.id===String(c.id));return next?{...c,kragEvent:next.run}:c})};
+  const nextEvent={...event,posiadaneEvent:{...event.posiadaneEvent},duplikatyEvent:{...event.duplikatyEvent}};
+  for(const z of result.changes){if(z.value)nextEvent[z.pole][z.key]=true;else delete nextEvent[z.pole][z.key];}
+  setCalls(c=>c+1);setMain(nextMain);setEvent(nextEvent);
+  return {...result,verification:compareEventImportReadback(manifest,nextMain,nextEvent)};
  }}/>
  </main>;
 }

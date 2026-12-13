@@ -10,7 +10,7 @@ import {planEventPublication} from './eventV4Publication.mjs';
 import {planEventLifecycle,guardEventRestore} from './eventV4Lifecycle.mjs';
 import {restoredMembership} from './eventV4Membership.mjs';
 import SmartImportEventPanel from './SmartImportEventPanel';
-import {planEventImport,selectEventImport} from './smartImportEvent.mjs';
+import {planEventImport,selectEventImport,eventImportManifest,assertEventImportManifest,compareEventImportReadback} from './smartImportEvent.mjs';
 /* global __EVENT_OFFLINE_WORKER__, __EVENT_OFFLINE_VERSION__ */
 // Acceptance only: no App, Firebase, network, real credentials or imported backups.
 function workerFactory(){
@@ -94,17 +94,18 @@ function Session(){
    a.href=url;a.download=circle?'FIKCYJNY-skan-krag.json':'FIKCYJNY-skan-event.json';a.click();setTimeout(()=>URL.revokeObjectURL(url),2000);
   }catch(e){setImportError(e.message)}
  };
- const importScan=async(scan,selection)=>{
+ const importScan=async(scan,selection,approved)=>{
   if(!isAdmin(actor)||!ready||!eventReady)throw Error('Brak gotowości lub uprawnień.');
   const f=check(),s=store.current;if(f==='stale')throw Error('Symulowany konflikt importu.');
-  const result=selectEventImport(planEventImport(scan,s.main,s.event),selection);
+  const result=selectEventImport(planEventImport(scan,s.main,s.event),selection),manifest=eventImportManifest(scan,selection);
+  assertEventImportManifest(manifest,approved,result);
   if(!result.total)return {total:0,skipped:result.skipped};
   const nextEvent={...s.event,posiadaneEvent:{...s.event.posiadaneEvent},duplikatyEvent:{...s.event.duplikatyEvent}};
   for(const z of result.changes){if(z.value)nextEvent[z.pole][z.key]=true;else delete nextEvent[z.pole][z.key]}
   const nextMain={...s.main,czlonkowie:s.main.czlonkowie.map(c=>{const next=result.circles.find(k=>k.id===String(c.id));return next?{...c,kragEvent:next.run}:c})};
   const backup={id:token(),main:structuredClone(s.main),event:structuredClone(s.event)};
   commit({...s,main:nextMain,event:nextEvent,backups:[backup,...s.backups],writes:s.writes+1});
-  return {total:result.total,skipped:result.skipped};
+  return {total:result.total,skipped:result.skipped,verification:compareEventImportReadback(manifest,nextMain,nextEvent)};
  };
  const restore=()=>{
   setImportError('');

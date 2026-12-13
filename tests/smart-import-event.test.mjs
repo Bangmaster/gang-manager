@@ -1,6 +1,6 @@
 import {test} from "node:test";
 import assert from "node:assert/strict";
-import {planEventImport,selectEventImport,eventImportEpoch} from "../src/smartImportEvent.mjs";
+import {planEventImport,selectEventImport,eventImportEpoch,eventImportManifest,assertEventImportManifest,compareEventImportReadback,verifyEventImportServer} from "../src/smartImportEvent.mjs";
 import {validateSmartImport} from "../src/smartImport.mjs";
 const now=Date.parse("2026-12-12T12:00:00Z");
 import {eventImportFixture} from "./smart-import-event-fixture.mjs";
@@ -48,4 +48,40 @@ test("ordinary catalogue export token remains stable until a restore or event re
  f.main.eventImportRestoreRevision="abcdefghijklmnopqrst";const token=eventImportEpoch(f.main,f.event);
  f.main.posiadane={other:true};assert.equal(eventImportEpoch(f.main,f.event),token);
  f.event.eventEpoch="epoch-new";assert.notEqual(eventImportEpoch(f.main,f.event),token);
+});
+
+function guardFixture(selection={ids:["1","2"],confirmedLosses:[]}){
+ const f=fixture(),chosen=selectEventImport(plan(f),selection),manifest=eventImportManifest(f.scan,selection);
+ assertEventImportManifest(manifest,manifest,chosen);
+ const e=structuredClone(f.event),m=structuredClone(f.main);
+ for(const z of chosen.changes){if(z.value)e[z.pole][z.key]=true;else delete e[z.pole][z.key];}
+ for(const c of chosen.circles)m.czlonkowie.find(p=>String(p.id)===c.id).kragEvent=c.run;
+ return {f,chosen,manifest,m,e};
+}
+test("GUARD exact flag identities, not equal count",()=>{
+ const {chosen,manifest}=guardFixture(),wrong=structuredClone(chosen);wrong.changes[0].key="wrong";
+ assert.throws(()=>assertEventImportManifest(manifest,manifest,wrong),/GUARD/);
+ assert.throws(()=>assertEventImportManifest(manifest,{...manifest,ids:["1"]},chosen),/GUARD/);
+});
+test("GUARD detects changed unchanged slot, two missing flags and wrong circle",()=>{
+ const {manifest,m,e}=guardFixture();assert.equal(compareEventImportReadback(manifest,m,e).status,"verified");
+ delete e.posiadaneEvent["1_e0_Card 2"];delete e.duplikatyEvent["1_e0_Card 2"];e.posiadaneEvent["1_e1_Card 0"]=true;m.czlonkowie[1].kragEvent=1;
+ const r=compareEventImportReadback(manifest,m,e);assert.equal(r.status,"mismatch");assert.equal(r.checkedSlots,126);assert.equal(r.mismatches.length,3);
+});
+test("GUARD skipped losses retain original flags, exclusions not compared",()=>{
+ const {manifest,m,e}=guardFixture({ids:["1"],confirmedLosses:[]});delete e.posiadaneEvent["2_e0_Card 0"];delete e.duplikatyEvent["2_e0_Card 0"];
+ const r=compareEventImportReadback(manifest,m,e);assert.equal(r.status,"verified");assert.equal(r.checkedSlots,63);assert.equal(r.skipped.length,2);assert.equal(r.excluded.length,1);
+ delete e.posiadaneEvent["1_e0_Card 0"];assert.equal(compareEventImportReadback(manifest,m,e).status,"mismatch");
+});
+test("GUARD epoch, roster, deck or active round changed after commit",()=>{
+ for(const mutate of [(m,e)=>e.eventEpoch="next",(m,e)=>m.czlonkowie[0].nazwa="other",(m,e)=>e.talieEvent[0].nazwa="other",(m,e)=>m.aktywnaWymiana={typWymiany:"event"}]){
+  const {manifest,m,e}=guardFixture();mutate(m,e);assert.equal(compareEventImportReadback(manifest,m,e).status,"context_changed");
+ }
+});
+test("GUARD server failures, cache and pending overlays never verify",async()=>{
+ const {manifest,m,e}=guardFixture();
+ const snap=(data,metadata={fromCache:false,hasPendingWrites:false})=>({metadata,exists:()=>true,data:()=>data});
+ assert.equal((await verifyEventImportServer(manifest,async()=>[snap(m),snap(e)])).status,"verified");
+ for(const metadata of [{fromCache:true,hasPendingWrites:false},{fromCache:false,hasPendingWrites:true},{}])assert.equal((await verifyEventImportServer(manifest,async()=>[snap(m),snap(e,metadata)])).status,"unavailable");
+ assert.equal((await verifyEventImportServer(manifest,async()=>{throw Error("offline")})).status,"unavailable");
 });

@@ -3828,7 +3828,7 @@ export function TestyView({tryb,setTryb,daneEvent=null,talie,czlonkowie,posiadan
       {tryb==="postep"&&<PostepSezonu talie={talie} czlonkowie={czlonkowie} posiadane={posiadane}/>}
       {tryb==="historia"&&<HistoriaWymian pokazLogi={zalogowany.rola==="admin"} zapiszStrukture={zapiszStrukture} aktywnaWymiana={aktywnaWymiana} czlonkowie={czlonkowie}/>}
       {tryb==="reset"&&<ResetSezonu talie={talie} czlonkowie={czlonkowie} kto={zalogowany?.login}/>}
-      {tryb==="backup"&&<><BackupDanych dane={dane} zapiszStrukture={zapiszStrukture}/><ImportSkanu dane={dane} daneEvent={daneEvent}/><SmartImportEventPanel main={dane} event={daneEvent} onSave={(scan,selection)=>withProtectedOperation(()=>zapiszSmartImportEvent(scan,selection))}/></>}
+      {tryb==="backup"&&<><BackupDanych dane={dane} zapiszStrukture={zapiszStrukture}/><ImportSkanu dane={dane} daneEvent={daneEvent}/><SmartImportEventPanel main={dane} event={daneEvent} onSave={(scan,selection,manifest)=>withProtectedOperation(()=>zapiszSmartImportEvent(scan,selection,manifest))}/></>}
       {tryb==="push"&&<PowiadomieniaPush zalogowany={zalogowany} isAdmin={isAdmin} historiaPush={historiaPush}/>}
       {tryb==="duple"&&<DupleView czlonkowie={czlonkowie} talie={talie} duplikaty={duplikaty}/>}
       {tryb==="logi"&&<>

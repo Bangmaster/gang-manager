@@ -1,6 +1,6 @@
 import { initializeApp } from "firebase/app";
 import {validateSmartWrites} from "./smartImport.mjs";
-import {planEventImport,selectEventImport} from "./smartImportEvent.mjs";
+import {planEventImport,selectEventImport,eventImportManifest,assertEventImportManifest,verifyEventImportServer} from "./smartImportEvent.mjs";
 import {applyAttendancePatches} from "./walkiAttendance.mjs";
 import {validCircle,rewardFields} from "./circleRewards.mjs";
 import {zmienDecyzjeNickow} from "./gangiLogika.js";
@@ -1201,16 +1201,23 @@ export async function zapiszKartyHurtem(zmiany, kregi = [], skan = null) {
 
 // SMART IMPORT EVENT: independent transaction. No arbitrary client write plan.
 // Never changes ordinary card maps, ordinary circles, rewards or round state.
-export async function zapiszSmartImportEvent(skan, selection) {
+export async function zapiszSmartImportEvent(skan, selection, approvedManifest) {
   const backupRef=doc(collection(db,BACKUP_COL));
   const eventRef=doc(db,BACKUP_COL,backupRef.id+"_event");
   const timestamp=Date.now();
-  return runTransaction(db,async tx=>{
+  let attempts=0, result;
+  try { result=await runTransaction(db,async tx=>{
+    attempts++;
     const main=await tx.get(GANG_DOC),event=await tx.get(EVENT_DOC);
     if(!main.exists()||czyDomyslneDane(main.data())||!event.exists())throw new Error("Brak wiarygodnych danych eventu.");
     const m=main.data(),e=event.data();
-    const plan=planEventImport(skan,m,e);
-    const chosen=selectEventImport(plan,selection);
+    let chosen,manifest;
+    try{
+      const plan=planEventImport(skan,m,e);
+      chosen=selectEventImport(plan,selection);
+      manifest=eventImportManifest(skan,selection);
+      assertEventImportManifest(manifest,approvedManifest,chosen);
+    }catch(error){if(attempts===1)error.importOutcome="rejected";throw error;}
     if(!chosen.total)return {total:0,skipped:chosen.skipped};
     if(chosen.changes.length){
       const fields={};
@@ -1229,8 +1236,12 @@ export async function zapiszSmartImportEvent(skan, selection) {
     }
     tx.set(backupRef,{timestamp,powod:"przed_importem_skanu_event",data:new Date(timestamp).toLocaleString("pl-PL"),main:m,eventBackupId:eventRef.id});
     tx.set(eventRef,{timestamp,kind:"event",event:e});
-    return {total:chosen.total,skipped:chosen.skipped};
-  });
+    return {total:chosen.total,skipped:chosen.skipped,manifest};
+  }); }catch(error){if(!error.importOutcome)error.importOutcome="unknown";throw error;}
+  if(!result.total)return {...result,verification:null};
+  const {manifest,...counts}=result;
+  const verification=await verifyEventImportServer(manifest,()=>Promise.all([getDocFromServer(GANG_DOC),getDocFromServer(EVENT_DOC)]));
+  return {...counts,verification};
 }
 
 // === GANGI 2.0: aktywny sezon i odrębne archiwa ===

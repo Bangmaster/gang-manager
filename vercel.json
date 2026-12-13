@@ -37,7 +37,8 @@
       "test/event-v4-smart-import-integration": false,
       "fix/event-v4-release-hardening": false,
       "feature/family-roast-report-1-0": false,
-      "feature/v4-1-unified-edition": false
+      "feature/v4-1-unified-edition": false,
+      "feature/smart-import-guard-1-0": false
     }
   }
 }

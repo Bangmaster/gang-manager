@@ -1,10 +1,10 @@
 import React,{useState,useRef} from "react";
-import {planEventImport,selectEventImport,eventImportBlocked} from "./smartImportEvent.mjs";
+import {planEventImport,selectEventImport,eventImportBlocked,eventImportManifest,assertEventImportManifest} from "./smartImportEvent.mjs";
 
 const button={padding:"9px 14px",border:"1px solid #a68b49",background:"#302515",color:"#f1cb75",borderRadius:8,fontWeight:"bold",fontSize:13,maxWidth:"100%",whiteSpace:"normal",cursor:"pointer"};
 const label={display:"flex",gap:8,alignItems:"flex-start",overflowWrap:"anywhere"};
 export default function SmartImportEventPanel({main,event,onSave}){
- const [scan,setScan]=useState(null),[ids,setIds]=useState([]),[losses,setLosses]=useState([]),[busy,setBusy]=useState(false),[error,setError]=useState(""),[notice,setNotice]=useState("");
+ const [scan,setScan]=useState(null),[ids,setIds]=useState([]),[losses,setLosses]=useState([]),[busy,setBusy]=useState(false),[error,setError]=useState(""),[notice,setNotice]=useState(""),[verification,setVerification]=useState(null);
  const lock=useRef(false),readSeq=useRef(0);
  let plan=null,problem="";
  if(scan){try{plan=planEventImport(scan,main,event);}catch(e){problem=e.message;}}
@@ -16,7 +16,7 @@ export default function SmartImportEventPanel({main,event,onSave}){
   const file=e.target.files?.[0];e.target.value="";
   if(!file||lock.current)return;
   const seq=++readSeq.current;
-  setScan(null);setError("");setNotice("");setIds([]);setLosses([]);
+  setScan(null);setError("");setNotice("");setVerification(null);setIds([]);setLosses([]);
   try{
    if(file.size>16*1024*1024)throw Error("Plik przekracza 16 MB.");
    const data=JSON.parse(await file.text());
@@ -27,16 +27,30 @@ export default function SmartImportEventPanel({main,event,onSave}){
  };
  const save=async()=>{
   if(lock.current||!scan||!active?.total)return;
+  let invoked=false;
   try{
    const fresh=planEventImport(scan,main,event);
    const preview=selectEventImport(fresh,selection);
    if(!preview.total)return;
-   if(!window.confirm("Zapisać "+preview.total+" zmian EVENT dla "+selection.ids.length+" osób?\nZmiany kręgów są niepodzielne. Przed zapisem powstanie backup."))return;
+   const manifest=eventImportManifest(scan,selection);
+   assertEventImportManifest(manifest,manifest,preview);
+   const omitted=manifest.excluded.length?"\nPOMINIĘCI GRACZE: "+manifest.excluded.map(p=>p.nazwa).join(", "):"";
+   const protectedLosses=manifest.skipped.length?"\nNiepotwierdzone utraty pominięte: "+manifest.skipped.length:"";
+   if(!window.confirm("Zapisać "+preview.total+" zmian EVENT dla "+selection.ids.length+" osób?"+omitted+protectedLosses+"\nZmiany kręgów są niepodzielne. Przed zapisem powstanie backup."))return;
    lock.current=true;setBusy(true);setError("");setNotice("");
-   const result=await onSave(scan,selection);
-   if(!Number.isSafeInteger(result?.total)||result.total<=0)throw Error("Nie zapisano zmian. Wczytaj świeży raport.");
-   setNotice("Zapisano "+result.total+" zmian eventowych.");setScan(null);setIds([]);setLosses([]);
-  }catch(e){setError(e.message||"Import nie powiódł się.");}
+   invoked=true;
+   const result=await onSave(scan,selection,manifest);
+   setScan(null);setIds([]);setLosses([]);
+   if(result?.total!==manifest.total||result?.skipped!==manifest.skipped.length||!result.verification){
+    setError("Nie można potwierdzić wyniku zapisu. Sprawdź dane serwera przed kolejnym importem.");return;
+   }
+   setVerification(result.verification);
+   if(result.verification.status==="verified")setNotice("Zapisano "+result.total+" zmian eventowych.");
+   else setError("Zapis zatwierdzony, ale wynik nie został zweryfikowany. Nie ponawiaj importu w ciemno.");
+  }catch(e){
+   if(invoked){setScan(null);setIds([]);setLosses([]);}
+   setError((invoked&&e.importOutcome!=="rejected"?"Nie można potwierdzić wyniku zapisu. Sprawdź dane przed kolejnym importem. ":"")+(e.message||"Import nie powiódł się."));
+  }
   finally{lock.current=false;setBusy(false);}
  };
  return <section aria-label="SMART IMPORT EVENT" style={{marginTop:14,padding:14,border:"1px solid #94713a",background:"rgba(170,125,40,.07)",borderRadius:10,minWidth:0,overflowWrap:"anywhere"}}>
@@ -48,6 +62,12 @@ export default function SmartImportEventPanel({main,event,onSave}){
    <input aria-label="Wczytaj wynik eventowy" type="file" accept=".json,application/json" disabled={busy||eventRound||!event?.talieEvent?.length} onChange={load} style={{display:"block",width:"100%",maxWidth:"100%",marginTop:6,color:"#ddd",fontSize:12}}/>
   </label>
   {notice&&<p role="status" style={{color:"#00e676",fontSize:13}}>{notice}</p>}
+  {verification&&<div role="status" style={{fontSize:12,marginTop:8,color:verification.status==="verified"?"#00e676":"#fa0"}}>
+   <strong>{{verified:"IMPORT ZWERYFIKOWANY",mismatch:"ROZBIEŻNOŚĆ PO ZAPISIE",context_changed:"KONTEKST EVENTU ZMIENIONY",unavailable:"BRAK POTWIERDZENIA SERWERA"}[verification.status]}</strong>
+   <div>Sprawdzone miejsca kart: {verification.checkedSlots} · Kręgi: {verification.checkedCircles} · Pominięci gracze: {verification.excluded.length} · Chronione utraty: {verification.skipped.length}</div>
+   {verification.excluded.length>0&&<div>Pominięci: {verification.excluded.map(p=>p.nazwa).join(", ")}</div>}
+   {verification.mismatches.map((d,i)=><div key={i}>{d.nazwa} · {d.kind==="circle"?"Krąg":d.talia+" / "+d.karta}: {d.expected} → {d.observed}</div>)}
+  </div>
   {(error||problem)&&<p role="alert" style={{color:"#ff9366",fontSize:12}}>{error||problem}</p>}
   {plan&&<div style={{marginTop:12}}>
    <div style={{fontSize:11,color:"var(--muted)"}}>Skan: {new Date(scan.data).toLocaleString("pl-PL")} · Epoka eventu zweryfikowana · Maks. 30 min od katalogu i skanu.</div>
@@ -66,6 +86,7 @@ export default function SmartImportEventPanel({main,event,onSave}){
      </label>)}
     </article>;
    })}
+   {selected.length<plan.length&&<p style={{color:"#fa0",fontSize:12}}>Pominięci gracze: {plan.filter(p=>!ids.includes(p.id)).map(p=>p.nazwa).join(", ")}.</p>}
    {!!active?.skipped&&<p style={{color:"#fa0",fontSize:12}}>Pominięte niepotwierdzone utraty: {active.skipped}. Pozostałe zmiany można zapisać.</p>}
    <button type="button" disabled={busy||!active?.total} onClick={save} style={{...button,width:"100%",marginTop:10,opacity:busy||!active?.total?0.5:1}}>{busy?"Zapisuję event…":active?.total?"Zapisz "+active.total+" zmian eventowych ("+selection.ids.length+" osób)":"Brak zmian eventowych do zapisania"}</button>
   </div>}

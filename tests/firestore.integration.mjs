@@ -1,6 +1,6 @@
 import assert from "node:assert/strict";
 import {eventImportFixture} from "./smart-import-event-fixture.mjs";
-import {eventImportEpoch} from "../src/smartImportEvent.mjs";
+import {eventImportEpoch,eventImportManifest} from "../src/smartImportEvent.mjs";
 import {snapshotKey,signals} from "../src/v4Safety.mjs";
 import {membershipExpectation,readMembership,MEMBERSHIP_FIELD} from "../src/eventV4Membership.mjs";
 import {makeEventPublicationRequest} from "../src/eventV4Publication.mjs";
@@ -1034,19 +1034,21 @@ async function seedEventImport(f=eventImportFixture()){
  await setDoc(mainRef,f.main);await setDoc(eventRef,f.event);return f;
 }
 const selectionEvent={ids:["1","2"],confirmedLosses:[]};
+const guardedEventImport=(scan,selection)=>api.zapiszSmartImportEvent(scan,selection,eventImportManifest(scan,selection));
+const counts=({total,skipped})=>({total,skipped});
 test("SMART EVENT import writes complete circle, protects same-circle losses, preserves ordinary fields and backs up both docs",async()=>{
  const f=await seedEventImport();
- assert.deepEqual(await api.zapiszSmartImportEvent(f.scan,selectionEvent),{total:7,skipped:2});
+ const result=await guardedEventImport(f.scan,selectionEvent);assert.deepEqual(counts(result),{total:7,skipped:2});assert.equal(result.verification.status,"verified");assert.equal(result.verification.checkedSlots,126);
  const expectedMain={...f.main,czlonkowie:f.main.czlonkowie.map(c=>c.id===2?{...c,kragEvent:2}:c)};
  const expectedEvent={...f.event,posiadaneEvent:{[f.key]:true,[f.key2]:true,"1_e0_Card 2":true,"2_e0_Card 2":true},duplikatyEvent:{[f.key]:true,"1_e0_Card 2":true,"2_e0_Card 2":true}};
  assert.deepEqual(await read(mainRef),expectedMain);assert.deepEqual(await read(eventRef),expectedEvent);
  const copies=await backups();assert.equal(copies.length,1);assert.equal(copies[0].data().powod,"przed_importem_skanu_event");assert.deepEqual(copies[0].data().main,f.main);
  const copy=await read(doc(db,"gang_backupy",copies[0].data().eventBackupId));assert.deepEqual(copy.event,f.event);
- await assert.rejects(api.zapiszSmartImportEvent(f.scan,selectionEvent));assert.equal((await backups()).length,1);
+ await assert.rejects(guardedEventImport(f.scan,selectionEvent));assert.equal((await backups()).length,1);
  await api.przywrocAutoBackup(copies[0].id);const {[MEMBERSHIP_FIELD]:memory,eventImportRestoreRevision:restoreRevision,...restored}=await read(mainRef);assert.deepEqual(restored,f.main);assert.equal(memory.version,1);assert.deepEqual(memory.approvals,[]);assert.ok(memory.revision);assert.equal(restoreRevision,memory.revision);assert.deepEqual(await read(eventRef),f.event);
 });
 test("SMART EVENT selected same-circle loss removes both flags, unselected member untouched",async()=>{
- const f=await seedEventImport();const r=await api.zapiszSmartImportEvent(f.scan,{ids:["1"],confirmedLosses:[f.key]});
+ const f=await seedEventImport();const r=await guardedEventImport(f.scan,{ids:["1"],confirmedLosses:[f.key]});
  assert.equal(r.total,4);assert.deepEqual(await read(mainRef),f.main);
  const e=await read(eventRef);assert.equal(e.posiadaneEvent[f.key],undefined);assert.equal(e.duplikatyEvent[f.key],undefined);assert.equal(e.posiadaneEvent[f.key2],true);assert.equal(e.duplikatyEvent[f.key3],true);
 });
@@ -1058,10 +1060,10 @@ for(const [name,mutate] of [
  ["malformed guarded V4 round",f=>f.main.aktywnaWymiana={typWymiany:"zwykla",eventV4Schema:1}],
  ["backup denied",f=>f.main.testBlockBackup=true],
  ["event circle changed",f=>f.main.czlonkowie[1].kragEvent=3]
-])test("SMART EVENT rejects "+name+" atomically",async()=>{const f=eventImportFixture();mutate(f);await seedEventImport(f);await assert.rejects(api.zapiszSmartImportEvent(f.scan,selectionEvent));assert.deepEqual(await read(mainRef),f.main);assert.deepEqual(await read(eventRef),f.event);assert.equal((await backups()).length,0);});
+])test("SMART EVENT rejects "+name+" atomically",async()=>{const f=eventImportFixture();mutate(f);await seedEventImport(f);await assert.rejects(guardedEventImport(f.scan,selectionEvent));assert.deepEqual(await read(mainRef),f.main);assert.deepEqual(await read(eventRef),f.event);assert.equal((await backups()).length,0);});
 test("SMART EVENT preserves concurrently changed ordinary data and active ordinary round",async()=>{
  const f=eventImportFixture();f.main.czlonkowie[0].krag=12;f.main.posiadane={changed:true};f.main.aktywnaWymiana={typWymiany:"zwykla",wymiany:[]};await seedEventImport(f);
- assert.equal((await api.zapiszSmartImportEvent(f.scan,selectionEvent)).total,7);
+ assert.equal((await guardedEventImport(f.scan,selectionEvent)).total,7);
  assert.deepEqual(await read(mainRef),{...f.main,czlonkowie:f.main.czlonkowie.map(c=>c.id===2?{...c,kragEvent:2}:c)});
 });
 
@@ -1086,7 +1088,7 @@ function combinedEventScan(m,e,row){
 }
 test("COMBINED import first invalidates frozen EVENT V4 preview; fresh publication succeeds",async()=>{
  const x=await eventPublicationSeed(),request=await x.build(),f=combinedEventScan(x.mainData,x.eventData,request.rows[0]);
- assert.deepEqual(await api.zapiszSmartImportEvent(f.scan,f.selection),{total:1,skipped:0});
+ assert.deepEqual(counts(await guardedEventImport(f.scan,f.selection)),{total:1,skipped:0});
  assert.deepEqual(await read(mainRef),x.mainData);
  assert.deepEqual(await read(eventRef),{...x.eventData,posiadaneEvent:{...x.eventData.posiadaneEvent,[f.key]:true}});
  const m=await read(mainRef),e=await read(eventRef);
@@ -1096,7 +1098,7 @@ test("COMBINED import first invalidates frozen EVENT V4 preview; fresh publicati
 });
 test("COMBINED actual publication and import race allow exactly one write",async()=>{
  const x=await eventPublicationSeed(),r=await x.build(),f=combinedEventScan(x.mainData,x.eventData,r.rows[0]);
- const result=await Promise.allSettled([api.zapiszRozpiskeEventV4(r,"tester"),api.zapiszSmartImportEvent(f.scan,f.selection)]);
+ const result=await Promise.allSettled([api.zapiszRozpiskeEventV4(r,"tester"),guardedEventImport(f.scan,f.selection)]);
  assert.equal(result.filter(v=>v.status==="fulfilled").length,1);assert.equal(result.filter(v=>v.status==="rejected").length,1);
  const m=await read(mainRef),e=await read(eventRef),copies=await backups();
  if(result[0].status==="fulfilled"){assert.equal(result[0].value,true);assert.equal(m.aktywnaWymiana.eventV4Schema,1);assert.deepEqual(e,x.eventData);assert.equal(copies.length,1);assert.equal(copies[0].data().powod,"przed_publikacja_event_v4");}
@@ -1107,13 +1109,13 @@ test("COMBINED published plan blocks import, confirmation and close invalidate s
  assert.equal(await api.zapiszRozpiskeEventV4(r,"tester"),true);
  const w=await active(),row=w.wymiany[0];
  const before=await read(mainRef);
- await assert.rejects(api.zapiszSmartImportEvent(f.scan,f.selection),/aktywna|aktywną/);
+ await assert.rejects(guardedEventImport(f.scan,f.selection),/aktywna|aktywną/);
  assert.deepEqual(await read(mainRef),before);assert.deepEqual(await read(eventRef),x.eventData);assert.equal((await backups()).length,1);
  assert.equal(await api.zmienRozpiskeEventV4(lifeReq(w,"confirm",row.rowId),lifeAdmin),true);
  assert.equal((await read(eventRef)).posiadaneEvent[f.key],true);
  const current=await active();assert.equal(await api.zmienRozpiskeEventV4({...lifeReq(current,"close"),allowIncomplete:true},lifeAdmin),true);
  const closed=await read(mainRef),e=await read(eventRef);
- await assert.rejects(api.zapiszSmartImportEvent(f.scan,f.selection),/Kolekcja zmieniła/);
+ await assert.rejects(guardedEventImport(f.scan,f.selection),/Kolekcja zmieniła/);
  assert.deepEqual(await read(mainRef),closed);assert.deepEqual(await read(eventRef),e);assert.equal((await backups()).length,2);
 });
 test("COMBINED reset rejects malformed guarded V4 marker and invalidates pre-reset scan",async()=>{
@@ -1124,12 +1126,12 @@ test("COMBINED reset rejects malformed guarded V4 marker and invalidates pre-res
  assert.deepEqual(await read(mainRef),malformed);assert.deepEqual(await read(eventRef),x.eventData);
  await setDoc(mainRef,x.mainData);assert.notEqual(await api.resetEventAtomowo(x.eventData.eventEpoch,x.eventData.talieEvent),x.eventData.eventEpoch);
  const m=await read(mainRef),e=await read(eventRef);
- await assert.rejects(api.zapiszSmartImportEvent(f.scan,f.selection),/Event zmienił/);
+ await assert.rejects(guardedEventImport(f.scan,f.selection),/Event zmienił/);
  assert.deepEqual(await read(mainRef),m);assert.deepEqual(await read(eventRef),e);assert.equal((await backups()).length,0);
 });
 test("COMBINED actual import backup cannot restore during EVENT V4; after close paired restore refreshes membership",async()=>{
  const x=await eventPublicationSeed(),r=await x.build(),f=combinedEventScan(x.mainData,x.eventData,r.rows[0]);
- await api.zapiszSmartImportEvent(f.scan,f.selection);
+ await guardedEventImport(f.scan,f.selection);
  const [copy]=await backups();assert.equal(copy.data().powod,"przed_importem_skanu_event");
  assert.equal(await api.zapiszRozpiskeEventV4(await x.build(),"tester"),true);
  const w=await active(),m=await read(mainRef),e=await read(eventRef);
@@ -1144,29 +1146,29 @@ test("COMBINED actual import backup cannot restore during EVENT V4; after close 
 /* RELEASE HARDENING: actual transactional API, emulator only. */
 test("HARDENING fresh import rejected after exact paired restore; new catalogue works",async()=>{
  const x=await eventPublicationSeed(),r=await x.build(),f=combinedEventScan(x.mainData,x.eventData,r.rows[0]);
- assert.equal((await api.zapiszSmartImportEvent(f.scan,f.selection)).total,1);
+ assert.equal((await guardedEventImport(f.scan,f.selection)).total,1);
  const copy=(await backups()).find(b=>b.data().powod==="przed_importem_skanu_event");
  await api.przywrocAutoBackup(copy.id);
  const m=await read(mainRef),e=await read(eventRef),count=(await backups()).length;
  assert.deepEqual(e,x.eventData);assert.deepEqual(m.czlonkowie,x.mainData.czlonkowie);
  assert.notEqual(eventImportEpoch(m,e),f.scan.eventEpoch);
- await assert.rejects(api.zapiszSmartImportEvent(f.scan,f.selection),/przywrócono backup/);
+ await assert.rejects(guardedEventImport(f.scan,f.selection),/przywrócono backup/);
  assert.deepEqual(await read(mainRef),m);assert.deepEqual(await read(eventRef),e);assert.equal((await backups()).length,count);
  const fresh=combinedEventScan(m,e,r.rows[0]);
- assert.equal((await api.zapiszSmartImportEvent(fresh.scan,fresh.selection)).total,1);
+ assert.equal((await guardedEventImport(fresh.scan,fresh.selection)).total,1);
 });
 test("HARDENING full and legacy partial restore rotate import generation even for identical collections",async()=>{
  const x=await eventPublicationSeed(),r=await x.build(),f=combinedEventScan(x.mainData,x.eventData,r.rows[0]);
  await api.przywrocPelnyBackup({main:x.mainData,event:x.eventData});
  const first=await read(mainRef);assert.ok(first.eventImportRestoreRevision);
- await assert.rejects(api.zapiszSmartImportEvent(f.scan,f.selection),/przywrócono backup/);
+ await assert.rejects(guardedEventImport(f.scan,f.selection),/przywrócono backup/);
  const second=combinedEventScan(first,x.eventData,r.rows[0]);
  await api.przywrocPelnyBackup({dane:first});
  const latest=await read(mainRef);assert.notEqual(latest.eventImportRestoreRevision,first.eventImportRestoreRevision);
  assert.deepEqual(await read(eventRef),x.eventData);
- await assert.rejects(api.zapiszSmartImportEvent(second.scan,second.selection),/przywrócono backup/);
+ await assert.rejects(guardedEventImport(second.scan,second.selection),/przywrócono backup/);
  const fresh=combinedEventScan(latest,x.eventData,r.rows[0]);
- assert.equal((await api.zapiszSmartImportEvent(fresh.scan,fresh.selection)).total,1);
+ assert.equal((await guardedEventImport(fresh.scan,fresh.selection)).total,1);
 });
 test("HARDENING prepublication and postclose copies include matching main event history; no per-confirm copy",async()=>{
  const x=await eventPublicationSeed(),r=await x.build(),hr=doc(db,"gang","historia");
@@ -1234,4 +1236,18 @@ test('REPLACEMENT FIX: actual changed ordinary and legacy event row, fresh stock
   const saved=await read(mainRef);
   assert.deepEqual(saved.aktywnaWymiana.wymiany,[row]);assert.equal(saved.aktywnaWymiana.wersjaRozpiski,1);assert.deepEqual(saved.posiadane,m.posiadane);assert.deepEqual(await read(eventRef),e);
  }
+});
+
+test("EVENT GUARD rejects missing or altered approval before any write",async()=>{
+ const f=await seedEventImport(),manifest=eventImportManifest(f.scan,selectionEvent);
+ await assert.rejects(api.zapiszSmartImportEvent(f.scan,selectionEvent),/GUARD/);
+ manifest.changes.pop();
+ await assert.rejects(api.zapiszSmartImportEvent(f.scan,selectionEvent,manifest),/GUARD/);
+ assert.deepEqual(await read(mainRef),f.main);assert.deepEqual(await read(eventRef),f.event);assert.equal((await backups()).length,0);
+});
+test("EVENT GUARD explicit exclusion and protected losses reported separately",async()=>{
+ const f=await seedEventImport(),r=await guardedEventImport(f.scan,{ids:["1"],confirmedLosses:[]});
+ assert.equal(r.verification.status,"verified");assert.equal(r.verification.checkedSlots,63);
+ assert.deepEqual(r.verification.excluded,[{id:"2",nazwa:"Two"}]);assert.equal(r.verification.skipped.length,2);
+ assert.equal((await read(mainRef)).czlonkowie[1].kragEvent,1);
 });

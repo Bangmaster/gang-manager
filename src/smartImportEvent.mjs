@@ -136,3 +136,64 @@ export function selectEventImport(plan,selection){
  }
  return {changes,circles,skipped,total:changes.length+circles.length};
 }
+
+
+// GUARD: independent expected writes and every selected card slot derived from
+// scanner report + catalogue + explicit consent, not from planner output.
+export function eventImportManifest(scan,selection){
+ const b=scan.katalog_przed,people=scan.gracze,ids=selection.ids,consent=selection.confirmedLosses;
+ need(Array.isArray(ids)&&ids.length>0&&new Set(ids).size===ids.length&&ids.every(k=>typeof k==="string"&&people.some(p=>String(p.id)===k))&&Array.isArray(consent)&&new Set(consent).size===consent.length,"Nieprawidłowy zakres GUARD.");
+ const old=roster(b.czlonkowie,true),catalog=decks(b.talieEvent),slots=[],circles=[],changes=[],excluded=[],skipped=[],eligible=new Set();
+ const members=[...old.values()].map(p=>({id:String(p.id),nazwa:p.nazwa})).sort((a,b)=>a.id.localeCompare(b.id));
+ for(const p of people){
+  const pid=String(p.id),prev=old.get(pid);
+  if(!ids.includes(pid)){excluded.push({id:pid,nazwa:p.nazwa});continue;}
+  circles.push({id:pid,nazwa:p.nazwa,before:prev.kragEvent,expected:p.runEvent});
+  for(const d of p.talie)for(const c of d.karty){
+   const key=pid+"_"+String(d.talia_id)+"_"+c.nazwa;
+   const before=flag(b.posiadaneEvent,key),beforeDup=flag(b.duplikatyEvent,key);
+   let expected=c.status!=="BRAK",expectedDup=c.status==="DUPLIKAT";
+   const loss=p.runEvent===prev.kragEvent&&((before&&!expected)||(beforeDup&&!expectedDup));
+   if(loss)eligible.add(key);
+   const item={key,id:pid,nazwa:p.nazwa,talia:d.nazwa,karta:c.nazwa};
+   if(loss&&!consent.includes(key)){skipped.push({...item,scanStatus:c.status});expected=before;expectedDup=beforeDup;}
+   slots.push({...item,expected,expectedDup});
+   if(before!==expected)changes.push({pole:"posiadaneEvent",key,value:expected});
+   if(beforeDup!==expectedDup)changes.push({pole:"duplikatyEvent",key,value:expectedDup});
+  }
+ }
+ need(consent.every(k=>typeof k==="string"&&eligible.has(k)),"Nieprawidłowe potwierdzenie GUARD.");
+ const circleChanges=circles.filter(c=>c.before!==c.expected).map(c=>({id:c.id,run:c.expected}));
+ return {epoch:scan.eventEpoch,members,catalog,ids:sorted(ids),confirmedLosses:sorted(consent),slots,circles,changes,circleChanges,excluded,skipped,total:changes.length+circleChanges.length};
+}
+const canonicalChanges=xs=>xs.map(z=>JSON.stringify([z.pole,z.key,z.value])).sort();
+const canonicalCircles=xs=>xs.map(z=>JSON.stringify([z.id,z.run])).sort();
+export function assertEventImportManifest(expected,submitted,chosen){
+ need(record(submitted)&&same(expected,submitted),"GUARD: zatwierdzony zakres nie odpowiada raportowi.");
+ need(same(canonicalChanges(expected.changes),canonicalChanges(chosen.changes))&&same(canonicalCircles(expected.circleChanges),canonicalCircles(chosen.circles))&&expected.total===chosen.total&&expected.skipped.length===chosen.skipped,"GUARD: plan zapisu nie odpowiada zatwierdzonym kartom.");
+}
+export function compareEventImportReadback(manifest,main,event){
+ const base={checkedSlots:manifest.slots.length,checkedCircles:manifest.circles.length,excluded:manifest.excluded,skipped:manifest.skipped,expectedOperations:manifest.total,mismatches:[]};
+ try{
+  need(eventImportEpoch(main,event)===manifest.epoch&&!eventImportBlocked(main.aktywnaWymiana),"Kontekst eventu zmienił się.");
+  const members=[...roster(main.czlonkowie).values()].map(p=>({id:String(p.id),nazwa:p.nazwa})).sort((a,b)=>a.id.localeCompare(b.id));
+  need(same(members,manifest.members)&&same(decks(event.talieEvent),manifest.catalog)&&validFlags(event.posiadaneEvent)&&validFlags(event.duplikatyEvent),"Katalog lub skład zmienił się.");
+ }catch{return {...base,status:"context_changed",checkedSlots:0,checkedCircles:0};}
+ const status=(has,dup)=>dup?(has?"DUPLIKAT":"NIESPÓJNY DUPLIKAT"):has?"POSIADA":"BRAK";
+ for(const c of manifest.slots){
+  const has=flag(event.posiadaneEvent,c.key),dup=flag(event.duplikatyEvent,c.key);
+  if(has!==c.expected||dup!==c.expectedDup)base.mismatches.push({kind:"card",id:c.id,nazwa:c.nazwa,talia:c.talia,karta:c.karta,expected:status(c.expected,c.expectedDup),observed:status(has,dup)});
+ }
+ const current=roster(main.czlonkowie);
+ for(const c of manifest.circles){const actual=current.get(c.id)?.kragEvent;if(actual!==c.expected)base.mismatches.push({kind:"circle",id:c.id,nazwa:c.nazwa,expected:c.expected,observed:actual});}
+ return {...base,status:base.mismatches.length?"mismatch":"verified"};
+}
+// A server request may include locally pending overlays: never count them
+// as verified. Two independent reads are point-in-time observations.
+export async function verifyEventImportServer(manifest,readSnapshots){
+ try{
+  const [main,event]=await readSnapshots();
+  if([main,event].some(s=>!s||s.metadata?.fromCache!==false||s.metadata?.hasPendingWrites!==false))throw Error("Niepotwierdzony odczyt.");
+  return compareEventImportReadback(manifest,main.exists()?main.data():null,event.exists()?event.data():null);
+ }catch{return {status:"unavailable",checkedSlots:0,checkedCircles:0,excluded:manifest.excluded,skipped:manifest.skipped,expectedOperations:manifest.total,mismatches:[]};}
+}
