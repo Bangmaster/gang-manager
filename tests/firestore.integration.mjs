@@ -1235,3 +1235,98 @@ test('REPLACEMENT FIX: actual changed ordinary and legacy event row, fresh stock
   assert.deepEqual(saved.aktywnaWymiana.wymiany,[row]);assert.equal(saved.aktywnaWymiana.wersjaRozpiski,1);assert.deepEqual(saved.posiadane,m.posiadane);assert.deepEqual(await read(eventRef),e);
  }
 });
+
+
+
+// REPRODUCTION LAB: synthetic only, never merge this diagnostic branch.
+function guardLabFixture(now=Date.now()){
+ const f=eventImportFixture(now), stamp=offset=>new Date(now+offset).toISOString();
+ const members=Array.from({length:19},(_,i)=>({id:i+1,nazwa:"Lab "+(i+1),krag:2,kragEvent:1}));
+ const oldKey="2_e0_Card 0", disputed=["1_e0_Card 0","1_e0_Card 1"];
+ const m={...f.main,czlonkowie:members};
+ const e={...f.event,posiadaneEvent:{[oldKey]:true},duplikatyEvent:{}};
+ const expected={};
+ const players=members.map((p,i)=>{
+  const limit=i===0?2:i<=7?6:5,run=i===1?2:1;
+  const talie=e.talieEvent.map((d,j)=>{
+   const karty=d.karty.map((k,x)=>{
+    const key=p.id+"_"+d.id+"_"+k.nazwa;
+    const status=j===0&&x<limit&&key!==oldKey?"POSIADA":"BRAK";
+    if(status==="POSIADA")expected[key]=true;
+    return {nazwa:k.nazwa,status};
+   });
+   const values=karty.map(k=>k.status),frame={tozsamosc:{ok:true},glowny:values,glowny_surowy:values,kontrolny:values,statusy:values,korekty:[]};
+   return {numer:d.numer,talia_id:d.id,nazwa:d.nazwa,typ:"event",karty,precision:{klatki:[structuredClone(frame),structuredClone(frame)]}};
+  });
+  const count=talie.flatMap(d=>d.karty).filter(k=>k.status!=="BRAK").length;
+  const album={tryb:"auto",klatki:[{klatka:1,shell:true,y:700,odczyt:[run,count]},{klatka:2,shell:true,y:701,odczyt:[run,count]}]};
+  return {...f.scan.gracze[0],id:p.id,nazwa:p.nazwa,czas_skanu:stamp(-30000),runEvent:run,runEvent_po:run,licznikEvent:count,licznikEvent_po:count,odczytane:count,album_przed:album,album_po:structuredClone(album),talie};
+ });
+ const ids=members.map(p=>String(p.id));
+ const scan={...f.scan,cel_id:ids,gracze:players,pelny_gang:true,katalog_przed:structuredClone({data:stamp(-60000),eventEpoch:e.eventEpoch,eventImportVersion:1,czlonkowie:members,talieEvent:e.talieEvent,posiadaneEvent:e.posiadaneEvent,duplikatyEvent:e.duplikatyEvent})};
+ assert.equal(players.flatMap(p=>p.talie).flatMap(d=>d.karty).length,1197);
+ assert.equal(Object.keys(expected).length,98);
+ return {main:m,event:e,scan,ids,expected,disputed};
+}
+function labDiff(f,e){
+ return f.scan.gracze.flatMap(p=>p.talie.flatMap(d=>d.karty.flatMap(k=>{
+  const key=p.id+"_"+d.talia_id+"_"+k.nazwa;
+  return (!!e.posiadaneEvent[key] !== (k.status!=="BRAK") || !!e.duplikatyEvent[key] !== (k.status==="DUPLIKAT"))?[key]:[];
+ })));
+}
+test("GUARD LAB EVENT 99 changes and one circle all selected",async()=>{
+ const f=await seedEventImport(guardLabFixture());
+ assert.equal(labDiff(f,f.event).length,99);
+ assert.deepEqual(await api.zapiszSmartImportEvent(f.scan,{ids:f.ids,confirmedLosses:[]}),{total:100,skipped:0});
+ assert.deepEqual(labDiff(f,await read(eventRef)),[]);
+ assert.deepEqual((await read(eventRef)).posiadaneEvent,f.expected);
+ assert.equal((await read(mainRef)).czlonkowie[1].kragEvent,2);
+ assert.equal((await backups()).length,1);
+});
+test("GUARD LAB EVENT excluded member reproduces 97 of 99 without partial commit",async()=>{
+ const f=await seedEventImport(guardLabFixture());
+ assert.deepEqual(await api.zapiszSmartImportEvent(f.scan,{ids:f.ids.slice(1),confirmedLosses:[]}),{total:98,skipped:0});
+ assert.deepEqual(labDiff(f,await read(eventRef)),f.disputed);
+ assert.equal((await read(mainRef)).czlonkowie[1].kragEvent,2);
+ assert.equal((await backups()).length,1);
+});
+test("GUARD LAB EVENT confirmed full write then same epoch card edits reproduce identical 97 of 99",async()=>{
+ const f=await seedEventImport(guardLabFixture());
+ assert.equal((await api.zapiszSmartImportEvent(f.scan,{ids:f.ids,confirmedLosses:[]})).total,100);
+ assert.deepEqual(labDiff(f,await read(eventRef)),[]);
+ for(const key of f.disputed)assert.equal(await api.setEventCardField("posiadaneEvent",key,null,f.event.eventEpoch),true);
+ assert.deepEqual(labDiff(f,await read(eventRef)),f.disputed);
+ assert.equal((await read(mainRef)).czlonkowie[1].kragEvent,2);
+ assert.equal((await backups()).length,1);
+});
+test("GUARD LAB EVENT fresh conflicting write before import rejects atomically",async()=>{
+ const f=await seedEventImport(guardLabFixture());
+ assert.equal(await api.setEventCardField("posiadaneEvent",f.disputed[0],true,f.event.eventEpoch),true);
+ const before=await read(eventRef);
+ await assert.rejects(api.zapiszSmartImportEvent(f.scan,{ids:f.ids,confirmedLosses:[]}));
+ assert.deepEqual(await read(eventRef),before);assert.deepEqual(await read(mainRef),f.main);assert.equal((await backups()).length,0);
+});
+test("GUARD LAB EVENT overlapping same epoch edit and import do not lose unrelated edit",async()=>{
+ const f=await seedEventImport(guardLabFixture()),key="1_e1_Card 0";
+ const [imp,edit]=await Promise.allSettled([api.zapiszSmartImportEvent(f.scan,{ids:f.ids,confirmedLosses:[]}),api.setEventCardField("posiadaneEvent",key,true,f.event.eventEpoch)]);
+ assert.equal(edit.status,"fulfilled");assert.equal(edit.value,true);
+ const actual=await read(eventRef);assert.equal(actual.posiadaneEvent[key],true);
+ if(imp.status==="fulfilled"){
+  assert.equal(imp.value.total,100);assert.deepEqual(labDiff(f,actual),[key]);assert.equal((await backups()).length,1);
+ }else{
+  assert.deepEqual(actual.posiadaneEvent,{...f.event.posiadaneEvent,[key]:true});
+  assert.deepEqual(await read(mainRef),f.main);assert.equal((await backups()).length,0);
+ }
+});
+test("GUARD LAB MAIN intentionally incomplete plan accepted by actual transaction",async()=>{
+ const f=fixture(),o=f.scan.osoby["1"];
+ // One preexisting possession becomes duplicate; two more possessions omitted deliberately.
+ for(const k of o.talie.t0.karty.slice(1,3))k.status="posiada";
+ o.licznik_kart=3;
+ await setDoc(mainRef,f.current);
+ const ch={doc:"zwykla",pole:"duplikaty",klucz:f.key,wart:true,przed:false,kontrola:{osobaId:1,osoba:"Test",taliaId:"t0",karta:"Karta 0",mam:true,dup:false,krag:1}};
+ assert.equal(await api.zapiszSmartImport(f.scan,[ch]),true);
+ const actual=await read(mainRef);assert.equal(actual.duplikaty[f.key],true);
+ assert.equal(actual.posiadane["1_t0_Karta 1"],undefined);assert.equal(actual.posiadane["1_t0_Karta 2"],undefined);
+ assert.equal((await backups()).length,1);
+});
