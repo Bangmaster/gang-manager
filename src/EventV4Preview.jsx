@@ -4,6 +4,9 @@ import {prepareEventPreview} from './eventV4PreviewInput.mjs';
 import {startEventPreview} from './eventV4PreviewController.mjs';
 import {demoFixture} from './eventV4Demo.mjs';
 import './eventV4Preview.css';
+import ExchangeSummary from './ExchangeSummary';
+import EventV1Comparison from './EventV1Comparison';
+import {eventReport} from './exchangeSummary.mjs';
 import {polishCount} from './eventV4LiveData.mjs';
 const makeWorker=()=>new Worker(new URL('./eventV4Preview.worker.js',import.meta.url),{type:'module'});
 function Result({data,prepared,live=false,workerFactory=makeWorker,publication}){
@@ -46,6 +49,8 @@ function Result({data,prepared,live=false,workerFactory=makeWorker,publication})
  };
  const cancel=()=>{invalidate();setResult(null);setStatus('cancelled');};
  const s=result?.score;
+ let summary=null,summaryError='';
+ if(result)try{summary=eventReport(data,prepared.input,result.rows);}catch(err){summaryError=err.message;}
  return <>
   <p>{live?(prepared.verifiedMembers>0?<>Zaangażowanie: {prepared.verifiedMembers} / {data.members.length} potwierdzonych okresów członkostwa. Wkład bojowy neutralny.</>:'Zaangażowanie neutralne (0,5) — brak zweryfikowanej historii członkostwa. Wkład bojowy neutralny.'):<>Zaangażowanie: {prepared.verifiedMembers} / {data.members.length} zweryfikowanych tożsamości w symulacji. Wkład bojowy neutralny.</>}</p>
   {live&&prepared.verifiedMembers>0&&<details className="ev4-review-panel"><summary>Indeks zaangażowania</summary><p>Wartość 0,5 może oznaczać brak wystarczających danych lub wynik neutralny; to nie kara.</p>{data.members.map(p=><div className="ev4-row" key={p.id}>{p.nazwa} · {Number(prepared.input.engagement[String(p.id)]).toLocaleString('pl-PL',{minimumFractionDigits:2,maximumFractionDigits:3})} {prepared.signal.approvedIds.includes(String(p.id))?'(okres potwierdzony)':'(neutralny)'}</div>)}</details>}
@@ -57,7 +62,8 @@ function Result({data,prepared,live=false,workerFactory=makeWorker,publication})
    <p>{result.search.globalOptimalityProven?'Optimum dla tego modelu potwierdzone.':'Najlepszy znaleziony wynik; bez gwarancji optimum.'}</p>
    {result.search.strategyGuard&&<p className="ev4-gold">Ochrona priorytetów: porównano wariant neutralny i z zaangażowaniem.{result.search.strategyGuard.selected==='neutral-baseline'?' Zachowano lepszy wariant neutralny.':''}</p>}
    <h3>Priorytety nagród</h3><div className="ev4-tiers">{s.closedByPriority.map(t=><div key={t.priority}><span>{t.priority.toLocaleString('pl-PL')}</span><strong>{polishCount(t.count,'talia','talie','talii')}</strong></div>)}</div>
-   <h3>Odbiorcy</h3>{s.received.map(p=><div className="ev4-row" key={p.memberId}>{names.get(p.memberId)} · {polishCount(p.count,'karta','karty','kart')} {p.circleException&&<strong className="ev4-gold">👑 Wyjątek — pełny krąg</strong>}</div>)}
+   {summaryError?<p role="alert">Podsumowanie niedostępne: {summaryError}</p>:<ExchangeSummary report={summary}/>}
+   {summary&&workerFactory===makeWorker&&<EventV1Comparison key={JSON.stringify(result.rows)} data={data} input={prepared.input} current={summary}/>}
    {publication&&<div className="ev4-publish">
     <button disabled={!request||busy||expired||published} onClick={publish}>{busy?'Publikowanie…':'Opublikuj EVENT V4'}</button>
     {expired&&<p role="alert">Podgląd wygasł. Wygeneruj go ponownie.</p>}

@@ -2,6 +2,8 @@ import React,{useCallback,useLayoutEffect,useMemo,useRef,useState} from 'react';
 import {startComparison} from './v4Controller.mjs';
 import './tradeV4Preview.css';
 import TradeV4Analysis from './TradeV4Analysis';
+import ExchangeSummary from './ExchangeSummary';
+import {ordinaryReport} from './exchangeSummary.mjs';
 import {unknownRewards} from './circleRewards.mjs';
 import {comparisonInput,snapshotKey,publicationPayload} from './v4Safety.mjs';
 const metrics=[['AMMO łącznie','ammo'],['AMMO z talii','ammo_decks'],['AMMO z progów','ammo_thresholds'],['AMMO / wysyłkę','ammo_per_send'],['Kręgi','circles'],['Kręgi priorytetowe (≤4 braki)','priority_circles'],['Przygotowane kręgi','prepared'],['Komplety diamentowe','diamonds'],['Zamknięte talie','decks'],['Próg 80','threshold80'],['Próg 60','threshold60'],['Wysyłki','sends'],['Odbiorcy','receivers'],['Niewykorzystani możliwi dawcy','unused_donors']];
@@ -22,6 +24,7 @@ export default function TradeV4Preview({talie,czlonkowie,posiadane,duplikaty,typ
  const slot=x=>JSON.stringify([x.doId,x.taliaId,x.karta]);const full=x=>JSON.stringify([x.odId,x.doId,x.taliaId,x.karta]);
  const oldSlots=new Map(r?.rows1.map(x=>[slot(x),x])||[]),newSlots=new Map(r?.rows4.map(x=>[slot(x),x])||[]),newFull=new Set(r?.rows4.map(full)||[]);
  const rows=choice==='v1'?r?.rows1:choice==='v4'?r?.rows4:null;
+ const summary=useMemo(()=>{if(!r)return null;try{return {v1:ordinaryReport(prepared.input,r.rows1),v4:ordinaryReport(prepared.input,r.rows4)};}catch(e){return {error:e.message};}},[r,prepared.input]);
  const publish=async()=>{if(missingRewards.length||publishLock.current||!onPublish||!rows?.length||status!=='done'||activeExchange||result?.key!==current.current)return;
   try{publicationPayload({data:source,expected:prepared.expected,kind:typWymiany,rows,algorithm:choice});}catch(e){setNotice(e.message);return;}
   if(!window.confirm('Opublikować '+choice.toUpperCase()+'? '+rows.length+' wysyłek dla gangu.'))return;
@@ -41,6 +44,7 @@ export default function TradeV4Preview({talie,czlonkowie,posiadane,duplikaty,typ
  <nav className="fgm-v4-actions" aria-label="Porównanie">{[['metrics','Wyniki'],['players','Gracze'],['changes','Zmiany'],['plans','Rozpiski']].map(([id,label])=><button key={id} aria-pressed={tab===id} onClick={()=>setTab(id)}>{label}</button>)}</nav>
  <TradeV4Analysis key={result.key} input={prepared.input} result={r} incompleteRewards={missingRewards.length>0} hidden={tab!=='metrics'}/>
  {tab==='metrics'&&<div className="fgm-v4-scroll"><table><thead><tr><th>Metryka</th><th>V1</th><th>V4</th><th>Δ</th></tr></thead><tbody>{metrics.map(([label,k])=><tr key={k}><th scope="row">{label}</th><td>{fmt(r.v1[k])}</td><td>{fmt(r.v4[k])}</td><td className={deltaClass(k,Math.round(r.v4[k]-r.v1[k]))}>{Math.round(r.v4[k]-r.v1[k])>0?'+':''}{fmt(r.v4[k]-r.v1[k])}</td></tr>)}</tbody></table></div>}
+ {tab==='metrics'&&summary&&(summary.error?<p className="fgm-v4-warning">Podsumowanie niedostępne: {summary.error}</p>:<><ExchangeSummary report={summary[choice||'v4']} label={(choice||'v4').toUpperCase()}/><details><summary>Podsumowanie {(choice==='v1'?'V4':'V1')}</summary><ExchangeSummary report={summary[choice==='v1'?'v4':'v1']} label={choice==='v1'?'V4':'V1'}/></details></>)}
  {tab==='players'&&<><p>Zmiana liczby kart u {changed.length} członków. „Możliwy odbiorca” oznacza co najmniej jedną legalną kartę, nie gwarancję przydziału.</p><div className="fgm-v4-scroll"><table><thead><tr><th>Gracz</th><th>V1</th><th>V4</th><th>Możliwość</th></tr></thead><tbody>{czlonkowie.map(p=><tr key={p.id}><th scope="row">{p.nazwa}</th><td>{r.v1.received[String(p.id)]}</td><td className={deltaClass('received',r.v4.received[String(p.id)]-r.v1.received[String(p.id)])}>{r.v4.received[String(p.id)]}</td><td>{eligible.has(String(p.id))?'Tak':'Nie'}</td></tr>)}</tbody></table></div></>}
  {tab==='changes'&&<><h3>Nowe przydziały lub zmienieni dawcy</h3>{r.rows4.filter(x=>!r.rows1.some(y=>full(y)===full(x))).map(x=><p key={full(x)}>{x.od} → {x.do}: {x.karta} ({x.talia}) — {oldSlots.has(slot(x))?'zmiana dawcy':'nowy przydział'}</p>)}<h3>Usunięte przydziały</h3>{r.rows1.filter(x=>!newFull.has(full(x))&&!newSlots.has(slot(x))).map(x=><p key={full(x)}>{x.od} → {x.do}: {x.karta} ({x.talia})</p>)}</>}
  {tab==='plans'&&<div className="fgm-v4-plans">{[['V1',r.rows1],['V4',r.rows4]].map(([label,rows])=><div key={label}><h3>{label}</h3>{rows.map(x=><p key={full(x)}>{x.od} → {x.do}: {x.karta} ({x.talia})</p>)}</div>)}</div>}
