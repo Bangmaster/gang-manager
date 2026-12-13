@@ -57,7 +57,9 @@ jobs:
         uses: actions/upload-artifact@v4
         with:
           name: game-mirror-screenshots
-          path: test-results/game-mirror-*.png
+          path: |
+            test-results/game-mirror-*.png
+            test-results/family-header-*.png
           retention-days: 3
           if-no-files-found: error
 

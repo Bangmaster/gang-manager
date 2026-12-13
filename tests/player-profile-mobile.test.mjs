@@ -16,6 +16,9 @@ test("PLAYER PROFILE real DANE and WALKI entry points, mobile fit and circle per
   assert.match(await dialog.innerText(),/112\/135 kart/);assert.match(await dialog.innerText(),/Krąg K3/);assert.match(await dialog.innerText(),/100%/);assert.match(await dialog.innerText(),/4\/5/);
   const checkFit=async d=>assert.ok(await d.evaluate(e=>{const r=e.getBoundingClientRect();return r.left>=0&&r.right<=innerWidth+1&&r.top>=0&&r.bottom<=innerHeight+1&&e.scrollWidth<=e.clientWidth+1}),width+" profile overflow");
   await checkFit(dialog);
+  for(const selector of [".pp-hero",".pp-avatar"]){
+   assert.match(await dialog.locator(selector).evaluate(e=>getComputedStyle(e).backgroundImage),/header-family-friend\.webp/);
+  }
   assert.equal(await page.getByTestId("profile-writes").textContent(),"0");
   await page.screenshot({path:"test-results/player-profile-"+width+".png"});
   await dialog.getByRole("button",{name:"Opcje administracyjne profilu"}).click();

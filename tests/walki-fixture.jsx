@@ -12,7 +12,8 @@ import {profileMember} from "./playerProfile.mjs";
 import GangiView from "./GangiView";
 import GangiDualView from "./GangiDualView";
 import {zmienDecyzjeNickow} from "./gangiLogika";
-import {EdycjaTalii,EdycjaTaliiEvent,DaneView,GAME_MIRROR_HEADER_IMAGE,EdycjaCzlonkow,FamilySessionActions,TestyView,AdminDashboard} from "./App";
+import {EdycjaTalii,EdycjaTaliiEvent,DaneView,EdycjaCzlonkow,FamilySessionActions,TestyView,AdminDashboard} from "./App";
+import FamilyHeader from "./FamilyHeader";
 import {useEventSnapshot} from "./eventSync";
 import SmartImportEventPanel from "./SmartImportEventPanel";
 import {planEventImport,selectEventImport} from "./smartImportEvent.mjs";
@@ -139,9 +140,7 @@ function MirrorFixture(){
   setWrites(n=>n+1);
  };
  return <main style={{padding:8,color:"#ddd","--accent":"#ffd700","--text":"#ddd","--border":"#57451c","--card":"#17171e","--card-solid":"#17171e","--muted":"#aaa"}}>
- <header className="gm-header" style={{backgroundColor:"#080808","--gm-artwork":GAME_MIRROR_HEADER_IMAGE,borderBottom:"2px solid #b8860b",display:"flex",justifyContent:"space-between",alignItems:"center",flexWrap:"wrap",gap:8}}>
- <div className="gm-header-copy"><div className="gm-app-title">⚔ FAMILY — MENADŻER</div><div style={{fontSize:11,color:"#b5b0a4",display:"flex",flexWrap:"wrap",gap:10,marginTop:2}}><span>admin (admin)</span><span style={{maxWidth:200,overflow:"hidden",whiteSpace:"nowrap",textOverflow:"ellipsis"}}>💡 Tip dnia: Duplikaty to waluta gangu...</span><span>🟢 1 online</span></div></div>
- <div className="gm-header-actions" style={{display:"flex",gap:8,alignItems:"center"}}><button style={{fontSize:12,padding:"6px 12px"}}>⭐ ZŁOTE</button><button style={{padding:"5px 10px"}}>⚙️</button><FamilySessionActions isAdmin={!readOnly} onBackup={()=>{}} onLogout={()=>{}}/></div></header>
+ <FamilyHeader metadata={<div style={{fontSize:11,color:"#b5b0a4",display:"flex",flexWrap:"wrap",gap:10,marginTop:2}}><span>admin (admin)</span><span style={{maxWidth:200,overflow:"hidden",whiteSpace:"nowrap",textOverflow:"ellipsis"}}>💡 Tip dnia: Duplikaty to waluta gangu...</span><span>🟢 1 online</span></div>} actions={<> <button style={{fontSize:12,padding:"6px 12px"}}>⭐ ZŁOTE</button><button style={{padding:"5px 10px"}}>⚙️</button><FamilySessionActions isAdmin={!readOnly} onBackup={()=>{}} onLogout={()=>{}}/></>}/>
  <output data-testid="writes">{writes}</output>
  <DaneView talie={mirrorDecks} czlonkowie={roster} czlonkowieOryg={roster} typWymiany="złote" posiadane={posiadane} duplikaty={duplikaty} zalogowany={{rola:role,login:"MarTur"}} zapiszKarte={save}/>
  </main>;
@@ -153,9 +152,8 @@ function CleanFixture(){
  const [mode,setMode]=useState("szybkie"),[tab,setTab]=useState("dane");
  const data={czlonkowie:roster,talie:mirrorDecks,posiadane:{},duplikaty:{},walki:[]};
  return <main style={{padding:12,color:"#ddd","--accent":"#ffd700","--text":"#ddd","--border":"#57451c","--card":"#17171e","--muted":"#aaa"}}>
- <header className="gm-header" style={{backgroundColor:"#080808","--gm-artwork":GAME_MIRROR_HEADER_IMAGE,display:"flex",flexWrap:"wrap",gap:8}}>
- <div className="gm-header-copy"><div className="gm-app-title">⚔ FAMILY — MENADŻER</div></div>
- <div className="gm-header-actions" style={{display:"flex",gap:8,alignItems:"center",flexWrap:"wrap"}}><button>💎 DIAMENTOWE</button><button>⚙️</button><FamilySessionActions isAdmin={isAdmin} onBackup={()=>{setMode("backup");setTab("testy");}} onLogout={()=>setTab("logged-out")}/></div></header>
+ <FamilyHeader actions={<> <button>💎 DIAMENTOWE</button><button>⚙️</button><FamilySessionActions isAdmin={isAdmin} onBackup={()=>{setMode("backup");setTab("testy");}} onLogout={()=>setTab("logged-out")}/></>}/>
+ <nav aria-label="Zakładki testowe">{["dane","duplikaty","aktywna","walki","wyglad",...(isAdmin?["command","wynik","wynikV3","wynikV4","gangi","raport","edycja","edycja_event","czlonkowie"]:[])].map(id=><button key={id} data-testid={"header-tab-"+id} onClick={()=>setTab(id)}>{id}</button>)}</nav>
  {isAdmin&&<button onClick={()=>{setMode("szybkie");setTab("testy");}}>TESTY</button>}
  <output data-testid="tab">{tab}</output>
  {tab==="testy"&&isAdmin&&<TestyView tryb={mode} setTryb={setMode} dane={data} talie={mirrorDecks} czlonkowie={roster} posiadane={{}} duplikaty={{}} isAdmin={isAdmin} zalogowany={{rola:role,login:"Tester"}}/>}

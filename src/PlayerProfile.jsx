@@ -3,6 +3,7 @@ import {CircleSelect} from "./CircleControls";
 import {profileWar,profileCollection,profileExchanges} from "./playerProfile.mjs";
 import {formatWarDamage} from "./walkiSeason";
 import "./playerProfile.css";
+import {FAMILY_HEADER_IMAGE} from "./FamilyHeader";
 
 const fmt=n=>n===null?"—":n.toLocaleString("pl-PL");
 const percent=n=>n===null?"—":n+"%";
@@ -24,7 +25,7 @@ export default function PlayerProfile({member,roster,talie=[],posiadane={},dupli
  const exchange=admin||own?profileExchanges(historiaWymian,member.nazwa):null;
  useEffect(()=>{const dialog=ref.current;dialog.showModal();return()=>{if(dialog.open)dialog.close();};},[]);
  return <dialog ref={ref} className="pp-dialog" aria-label={"Kartoteka gracza "+member.nazwa} onCancel={e=>{e.preventDefault();onClose();}} onClick={e=>{if(e.target===e.currentTarget)onClose();}}>
-  <article className="pp-body" style={{"--pp-artwork":'url("/static/game-mirror/header-noir.webp")'}}>
+  <article className="pp-body" style={{"--pp-artwork":FAMILY_HEADER_IMAGE}}>
    <header className="pp-top"><span>♛ FAMILY · KARTOTEKA GRACZA</span><button type="button" className="pp-close" aria-label="Zamknij profil" onClick={onClose}>×</button></header>
    <div className="pp-hero">
     <div className="pp-avatar" aria-hidden="true">{member.nazwa.replace(/[^\p{L}\p{N}]/gu,"").slice(0,1).toUpperCase()||"F"}</div>

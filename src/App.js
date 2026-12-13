@@ -27,8 +27,7 @@ import CommandCenter from "./CommandCenter";
 import {commandLeader,commandStartTab} from "./commandCenter.mjs";
 import { analyzeDeckStructure } from "./gemini";
 
-// Static, local header artwork; applied only to the DANE tab.
-export const GAME_MIRROR_HEADER_IMAGE = 'url("/static/game-mirror/header-family-friend.webp")';
+import FamilyHeader from "./FamilyHeader";
 
 // Page Visibility API — zapobiega lagowi przy powrocie do karty
 if (typeof document !== "undefined") {
@@ -1087,27 +1086,12 @@ function App() {
         </div>
       )}
 
-      <div className={zakładka==="dane"?"gm-header":undefined} style={{
-        backgroundColor:zakładka==="dane"||zakładka==="walki"?"#080808":"rgba(0,0,0,0.95)",
-        "--gm-artwork":zakładka==="dane"?GAME_MIRROR_HEADER_IMAGE:undefined,
-        padding:zakładka==="dane"?undefined:"12px 16px",
-        borderBottom:"2px solid #b8860b",
-        display:"flex",justifyContent:"space-between",alignItems:"center",flexWrap:"wrap",gap:8,
-        position:"sticky",top:0,zIndex:100,
-        transform:"translateZ(0)",
-        willChange:"transform",
-      }}>
-        <div className={zakładka==="dane"?"gm-header-copy":undefined}>
-          <div className={zakładka==="dane"?"gm-app-title":undefined} style={zakładka==="dane"?undefined:{
-            fontSize:18,fontWeight:"bold",letterSpacing:3,
-            background:"linear-gradient(90deg,#ffd700,#fff8dc,#ffd700)",
-            WebkitBackgroundClip:"text",WebkitTextFillColor:"transparent",
-          }}>⚔ FAMILY — MENADŻER</div>
+      <FamilyHeader metadata={
           <div style={{fontSize:11,color:"var(--muted)",display:"flex",alignItems:"center",gap:10,flexWrap:"wrap",marginTop:2}}>
             <span><span style={{color:"var(--accent)"}}>{zalogowany.login}</span> <span style={{color:"var(--muted)"}}>({zalogowany.rola})</span></span>
             {statusZapisu && <span style={{color:statusZapisu.includes("✓")?"#0c6":statusZapisu.includes("❌")?"#f55":"#fa0"}}>{statusZapisu}</span>}
             {/* Tip dnia */}
-            <span style={{fontSize:10,color:zakładka==="dane"||zakładka==="walki"?"#b5b0a4":"#444",fontStyle:"italic",maxWidth:200,overflow:"hidden",textOverflow:"ellipsis",whiteSpace:"nowrap"}}
+            <span style={{fontSize:10,color:"#b5b0a4",fontStyle:"italic",maxWidth:200,overflow:"hidden",textOverflow:"ellipsis",whiteSpace:"nowrap"}}
               title={TIPY[Math.floor(Date.now()/43200000)%TIPY.length]}>
               {TIPY[Math.floor(Date.now()/43200000)%TIPY.length]}
             </span>
@@ -1135,8 +1119,7 @@ function App() {
               );
             })()}
           </div>
-        </div>
-        <div className={zakładka==="dane"?"gm-header-actions":undefined} style={{display:"flex",gap:8,alignItems:"center",flexWrap:"wrap",minWidth:0,maxWidth:"100%"}}>
+      } actions={<>
           <button onClick={()=>setTypWymiany(t=>{
             const nowy = t==="złote"?"diamentowe":t==="diamentowe"?"event":"złote";
             if(nowy==="event" && trybWymiany==="progi") setTrybWymiany("priorytet");
@@ -1155,8 +1138,7 @@ function App() {
             fontSize:16,cursor:"pointer",lineHeight:1,
           }}>⚙️</button>
           <FamilySessionActions isAdmin={isAdmin} onBackup={openBackup} onLogout={()=>{if(attendanceQueue.isBusy()){alert("Zakończ zapis lub rozwiąż błąd obecności przed wylogowaniem.");return;}setEventReviewStarted(false);setZalogowany(null);}}/>
-        </div>
-      </div>
+      </>}/>
 
       {isAdmin&&<AttendanceStatus queue={attendanceQueue} showIdle={zakładka==="walki"}/>}
       {/* Pasek z cytatem nad zakładkami */}
