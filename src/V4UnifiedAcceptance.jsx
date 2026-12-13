@@ -109,8 +109,9 @@ function ordinarySeed(){
  const talie=Array.from({length:15},(_,i)=>({id:'O'+(i+1),nazwa:'Talia zwykła '+(i+1),numer:i+1,nagroda_amunicja:1000+1000*i,karty:Array.from({length:9},(_,j)=>({nazwa:'Karta '+(j+1),typ:j<4?'diamentowa':'złota'}))}));
  const posiadane={},duplikaty={};
  for(const t of talie)for(const c of t.karty)if(t.id!=='O15'||!['Karta 1','Karta 2','Karta 5','Karta 6'].includes(c.nazwa))posiadane['P1_'+t.id+'_'+c.nazwa]=true;
- for(const c of talie[0].karty)if(c.nazwa!=='Karta 1'&&c.nazwa!=='Karta 5')posiadane['P2_O1_'+c.nazwa]=true;
- for(const [p,t,c] of [['P3','O15','Karta 1'],['P4','O15','Karta 2'],['P5','O15','Karta 5'],['P6','O15','Karta 6'],['P7','O1','Karta 1'],['P8','O1','Karta 5']]){const k=p+'_'+t+'_'+c;posiadane[k]=true;duplikaty[k]=true;}
+ for(const c of talie[0].karty)if(c.nazwa!=='Karta 1')posiadane['P2_O1_'+c.nazwa]=true;
+ for(const c of talie[1].karty)if(c.nazwa!=='Karta 5')posiadane['P2_O2_'+c.nazwa]=true;
+ for(const [p,t,c] of [['P3','O15','Karta 1'],['P4','O15','Karta 2'],['P5','O15','Karta 5'],['P6','O15','Karta 6'],['P7','O1','Karta 1'],['P8','O2','Karta 5']]){const k=p+'_'+t+'_'+c;posiadane[k]=true;duplikaty[k]=true;}
  return {talie,czlonkowie,posiadane,duplikaty,aktywnaWymiana:null};
 }
 function Ordinary(){

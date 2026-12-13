@@ -37,13 +37,13 @@ test('unified standalone V4.1: actual workers, both summary types and EVENT acti
   await click('Zamknij wymianę');await page.getByText('Historia wymian (symulacja)',{exact:true}).waitFor();
   await click('Zwykłe V4');await click('Porównaj V1 i V4');await page.getByText('Obliczenia zakończone',{exact:true}).waitFor({timeout:60000});
   await page.getByText('🏆 Po tej wymianie gang zamknie — V4',{exact:true}).waitFor();
-  assert.ok(await summary.getByText(/KOMPLET/).count()>=0);assert.ok(await summary.getByText(/AMMO/).count()>0);
+  assert.ok(await summary.getByText(/KOMPLET/).count()>0);assert.ok(await summary.getByText(/AMMO/).count()>0);
   await page.getByText('Podsumowanie V1',{exact:true}).click();await page.getByText('👥 Podsumowanie odbiorców — V1',{exact:true}).waitFor();
   assert.ok(await page.evaluate(()=>document.documentElement.scrollWidth<=innerWidth+1),width+' ordinary overflow');
   await page.screenshot({path:'test-results/v4-unified-ordinary-'+width+'.png',fullPage:true});
   await page.getByRole('button',{name:/^V4 • /}).click();await click('Opublikuj wybraną rozpiskę');await page.getByText('Opublikowano V4',{exact:true}).waitFor();
   await click('Zamknij testową rozpiskę');await page.getByRole('combobox',{name:'Typ zwykłej wymiany'}).selectOption('złote');
-  await click('Porównaj V1 i V4');await page.getByText('Obliczenia zakończone',{exact:true}).waitFor({timeout:60000});await summary.waitFor();
+  await click('Porównaj V1 i V4');await page.getByText('Obliczenia zakończone',{exact:true}).waitFor({timeout:60000});await summary.waitFor();assert.ok(await summary.getByText(/KOMPLET/).count()>0);
   assert.deepEqual(errors,[]);assert.deepEqual(requests,[]);assert.deepEqual(await page.evaluate(()=>window.cspErrors||[]),[]);
   await context.close();
  }

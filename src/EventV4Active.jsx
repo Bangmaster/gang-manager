@@ -40,21 +40,21 @@ export default function EventV4Active({round,members,eventData,gangReady,eventRe
  const ordered=[...rows].sort((a,b)=>Number(b.od===actor?.login)-Number(a.od===actor?.login));
  return <section className="ev4-preview ev4-active">
   <div className="unified-active-header"><h2>📥 Aktywna wymiana</h2><p className="ev4-gold">AKTYWNA WYMIANA • EVENT V4 • {round.eventPolicy.lastRound?'FINAŁ':'STANDARD'} · {rows.length} wymian</p>
-  <div className="unified-active-progress"><p data-testid="ev4-active-count">Potwierdzenia: {completed}/{rows.length}</p><strong>{rows.length?Math.round(completed/rows.length*100):0}%</strong></div><progress aria-label="Postęp wysyłek" max={rows.length||1} value={completed}/></div>
+  <div className="unified-active-progress"><p data-testid="ev4-active-count">Potwierdzenia: {completed}/{rows.length}</p><strong>{rows.length?Math.round(completed/rows.length*100):0}%</strong></div><progress aria-label="Postęp wysyłek" max={rows.length||1} value={completed}/>{admin&&<button className="ev4-close" disabled={disabled} onClick={()=>{const incomplete=completed!==rows.length;if(window.confirm(incomplete?'Zamknąć niepełną wymianę? Niewysłane pozycje nie zmienią kolekcji.':'Zakończyć i zarchiwizować wymianę?'))void submit('close',null,{allowIncomplete:incomplete});}}>Zamknij wymianę</button>}</div>
   <p>Po wysłaniu karty w grze potwierdź wysyłkę. Potwierdzenie automatycznie aktualizuje kolekcję odbiorcy.</p>
   {(!gangReady||!eventReady)&&<p role="alert">Oczekiwanie na aktualne dane serwera.</p>}
   {busy&&<p role="status">Zapisywanie na serwerze…</p>}
   {awaiting!==null&&<p role="status">Zapis potwierdzony — oczekiwanie na synchronizację. Jeśli widok się nie zmienia, odśwież aplikację.</p>}
   {error&&<p role="alert">{error}</p>}
-  <section className="unified-personal"><h3>📩 Twoja wysyłka</h3>{rows.filter(r=>r.od===actor?.login).map(r=><p key={r.rowId}>{r.karta} → {r.do} ({r.talia}) · {done(r)?'Wysłano':'Oczekuje'}</p>)}{!rows.some(r=>r.od===actor?.login)&&<p>Nie masz wysyłki w tej rozpisce.</p>}</section>
+  <section className="unified-personal"><h3>📩 Twoja wysyłka</h3>{rows.filter(r=>r.od===actor?.login).map(r=><div key={r.rowId}><p><strong className="unified-card-name">{r.karta}</strong> → {r.do} ({r.talia}) · {done(r)?'Wysłano':'Oczekuje'}</p>{!admin&&!done(r)&&<button disabled={disabled||!eventReady} onClick={()=>void submit('confirm',r)}>Potwierdź wysyłkę</button>}</div>)}{!rows.some(r=>r.od===actor?.login)&&<p>Nie masz wysyłki w tej rozpisce.</p>}</section>
   <h3 className="unified-status-title">📋 Status wszystkich wysyłek</h3>
   {ordered.map(r=><article key={r.rowId} className={'ev4-row unified-shipment'+(done(r)?' unified-sent':'')} data-testid={'ev4-active-row-'+r.rowId}>
-   <strong>{r.od} → {r.do}</strong><span className="unified-card-name">{r.talia} · {r.karta}</span>
+   <strong className="unified-donor">{r.od} → {r.do}</strong><span className="unified-card-name">{r.talia} · <b>{r.karta}</b></span>
    {done(r)?<strong className="ev4-confirmed">✓ WYSŁANO</strong>:<><span>Oczekuje na wysyłkę</span><div className="ev4-actions">
-    {(admin||actor?.login===r.od)&&<button disabled={disabled||!eventReady} onClick={()=>void submit('confirm',r)}>Potwierdź wysyłkę</button>}
+    {admin&&<button disabled={disabled||!eventReady} onClick={()=>void submit('confirm',r)}>Potwierdź wysyłkę</button>}
     {admin&&<><button disabled={disabled||!eventReady} onClick={()=>setEditing(r.rowId)}>Podmień</button><button disabled={disabled||!eventReady} onClick={()=>{if(window.confirm('Usunąć niewysłaną pozycję?'))void submit('remove',r);}}>Usuń</button></>}
    </div>{admin&&editing===r.rowId&&<Replacement row={r} members={members} eventData={eventData} policy={round.eventPolicy} disabled={disabled||!eventReady} onSave={replacement=>void submit('replace',r,{replacement})} onCancel={()=>setEditing(null)}/>}</>}
   </article>)}
-  {admin&&<button className="ev4-close" disabled={disabled} onClick={()=>{const incomplete=completed!==rows.length;if(window.confirm(incomplete?'Zamknąć niepełną wymianę? Niewysłane pozycje nie zmienią kolekcji.':'Zakończyć i zarchiwizować wymianę?'))void submit('close',null,{allowIncomplete:incomplete});}}>Zamknij wymianę</button>}
+
  </section>;
 }
