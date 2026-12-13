@@ -74,7 +74,9 @@ test('combined offline acceptance: real importer, stale preview, round guard, pa
   await run();await input.setInputFiles(one);
   const save=page.getByRole('button',{name:'Zapisz 1 zmian eventowych (1 osób)',exact:true});await save.waitFor();
   await page.getByText('Symulacja awarii i nieaktualnych danych',{exact:true}).click();await click('Odrzuć następny zapis');await save.click();await page.getByText(/Symulowany błąd zapisu/).waitFor();
-  assert.equal(await writes.textContent(),'0');assert.equal(await backups.textContent(),'0');await save.click();await page.getByText('Zapisano 1 zmian eventowych.',{exact:true}).waitFor();
+  assert.equal(await writes.textContent(),'0');assert.equal(await backups.textContent(),'0');assert.equal(await save.count(),0);assert.equal(await page.getByText('IMPORT ZWERYFIKOWANY',{exact:true}).count(),0);
+  await input.setInputFiles(await sample('Pobierz fikcyjny raport (+1 karta)'));await save.waitFor();await save.click();await page.getByText('Zapisano 1 zmian eventowych.',{exact:true}).waitFor();await page.getByText('IMPORT ZWERYFIKOWANY',{exact:true}).waitFor();
+  assert.equal(await writes.textContent(),'1');assert.equal(await backups.textContent(),'1');await click('Sprawdź ponownie (bez zapisu)');await page.getByText('STAN DANYCH ZGODNY',{exact:true}).waitFor();assert.equal(await writes.textContent(),'1');assert.equal(await backups.textContent(),'1');
   assert.equal(await owned.textContent(),'1');assert.equal(await backups.textContent(),'1');assert.equal(await publish.count(),0);
   await run();await publish.click();await page.getByTestId('ev4-active').waitFor();
   assert.equal(await input.isDisabled(),true);await click('Przywróć ostatnią kopię testową');await page.getByText(/Nie przywracamy backupu/).waitFor();assert.equal(await writes.textContent(),'2');
@@ -83,7 +85,7 @@ test('combined offline acceptance: real importer, stale preview, round guard, pa
   await click('Przywróć ostatnią kopię testową');assert.equal(await owned.textContent(),'0');assert.equal(await backups.textContent(),'2');
   const next=await sample('Pobierz fikcyjny raport (nowy krąg)');await run();await input.setInputFiles(next);
   await page.getByText(/Krąg eventowy K1 → K2/).waitFor();await page.getByRole('button',{name:/Zapisz \d+ zmian eventowych/}).click();
-  await page.waitForFunction(()=>document.querySelector('[data-testid="combined-circle"]').textContent==='2');assert.equal(await backups.textContent(),'3');assert.equal(await publish.count(),0);
+  await page.waitForFunction(()=>document.querySelector('[data-testid="combined-circle"]').textContent==='2');await page.getByText('IMPORT ZWERYFIKOWANY',{exact:true}).waitFor();assert.equal(await backups.textContent(),'3');assert.equal(await publish.count(),0);
   assert.ok(await page.evaluate(()=>document.documentElement.scrollWidth<=innerWidth+1),width+'px overflow');
   assert.deepEqual(errors,[]);assert.deepEqual(requests,[]);assert.deepEqual(await page.evaluate(()=>window.cspErrors||[]),[]);
   await context.close();

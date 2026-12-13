@@ -95,10 +95,13 @@ function Session(){
   }catch(e){setImportError(e.message)}
  };
  const importScan=async(scan,selection,approved)=>{
-  if(!isAdmin(actor)||!ready||!eventReady)throw Error('Brak gotowości lub uprawnień.');
-  const f=check(),s=store.current;if(f==='stale')throw Error('Symulowany konflikt importu.');
-  const result=selectEventImport(planEventImport(scan,s.main,s.event),selection),manifest=eventImportManifest(scan,selection);
-  assertEventImportManifest(manifest,approved,result);
+  let s,result,manifest;
+  try{
+   if(!isAdmin(actor)||!ready||!eventReady)throw Error('Brak gotowości lub uprawnień.');
+   const f=check();s=store.current;if(f==='stale')throw Error('Symulowany konflikt importu.');
+   result=selectEventImport(planEventImport(scan,s.main,s.event),selection);manifest=eventImportManifest(scan,selection);
+   assertEventImportManifest(manifest,approved,result);
+  }catch(error){error.importOutcome='rejected';throw error;}
   if(!result.total)return {total:0,skipped:result.skipped};
   const nextEvent={...s.event,posiadaneEvent:{...s.event.posiadaneEvent},duplikatyEvent:{...s.event.duplikatyEvent}};
   for(const z of result.changes){if(z.value)nextEvent[z.pole][z.key]=true;else delete nextEvent[z.pole][z.key]}
@@ -151,7 +154,7 @@ function Session(){
    <p>Krąg TEST 1: <output data-testid="combined-circle">{main.czlonkowie.find(p=>p.id==='P1').kragEvent}</output> · Kopie: <output data-testid="combined-backups">{backups.length}</output></p>
    <button disabled={!backups.length} onClick={restore}>Przywróć ostatnią kopię testową</button>
    {importError&&<p role="alert">{importError}</p>}
-   <SmartImportEventPanel key={importKey} main={main} event={event} onSave={importScan}/>
+   <SmartImportEventPanel key={importKey} main={main} event={event} onSave={importScan} onVerify={async manifest=>compareEventImportReadback(manifest,store.current.main,store.current.event)}/>
   </section>}
   {round?<EventV4Active key={round.idRozpiski} round={round} members={main.czlonkowie} eventData={event} gangReady={ready} eventReady={eventReady} actor={actor} change={change}/>:preview||<section className="ev4-preview">Brak aktywnej wymiany.</section>}
   <section className="ev4-preview"><h2>Historia wymian (symulacja)</h2>{history.length===0&&<p>Brak zakończonych rozpisek.</p>}{history.map(h=><details key={h.idRozpiski} className="ev4-row"><summary>{h.idRozpiski} · {h.potwierdzonychCount}/{h.lacznieWymian} wysłanych · {h.eventPolicy.lastRound?'FINAŁ':'STANDARD'}</summary><p>{h.powodZamkniecia==='zamkniecie'?'Zakończona':'Zamknięta niepełna'} przez {h.zamknietaPrzez}</p>{h.wymiany.map(r=><p key={r.rowId}>{r.od} → {r.do} · {r.talia} / {r.karta} · {h.potwierdzone[r.od]?'WYSŁANO':'NIEWYSŁANA'}</p>)}<h3>Log operacji</h3>{Object.entries(h.logiPotwierdzen).map(([id,l])=><p key={id}>{l.kind} · {l.actor} {l.rowId||''}</p>)}</details>)}</section>
