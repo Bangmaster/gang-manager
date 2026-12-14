@@ -1,0 +1,66 @@
+import test from "node:test";
+import assert from "node:assert/strict";
+import {createServer} from "node:http";
+import {readFile,mkdir} from "node:fs/promises";
+import {resolve,extname} from "node:path";
+import {chromium} from "playwright";
+import {ASSET_KEYS,ASSET_ROOT} from "../src/familyIdentities.mjs";
+const src=key=>ASSET_ROOT+"/emblematy/"+key+".webp";
+async function isolated(run){
+ const root=resolve("build"),mime={".html":"text/html",".js":"application/javascript",".css":"text/css",".json":"application/json",".webp":"image/webp"};
+ const server=createServer(async(req,res)=>{try{const p=new URL(req.url,"http://localhost").pathname,f=resolve(root,"."+(p==="/"?"/index.html":p));if(!f.startsWith(root+"/"))throw Error("path");const bytes=await readFile(f);res.writeHead(200,{"Content-Type":mime[extname(f)]||"application/octet-stream"});res.end(bytes);}catch{if(!res.headersSent)res.writeHead(404);res.end();}});
+ await new Promise(r=>server.listen(0,"127.0.0.1",r));let browser;
+ try{browser=await chromium.launch();await run(browser,"http://127.0.0.1:"+server.address().port);}finally{if(browser)await browser.close();await new Promise(r=>server.close(r));}
+}
+async function open(browser,base,width,role="admin",broken=false){
+ const page=await browser.newPage({viewport:{width,height:900},deviceScaleFactor:1,serviceWorkers:"block"});
+ const errors=[],external=[],art=[];page.on("pageerror",e=>errors.push(e.message));page.on("request",r=>{if(r.url().includes(ASSET_ROOT+"/"))art.push(new URL(r.url()).pathname);});
+ await page.route("**/*",route=>{const url=route.request().url();if(!url.startsWith(base+"/")){external.push(url);return route.abort();}if(broken&&new URL(url).pathname===src(ASSET_KEYS[0]))return route.fulfill({status:404,body:"missing"});return route.continue();});
+ await page.goto(base+"/?view=identities-dane&role="+role);
+ await page.locator(".gm-members button").first().waitFor();return {page,errors,external,art};
+}
+const list=p=>p.locator(".gm-members button");
+const selected=p=>p.locator(".gm-person-name .gm-identity-art");
+const writes=async p=>JSON.parse(await p.getByTestId("identity-writes").textContent());
+async function verifyImage(locator,key){const img=locator.locator("img");assert.equal(await img.getAttribute("src"),src(key));assert.equal(await img.getAttribute("alt"),"");assert.equal(await img.getAttribute("loading"),"lazy");assert.equal(await img.getAttribute("decoding"),"async");assert.equal(await img.getAttribute("width"),"128");assert.equal(await img.getAttribute("height"),"128");await img.scrollIntoViewIfNeeded();await img.evaluate(e=>e.decode());assert.equal(await img.evaluate(e=>e.naturalWidth),128);}
+async function fit(p,width){assert.ok(await p.evaluate(()=>document.documentElement.scrollWidth<=innerWidth+1),width+"px document overflow");const sizes=await list(p).evaluateAll(bs=>bs.map(b=>{const r=b.getBoundingClientRect(),a=b.querySelector(".gm-identity-art").getBoundingClientRect();return {w:r.width,h:r.height,left:r.left,right:r.right,art:a.width,inside:a.left>=r.left&&a.right<=r.right};}));assert.equal(sizes.length,20);for(const b of sizes){assert.ok(b.w>=44&&b.h>=44&&b.left>=0&&b.right<=width+1&&b.inside&&b.art===26,JSON.stringify(b));}}
+function noBackend(x){assert.deepEqual(x.errors,[]);assert.ok(!x.external.some(u=>/firestore|firebase|googleapis\.com|\/api\//i.test(u)),x.external.join("\n"));assert.ok(x.art.length>0);assert.ok(x.art.every(p=>p.startsWith(ASSET_ROOT+"/emblematy/")),"No portraits or MVP requested");}
+
+test("DANE IDENTITIES: 19 emblems, mobile fit, keyboard, MAIN/EVENT and role regression",async()=>isolated(async(browser,base)=>{
+ await mkdir("test-results",{recursive:true});
+ for(const [width,role] of [[320,"admin"],[360,"czlonek"],[393,"zastepca"],[430,"admin"]]){
+  const x=await open(browser,base,width,role),p=x.page;
+  try{
+   assert.equal(await list(p).count(),20);assert.equal(await p.locator(".gm-members img").count(),19);
+   for(let i=0;i<19;i++){const btn=list(p).nth(i);await verifyImage(btn,ASSET_KEYS[i]);assert.equal(await btn.locator(".gm-identity-art").getAttribute("aria-hidden"),"true");}
+   assert.equal(await list(p).last().locator(".gm-family-mark").textContent(),"F");await fit(p,width);
+   await list(p).nth(1).focus();await p.keyboard.press("Enter");assert.equal(await list(p).nth(1).getAttribute("aria-pressed"),"true");await verifyImage(selected(p),ASSET_KEYS[1]);
+   await p.getByRole("button",{name:"Profil Fixture 02",exact:true}).click();assert.equal(await p.getByTestId("identity-profile").textContent(),"100002:złote");assert.deepEqual(await writes(p),[]);
+   const first=p.locator(".gm-deck").first().getByRole("button",{name:"Karta Karta 1",exact:true});
+   if(role==="czlonek"){assert.equal(await first.getAttribute("aria-disabled"),"true");await first.dispatchEvent("click");assert.deepEqual(await writes(p),[]);assert.equal(await p.locator(".gm-deck-action,.gm-dup").count(),0);}
+   else{await first.click();assert.equal(await first.getAttribute("aria-pressed"),"true");assert.deepEqual(await writes(p),[["złote","posiadane","100002_gm1_Karta 1",true]]);}
+   await p.getByRole("button",{name:"Przełącz kolekcję",exact:true}).click();assert.equal(await p.getByTestId("identity-mode").textContent(),"event");await verifyImage(selected(p),ASSET_KEYS[1]);await fit(p,width);assert.equal(await first.getAttribute("aria-pressed"),"false");
+   if(role!=="czlonek"){await first.click();assert.equal((await writes(p)).at(-1)[2],"100002_evt-gm1_Karta 1");}else{await first.dispatchEvent("click");assert.deepEqual(await writes(p),[]);}
+   await p.getByRole("button",{name:"Profil Fixture 02",exact:true}).click();assert.equal(await p.getByTestId("identity-profile").textContent(),"100002:event");
+   await p.getByRole("button",{name:"Przełącz kolekcję",exact:true}).click();assert.equal(await first.getAttribute("aria-pressed"),role==="czlonek"?"false":"true");
+   await list(p).nth(18).click();await verifyImage(selected(p),ASSET_KEYS[18]);await fit(p,width);await list(p).last().click();assert.equal(await selected(p).locator(".gm-family-mark").textContent(),"F");
+   await list(p).first().click();await verifyImage(selected(p),ASSET_KEYS[0]);await p.evaluate(()=>window.scrollTo(0,0));await p.screenshot({path:"test-results/family-identities-dane-"+width+".png",fullPage:true});noBackend(x);
+  }finally{await p.close();}
+ }
+}));
+test("DANE IDENTITIES: snapshot readiness, rename, rejoin, conflicts and restore fail closed",async()=>isolated(async(browser,base)=>{
+ const x=await open(browser,base,393),p=x.page;try{
+  await verifyImage(selected(p),ASSET_KEYS[0]);await p.getByRole("button",{name:"Zmień nick",exact:true}).click();assert.match(await p.locator(".gm-person-name").textContent(),/Nowy nick testowy/);await verifyImage(selected(p),ASSET_KEYS[0]);
+  await p.getByRole("button",{name:"Zmień gotowość",exact:true}).click();assert.equal(await p.locator(".gm-identity-art img").count(),0);assert.equal(await selected(p).locator(".gm-family-mark").textContent(),"F");
+  await p.getByRole("button",{name:"Zmień gotowość",exact:true}).click();await verifyImage(selected(p),ASSET_KEYS[0]);
+  await p.getByRole("button",{name:"Ponowna rekrutacja",exact:true}).click();assert.equal(await selected(p).locator(".gm-family-mark").textContent(),"F");assert.equal(await p.locator(".gm-members img").count(),18);
+  await p.getByRole("button",{name:"Reset fixture",exact:true}).click();await verifyImage(selected(p),ASSET_KEYS[0]);await p.getByRole("button",{name:"Konflikt przypisania",exact:true}).click();assert.equal(await p.locator(".gm-members img").count(),17);assert.equal(await list(p).nth(0).locator(".gm-family-mark").textContent(),"F");assert.equal(await list(p).nth(1).locator(".gm-family-mark").textContent(),"F");await verifyImage(list(p).nth(2),ASSET_KEYS[2]);
+  await p.getByRole("button",{name:"Reset fixture",exact:true}).click();await p.getByRole("button",{name:"Przywróć backup",exact:true}).click();assert.equal(await p.locator(".gm-identity-art img").count(),0);assert.deepEqual(await writes(p),[]);noBackend(x);
+ }finally{await p.close();}
+}));
+test("DANE IDENTITIES: broken WebP fallback holds size, switching member resets attempt",async()=>isolated(async(browser,base)=>{
+ const x=await open(browser,base,320,"admin",true),p=x.page;try{
+  await selected(p).locator(".gm-family-mark").waitFor();await list(p).first().locator(".gm-family-mark").waitFor();assert.equal(await selected(p).locator("img").count(),0);assert.equal((await selected(p).boundingBox()).width,36);assert.equal((await list(p).first().locator(".gm-identity-art").boundingBox()).width,26);await fit(p,320);
+  await list(p).nth(1).click();await verifyImage(selected(p),ASSET_KEYS[1]);assert.equal((await selected(p).boundingBox()).width,36);await list(p).first().click();await selected(p).locator(".gm-family-mark").waitFor();assert.deepEqual(await writes(p),[]);noBackend(x);
+ }finally{await p.close();}
+}));

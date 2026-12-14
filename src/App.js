@@ -18,6 +18,8 @@ import {validCircle,rewardFields,unknownReward,unknownRewards,seasonReward} from
 import {CircleSelect,ExtraRewardFields} from "./CircleControls";
 import "./gangStyles.css";
 import "./gameMirror.css";
+import {createFamilyIdentitySnapshotResolver} from "./familyIdentities.mjs";
+import FamilyIdentityImage from "./FamilyIdentityImage";
 import { withConfirmationWrite, withProtectedOperation, measurePerformance, startProtectedBackup } from "./versionGuard";
 import {useEventSnapshot} from "./eventSync";
 import { resetEventAtomowo, epokaEventu, celTaliiSezonowej, polaNagrodTalii, zapiszTalieSezonowa, resetSezonAtomowo, subscribeSezonyGangow, zapiszCzlonkostwoEvent, zapiszRozpiskeEventV4, zmienRozpiskeEventV4, loadGangData, saveGangData, subscribeGangData, setCardField, setStructure, ustawPotwierdzenie, ustawWymianyAktywnej, zapiszRozpiske, logiRozpiski, brakujaceLogiRozpiski, dodajWalkeAtomowo, edytujWalkiAtomowo, zapiszObecnoscAtomowo, setOnline, setOffline, subscribeOnline, zapiszKalendarz, subscribeKalendarz, zapiszLog, subscribeLogi, getFingerprint, pobierzFingerprinty, zapiszFingerprint, zapiszHistorieWymian, pobierzHistorieWymian, subscribeHistoria, obliczLicznikOtrzymanych, zablokujUrządzenie, odblokujUrządzenie, pobierzZablokowane, subscribeZablokowane, zapiszArchiwumWalk, subscribeArchiwumWalk, zapiszWiadomosc, subscribeChat, pobierzPelnyBackup, przywrocPelnyBackup, zapiszAutoBackup, zapiszSmartImport, sprawdzSmartImport, naprawSmartImport, zapiszSmartImportEvent, sprawdzSmartImportEvent, pobierzListeBackupow, przywrocAutoBackup, zapiszPin, sprawdzPin, maPin, resetujPin, pobierzStatusyPinow, registerFCMToken, unregisterFCMToken, onForegroundMessage, loadEventData, setEventCardField, setEventStructure, subscribeEventData } from "./firebase"; // eslint-disable-line no-unused-vars
@@ -965,6 +967,7 @@ function App() {
   const posiadaneMemo = useMemo(() => dane?.posiadane || {}, [dane]);
   const duplikatyMemo = useMemo(() => dane?.duplikaty || {}, [dane]);
   const czlonkowieMemo = useMemo(() => dane?.czlonkowie || [], [dane]);
+  const resolveFamilyIdentity = useMemo(() => createFamilyIdentitySnapshotResolver(dane,rosterReady), [dane,rosterReady]);
   // W evencie obowiązuje osobny krąg gracza (kragEvent) — nagrody talii liczone wg niego
   const czlonkowieTyp = useMemo(
     () => typWymiany === "event" ? (dane?.czlonkowie || []).map(c => ({ ...c, krag: c.kragEvent || 1 })) : (dane?.czlonkowie || []),
@@ -1184,6 +1187,7 @@ function App() {
         {zakładka==="dane"&&<DaneView
           talie={typWymiany==="event" ? talieEventSorted : talieSorted}
           czlonkowie={czlonkowieTyp} czlonkowieOryg={czlonkowieMemo} typWymiany={typWymiany}
+          resolveFamilyIdentity={resolveFamilyIdentity}
           posiadane={typWymiany==="event" ? posiadaneEventMemo : posiadaneMemo}
           duplikaty={typWymiany==="event" ? duplikatyEventMemo : duplikatyMemo}
           zalogowany={zalogowany}
@@ -1640,7 +1644,7 @@ function WygladView({ wyglad, setWyglad, motyw }) {
   );
 }
 
-export function DaneView({talie,czlonkowie,czlonkowieOryg,typWymiany,posiadane,duplikaty,zapiszKarte,zalogowany,zapiszStrukture,onOpenProfile}) {
+export function DaneView({talie,czlonkowie,czlonkowieOryg,typWymiany,posiadane,duplikaty,zapiszKarte,zalogowany,zapiszStrukture,onOpenProfile,resolveFamilyIdentity}) {
   const isAdmin = zalogowany.rola==="admin"||zalogowany.rola==="zastepca";
   const swojaOsoba = czlonkowie.find(c=>normalizuj(c.nazwa)===normalizuj(zalogowany.login));
   const startIdx = swojaOsoba && !isAdmin ? czlonkowie.indexOf(swojaOsoba) : 0;
@@ -1694,7 +1698,7 @@ export function DaneView({talie,czlonkowie,czlonkowieOryg,typWymiany,posiadane,d
         {czlonkowie.map((c,i)=>{
           const swoja = swojaOsoba && c.id===swojaOsoba.id;
           return (
-            <button key={c.id} aria-pressed={wybranaOsoba===i}
+            <button className="gm-member-button" key={c.id} aria-pressed={wybranaOsoba===i}
             onClick={()=>setWybranaOsoba(i)}
             onDoubleClick={()=>openProfile(c.id)}
             title="Kliknij 2x żeby zobaczyć profil"
@@ -1703,7 +1707,7 @@ export function DaneView({talie,czlonkowie,czlonkowieOryg,typWymiany,posiadane,d
               background:wybranaOsoba===i?"linear-gradient(135deg,#b8860b,#ffd700)":swoja?"rgba(0,200,100,0.15)":"rgba(255,255,255,0.07)",
               border:wybranaOsoba===i?"none":swoja?"1px solid #0c655":"1px solid var(--border)",
               color:wybranaOsoba===i?"#000":swoja?"#0c6":"#aaa",fontWeight:wybranaOsoba===i?"bold":"normal",
-            }}>{swoja?"⭐ ":""}{c.nazwa}</button>
+            }}><FamilyIdentityImage asset={resolveFamilyIdentity?.(c.id)?.emblem} className="gm-identity-art gm-identity-list" fallback={<span className="gm-family-mark">F</span>}/><span className="gm-member-label">{swoja?"⭐ ":""}{c.nazwa}</span></button>
           );
         })}
       </div>
@@ -1711,7 +1715,7 @@ export function DaneView({talie,czlonkowie,czlonkowieOryg,typWymiany,posiadane,d
       {osoba&&(
         <div className="gm-person">
           <div style={{fontSize:15,fontWeight:"bold",color:"var(--accent)",marginBottom:8,display:"flex",justifyContent:"space-between",alignItems:"center",flexWrap:"wrap",gap:8}}>
-            <span className="gm-person-name"><span aria-hidden="true" className="gm-family-mark">F</span> {osoba.nazwa}</span>
+            <span className="gm-person-name"><FamilyIdentityImage asset={resolveFamilyIdentity?.(osoba.id)?.emblem} className="gm-identity-art gm-identity-selected" fallback={<span className="gm-family-mark">F</span>}/><span className="gm-member-label">{osoba.nazwa}</span></span>
             <button type="button" className="pp-open" aria-label={"Profil "+osoba.nazwa} onClick={()=>openProfile(osoba.id)}>▣ Profil</button>
             {!mozeEdytowac && <span style={{fontSize:11,color:"#f55",fontWeight:"normal"}}>🔒 tylko podgląd</span>}
           </div>

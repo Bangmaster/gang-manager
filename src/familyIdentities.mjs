@@ -45,3 +45,12 @@ export function createFamilyIdentityResolver({members,ready,restoreRevision} = {
 }
 // Historical rows are deliberately unsupported here: even an exact nickname is not proof.
 // A future history adapter must separately verify provenance and membership continuity.
+
+// Use only the same verified server snapshot as the roster. A missing field is
+// the pre-restore epoch; a present but malformed/null field is not evidence.
+export function createFamilyIdentitySnapshotResolver(data,ready) {
+  if (!object(data) || !own(data,"czlonkowie")) return empty;
+  const revision = own(data,"eventImportRestoreRevision") ? data.eventImportRestoreRevision : null;
+  if (own(data,"eventImportRestoreRevision") && revision === null) return empty;
+  return createFamilyIdentityResolver({members:data.czlonkowie,ready,restoreRevision:revision});
+}

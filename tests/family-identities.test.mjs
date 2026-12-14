@@ -1,6 +1,6 @@
 import test from "node:test";
 import assert from "node:assert/strict";
-import {ASSET_KEYS,ASSET_ROOT,IDENTITY_FIELD,createFamilyIdentityResolver} from "../src/familyIdentities.mjs";
+import {ASSET_KEYS,ASSET_ROOT,IDENTITY_FIELD,createFamilyIdentityResolver,createFamilyIdentitySnapshotResolver} from "../src/familyIdentities.mjs";
 const binding=(id,key,rev=null)=>({version:1,memberId:String(id),assetKey:key,restoreRevision:rev,approved:true});
 const person=(id,name,key,rev=null)=>({id,nazwa:name,...(key?{[IDENTITY_FIELD]:binding(id,key,rev)}:{})});
 const resolver=(members,extra={})=>createFamilyIdentityResolver({members,ready:true,restoreRevision:null,...extra});
@@ -39,3 +39,13 @@ test("missing or malformed restore revision fails closed",()=>{for(const rev of 
 test("unverified roster and placeholder roster fail closed",()=>{assert.equal(resolver([a()],{ready:false})(100001),null);assert.equal(resolver([a(),person(2,"Osoba 2")])(100001),null);assert.equal(createFamilyIdentityResolver({members:[a()],restoreRevision:null})(100001),null);});
 test("invalid roster IDs, oversized and missing roster fail closed",()=>{for(const bad of [null,undefined,{},[],[a(),person(0,"Test")],[a(),person(" 4","Test")],[a(),person(NaN,"Test")],Array.from({length:21},(_,i)=>person(i+1,"Fixture "+i))])assert.equal(resolver(bad)(100001),null);});
 test("immutable output, no mutation of the roster, snapshot resolver",()=>{const m=a(),before=JSON.stringify(m),r=resolver([m]),art=r(100001);assert.ok(Object.isFrozen(art)&&Object.isFrozen(art.emblem));assert.equal(JSON.stringify(m),before);m[IDENTITY_FIELD].assetKey="bubu";assert.equal(r(100001).emblem.src,ASSET_ROOT+"/emblematy/arczi.webp");});
+
+test("snapshot adapter accepts only a verified roster and explicit pre-restore absence",()=>{
+ const data={czlonkowie:[a()]};assert.ok(createFamilyIdentitySnapshotResolver(data,true)(100001));
+ for(const ready of [false,undefined,1,"true"])assert.equal(createFamilyIdentitySnapshotResolver(data,ready)(100001),null);
+ for(const bad of [null,{},[],{czlonkowie:null}])assert.equal(createFamilyIdentitySnapshotResolver(bad,true)(100001),null);
+});
+test("snapshot adapter invalidates stale and malformed restore epochs",()=>{
+ for(const revision of ["newEpoch",null,undefined,"",0,{}])assert.equal(createFamilyIdentitySnapshotResolver({czlonkowie:[a()],eventImportRestoreRevision:revision},true)(100001),null);
+ assert.ok(createFamilyIdentitySnapshotResolver({czlonkowie:[person(100001,"Fixture","arczi","newEpoch")],eventImportRestoreRevision:"newEpoch"},true)(100001));
+});
