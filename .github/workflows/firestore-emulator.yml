@@ -140,6 +140,24 @@ jobs:
           retention-days: 3
           if-no-files-found: error
 
+      - name: Compile real App for local IDENTITIES emulator
+        if: success() && github.ref_name == 'feature/family-identities-1-0'
+        run: npm run build
+        env:
+          CI: 'true'
+          REACT_APP_FAMILY_IDENTITIES_EMULATOR: '1'
+      - name: Test real App IDENTITIES against local emulator
+        if: success() && github.ref_name == 'feature/family-identities-1-0'
+        run: npx --yes firebase-tools@13.35.1 emulators:exec --project demo-family-scanner --only firestore --config tests/firebase-emulator.json "node --test tests/family-identities-app-browser.test.mjs"
+      - name: Save real App IDENTITIES screenshots
+        if: always() && github.ref_name == 'feature/family-identities-1-0'
+        uses: actions/upload-artifact@v4
+        with:
+          name: family-identities-app-screenshots
+          path: test-results/family-identities-app-*.png
+          retention-days: 3
+          if-no-files-found: warn
+
       - name: Build standalone EVENT V4 static lab
         if: success() && (github.ref_name == 'feature/event-v4-priority-engine' || github.ref_name == 'test/event-v4-smart-import-integration' || github.ref_name == 'fix/event-v4-release-hardening' || github.ref_name == 'feature/v4-1-unified-edition')
         run: node scripts/build-event-v4-lab.cjs

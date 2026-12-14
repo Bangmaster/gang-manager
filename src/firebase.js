@@ -3,6 +3,7 @@ import {validateSmartWrites,verifyMainImportServer} from "./smartImport.mjs";
 import {repairDeadline,repairContext,createImportRepairSessions,planImportRepair} from "./smartImportRepair.mjs";
 import {planEventImport,selectEventImport,eventImportManifest,assertEventImportManifest,verifyEventImportServer} from "./smartImportEvent.mjs";
 import {applyAttendancePatches} from "./walkiAttendance.mjs";
+import {createIdentityWriteAdapter} from "./identityWriteAdapter.mjs";
 import {WAR_IDENTITY_FIELD,preserveRosterIdentities,rosterIdentityChanged,pruneIdentityEvidence,stripRestoredIdentities} from "./identityLifecycle.mjs";
 import {validCircle,rewardFields} from "./circleRewards.mjs";
 import {zmienDecyzjeNickow} from "./gangiLogika.js";
@@ -12,7 +13,7 @@ import {planEventPublication,isGuardedEventPlan} from "./eventV4Publication.mjs"
 import {planEventLifecycle,guardEventRestore} from "./eventV4Lifecycle.mjs";
 import {checkedReplacement} from "./activeReplacement.mjs";
 import { getMessaging, getToken, onMessage } from "firebase/messaging";
-import { getFirestore, doc, setDoc, onSnapshot, getDoc, updateDoc, deleteField, arrayUnion, collection, addDoc, getDocs, query, orderBy, limit as firestoreLimit, deleteDoc, FieldPath, writeBatch, runTransaction, getDocFromServer, serverTimestamp } from "firebase/firestore";
+import { connectFirestoreEmulator as connectIdentityEmulator, getFirestore, doc, setDoc, onSnapshot, getDoc, updateDoc, deleteField, arrayUnion, collection, addDoc, getDocs, query, orderBy, limit as firestoreLimit, deleteDoc, FieldPath, writeBatch, runTransaction, getDocFromServer, serverTimestamp } from "firebase/firestore";
 
 const firebaseConfig = {
   apiKey: "AIzaSyBFkrpSF7BX4VNbbNRPYg5I30T0OZmODbs",
@@ -23,12 +24,34 @@ const firebaseConfig = {
   appId: "1:563645431220:web:f5a98aff554858737dc6e1"
 };
 
-const app = initializeApp(firebaseConfig);
+// Explicit local-only build. Never point an IDENTITIES test at the real database.
+const identityLocalBuild=process.env.REACT_APP_FAMILY_IDENTITIES_EMULATOR==="1";
+if(identityLocalBuild&&(typeof window==="undefined"||!["127.0.0.1","localhost"].includes(window.location.hostname)))throw Error("IDENTITIES test requires a local browser.");
+const app = initializeApp(identityLocalBuild?{projectId:"demo-family-scanner",apiKey:"fake-key",appId:"1:123:web:test"}:firebaseConfig);
 export const db = getFirestore(app);
+if(identityLocalBuild)connectIdentityEmulator(db,"127.0.0.1",8080);
+export const identityEmulatorActive=identityLocalBuild;
+
+// No production writer: the local test build and existing isolated CI harness
+// are the only callers that can activate this transaction binding.
+export function createIdentityAppWriter(getContext){
+  if(!identityEmulatorActive||db.app.options.projectId!=="demo-family-scanner")return null;
+  return createIdentityWriteAdapter({getContext,transaction:async planner=>{
+    const fresh=await getDocFromServer(GANG_DOC);
+    if(!fresh.exists()||fresh.metadata.fromCache||fresh.metadata.hasPendingWrites)throw Error("Brak aktualnych danych IDENTITIES.");
+    return runTransaction(db,async tx=>{
+      const snap=await tx.get(GANG_DOC);if(!snap.exists())throw Error("Brak danych gangu.");
+      const p=await planner(snap.data());
+      if(p.fields)tx.update(GANG_DOC,{...p.fields,...(p.removeWarEvidence?{[WAR_IDENTITY_FIELD]:deleteField()}:{})});
+      return p.status;
+    });
+  }});
+}
 
 // === FCM — PUSH NOTYFIKACJE ===
 let messagingInstance = null;
 export function getMessagingInstance() {
+  if(identityEmulatorActive)return null;
   if (!messagingInstance) {
     try { messagingInstance = getMessaging(app); } catch(e) { return null; }
   }

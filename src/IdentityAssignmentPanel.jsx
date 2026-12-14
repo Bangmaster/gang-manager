@@ -62,16 +62,28 @@ function RestoreReview({review,save}){
   {message&&<p role="status" style={{fontSize:12}}>{message}</p>}
  </div>;
 }
-// No write adapter = no panel. The only adapter in this stage lives in a synthetic fixture.
-export default function IdentityAssignmentPanel({role,data,ready,save,initialMemberId="",restoreBackup,saveRestore}){
- const [message,setMessage]=useState("");
+// No write adapter = no panel. The application adapter remains local-emulator only.
+export default function IdentityAssignmentPanel({role,data,ready,save,initialMemberId="",restoreBackup,saveRestore,selectRestoreBackup}){
+ const [message,setMessage]=useState(""),[fileMessage,setFileMessage]=useState("");
  if(role!=="admin"||typeof save!=="function")return null;
  const review=prepareIdentityAssignment(data,ready,role);
  const recovery=typeof saveRestore==="function"?prepareIdentityRestoreReview(data,restoreBackup,ready,role):null;
+ const readBackup=async e=>{
+  const file=e.target.files?.[0];e.target.value="";if(!file)return;
+  selectRestoreBackup(null);setFileMessage("");
+  try{
+   if(file.size>16*1024*1024)throw Error("Plik jest za duży (limit 16 MiB).");
+   const backup=JSON.parse(await file.text()),source=backup?.main??backup?.dane;
+   if(!Array.isArray(source?.czlonkowie))throw Error("Brak składu w kopii.");
+   const main={czlonkowie:source.czlonkowie,eventMembershipV1:source.eventMembershipV1??null,...(Object.prototype.hasOwnProperty.call(source,"eventImportRestoreRevision")?{eventImportRestoreRevision:source.eventImportRestoreRevision}:{})};
+   selectRestoreBackup({main});setFileMessage("Wczytano propozycje. Plik nie zmienił danych w bazie.");
+  }catch(err){setFileMessage(err?.message||"Nie odczytano kopii.");}
+ };
  return <section aria-label="FAMILY IDENTITIES — zarządzanie" style={{padding:12,border:"1px solid #655334",background:"#201b15",borderRadius:8,marginBottom:14,minWidth:0,color:"#eee"}}>
   <style>{".identity-assignment-art{display:block;width:100%;height:100%}.identity-assignment-art img{display:block;width:100%;height:100%;object-fit:contain}"}</style>
   <h3 style={{fontSize:14,color:"#e5c27b",margin:"0 0 6px"}}>FAMILY IDENTITIES</h3>
   {review?<><p style={{fontSize:12,margin:"0 0 10px"}}>Przypisano grafiki: {review.members.filter(m=>m.currentKey).length}/{review.members.length}. Wybierz członka i zestaw. Zapis dotyczy portretu, emblematu i MVP.</p><Editor key={review.key+":"+initialMemberId} review={review} save={save} onMessage={setMessage} initialMemberId={initialMemberId}/>{message&&<p role="status" style={{fontSize:12,overflowWrap:"anywhere"}}>{message}</p>}</>:<p role="status" style={{fontSize:12}}>Brak aktualnego, jednoznacznego składu. Zarządzanie wstrzymane.</p>}
+  {typeof selectRestoreBackup==="function"&&<div style={{display:"grid",gap:6,marginTop:12,fontSize:12}}><label>Wybierz backup do odzyskania grafik<input aria-label="Backup grafik IDENTITIES" type="file" accept=".json,application/json" style={control} disabled={!ready} onChange={readBackup}/></label>{fileMessage&&<p role="status">{fileMessage}</p>}{restoreBackup&&!recovery&&<p>Brak zgodnej kopii sprzed przywrócenia lub aktualnych danych. Niczego nie zapisano.</p>}</div>}
   {recovery&&<RestoreReview key={recovery.key} review={recovery} save={saveRestore}/>}
  </section>;
 }

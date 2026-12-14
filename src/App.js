@@ -22,6 +22,8 @@ import {createFamilyIdentitySnapshotResolver} from "./familyIdentities.mjs";
 import FamilyIdentityImage from "./FamilyIdentityImage";
 import IdentityAssignmentPanel from "./IdentityAssignmentPanel";
 import {prepareIdentityAssignment} from "./identityManagement.mjs";
+import {WAR_IDENTITY_FIELD,readLabIdentityVisual} from "./warIdentityLab.mjs";
+import {createIdentityAppWriter,identityEmulatorActive} from "./firebase";
 import { withConfirmationWrite, withProtectedOperation, measurePerformance, startProtectedBackup } from "./versionGuard";
 import {useEventSnapshot} from "./eventSync";
 import { resetEventAtomowo, epokaEventu, celTaliiSezonowej, polaNagrodTalii, zapiszTalieSezonowa, resetSezonAtomowo, subscribeSezonyGangow, zapiszCzlonkostwoEvent, zapiszRozpiskeEventV4, zmienRozpiskeEventV4, loadGangData, saveGangData, subscribeGangData, setCardField, setStructure, ustawPotwierdzenie, ustawWymianyAktywnej, zapiszRozpiske, logiRozpiski, brakujaceLogiRozpiski, dodajWalkeAtomowo, edytujWalkiAtomowo, zapiszObecnoscAtomowo, setOnline, setOffline, subscribeOnline, zapiszKalendarz, subscribeKalendarz, zapiszLog, subscribeLogi, getFingerprint, pobierzFingerprinty, zapiszFingerprint, zapiszHistorieWymian, pobierzHistorieWymian, subscribeHistoria, obliczLicznikOtrzymanych, zablokujUrządzenie, odblokujUrządzenie, pobierzZablokowane, subscribeZablokowane, zapiszArchiwumWalk, subscribeArchiwumWalk, zapiszWiadomosc, subscribeChat, pobierzPelnyBackup, przywrocPelnyBackup, zapiszAutoBackup, zapiszSmartImport, sprawdzSmartImport, naprawSmartImport, zapiszSmartImportEvent, sprawdzSmartImportEvent, pobierzListeBackupow, przywrocAutoBackup, zapiszPin, sprawdzPin, maPin, resetujPin, pobierzStatusyPinow, registerFCMToken, unregisterFCMToken, onForegroundMessage, loadEventData, setEventCardField, setEventStructure, subscribeEventData } from "./firebase"; // eslint-disable-line no-unused-vars
@@ -647,7 +649,6 @@ function App() {
   const [historiaPush, setHistoriaPush] = useState([]); // eslint-disable-line no-unused-vars
 
   const [dane, setDane] = useState(null); // null = loading
-  const attendanceQueue=useAttendanceQueue(dane?.walki,zapiszObecnoscAtomowo);
   const [zakładka, setZakładka] = useState(() => commandStartTab(zalogowany,false));
   const [commandEntry,setCommandEntry]=useState(null);
   const [testMode, setTestMode] = useState("szybkie");
@@ -656,6 +657,23 @@ function App() {
   const [intelHistoryReady,setIntelHistoryReady]=useState(false);
   const [intelGangReady,setIntelGangReady]=useState(false);
   const [rosterReady,setRosterReady]=useState(false);
+  const identityContext=useRef(null);
+  identityContext.current={role:zalogowany?.rola,ready:rosterReady&&intelGangReady};
+  const identityWriter=useMemo(()=>createIdentityAppWriter(()=>identityContext.current),[]);
+  const identityAttendance=useRef(zapiszObecnoscAtomowo);
+  identityAttendance.current=identityWriter&&dane?.[WAR_IDENTITY_FIELD]?async patches=>{
+    try{return await identityWriter.attendance(patches);}catch(e){return e?.message==="Konflikt obecności."?"konflikt":"blad";}
+  }:zapiszObecnoscAtomowo;
+  const attendanceQueue=useAttendanceQueue(dane?.walki,patches=>identityAttendance.current(patches));
+  const [identityBackup,setIdentityBackup]=useState(null);
+  const [identityVisualSnapshot,setIdentityVisualSnapshot]=useState(null);
+  useEffect(()=>{setIdentityBackup(null);},[zalogowany]);
+  useEffect(()=>{
+    if(!identityEmulatorActive||zakładka!=="walki"||!intelGangReady||!dane){setIdentityVisualSnapshot(null);return;}
+    let active=true;
+    readLabIdentityVisual(dane,true,true).then(v=>{if(active)setIdentityVisualSnapshot({data:dane,v});}).catch(()=>{if(active)setIdentityVisualSnapshot(null);});
+    return()=>{active=false;};
+  },[dane,intelGangReady,zakładka]);
   const [eventSeason,setEventSeason]=useState(null);
   const [eventReviewStarted,setEventReviewStarted]=useState(false);
   const [eventSignalAt,setEventSignalAt]=useState(()=>Date.now());
@@ -826,6 +844,7 @@ function App() {
             posiadane: start.posiadane || {},
             duplikaty: start.duplikaty || {},
             walki: start.walki || [],
+            ...(identityEmulatorActive?{walkiAliasy:start.walkiAliasy||{},...(Object.prototype.hasOwnProperty.call(start,WAR_IDENTITY_FIELD)?{[WAR_IDENTITY_FIELD]:start[WAR_IDENTITY_FIELD]}:{})}:{}),
             aktywnaWymiana: start.aktywnaWymiana || null,
           });
         }
@@ -850,6 +869,7 @@ function App() {
           posiadane: d.posiadane || {},
           duplikaty: d.duplikaty || {},
           walki: d.walki || [],
+          ...(identityEmulatorActive?{walkiAliasy:d.walkiAliasy||{},...(Object.prototype.hasOwnProperty.call(d,WAR_IDENTITY_FIELD)?{[WAR_IDENTITY_FIELD]:d[WAR_IDENTITY_FIELD]}:{})}:{}),
           aktywnaWymiana: d.aktywnaWymiana || null,
         };
         // Debounce — aktualizuj state max raz na 500ms
@@ -1000,6 +1020,18 @@ function App() {
   if (!dane) return <LoadingScreen/>;
 
   const isAdmin = zalogowany.rola === "admin" || zalogowany.rola === "zastepca";
+  const identityManagement=identityWriter&&zalogowany.rola==="admin"?{
+    data:dane,ready:rosterReady,
+    save:request=>withProtectedOperation(()=>identityWriter.save(request)),
+    restoreBackup:identityBackup,selectRestoreBackup:setIdentityBackup,
+    saveRestore:request=>withProtectedOperation(()=>identityWriter.saveRestore(identityBackup,request))
+  }:undefined;
+  const identityLab=identityWriter&&zalogowany.rola==="admin"?{
+    data:dane,ready:rosterReady&&intelGangReady,
+    save:(w,aliases,confirmation)=>confirmation?identityWriter.saveBattle(w,aliases,confirmation):dodajWalkeAtomowo(w,aliases),
+    reviewHistory:identityWriter.reviewHistory
+  }:undefined;
+  const identityVisual=intelGangReady&&identityVisualSnapshot?.data===dane?identityVisualSnapshot.v:undefined;
 
 
 
@@ -1225,10 +1257,10 @@ function App() {
           initialHistory={isAdmin&&commandEntry?.tab==="walki"&&commandEntry?.sub==="history"} initialBattleId={isAdmin&&commandEntry?.tab==="walki"?commandEntry?.battleId:undefined}
           czlonkowie={dane.czlonkowie} walki={dane.walki||[]}
           aliases={dane.walkiAliasy||{}} dodajWalke={dodajWalkeAtomowo} attendanceQueue={attendanceQueue} onOpenProfile={openWarProfile}
-          zapiszWalki={async(now)=>{if(!isAdmin)throw new Error("Brak uprawnień do edycji walk");const ok=await edytujWalkiAtomowo(dane.walki||[],now);if(ok!==true){alert("Nie zapisano zmian walki. Dane mogły zmienić się na innym urządzeniu.");throw new Error("Nie zapisano zmian walki");}return true;}}
+          zapiszWalki={async(now)=>{if(!isAdmin)throw new Error("Brak uprawnień do edycji walk");const ok=await (identityWriter&&dane[WAR_IDENTITY_FIELD]?identityWriter.editBattles(dane.walki||[],now):edytujWalkiAtomowo(dane.walki||[],now));if(ok!==true){alert("Nie zapisano zmian walki. Dane mogły zmienić się na innym urządzeniu.");throw new Error("Nie zapisano zmian walki");}return true;}}
           archiwumWalk={archiwumWalk}
           isAdmin={isAdmin}
-          identityOwner={zalogowany.rola==="admin"}
+          identityOwner={zalogowany.rola==="admin"} identityLab={identityLab} identityVisual={identityVisual}
           talie={dane.talie||[]}
           posiadane={dane.posiadane||{}}
           duplikaty={dane.duplikaty||{}}
@@ -1269,7 +1301,7 @@ function App() {
           zapisz={(noweTalie)=>zapiszStrukturEvent("talieEvent",noweTalie)}
         />}
         {zakładka==="czlonkowie"&&isAdmin&&<EdycjaCzlonkow
-          czlonkowie={dane.czlonkowie} zapisz={(now)=>zapiszStrukture("czlonkowie",now)} identityRole={zalogowany.rola}
+          czlonkowie={dane.czlonkowie} zapisz={(now)=>zapiszStrukture("czlonkowie",now)} identityRole={zalogowany.rola} identityManagement={identityManagement}
         />}
         {zakładka==="testy"&&isAdmin&&<TestyView
           tryb={testMode} setTryb={setTestMode}
@@ -3429,7 +3461,7 @@ export function EdycjaCzlonkow({czlonkowie,zapisz,identityRole,identityManagemen
   return (
     <div>
       <div style={{fontSize:14,fontWeight:"bold",color:"var(--accent)",marginBottom:4}}>👥 Członkowie ({czlonkowie.length})</div>
-      {managementEnabled&&<div ref={panelRef}><IdentityAssignmentPanel role={identityRole} data={identityManagement.data} ready={identityManagement.ready} save={identityManagement.save} initialMemberId={identityTarget} restoreBackup={identityManagement.restoreBackup} saveRestore={identityManagement.saveRestore}/></div>}
+      {managementEnabled&&<div ref={panelRef}><IdentityAssignmentPanel role={identityRole} data={identityManagement.data} ready={identityManagement.ready} save={identityManagement.save} initialMemberId={identityTarget} restoreBackup={identityManagement.restoreBackup} saveRestore={identityManagement.saveRestore} selectRestoreBackup={identityManagement.selectRestoreBackup}/></div>}
       <div style={{fontSize:11,color:"var(--muted)",marginBottom:12}}>Użyj ▲▼ żeby ustawić kolejność według poziomu w grze. Kolejność wpływa na rangi.</div>
       {czlonkowie.map((c,i)=>{
         const ranga=rangaDla(i);
