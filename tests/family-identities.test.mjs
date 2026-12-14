@@ -1,5 +1,6 @@
 import test from "node:test";
 import assert from "node:assert/strict";
+import {identityFeatureMode,identityWriterTarget} from "../src/identityWriteAdapter.mjs";
 import {prepareIdentityAssignment,planIdentityAssignment,prepareIdentityRestoreReview,planIdentityRestoreReview} from "../src/identityManagement.mjs";
 import {ASSET_KEYS,ASSET_ROOT,IDENTITY_FIELD,createFamilyIdentityResolver,createFamilyIdentitySnapshotResolver} from "../src/familyIdentities.mjs";
 const binding=(id,key,rev=null)=>({version:1,memberId:String(id),assetKey:key,restoreRevision:rev,approved:true});
@@ -133,4 +134,22 @@ test("IDENTITIES restore review rejects stale source, roster, epoch, readiness a
  const n=planIdentityRestoreReview(d,backup,req,ownerContext).data;
  assert.throws(()=>planIdentityRestoreReview(n,backup,req,ownerContext));
  assert.deepEqual(prepareIdentityRestoreReview(n,backup,true,"admin").candidates.map(c=>c.memberId),["100002"]);
+});
+
+// Release preparation only: no production SDK, target access or flag activation.
+test("IDENTITIES explicit release opt-in stays off by default and separate from emulator",()=>{
+ const configured="fixture-configured-project",demo="demo-family-scanner";
+ assert.equal(identityFeatureMode(false,false,true),"off");
+ assert.equal(identityWriterTarget("off",configured,configured),false);
+ assert.equal(identityFeatureMode(true,false,true),"emulator");
+ assert.equal(identityFeatureMode(true,false,false),"emulator");
+ assert.equal(identityWriterTarget("emulator",demo,configured),true);
+ assert.equal(identityWriterTarget("emulator",configured,configured),false);
+ assert.throws(()=>identityFeatureMode(true,true,true));
+ assert.throws(()=>identityFeatureMode(false,true,false));
+ assert.equal(identityFeatureMode(false,true,true),"release");
+ assert.equal(identityWriterTarget("release",configured,configured),true);
+ assert.equal(identityWriterTarget("release",demo,demo),false);
+ assert.equal(identityWriterTarget("release","different-project",configured),false);
+ assert.equal(identityWriterTarget("release",undefined,undefined),false);
 });

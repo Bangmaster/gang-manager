@@ -3,7 +3,7 @@ import {validateSmartWrites,verifyMainImportServer} from "./smartImport.mjs";
 import {repairDeadline,repairContext,createImportRepairSessions,planImportRepair} from "./smartImportRepair.mjs";
 import {planEventImport,selectEventImport,eventImportManifest,assertEventImportManifest,verifyEventImportServer} from "./smartImportEvent.mjs";
 import {applyAttendancePatches} from "./walkiAttendance.mjs";
-import {createIdentityWriteAdapter} from "./identityWriteAdapter.mjs";
+import {createIdentityWriteAdapter,identityFeatureMode,identityWriterTarget} from "./identityWriteAdapter.mjs";
 import {WAR_IDENTITY_FIELD,preserveRosterIdentities,rosterIdentityChanged,pruneIdentityEvidence,stripRestoredIdentities} from "./identityLifecycle.mjs";
 import {validCircle,rewardFields} from "./circleRewards.mjs";
 import {zmienDecyzjeNickow} from "./gangiLogika.js";
@@ -26,16 +26,21 @@ const firebaseConfig = {
 
 // Explicit local-only build. Never point an IDENTITIES test at the real database.
 const identityLocalBuild=process.env.REACT_APP_FAMILY_IDENTITIES_EMULATOR==="1";
+const identityReleaseRequested=process.env.REACT_APP_FAMILY_IDENTITIES_RELEASE==="1";
+if(identityLocalBuild&&identityReleaseRequested)throw Error("Nie łącz trybu testowego z wydaniem IDENTITIES.");
 if(identityLocalBuild&&(typeof window==="undefined"||!["127.0.0.1","localhost"].includes(window.location.hostname)))throw Error("IDENTITIES test requires a local browser.");
 const app = initializeApp(identityLocalBuild?{projectId:"demo-family-scanner",apiKey:"fake-key",appId:"1:123:web:test"}:firebaseConfig);
 export const db = getFirestore(app);
 if(identityLocalBuild)connectIdentityEmulator(db,"127.0.0.1",8080);
 export const identityEmulatorActive=identityLocalBuild;
+const identityMode=identityFeatureMode(identityEmulatorActive,identityReleaseRequested,process.env.NODE_ENV==="production");
+export const identityFeatureEnabled=identityMode!=="off";
 
-// No production writer: the local test build and existing isolated CI harness
-// are the only callers that can activate this transaction binding.
+// The release flag is deliberately OFF by default. Do not set it or deploy until
+// the ordinary feature's permitted scope and explicit owner release approval are confirmed.
+// Same existing Firebase client and transaction, no new authority or credential.
 export function createIdentityAppWriter(getContext){
-  if(!identityEmulatorActive||db.app.options.projectId!=="demo-family-scanner")return null;
+  if(!identityWriterTarget(identityMode,db.app.options.projectId,firebaseConfig.projectId))return null;
   return createIdentityWriteAdapter({getContext,transaction:async planner=>{
     const fresh=await getDocFromServer(GANG_DOC);
     if(!fresh.exists()||fresh.metadata.fromCache||fresh.metadata.hasPendingWrites)throw Error("Brak aktualnych danych IDENTITIES.");

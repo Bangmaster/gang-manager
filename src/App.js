@@ -23,7 +23,7 @@ import FamilyIdentityImage from "./FamilyIdentityImage";
 import IdentityAssignmentPanel from "./IdentityAssignmentPanel";
 import {prepareIdentityAssignment} from "./identityManagement.mjs";
 import {WAR_IDENTITY_FIELD,readLabIdentityVisual} from "./warIdentityLab.mjs";
-import {createIdentityAppWriter,identityEmulatorActive} from "./firebase";
+import {createIdentityAppWriter,identityFeatureEnabled} from "./firebase";
 import { withConfirmationWrite, withProtectedOperation, measurePerformance, startProtectedBackup } from "./versionGuard";
 import {useEventSnapshot} from "./eventSync";
 import { resetEventAtomowo, epokaEventu, celTaliiSezonowej, polaNagrodTalii, zapiszTalieSezonowa, resetSezonAtomowo, subscribeSezonyGangow, zapiszCzlonkostwoEvent, zapiszRozpiskeEventV4, zmienRozpiskeEventV4, loadGangData, saveGangData, subscribeGangData, setCardField, setStructure, ustawPotwierdzenie, ustawWymianyAktywnej, zapiszRozpiske, logiRozpiski, brakujaceLogiRozpiski, dodajWalkeAtomowo, edytujWalkiAtomowo, zapiszObecnoscAtomowo, setOnline, setOffline, subscribeOnline, zapiszKalendarz, subscribeKalendarz, zapiszLog, subscribeLogi, getFingerprint, pobierzFingerprinty, zapiszFingerprint, zapiszHistorieWymian, pobierzHistorieWymian, subscribeHistoria, obliczLicznikOtrzymanych, zablokujUrządzenie, odblokujUrządzenie, pobierzZablokowane, subscribeZablokowane, zapiszArchiwumWalk, subscribeArchiwumWalk, zapiszWiadomosc, subscribeChat, pobierzPelnyBackup, przywrocPelnyBackup, zapiszAutoBackup, zapiszSmartImport, sprawdzSmartImport, naprawSmartImport, zapiszSmartImportEvent, sprawdzSmartImportEvent, pobierzListeBackupow, przywrocAutoBackup, zapiszPin, sprawdzPin, maPin, resetujPin, pobierzStatusyPinow, registerFCMToken, unregisterFCMToken, onForegroundMessage, loadEventData, setEventCardField, setEventStructure, subscribeEventData } from "./firebase"; // eslint-disable-line no-unused-vars
@@ -669,7 +669,7 @@ function App() {
   const [identityVisualSnapshot,setIdentityVisualSnapshot]=useState(null);
   useEffect(()=>{setIdentityBackup(null);},[zalogowany]);
   useEffect(()=>{
-    if(!identityEmulatorActive||zakładka!=="walki"||!intelGangReady||!dane){setIdentityVisualSnapshot(null);return;}
+    if(!identityFeatureEnabled||zakładka!=="walki"||!intelGangReady||!dane){setIdentityVisualSnapshot(null);return;}
     let active=true;
     readLabIdentityVisual(dane,true,true).then(v=>{if(active)setIdentityVisualSnapshot({data:dane,v});}).catch(()=>{if(active)setIdentityVisualSnapshot(null);});
     return()=>{active=false;};
@@ -844,7 +844,7 @@ function App() {
             posiadane: start.posiadane || {},
             duplikaty: start.duplikaty || {},
             walki: start.walki || [],
-            ...(identityEmulatorActive?{walkiAliasy:start.walkiAliasy||{},...(Object.prototype.hasOwnProperty.call(start,WAR_IDENTITY_FIELD)?{[WAR_IDENTITY_FIELD]:start[WAR_IDENTITY_FIELD]}:{})}:{}),
+            ...(identityFeatureEnabled?{walkiAliasy:start.walkiAliasy||{},...(Object.prototype.hasOwnProperty.call(start,WAR_IDENTITY_FIELD)?{[WAR_IDENTITY_FIELD]:start[WAR_IDENTITY_FIELD]}:{})}:{}),
             aktywnaWymiana: start.aktywnaWymiana || null,
           });
         }
@@ -869,7 +869,7 @@ function App() {
           posiadane: d.posiadane || {},
           duplikaty: d.duplikaty || {},
           walki: d.walki || [],
-          ...(identityEmulatorActive?{walkiAliasy:d.walkiAliasy||{},...(Object.prototype.hasOwnProperty.call(d,WAR_IDENTITY_FIELD)?{[WAR_IDENTITY_FIELD]:d[WAR_IDENTITY_FIELD]}:{})}:{}),
+          ...(identityFeatureEnabled?{walkiAliasy:d.walkiAliasy||{},...(Object.prototype.hasOwnProperty.call(d,WAR_IDENTITY_FIELD)?{[WAR_IDENTITY_FIELD]:d[WAR_IDENTITY_FIELD]}:{})}:{}),
           aktywnaWymiana: d.aktywnaWymiana || null,
         };
         // Debounce — aktualizuj state max raz na 500ms

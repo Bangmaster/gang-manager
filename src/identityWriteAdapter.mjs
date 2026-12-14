@@ -1,7 +1,21 @@
-// Shared functional adapter for isolated UI and emulator tests.
-// The injected context is a UI role, not server authentication. No production transport.
+// Shared ordinary IDENTITIES functional adapter. The injected context is a UI role,
+// NOT server authorization. Release opt-in is a feature switch, not an access boundary.
 import {planIdentityAssignment,planIdentityRestoreReview} from "./identityManagement.mjs";
 import {WAR_IDENTITY_FIELD,planLabAppend,planLabHistoricalReview,planLabEdit,planLabAttendance,labDocumentBytes} from "./warIdentityLab.mjs";
+// Modes are mutually exclusive. Release opt-in is separate from the local emulator.
+// A build flag never grants database permissions or substitutes for an existing denial.
+export function identityFeatureMode(emulator,release,productionBuild){
+ if(emulator===true&&release===true)throw Error("Nie łącz trybu testowego z wydaniem IDENTITIES.");
+ if(emulator===true)return "emulator";
+ if(release!==true)return "off";
+ if(productionBuild!==true)throw Error("Wydanie IDENTITIES wymaga jawnej kompilacji produkcyjnej.");
+ return "release";
+}
+export function identityWriterTarget(mode,projectId,configuredProjectId){
+ if(mode==="emulator")return projectId==="demo-family-scanner";
+ if(mode==="release")return typeof projectId==="string"&&projectId.length>0&&projectId!=="demo-family-scanner"&&projectId===configuredProjectId;
+ return false;
+}
 const own=(o,k)=>Object.prototype.hasOwnProperty.call(o,k);
 const staff=role=>role==="admin"||role==="zastepca";
 function assignmentPatch(before,p){
