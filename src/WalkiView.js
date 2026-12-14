@@ -220,7 +220,9 @@ async function odczytajWalki(files,roster,aliases,activity,onProgress){
   return {rows,errors};
 }
 // Główny komponent
-export default function WalkiView({ czlonkowie, walki, zapiszWalki, isAdmin, archiwumWalk=[], talie=[], posiadane={}, duplikaty={}, aliases={}, dodajWalke, attendanceQueue, backupWalki=zapiszAutoBackup, onOpenProfile, initialHistory=false, initialBattleId, identityVisual, identityLab }) {
+export default function WalkiView({ czlonkowie, walki, zapiszWalki, isAdmin, archiwumWalk=[], talie=[], posiadane={}, duplikaty={}, aliases={}, dodajWalke, attendanceQueue, backupWalki=zapiszAutoBackup, onOpenProfile, initialHistory=false, initialBattleId, identityVisual, identityLab:providedIdentityLab, identityOwner=false }) {
+  // UI permission only: a separate trusted write adapter is required before live activation.
+  const identityLab=isAdmin&&identityOwner===true?providedIdentityLab:undefined;
   const [pliki, setPliki] = useState([]);
   const [podgladURL, setPodgladURL] = useState([]);
   const [ostatnioUsunieta, setOstatnioUsunieta] = useState(null); // {walka, idx} — do cofnięcia

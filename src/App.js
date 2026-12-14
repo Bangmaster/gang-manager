@@ -1225,6 +1225,7 @@ function App() {
           zapiszWalki={async(now)=>{if(!isAdmin)throw new Error("Brak uprawnień do edycji walk");const ok=await edytujWalkiAtomowo(dane.walki||[],now);if(ok!==true){alert("Nie zapisano zmian walki. Dane mogły zmienić się na innym urządzeniu.");throw new Error("Nie zapisano zmian walki");}return true;}}
           archiwumWalk={archiwumWalk}
           isAdmin={isAdmin}
+          identityOwner={zalogowany.rola==="admin"}
           talie={dane.talie||[]}
           posiadane={dane.posiadane||{}}
           duplikaty={dane.duplikaty||{}}

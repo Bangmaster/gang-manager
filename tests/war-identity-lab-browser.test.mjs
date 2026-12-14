@@ -23,13 +23,13 @@ const box=p=>p.locator(".war-identity-review");
 const confirm=p=>p.getByRole("checkbox",{name:"Potwierdzam tożsamość wybranych graczy"});
 const saved=async p=>JSON.parse(await p.getByTestId("lab-saved").textContent());
 const proofs=async p=>JSON.parse(await p.getByTestId("lab-proofs").textContent());
-async function draft(p){await p.getByPlaceholder(/Nazwa\/data walki/).fill("LAB - Walka 30");await p.getByRole("button",{name:/Wygrana/}).click();await p.locator('input[type="file"]').first().setInputFiles(file);await p.getByRole("button",{name:/Analizuj screen/}).click();await box(p).waitFor();}
+async function draft(p,review=true){await p.getByPlaceholder(/Nazwa\/data walki/).fill("LAB - Walka 30");await p.getByRole("button",{name:/Wygrana/}).click();await p.locator('input[type="file"]').first().setInputFiles(file);await p.getByRole("button",{name:/Analizuj screen/}).click();if(review)await box(p).waitFor();else await p.getByRole("button",{name:/Zapisz walkę/}).waitFor();}
 async function save(p){await p.getByRole("button",{name:/Zapisz walkę/}).click();}
 async function awaitSaved(p){await p.waitForFunction(()=>JSON.parse(document.querySelector('[data-testid="lab-saved"]').textContent).length===1);}
 function clean(x){assert.deepEqual(x.errors,[]);assert.ok(!x.external.some(u=>/firestore|firebase|googleapis\.com|\/api\//i.test(u)));}
 test("MVP IDENTITY LAB: real mobile form, optional exclusion and one explicit confirmation",async()=>isolated(async(browser,base)=>{
  await mkdir("test-results",{recursive:true});
- for(const [width,role] of [[320,"admin"],[360,"zastepca"],[393,"admin"],[430,"admin"]]){const x=await open(browser,base,width,role),p=x.p;try{
+ for(const [width,role] of [[320,"admin"],[360,"admin"],[393,"admin"],[430,"admin"]]){const x=await open(browser,base,width,role),p=x.p;try{
   await draft(p);assert.equal(await confirm(p).isChecked(),false);assert.match(await box(p).innerText(),/3\/3 wybrane/);
   await p.getByRole("checkbox",{name:"Przypisanie Testowy 03"}).uncheck();await confirm(p).check();assert.match(await box(p).innerText(),/2\/3 wybrane/);
   assert.ok(await p.evaluate(()=>document.documentElement.scrollWidth<=innerWidth+1));await box(p).scrollIntoViewIfNeeded();await p.screenshot({path:"test-results/family-identities-lab-"+width+".png"});
@@ -68,7 +68,7 @@ test("MVP IDENTITY LAB: historical review explicit opt-in, cancel, failure and r
 }));
 
 test("MVP IDENTITY LAB: historical authorization visibility and reset on readiness or rejoin",async()=>isolated(async(browser,base)=>{
- const x=await open(browser,base,393,"zastepca","&history=1"),p=x.p;
+ const x=await open(browser,base,393,"admin","&history=1"),p=x.p;
  try{
   await p.getByRole("button",{name:/Historia \(1\)/}).click();
   await p.getByRole("button",{name:"Pokaż szczegóły walki"}).click();
@@ -103,7 +103,7 @@ async function checkMobileReview(p,width){
  assert.equal(geometry.rows.length,21);
  assert.ok(geometry.rows.every(r=>r.height>=43&&r.inside&&!r.overflow),"row touch target or overflow "+JSON.stringify(geometry.rows));
 }
-for(const [width,role] of [[320,"admin"],[360,"zastepca"],[393,"admin"],[430,"admin"]]){
+for(const [width,role] of [[320,"admin"],[360,"admin"],[393,"admin"],[430,"admin"]]){
  test("LAB mobile full roster 20/20: new and historical review "+width+"px "+role,async()=>isolated(async(browser,base)=>{
   await mkdir("test-results",{recursive:true});
   const x=await open(browser,base,width,role,"&full=1"),p=x.p;
@@ -146,3 +146,30 @@ for(const [width,role] of [[320,"admin"],[360,"zastepca"],[393,"admin"],[430,"ad
   }catch(e){await p.screenshot({path:prefix+"-failure.png"}).catch(()=>{});throw e;}finally{await p.close();}
  }));
 }
+
+test("ADMIN ONLY: deputy can save ordinary battle but cannot confirm new or historical identities",async()=>isolated(async(browser,base)=>{
+ const x=await open(browser,base,360,"zastepca"),p=x.p;
+ try{
+  await draft(p,false);assert.equal(await box(p).count(),0);assert.equal(await confirm(p).count(),0);
+  await save(p);await awaitSaved(p);assert.equal((await saved(p))[0].gracze.length,3);assert.equal(await proofs(p),null);
+  await p.getByRole("button",{name:/Historia \(1\)/}).click();await p.getByRole("button",{name:"Pokaż szczegóły walki"}).click();
+  assert.equal(await p.getByRole("button",{name:"Zweryfikuj tożsamość historyczną"}).count(),0);
+  assert.equal(await box(p).count(),0);clean(x);
+ }finally{await p.close();}
+}));
+test("ADMIN ONLY: confirmed visuals stay visible for deputy and member without management controls",async()=>isolated(async(browser,base)=>{
+ const x=await open(browser,base,393),p=x.p;
+ try{
+  await draft(p);await confirm(p).check();await save(p);await awaitSaved(p);
+  const before=await saved(p),confirmed=await proofs(p);assert.equal(confirmed.entries[0].rows.length,3);
+  for(const role of ["zastepca","member"]){
+   await p.getByLabel("Rola testowa IDENTITIES").selectOption(role);
+   await p.getByRole("button",{name:/Historia \(1\)/}).click();await p.getByRole("button",{name:"Pokaż szczegóły walki"}).click();
+   await p.locator(".war-identity-mvp").waitFor();
+   assert.equal(await p.locator(".family-battle-ranking-row .war-identity-emblem img").count(),3);
+   assert.equal(await p.getByRole("button",{name:"Zweryfikuj tożsamość historyczną"}).count(),0);
+   assert.equal(await box(p).count(),0);assert.deepEqual(await saved(p),before);assert.deepEqual(await proofs(p),confirmed);
+  }
+  clean(x);
+ }finally{await p.close();}
+}));
