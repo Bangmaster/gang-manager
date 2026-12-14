@@ -1291,7 +1291,7 @@ function App() {
       </div>
       </div>
       </div>{/* koniec scroll div */}
-      {profileOsoba&&<PlayerProfile key={String(profileOsoba.id)+profileEvent} member={profileOsoba} roster={czlonkowieMemo} event={profileEvent} talie={profileEvent?talieEventSorted:talieSorted} posiadane={profileEvent?posiadaneEventMemo:posiadaneMemo} duplikaty={profileEvent?duplikatyEventMemo:duplikatyMemo} walki={dane.walki||[]} historiaWymian={historiaWymian} zalogowany={zalogowany} zapiszStrukture={zapiszStrukture} onClose={()=>setPlayerProfile(null)}/>}
+      {profileOsoba&&<PlayerProfile key={String(profileOsoba.id)+profileEvent} member={profileOsoba} roster={czlonkowieMemo} resolveFamilyIdentity={resolveFamilyIdentity} event={profileEvent} talie={profileEvent?talieEventSorted:talieSorted} posiadane={profileEvent?posiadaneEventMemo:posiadaneMemo} duplikaty={profileEvent?duplikatyEventMemo:duplikatyMemo} walki={dane.walki||[]} historiaWymian={historiaWymian} zalogowany={zalogowany} zapiszStrukture={zapiszStrukture} onClose={()=>setPlayerProfile(null)}/>}
       {/* DOLNY PASEK - przyklejony na dole, scrolluje z treścią */}
       {wyglad.uklad==="bottom"&&(
         <nav style={{
@@ -1846,7 +1846,7 @@ export function DaneView({talie,czlonkowie,czlonkowieOryg,typWymiany,posiadane,d
           </div>
         </div>
       )}
-      {!onOpenProfile&&localProfile&&<PlayerProfile key={String(localProfile.id)+typWymiany} member={localProfile} roster={profileRoster} event={typWymiany==="event"} talie={talie} posiadane={posiadane} duplikaty={duplikaty} zalogowany={zalogowany} zapiszStrukture={zapiszStrukture} onClose={()=>setPokazProfil(null)}/>}
+      {!onOpenProfile&&localProfile&&<PlayerProfile key={String(localProfile.id)+typWymiany} member={localProfile} roster={profileRoster} resolveFamilyIdentity={resolveFamilyIdentity} event={typWymiany==="event"} talie={talie} posiadane={posiadane} duplikaty={duplikaty} zalogowany={zalogowany} zapiszStrukture={zapiszStrukture} onClose={()=>setPokazProfil(null)}/>}
 
       {tooltip && createPortal(
         <div style={{

@@ -1,4 +1,4 @@
-import React,{useState,useMemo,useRef} from "react";
+import React,{useState,useMemo,useRef,useEffect} from "react";
 import {useAttendanceQueue,AttendanceStatus} from "./walkiAttendanceUI";
 import {applyAttendancePatches} from "./walkiAttendance.mjs";
 import ReactDOM from "react-dom/client";
@@ -177,6 +177,37 @@ function IdentitiesDaneFixture(){
   </div>
   <output data-testid="identity-mode">{mode}</output><output hidden data-testid="identity-writes">{JSON.stringify(writes)}</output><output hidden data-testid="identity-profile">{profile}</output>
   <DaneView talie={decks} czlonkowie={current} czlonkowieOryg={snapshot.czlonkowie} typWymiany={mode} posiadane={cards[mode].posiadane} duplikaty={cards[mode].duplikaty} zalogowany={{rola:role,login:"Fixture 01"}} zapiszKarte={save} resolveFamilyIdentity={resolver} onOpenProfile={id=>setProfile(String(id)+":"+mode)}/>
+ </main>;
+}
+// Real DANE / current WALKI profile entry points; only synthetic members and in-memory writes.
+function IdentitiesProfileFixture(){
+ const role=new URLSearchParams(window.location.search).get("role")||"admin";
+ const initial=()=>({czlonkowie:[...ASSET_KEYS.map((assetKey,i)=>({id:710001+i,nazwa:i===18?"BardzoDługiNickTestowyBezSpacji":"Testowy "+String(i+1).padStart(2,"0"),krag:3,kragEvent:2,[IDENTITY_FIELD]:{version:1,memberId:String(710001+i),assetKey,restoreRevision:null,approved:true}})),{id:720001,nazwa:"Rekrut testowy"}]});
+ const [snapshot,setSnapshot]=useState(initial),[ready,setReady]=useState(true),[event,setEvent]=useState(false),[tab,setTab]=useState("dane"),[profile,setProfile]=useState(null),[writes,setWrites]=useState(0);
+ const resolver=useMemo(()=>createFamilyIdentitySnapshotResolver(snapshot,ready),[snapshot,ready]);
+ const members=snapshot.czlonkowie,member=profile?members.find(c=>c.id===profile.id):null;
+ const decks=event?mirrorDecks.map(t=>({...t,id:"evt-"+t.id})):mirrorDecks;
+ const owned=Object.fromEntries(mirrorCards.slice(0,3).map(k=>["710001_gm1_"+k.nazwa,true]));
+ const warRows=[{id:"fixture-w1",data:"2026-12-01T18:00:00Z",nazwa:"Rywal testowy 1",wygrana:true,gracze:[{nazwa:"Testowy 01",poziom:826,obrazenia:2300000,tarcze:1,bylNaWalce:true},{nazwa:"Testowy 02",poziom:700,obrazenia:800000,tarcze:0,bylNaWalce:false}]},{id:"fixture-w2",data:"2026-12-02T18:00:00Z",nazwa:"Rywal testowy 2",wygrana:false,gracze:[{nazwa:"Testowy 01",poziom:830,obrazenia:2600000,tarcze:2,bylNaWalce:true}]}];
+ const history=[{id:1,idRozpiski:"fixture-r1",wymiany:[{od:"Testowy 01",do:"Testowy 02"},{od:"Testowy 02",do:"Testowy 01"}],potwierdzone:{"Testowy 01":true}}];
+ const save=(field,next)=>{if(role==="czlonek"||field!=="czlonkowie")throw Error("Unexpected fixture write");setSnapshot(s=>({...s,czlonkowie:next}));setWrites(n=>n+1);};
+ useEffect(()=>{
+  // Synthetic server events can arrive while a native modal makes the page inert.
+  const receive=e=>{switch(e.detail){
+   case "not-ready":setReady(false);break;
+   case "ready":setReady(true);break;
+   case "restore":setSnapshot(s=>({...s,eventImportRestoreRevision:"profile-restored"}));break;
+   case "rename":setSnapshot(s=>({...s,czlonkowie:s.czlonkowie.map((c,i)=>i===0?{...c,nazwa:"Nowy nick testowy"}:c)}));break;
+   case "remove":setSnapshot(s=>({...s,czlonkowie:s.czlonkowie.filter(c=>c.id!==710001)}));break;
+   default:break;
+  }};
+  window.addEventListener("fixture-profile-snapshot",receive);return()=>window.removeEventListener("fixture-profile-snapshot",receive);
+ },[]);
+ return <main style={{padding:8,boxSizing:"border-box",color:"#ddd","--accent":"#ffd700","--text":"#ddd","--border":"#57451c","--card":"#17171e","--card-solid":"#17171e","--muted":"#aaa"}}>
+  <div style={{display:"flex",gap:4,flexWrap:"wrap"}}><button className="pp-open" onClick={()=>setTab("dane")}>DANE</button><button className="pp-open" onClick={()=>setTab("walki")}>WALKI</button><button className="pp-open" onClick={()=>setEvent(v=>!v)}>{event?"EVENT":"GŁÓWNE"}</button></div>
+  <output hidden data-testid="profile-identity-writes">{writes}</output>
+  {tab==="dane"?<DaneView talie={decks} czlonkowie={event?members.map(c=>({...c,krag:c.kragEvent||1})):members} czlonkowieOryg={members} typWymiany={event?"event":"złote"} posiadane={event?{}:owned} duplikaty={{}} zalogowany={{rola:"czlonek",login:"Testowy 01"}} zapiszKarte={()=>{throw Error("Unexpected card write");}} resolveFamilyIdentity={resolver} onOpenProfile={id=>setProfile({id,event})}/>:<WalkiView czlonkowie={members} walki={warRows} isAdmin={false} onOpenProfile={name=>{const c=profileMember(members,name);if(c)setProfile({id:c.id,event:false});}}/>}
+  {member&&<PlayerProfile key={String(member.id)+profile.event} member={member} roster={members} resolveFamilyIdentity={resolver} event={profile.event} talie={profile.event?mirrorDecks.map(t=>({...t,id:"evt-"+t.id})):mirrorDecks} posiadane={profile.event?{}:owned} duplikaty={{}} walki={warRows} historiaWymian={history} zalogowany={{rola:role,login:"Testowy 01"}} zapiszStrukture={save} onClose={()=>setProfile(null)}/>}
  </main>;
 }
 function MembersFixture(){const [members,setMembers]=useState([...roster,{id:99,nazwa:"BardzoDługiNickBezSpacjiDoTestuTelefonu",krag:5,kragEvent:3}]);return <main style={{padding:14,"--accent":"#ffd700","--text":"#ddd","--muted":"#aaa","--card-solid":"#17171e"}}><EdycjaCzlonkow czlonkowie={members} zapisz={setMembers}/></main>;}
@@ -406,4 +437,4 @@ function ReplacementFixture(){
  {data&&<AktywnaWymiana key={data.aktywnaWymiana.idRozpiski} aktywnaWymiana={data.aktywnaWymiana} zalogowany={{login:'admin',rola:'admin'}} czlonkowie={ctx.czlonkowie} talie={ctx.talie} posiadane={ctx.posiadane} duplikaty={ctx.duplikaty} typWymiany={ctx.kind} collectionReady={ctx.valid} isAdmin loadHistory={emptyReplacementHistory} zapiszWymianyAkt={async(rows,nick,expected,request)=>{const checked=checkedReplacement(data,event,data.aktywnaWymiana,request);setData(d=>({...d,aktywnaWymiana:{...d.aktywnaWymiana,wymiany:checked.rows,wersjaRozpiski:d.aktywnaWymiana.wersjaRozpiski+1}}));setResult('podmieniono');return true;}} zapiszPotwierdzenie={async(nick,value)=>{setData(d=>({...d,aktywnaWymiana:{...d.aktywnaWymiana,potwierdzone:{[nick]:value}}}));return true;}} zapiszKarte={activeCardWriter(ctx,async(pole,k,value)=>{setData(d=>({...d,posiadane:{...d.posiadane,[k]:value}}));setResult("ordinary:"+k);},async(pole,k,value)=>{setEvent(d=>({...d,posiadaneEvent:{...d.posiadaneEvent,[k]:value}}));setResult("event:"+k);})}/>}
  </main>;
 }
-ReactDOM.createRoot(document.getElementById("root")).render(view==="replacement"?<ReplacementFixture/>:view==="smart-event-import"?<SmartEventImportFixture/>:view==="smart-main-import"?<SmartMainImportFixture/>:view==="eventv4history"?<EventV4HistoryFixture/>:view==="eventv4e2e"?<EventV4EndToEndFixture/>:view==="eventv4memory"?<EventV4MemoryFixture/>:view==="eventv4live"?<EventV4LiveFixture/>:view==="eventv4"?<EventV4Demo/>:view==="command"?<CommandFixture/>:view==="intelligence"?<IntelligenceFixture/>:view==="profile"?<PlayerProfileDemo/>:view==="clean"?<CleanFixture/>:view==="members"?<MembersFixture/>:view==="identities-dane"?<IdentitiesDaneFixture/>:view==="mirror"?<MirrorFixture/>:view==="gangi"?<GangiFixture/>:view==="talie"?<TalieFixture/>:view==="event"?<EventFixture/>:<Fixture/>);
+ReactDOM.createRoot(document.getElementById("root")).render(view==="replacement"?<ReplacementFixture/>:view==="smart-event-import"?<SmartEventImportFixture/>:view==="smart-main-import"?<SmartMainImportFixture/>:view==="eventv4history"?<EventV4HistoryFixture/>:view==="eventv4e2e"?<EventV4EndToEndFixture/>:view==="eventv4memory"?<EventV4MemoryFixture/>:view==="eventv4live"?<EventV4LiveFixture/>:view==="eventv4"?<EventV4Demo/>:view==="command"?<CommandFixture/>:view==="intelligence"?<IntelligenceFixture/>:view==="profile"?<PlayerProfileDemo/>:view==="clean"?<CleanFixture/>:view==="members"?<MembersFixture/>:view==="identities-profile"?<IdentitiesProfileFixture/>:view==="identities-dane"?<IdentitiesDaneFixture/>:view==="mirror"?<MirrorFixture/>:view==="gangi"?<GangiFixture/>:view==="talie"?<TalieFixture/>:view==="event"?<EventFixture/>:<Fixture/>);

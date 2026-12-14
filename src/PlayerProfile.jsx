@@ -4,6 +4,7 @@ import {profileWar,profileCollection,profileExchanges} from "./playerProfile.mjs
 import {formatWarDamage} from "./walkiSeason";
 import "./playerProfile.css";
 import {FAMILY_HEADER_IMAGE} from "./FamilyHeader";
+import FamilyIdentityImage from "./FamilyIdentityImage";
 
 const fmt=n=>n===null?"—":n.toLocaleString("pl-PL");
 const percent=n=>n===null?"—":n+"%";
@@ -17,8 +18,21 @@ function Trend({history}){
  const points=history.map((x,i)=>[history.length===1?150:12+276*i/(history.length-1),90-70*x.damage/max]);
  return <div className="pp-trend"><p>Obrażenia · ostatnie {history.length} wpisów</p><svg viewBox="0 0 300 106" role="img" aria-label="Wykres zapisanych obrażeń"><path d="M12 20H288 M12 55H288 M12 90H288" stroke="#42403b" strokeWidth="1" fill="none"/><polyline points={points.map(p=>p.join(",")).join(" ")} fill="none" stroke="#e9c66e" strokeWidth="2.5"/>{points.map(([x,y],i)=><circle key={i} cx={x} cy={y} r="4" fill="#ffdf91"><title>{date(history[i].data)}: {formatWarDamage(history[i].damage)}</title></circle>)}</svg><div className="pp-trend-labels"><span>{date(history[0].data)}</span><span>{date(history.at(-1).data)}</span></div><details><summary>Wartości wykresu</summary>{history.map((x,i)=><div className="pp-trend-row" key={i}><span>{date(x.data)} · {x.name}</span><b>{formatWarDamage(x.damage)}</b></div>)}</details></div>;
 }
-export default function PlayerProfile({member,roster,talie=[],posiadane={},duplikaty={},walki=[],historiaWymian=[],event=false,zalogowany={},zapiszStrukture,onClose}){
+// Current roster identity only. The portrait and decorative hero use the same
+// approved resource. Keep the existing neutral artwork until the portrait loads.
+// Keyed by URL at the call site so a changed/revoked assignment cannot retain art.
+function ProfileHero({portrait,monogram,children}){
+ const [loaded,setLoaded]=useState(false);
+ const personal=Boolean(portrait&&loaded);
+ return <div className={"pp-hero"+(personal?" pp-hero-personal":"")} style={personal?{"--pp-personal-artwork":'url("'+portrait.src+'")'}:undefined}>
+  <FamilyIdentityImage asset={portrait} className={"pp-avatar"+(portrait?" pp-avatar-personal":"")} fallback={monogram} onLoad={()=>setLoaded(true)} onError={()=>setLoaded(false)}/>
+  {children}
+ </div>;
+}
+export default function PlayerProfile({member,roster,talie=[],posiadane={},duplikaty={},walki=[],historiaWymian=[],event=false,zalogowany={},zapiszStrukture,onClose,resolveFamilyIdentity}){
  const ref=useRef(null),[adminOpen,setAdminOpen]=useState(false);
+ const portrait=resolveFamilyIdentity?.(member.id)?.portrait;
+ const monogram=member.nazwa.replace(/[^\p{L}\p{N}]/gu,"").slice(0,1).toUpperCase()||"F";
  const admin=zalogowany.rola==="admin"||zalogowany.rola==="zastepca";
  const own=member.nazwa===zalogowany.login;
  const war=profileWar(walki,member.nazwa),c=profileCollection(member,talie,posiadane,duplikaty,event);
@@ -27,11 +41,10 @@ export default function PlayerProfile({member,roster,talie=[],posiadane={},dupli
  return <dialog ref={ref} className="pp-dialog" aria-label={"Kartoteka gracza "+member.nazwa} onCancel={e=>{e.preventDefault();onClose();}} onClick={e=>{if(e.target===e.currentTarget)onClose();}}>
   <article className="pp-body" style={{"--pp-artwork":FAMILY_HEADER_IMAGE}}>
    <header className="pp-top"><span>♛ FAMILY · KARTOTEKA GRACZA</span><button type="button" className="pp-close" aria-label="Zamknij profil" onClick={onClose}>×</button></header>
-   <div className="pp-hero">
-    <div className="pp-avatar" aria-hidden="true">{member.nazwa.replace(/[^\p{L}\p{N}]/gu,"").slice(0,1).toUpperCase()||"F"}</div>
+   <ProfileHero key={portrait?.src||"neutral"} portrait={portrait} monogram={monogram}>
     <div className="pp-identity"><h2>{member.nazwa}</h2><p>Członek FAMILY</p><strong>{war.level===null?"Poziom —":"L"+war.level}</strong><small>Ostatni znany odczyt: {date(war.levelDate)}</small></div>
     {admin&&zapiszStrukture&&<button type="button" className="pp-menu" aria-label="Opcje administracyjne profilu" aria-expanded={adminOpen} onClick={()=>setAdminOpen(v=>!v)}>⋯</button>}
-   </div>
+   </ProfileHero>
    {admin&&zapiszStrukture&&adminOpen&&<div className="pp-admin"><label>{event?"Krąg eventu":"Krąg kolekcji głównej"} <CircleSelect value={c.circle} label={"Krąg profilu "+member.nazwa} prefix={event?"🎉":""} onChange={k=>zapiszStrukture("czlonkowie",roster.map(p=>p.id===member.id?(event?{...p,kragEvent:k}:{...p,krag:k}):p))} style={{minHeight:44}}/></label><small>Dotychczasowy mechanizm zmiany kręgu.</small></div>}
    <Section title="⚔ WALKI · aktualny sezon">
     <div className="pp-metrics"><Metric label="Frekwencja" value={percent(war.attendance.procent)}/><Metric label="Średnio na wpis" value={formatWarDamage(war.average)}/><Metric label="Łączne obrażenia" value={formatWarDamage(war.total)}/><Metric label="Rekord obrażeń" value={formatWarDamage(war.record)}/><Metric label="Przyrost poziomu" value={delta(war.progress)}/><Metric label="Zdjęte tarcze" value={fmt(war.shields)}/></div>
