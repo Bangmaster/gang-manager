@@ -251,7 +251,7 @@ export default function WalkiView({ czlonkowie, walki, zapiszWalki, isAdmin, arc
   const kontrola=kontrolaWalki(wyniki?.gracze||[],czlonkowie||[]);
   const [identityConfirmation,setIdentityConfirmation]=useState(null);
   const reviewDraft=useMemo(()=>identityLab&&isAdmin&&wyniki?{id:wyniki.id,nazwa:nazwaWalki.trim(),data:wyniki.dataAnalizy,gracze:wyniki.gracze.map(g=>przygotujGraczaDoZapisu(g,aktDolaczona)),wygrana:wynikWalki,wazna:waznaWalka,wersjaAktywnosci:2,opoznienieAktywnosci:aktDolaczona?liczbaNieujemna(opoznienie):null}:null,[identityLab,isAdmin,wyniki,nazwaWalki,aktDolaczona,wynikWalki,waznaWalka,opoznienie]);
-  const identityReview=reviewDraft&&edytowanyGracz===null&&!analizujac&&!analizujacAktywnosci?prepareWarIdentityReview(identityLab.data,reviewDraft,identityLab.ready):null;
+  const identityReview=reviewDraft&&edytowanyGracz===null&&!analizujac&&!analizujacAktywnosc?prepareWarIdentityReview(identityLab.data,reviewDraft,identityLab.ready):null;
   const identityReviewKey=identityReview?.key;
   useEffect(()=>{setIdentityConfirmation(null);},[identityReviewKey]);
   const draftToken=useRef({});
