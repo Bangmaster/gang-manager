@@ -339,6 +339,22 @@ function EventV4EndToEndFixture(){
  </main>;
 }
 
+function EventV4HistoryFixture(){
+ const [active,setActive]=useState({typWymiany:'złote'}),[archives,setArchives]=useState(0);
+ const examples=[
+  {id:1,typWymiany:'złote'},
+  {id:2,typWymiany:'diamentowe'},
+  {id:3,typWymiany:'event'},
+  {id:4,typWymiany:'event',algorytm:'event-v4',eventV4Schema:1},
+ ].map(w=>({...w,data:'2026-01-01T10:00:00Z',wymiany:[],potwierdzone:{},potwierdzonychCount:0,lacznieWymian:0}));
+ return <main className="ev4-demo">
+  <button onClick={()=>setActive({typWymiany:'event',algorytm:'event-v4',eventV4Schema:1,wymiany:{}})}>Uszkodzona rozpiska</button>
+  <output data-testid="history-fixture-archives">{archives}</output>
+  <HistoriaWymianContent historia={examples} aktywnaWymiana={active} pokazLogi={true} archiwizuj={()=>setArchives(n=>n+1)} usunWpis={()=>{}}/>
+  {active.algorytm==='event-v4'&&<EventV4Active round={active} members={[]} eventData={{}} gangReady={true} eventReady={true} actor={{rola:'admin',login:'Admin'}} change={()=>{throw Error('Unexpected write');}}/>}
+ </main>;
+}
+
 const emptyReplacementHistory=async()=>[];
 function ReplacementFixture(){
  const [kind,setKind]=useState('diamentowe'),[selector,setSelector]=useState('złote'),[data,setData]=useState(null),[event,setEvent]=useState(null),[result,setResult]=useState('');
@@ -359,4 +375,4 @@ function ReplacementFixture(){
  {data&&<AktywnaWymiana key={data.aktywnaWymiana.idRozpiski} aktywnaWymiana={data.aktywnaWymiana} zalogowany={{login:'admin',rola:'admin'}} czlonkowie={ctx.czlonkowie} talie={ctx.talie} posiadane={ctx.posiadane} duplikaty={ctx.duplikaty} typWymiany={ctx.kind} collectionReady={ctx.valid} isAdmin loadHistory={emptyReplacementHistory} zapiszWymianyAkt={async(rows,nick,expected,request)=>{const checked=checkedReplacement(data,event,data.aktywnaWymiana,request);setData(d=>({...d,aktywnaWymiana:{...d.aktywnaWymiana,wymiany:checked.rows,wersjaRozpiski:d.aktywnaWymiana.wersjaRozpiski+1}}));setResult('podmieniono');return true;}} zapiszPotwierdzenie={async(nick,value)=>{setData(d=>({...d,aktywnaWymiana:{...d.aktywnaWymiana,potwierdzone:{[nick]:value}}}));return true;}} zapiszKarte={activeCardWriter(ctx,async(pole,k,value)=>{setData(d=>({...d,posiadane:{...d.posiadane,[k]:value}}));setResult("ordinary:"+k);},async(pole,k,value)=>{setEvent(d=>({...d,posiadaneEvent:{...d.posiadaneEvent,[k]:value}}));setResult("event:"+k);})}/>}
  </main>;
 }
-ReactDOM.createRoot(document.getElementById("root")).render(view==="replacement"?<ReplacementFixture/>:view==="smart-event-import"?<SmartEventImportFixture/>:view==="smart-main-import"?<SmartMainImportFixture/>:view==="eventv4e2e"?<EventV4EndToEndFixture/>:view==="eventv4memory"?<EventV4MemoryFixture/>:view==="eventv4live"?<EventV4LiveFixture/>:view==="eventv4"?<EventV4Demo/>:view==="command"?<CommandFixture/>:view==="intelligence"?<IntelligenceFixture/>:view==="profile"?<PlayerProfileDemo/>:view==="clean"?<CleanFixture/>:view==="members"?<MembersFixture/>:view==="mirror"?<MirrorFixture/>:view==="gangi"?<GangiFixture/>:view==="talie"?<TalieFixture/>:view==="event"?<EventFixture/>:<Fixture/>);
+ReactDOM.createRoot(document.getElementById("root")).render(view==="replacement"?<ReplacementFixture/>:view==="smart-event-import"?<SmartEventImportFixture/>:view==="smart-main-import"?<SmartMainImportFixture/>:view==="eventv4history"?<EventV4HistoryFixture/>:view==="eventv4e2e"?<EventV4EndToEndFixture/>:view==="eventv4memory"?<EventV4MemoryFixture/>:view==="eventv4live"?<EventV4LiveFixture/>:view==="eventv4"?<EventV4Demo/>:view==="command"?<CommandFixture/>:view==="intelligence"?<IntelligenceFixture/>:view==="profile"?<PlayerProfileDemo/>:view==="clean"?<CleanFixture/>:view==="members"?<MembersFixture/>:view==="mirror"?<MirrorFixture/>:view==="gangi"?<GangiFixture/>:view==="talie"?<TalieFixture/>:view==="event"?<EventFixture/>:<Fixture/>);

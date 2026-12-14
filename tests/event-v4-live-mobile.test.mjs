@@ -123,6 +123,12 @@ test('EVENT V4 end-to-end mobile: frozen preview, explicit publish, one member c
   assert.equal(await page.getByText('🎉 EVENT V4',{exact:true}).count(),1);assert.equal(await audit.count(),0);
   await role.selectOption('admin');assert.equal(await audit.count(),1);assert.equal(await page.getByText(/Potwierdzono wysyłkę/).count(),1);assert.equal(await page.getByText(/Opublikowano rozpiskę/).count(),1);
   await role.selectOption('czlonek');assert.equal(await audit.count(),0);assert.equal(await page.getByText('🎉 EVENT V4',{exact:true}).count(),1);
+  await page.goto(base+'/?view=eventv4history');
+  for(const label of ['⭐ Złote','💎 Diamentowe','🎉 EVENT','🎉 EVENT V4'])assert.equal(await page.getByText(label,{exact:true}).count(),1);
+  await page.getByRole('button',{name:/Archiwizuj aktywną wymianę/}).click();assert.equal(await page.getByTestId('history-fixture-archives').textContent(),'1');
+  await click('Uszkodzona rozpiska');assert.equal(await page.getByRole('button',{name:/Archiwizuj aktywną wymianę/}).count(),0);
+  await page.getByText(/Nieobsługiwana lub uszkodzona rozpiska/).waitFor();
+  assert.ok(await page.evaluate(()=>document.documentElement.scrollWidth<=innerWidth+1),width+'px history overflow');
   assert.deepEqual(errors,[]);assert.deepEqual(external,[]);await page.close();
  }
  }finally{if(browser)await browser.close();await new Promise(r=>server.close(r))}

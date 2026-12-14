@@ -3766,7 +3766,18 @@ export function AktywnaWymiana({aktywnaWymiana,zalogowany,czlonkowie,talie,posia
 
 // ============================================================
 export function EventV4ActiveWithAudit({round,actor,...props}) {
-  return <EventV4Active {...props} round={round} actor={actor} logPanel={actor?.rola==="admin"?<LogiRozpiskiPanel logi={logiRozpiski(round)} brakujace={brakujaceLogiRozpiski(round)} eventV4/>:null}/>;
+  return <EventV4Active {...props} round={round} actor={actor} logPanel={actor?.rola==="admin"?<EventV4AuditPanel round={round}/>:null}/>;
+}
+
+function EventV4AuditPanel({round}) {
+  // Render only after EventV4Active has accepted the round. A bad audit entry must not break the exchange.
+  try {
+    const logi=logiRozpiski(round);
+    if(logi.some(l=>typeof l.typ!=="string"||typeof l.kto!=="string"||(l.nick!=null&&typeof l.nick!=="string")||!Number.isFinite(l.czas))) throw Error("Nieprawidłowy log");
+    return <LogiRozpiskiPanel logi={logi} brakujace={brakujaceLogiRozpiski(round)} eventV4/>;
+  } catch {
+    return <p role="alert">Nie można odczytać logów EVENT V4. Nie oznacza to braku wysyłek.</p>;
+  }
 }
 
 function LogiRozpiskiPanel({logi=[],brakujace=[],eventV4=false}) {
