@@ -3,6 +3,7 @@ import {validateSmartWrites,verifyMainImportServer} from "./smartImport.mjs";
 import {repairDeadline,repairContext,createImportRepairSessions,planImportRepair} from "./smartImportRepair.mjs";
 import {planEventImport,selectEventImport,eventImportManifest,assertEventImportManifest,verifyEventImportServer} from "./smartImportEvent.mjs";
 import {applyAttendancePatches} from "./walkiAttendance.mjs";
+import {WAR_IDENTITY_FIELD,preserveRosterIdentities,rosterIdentityChanged,pruneIdentityEvidence,stripRestoredIdentities} from "./identityLifecycle.mjs";
 import {validCircle,rewardFields} from "./circleRewards.mjs";
 import {zmienDecyzjeNickow} from "./gangiLogika.js";
 import {publicationPayload,signals} from "./v4Safety.mjs";
@@ -308,7 +309,7 @@ export async function loadGangData() {
 export async function saveGangData(data) {
   try {
     // Initialization only: never replace an existing roster after a stale missing read.
-    return await runTransaction(db,async tx=>{const snap=await tx.get(GANG_DOC);if(snap.exists())return false;tx.set(GANG_DOC,data);return true;});
+    return await runTransaction(db,async tx=>{const snap=await tx.get(GANG_DOC);if(snap.exists())return false;tx.set(GANG_DOC,stripRestoredIdentities(data));return true;});
   } catch (e) {
     console.error("Błąd zapisu:", e);
     return false;
@@ -494,7 +495,7 @@ export async function przywrocAutoBackup(backupId) {
     const batch = restoreWrites(main.aktywnaWymiana);
     guardEventRestore((await getDocFromServer(GANG_DOC)).data()?.aktywnaWymiana,main.aktywnaWymiana);
     const revision=membershipRevision();
-    batch.set(GANG_DOC, {...restoredMembership(main,revision),eventImportRestoreRevision:revision});
+    batch.set(GANG_DOC, {...restoredMembership(stripRestoredIdentities(main),revision),eventImportRestoreRevision:revision});
     if (eventBackupId) {
       const eventSnap = await getDocFromServer(doc(db, BACKUP_COL, eventBackupId));
       if (!eventSnap.exists() || !eventSnap.data().event) throw new Error("Brak powiązanej kopii eventu.");
@@ -533,6 +534,11 @@ export async function setCardField(typ, key, value) {
 }
 
 // Zapis strukturalny (talie, członkowie) — całe pole naraz
+// Existing transaction snapshot only: remove invalidated evidence, never create approvals.
+function identityBattlePatch(d,walki){
+  const value=pruneIdentityEvidence(d,walki);
+  return value===undefined?{}:{[WAR_IDENTITY_FIELD]:value===null?deleteField():value};
+}
 // Append a battle atomically, retaining concurrent additions and alias updates.
 export async function dodajWalkeAtomowo(walka, aliases={}) {
   if(typeof walka?.id!=="string"||!walka.id||!Array.isArray(walka.gracze)||!walka.gracze.length)return false;
@@ -553,7 +559,8 @@ export async function dodajWalkeAtomowo(walka, aliases={}) {
         }
         merged[key]=value;
       }
-      tx.update(GANG_DOC,"walki",[...walki,walka],"walkiAliasy",merged);
+      const next=[...walki,walka];
+      tx.update(GANG_DOC,{walki:next,walkiAliasy:merged,...identityBattlePatch(d,next)});
       return true;
     });
   }catch(e){console.error("Błąd zapisu walki:",e);return false;}
@@ -570,7 +577,7 @@ export async function edytujWalkiAtomowo(przed,po){
       const snap=await tx.get(GANG_DOC);
       if(!snap.exists())return false;
       if(rowSignature(snap.data().walki||[])!==rowSignature(przed||[]))return "konflikt";
-      tx.update(GANG_DOC,"walki",po);
+      tx.update(GANG_DOC,{walki:po,...identityBattlePatch(snap.data(),po)});
       return true;
     });
   }catch(e){console.error("Błąd edycji walk:",e);return false;}
@@ -583,7 +590,7 @@ export async function zapiszObecnoscAtomowo(patches){
       if(!snap.exists())return "konflikt";
       const result=applyAttendancePatches(snap.data().walki||[],patches);
       if(result.status!=="ok")return result.status;
-      if(result.changed)tx.update(GANG_DOC,"walki",result.walki);
+      if(result.changed)tx.update(GANG_DOC,{walki:result.walki,...identityBattlePatch(snap.data(),result.walki)});
       return "ok";
     });
   }catch(e){console.error("Błąd zapisu obecności:",e);return "blad";}
@@ -617,6 +624,7 @@ export async function zapiszCzlonkostwoEvent(request){
 
 export async function setStructure(pole, wartosc, expected) {
   try {
+    if(pole===WAR_IDENTITY_FIELD)return false;
     if(pole==="aktywnaWymiana"){
       // Preserve the legacy merge behavior, but never let this generic path
       // mutate or create a versioned EVENT V4 plan.
@@ -646,7 +654,9 @@ export async function setStructure(pole, wartosc, expected) {
       const revision=membershipRevision();
       return await runTransaction(db,async tx=>{
         const snap=await tx.get(GANG_DOC);if(!snap.exists())return "konflikt";
-        let fields;try{fields=planMembershipRosterChange({main:snap.data(),members:wartosc,expected,revision});}catch(e){return "konflikt";}
+        const d=snap.data();
+        let fields;try{fields=planMembershipRosterChange({main:d,members:preserveRosterIdentities(d,wartosc),expected,revision});}catch(e){return "konflikt";}
+        if(Object.prototype.hasOwnProperty.call(d,WAR_IDENTITY_FIELD)&&rosterIdentityChanged(d.czlonkowie,fields.czlonkowie))fields[WAR_IDENTITY_FIELD]=deleteField();
         tx.update(GANG_DOC,fields);return true;
       });
     }
@@ -1074,7 +1084,7 @@ export async function pobierzPelnyBackup() {
 
 export async function przywrocPelnyBackup(backup) {
   const valid = x => x && typeof x === "object" && !Array.isArray(x);
-  const main = backup?.main || backup?.dane;
+  const main = stripRestoredIdentities(backup?.main || backup?.dane);
   if (!valid(main) || !Array.isArray(main.czlonkowie) || !Array.isArray(main.talie) || !valid(main.posiadane) || !valid(main.duplikaty)) throw new Error("Niepełny backup główny.");
   const batch = restoreWrites(main.aktywnaWymiana);
   guardEventRestore((await getDocFromServer(GANG_DOC)).data()?.aktywnaWymiana,main.aktywnaWymiana);
@@ -1087,6 +1097,7 @@ export async function przywrocPelnyBackup(backup) {
     }
     fields[MEMBERSHIP_FIELD]=emptyMembership(main.czlonkowie,revision);
     fields.eventImportRestoreRevision=revision;
+    fields[WAR_IDENTITY_FIELD]=deleteField();
     batch.update(GANG_DOC, fields);
   }
   for (const [key, ref] of [["event", EVENT_DOC], ["historia", HISTORIA_DOC], ["kalendarz", KALENDARZ_DOC], ["taktyka", TAKTYKA_DOC], ["chat", CHAT_DOC]]) {
@@ -1430,6 +1441,7 @@ export async function resetSezonAtomowo(oczekiwany, kto) {
     if ((d.walki||[]).length) archiwumWalk.push({sezon:dzien,data,walki:d.walki});
     const fields={posiadane:{},duplikaty:{},aktywnaWymiana:null,walki:[],talie,archiwumWalk};
     if(Object.prototype.hasOwnProperty.call(d,MEMBERSHIP_FIELD))fields[MEMBERSHIP_FIELD]=emptyMembership(d.czlonkowie,nowyId);
+    if(Object.prototype.hasOwnProperty.call(d,WAR_IDENTITY_FIELD))fields[WAR_IDENTITY_FIELD]=deleteField();
     tx.update(GANG_DOC,fields);
     tx.set(sezonRef(nowyId),{gangi:{}});
     tx.set(SEZONY_GANGOW_DOC,{aktywny:nowyId,historia,rozpoczeto:data});

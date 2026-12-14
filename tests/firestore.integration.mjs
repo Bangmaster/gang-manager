@@ -5,6 +5,8 @@ import {mainImportManifest} from "../src/smartImport.mjs";
 import {eventImportEpoch,eventImportManifest} from "../src/smartImportEvent.mjs";
 import {snapshotKey,signals} from "../src/v4Safety.mjs";
 import {membershipExpectation,readMembership,MEMBERSHIP_FIELD} from "../src/eventV4Membership.mjs";
+import {IDENTITY_FIELD} from "../src/familyIdentities.mjs";
+import {WAR_IDENTITY_FIELD,planLabAppend,prepareWarIdentityReview,confirmWarIdentityReview} from "../src/warIdentityLab.mjs";
 import {makeEventPublicationRequest} from "../src/eventV4Publication.mjs";
 import {prepareEventCollections} from "../src/eventV4LiveData.mjs";
 import {prepareEventPreview} from "../src/eventV4PreviewInput.mjs";
@@ -21,7 +23,7 @@ const configPattern = /const firebaseConfig = \{[\s\S]*?\};/g;
 if ([...src.matchAll(configPattern)].length !== 1 || src.split("export const db = getFirestore(app);").length !== 2) throw new Error("Firebase initialization changed; refusing to run.");
 const logicSrc=await readFile(new URL("../src/gangiLogika.js",import.meta.url),"utf8");
 const logicUrl="data:text/javascript;base64,"+Buffer.from(logicSrc).toString("base64");
-const isolated = src.replace("const verification=await sprawdzSmartImport(approval.manifest);","await globalThis.__familyImportTestAfterCommit?.('main',approval.manifest);const verification=await sprawdzSmartImport(approval.manifest);").replace("const verification=await sprawdzSmartImportEvent(manifest);","await globalThis.__familyImportTestAfterCommit?.('event',manifest);const verification=await sprawdzSmartImportEvent(manifest);").replace('"./gangiLogika.js"',JSON.stringify(logicUrl)).replace('"./v4Safety.mjs"','"../src/v4Safety.mjs"').replace('"./eventV4Membership.mjs"','"../src/eventV4Membership.mjs"').replace('"./eventV4Publication.mjs"','"../src/eventV4Publication.mjs"').replace('"./eventV4Lifecycle.mjs"','"../src/eventV4Lifecycle.mjs"').replace('"./smartImport.mjs"','"../src/smartImport.mjs"').replace('"./smartImportRepair.mjs"','"../src/smartImportRepair.mjs"').replace('"./smartImportEvent.mjs"','"../src/smartImportEvent.mjs"').replace('"./circleRewards.mjs"','"../src/circleRewards.mjs"').replace('"./activeReplacement.mjs"','"../src/activeReplacement.mjs"').replace('"./walkiAttendance.mjs"','"../src/walkiAttendance.mjs"').replace(configPattern, 'const firebaseConfig = {projectId:"demo-family-scanner",apiKey:"fake-key",appId:"1:123:web:test"};')
+const isolated = src.replace("const verification=await sprawdzSmartImport(approval.manifest);","await globalThis.__familyImportTestAfterCommit?.('main',approval.manifest);const verification=await sprawdzSmartImport(approval.manifest);").replace("const verification=await sprawdzSmartImportEvent(manifest);","await globalThis.__familyImportTestAfterCommit?.('event',manifest);const verification=await sprawdzSmartImportEvent(manifest);").replace('"./gangiLogika.js"',JSON.stringify(logicUrl)).replace('"./v4Safety.mjs"','"../src/v4Safety.mjs"').replace('"./eventV4Membership.mjs"','"../src/eventV4Membership.mjs"').replace('"./eventV4Publication.mjs"','"../src/eventV4Publication.mjs"').replace('"./eventV4Lifecycle.mjs"','"../src/eventV4Lifecycle.mjs"').replace('"./smartImport.mjs"','"../src/smartImport.mjs"').replace('"./smartImportRepair.mjs"','"../src/smartImportRepair.mjs"').replace('"./smartImportEvent.mjs"','"../src/smartImportEvent.mjs"').replace('"./circleRewards.mjs"','"../src/circleRewards.mjs"').replace('"./activeReplacement.mjs"','"../src/activeReplacement.mjs"').replace('"./walkiAttendance.mjs"','"../src/walkiAttendance.mjs"').replace('"./identityLifecycle.mjs"','"../src/identityLifecycle.mjs"').replace(configPattern, 'const firebaseConfig = {projectId:"demo-family-scanner",apiKey:"fake-key",appId:"1:123:web:test"};')
   .replace("export const db = getFirestore(app);", 'export const db = getFirestore(app);\nconnectFirestoreEmulator(db, "127.0.0.1", 8080);');
 if (isolated.includes("gang-wymiana")) throw new Error("Production configuration remains in test module.");
 const temp = new URL("./firebase-isolated.generated.mjs", import.meta.url);
@@ -1451,4 +1453,66 @@ test("HARDEN EVENT server read-only verification does not write or create backup
  const beforeMain=await read(mainRef),beforeEvent=await read(eventRef);
  assert.equal((await api.sprawdzSmartImportEvent(manifest)).status,"verified");
  assert.deepEqual(await read(mainRef),beforeMain);assert.deepEqual(await read(eventRef),beforeEvent);assert.equal((await backups()).length,1);
+});
+
+/* IDENTITIES lifecycle: actual application transactions, synthetic local emulator. */
+const identityMember={id:1,nazwa:"Test",[IDENTITY_FIELD]:{version:1,approved:true,memberId:"1",assetKey:"arczi",restoreRevision:null}};
+const identityBattle=id=>({id,nazwa:"Fixture "+id,data:"2026-12-01T10:00:00Z",gracze:[{nazwa:"Test",obrazenia:100,tarcze:0,poziom:100,bylNaWalce:null}]});
+async function identitySeed(){
+ let d={...main,czlonkowie:[identityMember],walki:[]};
+ for(const id of ["identity-a","identity-b"]){
+  const w=identityBattle(id),approval=confirmWarIdentityReview(prepareWarIdentityReview(d,w,true),["1"],true);
+  d={...d,...(await planLabAppend(d,w,{},approval)).fields};
+ }
+ await setDoc(mainRef,d);return d;
+}
+test("IDENTITIES actual battle edit, delete and undo cannot revive removed evidence",async()=>{
+ const d=await identitySeed(),a=d.walki[0],b=d.walki[1];
+ const changed={...a,gracze:[{...a.gracze[0],obrazenia:999}]};
+ assert.equal(await api.edytujWalkiAtomowo(d.walki,[changed,b]),true);
+ let n=await read(mainRef);assert.deepEqual(n[WAR_IDENTITY_FIELD].entries.map(e=>e.battleId),[b.id]);
+ assert.equal(await api.edytujWalkiAtomowo(n.walki,[a,b]),true);
+ n=await read(mainRef);assert.deepEqual(n[WAR_IDENTITY_FIELD].entries.map(e=>e.battleId),[b.id]);
+ assert.equal(await api.edytujWalkiAtomowo(n.walki,[a]),true);
+ assert.equal(await api.dodajWalkeAtomowo(b),true);
+ assert.equal((await read(mainRef))[WAR_IDENTITY_FIELD],undefined);
+});
+test("IDENTITIES ordinary append preserves unchanged evidence but cannot revive orphaned proof",async()=>{
+ const d=await identitySeed();await setDoc(mainRef,{...d,walki:[d.walki[0]]});
+ assert.equal(await api.dodajWalkeAtomowo(d.walki[1]),true);
+ assert.deepEqual((await read(mainRef))[WAR_IDENTITY_FIELD].entries,[d[WAR_IDENTITY_FIELD].entries[0]]);
+});
+test("IDENTITIES ordinary attendance write conservatively drops only affected evidence",async()=>{
+ const d=await identitySeed(),w=d.walki[0];
+ assert.equal(await api.zapiszObecnoscAtomowo([{walkaId:w.id,dataWalki:w.data,graczNazwa:"Test",expected:null,value:true}]),"ok");
+ const n=await read(mainRef);assert.equal(n.walki[0].gracze[0].bylNaWalce,true);
+ assert.deepEqual(n[WAR_IDENTITY_FIELD].entries,[d[WAR_IDENTITY_FIELD].entries[1]]);
+});
+test("IDENTITIES ordinary roster edits retain existing valid portrait, reject replacement and rejoin resurrection",async()=>{
+ let d=await identitySeed();
+ const proposed={...identityMember,krag:2,[IDENTITY_FIELD]:{...identityMember[IDENTITY_FIELD],assetKey:"bubu"}};
+ assert.equal(await api.setStructure("czlonkowie",[proposed],membershipExpectation(d)),true);
+ d=await read(mainRef);assert.deepEqual(d.czlonkowie[0][IDENTITY_FIELD],identityMember[IDENTITY_FIELD]);assert.equal(d.czlonkowie[0].krag,2);assert.equal(d[WAR_IDENTITY_FIELD].entries.length,2);
+ assert.equal(await api.setStructure("czlonkowie",[{...proposed,nazwa:"Renamed"}],membershipExpectation(d)),true);
+ d=await read(mainRef);assert.deepEqual(d.czlonkowie[0][IDENTITY_FIELD],identityMember[IDENTITY_FIELD]);assert.equal(d[WAR_IDENTITY_FIELD],undefined);
+ assert.equal(await api.setStructure("czlonkowie",[{id:2,nazwa:"Other"}],membershipExpectation(d)),true);
+ d=await read(mainRef);
+ assert.equal(await api.setStructure("czlonkowie",[identityMember],membershipExpectation(d)),true);
+ assert.equal((await read(mainRef)).czlonkowie[0][IDENTITY_FIELD],undefined);
+ assert.equal(await api.setStructure(WAR_IDENTITY_FIELD,{version:1}),false);
+});
+test("IDENTITIES full, legacy and automatic backup restore remove old bindings and evidence; export retains them",async()=>{
+ const d=await identitySeed();assert.equal(await api.zapiszAutoBackup("identity-test"),true);
+ const copy=(await backups())[0];assert.deepEqual(copy.data().main[WAR_IDENTITY_FIELD],d[WAR_IDENTITY_FIELD]);
+ const exported=await api.pobierzPelnyBackup();assert.deepEqual(exported.main.czlonkowie,d.czlonkowie);
+ for(const restore of [()=>api.przywrocPelnyBackup({main:d}),()=>api.przywrocPelnyBackup({dane:d}),()=>api.przywrocAutoBackup(copy.id)]){
+  await setDoc(mainRef,d);await restore();const n=await read(mainRef);
+  assert.equal(n[WAR_IDENTITY_FIELD],undefined);assert.equal(n.czlonkowie[0][IDENTITY_FIELD],undefined);
+  assert.deepEqual(n.walki,d.walki);assert.ok(n.eventImportRestoreRevision);
+ }
+});
+test("IDENTITIES season reset keeps current portraits and clears active battle evidence",async()=>{
+ const d=await identitySeed();await api.resetSezonAtomowo("legacy","tester");
+ const n=await read(mainRef);assert.deepEqual(n.czlonkowie,d.czlonkowie);assert.deepEqual(n.walki,[]);
+ assert.equal(n[WAR_IDENTITY_FIELD],undefined);assert.deepEqual(n.archiwumWalk[0].walki,d.walki);
 });
