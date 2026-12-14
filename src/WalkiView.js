@@ -12,6 +12,7 @@ import WarSocialReport, {WarSummaryTables} from "./WarSocialReport";
 import {profileMember} from "./playerProfile.mjs";
 import { WarComparison, WarCommand, WarBadge, WarBadgeGallery } from "./WarRoomPremium";
 import { WAR_ROOM_STYLES } from "./walkiSeasonStyles";
+import {WarIdentityEmblem,WarMvpCard,WAR_IDENTITY_STYLES} from "./WarIdentityVisual";
 
 // Decorative art must never obscure or replace actual battle information.
 function BattleArtwork({ file, fallback, kind = "crest" }) {
@@ -217,7 +218,7 @@ async function odczytajWalki(files,roster,aliases,activity,onProgress){
   return {rows,errors};
 }
 // Główny komponent
-export default function WalkiView({ czlonkowie, walki, zapiszWalki, isAdmin, archiwumWalk=[], talie=[], posiadane={}, duplikaty={}, aliases={}, dodajWalke, attendanceQueue, backupWalki=zapiszAutoBackup, onOpenProfile, initialHistory=false, initialBattleId }) {
+export default function WalkiView({ czlonkowie, walki, zapiszWalki, isAdmin, archiwumWalk=[], talie=[], posiadane={}, duplikaty={}, aliases={}, dodajWalke, attendanceQueue, backupWalki=zapiszAutoBackup, onOpenProfile, initialHistory=false, initialBattleId, identityVisual }) {
   const [pliki, setPliki] = useState([]);
   const [podgladURL, setPodgladURL] = useState([]);
   const [ostatnioUsunieta, setOstatnioUsunieta] = useState(null); // {walka, idx} — do cofnięcia
@@ -379,7 +380,7 @@ export default function WalkiView({ czlonkowie, walki, zapiszWalki, isAdmin, arc
 
   return (
     <div className="family-walki-view">
-      <style data-family-walki-styles>{WALKI_PRESENTATION_STYLES}</style>
+      <style data-family-walki-styles>{WALKI_PRESENTATION_STYLES+WAR_IDENTITY_STYLES}</style>
       {zoomScreen&&<div role="dialog" aria-modal="true" aria-label="Powiększony screen" style={{position:"fixed",inset:0,zIndex:99999,background:"#090910",display:"flex",flexDirection:"column"}}><div style={{display:"flex",gap:12,alignItems:"center",padding:12,color:"#fff"}}><button onClick={()=>setZoomScale(z=>Math.max(1,z-.5))}>−</button><span>{Math.round(zoomScale*100)}%</span><button onClick={()=>setZoomScale(z=>Math.min(4,z+.5))}>+</button><button autoFocus onClick={()=>setZoomScreen(null)} style={{marginLeft:"auto"}}>Zamknij ✕</button></div><div style={{overflow:"auto",flex:1}}><img src={zoomScreen} alt="Oryginalny screen gry" style={{width:zoomScale*100+"%",maxWidth:"none",display:"block"}}/></div></div>}
       {dirty&&<button disabled={analizujac||analizujacAktywnosc||zapisWalki} onClick={odrzucSzkic} style={{marginBottom:8,color:"#f99",background:"#251818",border:"1px solid #633",borderRadius:6,padding:6}}>Odrzuć niezapisany szkic walki</button>}
       {/* Cofnięcie ostatnio usuniętej walki */}
@@ -626,12 +627,12 @@ export default function WalkiView({ czlonkowie, walki, zapiszWalki, isAdmin, arc
       )}
 
       {podglad === "historia" && (
-        <HistoriaWalk initialBattleId={initialBattleId} walki={walki || []} usunWalke={usunWalke} isAdmin={isAdmin} zapiszWalki={zapiszWalki} attendanceQueue={attendanceQueue} />
+        <HistoriaWalk initialBattleId={initialBattleId} walki={walki || []} usunWalke={usunWalke} isAdmin={isAdmin} zapiszWalki={zapiszWalki} attendanceQueue={attendanceQueue} identityVisual={identityVisual} />
       )}
 
       {podglad === "sezon" && (
         <PodsumowanieSezonu podsumowanie={podsumowanieSezonu} zapiszWalki={zapiszWalki} walki={walki || []}
-          isAdmin={isAdmin} czlonkowie={czlonkowie || []} talie={talie} posiadane={posiadane} duplikaty={duplikaty} previousSeason={archiveChronology(archiwumWalk)[0]} onOpenProfile={onOpenProfile} />
+          isAdmin={isAdmin} czlonkowie={czlonkowie || []} talie={talie} posiadane={posiadane} duplikaty={duplikaty} previousSeason={archiveChronology(archiwumWalk)[0]} onOpenProfile={onOpenProfile} identityVisual={identityVisual} />
       )}
 
       {podglad === "liga" && (
@@ -780,7 +781,7 @@ function RankingTabelaEdycja({ gracze, edytowanyGracz, setEdytowanyGracz, onChan
 }
 
 function BattleDot({color,label}){return <span className="family-battle-dot" role="img" aria-label={label} title={label} style={{background:color}}/>;}
-function RankingTabela({ gracze, edytowalne, onChange }) {
+function RankingTabela({ gracze, edytowalne, onChange, identityRow }) {
   const fmt = (n) => {
     if (n >= 1000000) return (n / 1000000).toFixed(2).replace(".", ",") + "M";
     if (n >= 1000) return (n / 1000).toFixed(2).replace(".", ",") + "k";
@@ -805,7 +806,7 @@ function RankingTabela({ gracze, edytowalne, onChange }) {
             <BattleDot {...wskaznikWalki(g)}/>
             {obecnosc!=null&&["mozliwa","brak_oznak","brak_danych"].includes(g.statusAktywnosci)&&<span className="family-battle-manual" title="Zapisana obecność"><BattleDot {...wskaznikWalki({...g,statusAktywnosci:null})}/></span>}
             <span className="family-battle-player" style={{ flex: 1, fontSize: 12, color: "#ddd", fontWeight: i < 3 ? "bold" : "normal", zIndex: 1 }}>
-              {g.nazwa} <span style={{fontSize:10,color:g.poziomNiepewny||g.poziomAktNiepewny?"#fa0":"#aaa"}}>{etykietaPoziomu(g)}</span>
+              <WarIdentityEmblem asset={identityRow?.(g)?.emblem}/>{g.nazwa} <span style={{fontSize:10,color:g.poziomNiepewny||g.poziomAktNiepewny?"#fa0":"#aaa"}}>{etykietaPoziomu(g)}</span>
             </span>
             <span style={{ fontSize: 12, color: "#ffd700", minWidth: 70, textAlign: "right", zIndex: 1 }}>🔫 {fmt(g.obrazenia)}</span>
             <span style={{ fontSize: 12, color: "#87CEEB", minWidth: 40, textAlign: "right", zIndex: 1 }}>🛡️ {g.tarcze}</span>
@@ -1038,7 +1039,7 @@ function LigaView({ isAdmin, walki, zapiszWalki }) {
   );
 }
 
-function HistoriaWalk({ walki, usunWalke, isAdmin, zapiszWalki, attendanceQueue, initialBattleId }) {
+function HistoriaWalk({ walki, usunWalke, isAdmin, zapiszWalki, attendanceQueue, initialBattleId, identityVisual }) {
   const attendance=useAttendanceView(attendanceQueue);
   const [rozwiniete, setRozwiniete] = useState(()=>isAdmin&&walki.some(w=>w.id===initialBattleId)?initialBattleId:null);
   const [trybEdycji, setTrybEdycji] = useState(null); // id walki w trybie edycji obecności
@@ -1112,6 +1113,7 @@ function HistoriaWalk({ walki, usunWalke, isAdmin, zapiszWalki, attendanceQueue,
           .sort((a, b) => (b.obrazenia || 0) - (a.obrazenia || 0))
           .slice(0, 3);
 
+        const identity=rozwiniete===w.id?identityVisual?.battle(w,walki):null;
         // Pasek postępu — nasza suma vs suma top3 przeciwników (szacunek)
         const naszeObr = w.gracze.reduce((s, g) => s + (g.obrazenia || 0), 0);
 
@@ -1173,6 +1175,7 @@ function HistoriaWalk({ walki, usunWalke, isAdmin, zapiszWalki, attendanceQueue,
                 </div>
               )}
 
+              <WarMvpCard winner={identity?.winner}/>
               {/* Top 3 gracze */}
               {top3.length > 0 && (
                 <div style={{ marginBottom: 10 }}>
@@ -1184,7 +1187,7 @@ function HistoriaWalk({ walki, usunWalke, isAdmin, zapiszWalki, attendanceQueue,
                         background: i === 0 ? "rgba(255,215,0,0.1)" : i === 1 ? "rgba(192,192,192,0.08)" : "rgba(205,127,50,0.08)",
                         border: `1px solid ${i === 0 ? "#ffd70033" : i === 1 ? "#aaa3" : "#cd7f3233"}`,
                       }}>
-                        <BattleArtwork file={"medal-"+(i+1)+".webp"} fallback={i===0?"🥇":i===1?"🥈":"🥉"} kind="medal"/><div className="family-battle-rank">{i+1}. miejsce</div>
+                        <WarIdentityEmblem kind="podium" asset={identity?.row(g)?.emblem} fallback={<BattleArtwork file={"medal-"+(i+1)+".webp"} fallback={i===0?"🥇":i===1?"🥈":"🥉"} kind="medal"/>}/><div className="family-battle-rank">{i+1}. miejsce</div>
                         <div className="family-battle-podium-name" style={{ fontSize: 11, color: "var(--accent)", fontWeight: "bold", marginTop: 2 }}>
                           {g.nazwa.replace(/™FAM™|fAM™|FAM™/gi, "").trim()}
                         </div>
@@ -1292,7 +1295,7 @@ function HistoriaWalk({ walki, usunWalke, isAdmin, zapiszWalki, attendanceQueue,
             {rozwiniete === w.id && (
               <div className="family-battle-details" style={{ marginTop: 12 }}>
                 {w.wersjaAktywnosci===2&&<div className="family-battle-legend">Aktywność czasowa: zielona — w progu, czerwona — poza progiem, szara — brak danych. {w.opoznienieAktywnosci!=null?`Próg ${30+w.opoznienieAktywnosci} min.`:""} Zapisana obecność jest oznaczona osobno.</div>}
-                <RankingTabela gracze={w.gracze} edytowalne={false} />
+                <RankingTabela gracze={w.gracze} edytowalne={false} identityRow={identity?.row} />
               </div>
             )}
             </div>
@@ -2108,7 +2111,7 @@ function obliczDaneKartowe(czlonkowie, talie, posiadane, duplikaty) {
   return wynik;
 }
 
-function PodsumowanieSezonu({ podsumowanie, zapiszWalki, walki, readonly=false, isAdmin=false, czlonkowie=[], talie=[], posiadane={}, duplikaty={}, previousSeason, seasonCaption, onOpenProfile }) {
+function PodsumowanieSezonu({ podsumowanie, zapiszWalki, walki, readonly=false, isAdmin=false, czlonkowie=[], talie=[], posiadane={}, duplikaty={}, previousSeason, seasonCaption, onOpenProfile, identityVisual }) {
   const [criterion,setCriterion]=useState("damage");
   const [edycjaGracza, setEdycjaGracza] = useState(null);
   const [nowyNick, setNowyNick] = useState("");
@@ -2116,6 +2119,7 @@ function PodsumowanieSezonu({ podsumowanie, zapiszWalki, walki, readonly=false, 
   const [analizaLadowanie, setAnalizaLadowanie] = useState(false);
 
   const { wszyscy, ciekawostki, lacznaWalka } = podsumowanie || {wszyscy:[],ciekawostki:[],lacznaWalka:0};
+  const seasonArt=useMemo(()=>new Map(!readonly&&identityVisual?wszyscy.map(g=>[g.nazwa,identityVisual.season(g,walki)]):[]),[readonly,identityVisual,wszyscy,walki]);
   const odznakiSezonu = Object.assign(Object.create(null),obliczOdznaki(wszyscy, walki, lacznaWalka));
   const mozeEdytowac = isAdmin && !readonly && typeof zapiszWalki === "function";
   const war = statystykiWarRoom(walki, wszyscy);
@@ -2225,11 +2229,11 @@ Pisz konkretnie, z nickami, bez lania wody. Styl rzeczowy ale może być z lekki
       {!lacznaWalka&&<><WarComparison walki={walki} previous={previousSeason} readonly={readonly}/>{isAdmin&&!readonly&&<WarCommand report={warCommandCenter(wszyscy,czlonkowie,walki)}/>}</>}
       {!lacznaWalka&&<div className="war-section war-empty"><h3>Nowy rozdział FAMILY</h3><p className="war-note">Brak zapisanych walk. Statystyki i podium pojawią się po dodaniu pierwszej walki.</p></div>}
       {lacznaWalka>0&&<>
-      <WarSummaryTables players={wszyscy} war={war} roster={czlonkowie} onOpenProfile={readonly?undefined:onOpenProfile}/>
+      <WarSummaryTables players={wszyscy} war={war} roster={czlonkowie} onOpenProfile={readonly?undefined:onOpenProfile} identityEmblem={g=>seasonArt.get(g.nazwa)?.emblem}/>
       {wszyscy.length>0&&<section className="war-section">
         <h3>ELITA FAMILY · TOP 3</h3>
         <div className={"war-podium war-podium-"+Math.min(3,wszyscy.length)}>
-          {wszyscy.slice(0,3).map((g,i)=><div key={g.nazwa} data-rank={i+1} className="war-podium-card"><BattleArtwork file={"medal-"+(i+1)+".webp"} fallback={["🥇","🥈","🥉"][i]} kind="medal"/><strong>#{i+1}</strong><b>{g.nazwa}</b><span>{formatLiczby(g.obrazeniaLacznie)}</span></div>)}
+          {wszyscy.slice(0,3).map((g,i)=><div key={g.nazwa} data-rank={i+1} className="war-podium-card"><WarIdentityEmblem kind="podium" asset={seasonArt.get(g.nazwa)?.emblem} fallback={<BattleArtwork file={"medal-"+(i+1)+".webp"} fallback={["🥇","🥈","🥉"][i]} kind="medal"/>}/><strong>#{i+1}</strong><b>{g.nazwa}</b><span>{formatLiczby(g.obrazeniaLacznie)}</span></div>)}
         </div>
       </section>}
       <WarComparison walki={walki} previous={previousSeason} readonly={readonly}/>
@@ -2362,7 +2366,7 @@ Pisz konkretnie, z nickami, bez lania wody. Styl rzeczowy ale może być z lekki
                 <>
                   <div className={"war-rank-head"+(mozeEdytowac?" war-rank-head-admin":"")}>
                     <span className="war-rank-place" style={{color:kolor}}>{rank===null?"—":rank+"."}</span>
-                    <span className="war-rank-name">{onOpenProfile&&!readonly&&profileMember(czlonkowie,g.nazwa)?<button type="button" className="pp-name" onClick={()=>onOpenProfile(g.nazwa)} aria-label={"Profil "+g.nazwa}>{g.nazwa}</button>:g.nazwa}</span>
+                    <span className="war-rank-name"><WarIdentityEmblem asset={seasonArt.get(g.nazwa)?.emblem}/>{onOpenProfile&&!readonly&&profileMember(czlonkowie,g.nazwa)?<button type="button" className="pp-name" onClick={()=>onOpenProfile(g.nazwa)} aria-label={"Profil "+g.nazwa}>{g.nazwa}</button>:g.nazwa}</span>
                     <span className="war-rank-entries">{g.uczestnictwa}/{lacznaWalka} wpisów</span>
                     {mozeEdytowac && <button aria-label={"Zmień nick "+g.nazwa} onClick={() => { setEdycjaGracza(g.nazwa); setNowyNick(g.nazwa); }} className="war-edit">✏️</button>}
                   </div>

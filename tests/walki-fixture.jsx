@@ -16,6 +16,7 @@ import {EdycjaTalii,EdycjaTaliiEvent,DaneView,EdycjaCzlonkow,FamilySessionAction
 import {activeCollection,activeCardWriter,checkedReplacement} from "./activeReplacement.mjs";
 import FamilyHeader from "./FamilyHeader";
 import {ASSET_KEYS,IDENTITY_FIELD,createFamilyIdentitySnapshotResolver} from "./familyIdentities.mjs";
+import {createWarIdentityVisualResolver,warIdentityVersion} from "./warIdentityVisual.mjs";
 import {useEventSnapshot} from "./eventSync";
 import SmartImportEventPanel from "./SmartImportEventPanel";
 import {validateSmartWrites,compareMainImportReadback} from "./smartImport.mjs";
@@ -180,6 +181,26 @@ function IdentitiesDaneFixture(){
  </main>;
 }
 // Real DANE / current WALKI profile entry points; only synthetic members and in-memory writes.
+// Explicit synthetic review evidence. This code is compiled only by the isolated test runner.
+function IdentitiesWarFixture(){
+ const role=new URLSearchParams(window.location.search).get("role")||"member";
+ const scenario=new URLSearchParams(window.location.search).get("scenario")||"verified";
+ const initial=useMemo(()=>{
+  const czlonkowie=ASSET_KEYS.slice(0,4).map((assetKey,i)=>({id:810001+i,nazwa:i===3?"BardzoDługiNickTestowyBezSpacji":"Testowy "+String(i+1).padStart(2,"0"),[IDENTITY_FIELD]:{version:1,approved:true,memberId:String(810001+i),assetKey,restoreRevision:null}}));
+  const rows=czlonkowie.map((m,i)=>({nazwa:m.nazwa,obrazenia:[8450000,7210000,6890000,1400000][i],tarcze:i+1,poziom:830-i,bylNaWalce:i!==3,statusAktywnosci:i===3?"brak_oznak":"mozliwa"}));
+  if(scenario==="tie")rows[1].obrazenia=rows[0].obrazenia;
+  const walki=[{id:"fixture-w29",nazwa:"H_T - Walka 29",data:"2026-12-02T18:00:00Z",wygrana:true,wersjaAktywnosci:2,opoznienieAktywnosci:0,gracze:rows},{id:"fixture-w28",nazwa:"Rywal testowy - Walka 28",data:"2026-12-01T18:00:00Z",wygrana:false,gracze:rows.map(g=>({...g,obrazenia:Math.round(g.obrazenia/2)}))}];
+  const proofs=walki.flatMap(w=>w.gracze.map((g,i)=>({version:1,approved:true,battleId:w.id,memberId:String(czlonkowie[i].id),restoreRevision:null,battleVersion:warIdentityVersion(w),rowVersion:warIdentityVersion(g)}))).filter((p,i)=>scenario!=="none"&&(scenario!=="partial"||i!==4));
+  return {data:{czlonkowie,walki},proofs};
+ },[scenario]);
+ const [data,setData]=useState(initial.data),[ready,setReady]=useState(true),[writes,setWrites]=useState(0);
+ const visual=useMemo(()=>createWarIdentityVisualResolver({data,ready,proofs:initial.proofs}),[data,ready,initial]);
+ return <main style={{padding:8,boxSizing:"border-box",color:"#ddd","--accent":"#e6c27b","--text":"#ddd","--border":"#57451c","--card":"#17171e","--card-solid":"#17171e","--muted":"#aaa"}}>
+  <div style={{display:"flex",gap:4,flexWrap:"wrap"}}><button onClick={()=>setReady(v=>!v)}>Zmień gotowość</button><button onClick={()=>setData(d=>({...d,eventImportRestoreRevision:"restored"}))}>Przywróć backup</button><button onClick={()=>setData(d=>({...d,walki:d.walki.map((w,i)=>i===0?{...w,gracze:w.gracze.map((g,j)=>j===0?{...g,obrazenia:g.obrazenia+1}:g)}:w)}))}>Zmień wynik</button><button onClick={()=>setData(d=>({...d,czlonkowie:d.czlonkowie.map((m,i)=>i===0?{...m,nazwa:"Nowy nick"}:m)}))}>Zmień nick</button><button onClick={()=>{setData(initial.data);setReady(true);}}>Reset fixture</button></div>
+  <output hidden data-testid="war-identity-writes">{writes}</output>
+  <WalkiView czlonkowie={data.czlonkowie} walki={data.walki} archiwumWalk={[{sezon:"Archiwum testowe",data:1,walki:initial.data.walki}]} isAdmin={role==="admin"} zapiszWalki={async next=>{if(role!=="admin")throw Error("Unexpected write");setData(d=>({...d,walki:next}));setWrites(n=>n+1);return true;}} identityVisual={visual}/>
+ </main>;
+}
 function IdentitiesProfileFixture(){
  const role=new URLSearchParams(window.location.search).get("role")||"admin";
  const initial=()=>({czlonkowie:[...ASSET_KEYS.map((assetKey,i)=>({id:710001+i,nazwa:i===18?"BardzoDługiNickTestowyBezSpacji":"Testowy "+String(i+1).padStart(2,"0"),krag:3,kragEvent:2,[IDENTITY_FIELD]:{version:1,memberId:String(710001+i),assetKey,restoreRevision:null,approved:true}})),{id:720001,nazwa:"Rekrut testowy"}]});
@@ -437,4 +458,4 @@ function ReplacementFixture(){
  {data&&<AktywnaWymiana key={data.aktywnaWymiana.idRozpiski} aktywnaWymiana={data.aktywnaWymiana} zalogowany={{login:'admin',rola:'admin'}} czlonkowie={ctx.czlonkowie} talie={ctx.talie} posiadane={ctx.posiadane} duplikaty={ctx.duplikaty} typWymiany={ctx.kind} collectionReady={ctx.valid} isAdmin loadHistory={emptyReplacementHistory} zapiszWymianyAkt={async(rows,nick,expected,request)=>{const checked=checkedReplacement(data,event,data.aktywnaWymiana,request);setData(d=>({...d,aktywnaWymiana:{...d.aktywnaWymiana,wymiany:checked.rows,wersjaRozpiski:d.aktywnaWymiana.wersjaRozpiski+1}}));setResult('podmieniono');return true;}} zapiszPotwierdzenie={async(nick,value)=>{setData(d=>({...d,aktywnaWymiana:{...d.aktywnaWymiana,potwierdzone:{[nick]:value}}}));return true;}} zapiszKarte={activeCardWriter(ctx,async(pole,k,value)=>{setData(d=>({...d,posiadane:{...d.posiadane,[k]:value}}));setResult("ordinary:"+k);},async(pole,k,value)=>{setEvent(d=>({...d,posiadaneEvent:{...d.posiadaneEvent,[k]:value}}));setResult("event:"+k);})}/>}
  </main>;
 }
-ReactDOM.createRoot(document.getElementById("root")).render(view==="replacement"?<ReplacementFixture/>:view==="smart-event-import"?<SmartEventImportFixture/>:view==="smart-main-import"?<SmartMainImportFixture/>:view==="eventv4history"?<EventV4HistoryFixture/>:view==="eventv4e2e"?<EventV4EndToEndFixture/>:view==="eventv4memory"?<EventV4MemoryFixture/>:view==="eventv4live"?<EventV4LiveFixture/>:view==="eventv4"?<EventV4Demo/>:view==="command"?<CommandFixture/>:view==="intelligence"?<IntelligenceFixture/>:view==="profile"?<PlayerProfileDemo/>:view==="clean"?<CleanFixture/>:view==="members"?<MembersFixture/>:view==="identities-profile"?<IdentitiesProfileFixture/>:view==="identities-dane"?<IdentitiesDaneFixture/>:view==="mirror"?<MirrorFixture/>:view==="gangi"?<GangiFixture/>:view==="talie"?<TalieFixture/>:view==="event"?<EventFixture/>:<Fixture/>);
+ReactDOM.createRoot(document.getElementById("root")).render(view==="replacement"?<ReplacementFixture/>:view==="smart-event-import"?<SmartEventImportFixture/>:view==="smart-main-import"?<SmartMainImportFixture/>:view==="eventv4history"?<EventV4HistoryFixture/>:view==="eventv4e2e"?<EventV4EndToEndFixture/>:view==="eventv4memory"?<EventV4MemoryFixture/>:view==="eventv4live"?<EventV4LiveFixture/>:view==="eventv4"?<EventV4Demo/>:view==="command"?<CommandFixture/>:view==="intelligence"?<IntelligenceFixture/>:view==="profile"?<PlayerProfileDemo/>:view==="clean"?<CleanFixture/>:view==="members"?<MembersFixture/>:view==="identities-war"?<IdentitiesWarFixture/>:view==="identities-profile"?<IdentitiesProfileFixture/>:view==="identities-dane"?<IdentitiesDaneFixture/>:view==="mirror"?<MirrorFixture/>:view==="gangi"?<GangiFixture/>:view==="talie"?<TalieFixture/>:view==="event"?<EventFixture/>:<Fixture/>);

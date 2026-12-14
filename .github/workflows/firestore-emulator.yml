@@ -19,7 +19,7 @@ jobs:
           node-version: '24'
       - run: npm install --ignore-scripts --no-package-lock --no-audit --no-fund
       - run: node scripts/verify-family-identities-assets.mjs
-      - run: node --test tests/version-guard.test.mjs tests/walki-quality.test.mjs tests/walki-presentation.test.mjs tests/walki-season.test.mjs tests/gangi-stats.test.mjs tests/gangi-ocr.test.mjs tests/gangi-classic-source.test.mjs tests/smart-import.test.mjs tests/smart-import-event.test.mjs tests/smart-import-repair.test.mjs tests/safety.test.mjs tests/v4-analysis.test.mjs tests/circles.test.mjs tests/event-circles.test.mjs tests/event-v4-priority.test.mjs tests/event-v4-quality.test.mjs tests/event-v4-engagement.test.mjs tests/event-v4-identity.test.mjs tests/event-v4-continuity.test.mjs tests/event-v4-membership.test.mjs tests/event-v4-publication.test.mjs tests/event-v4-lifecycle.test.mjs tests/event-v4-preview.test.mjs tests/event-v4-live.test.mjs tests/event-v4-backup.test.mjs tests/time-machine.test.mjs tests/walki-attendance.test.mjs tests/player-profile.test.mjs tests/intelligence.test.mjs tests/command-center.test.mjs tests/war-roast.test.mjs tests/exchange-summary.test.mjs tests/active-replacement.test.mjs tests/event-v4-alternatives-performance.test.mjs tests/family-identities.test.mjs
+      - run: node --test tests/version-guard.test.mjs tests/walki-quality.test.mjs tests/walki-presentation.test.mjs tests/walki-season.test.mjs tests/gangi-stats.test.mjs tests/gangi-ocr.test.mjs tests/gangi-classic-source.test.mjs tests/smart-import.test.mjs tests/smart-import-event.test.mjs tests/smart-import-repair.test.mjs tests/safety.test.mjs tests/v4-analysis.test.mjs tests/circles.test.mjs tests/event-circles.test.mjs tests/event-v4-priority.test.mjs tests/event-v4-quality.test.mjs tests/event-v4-engagement.test.mjs tests/event-v4-identity.test.mjs tests/event-v4-continuity.test.mjs tests/event-v4-membership.test.mjs tests/event-v4-publication.test.mjs tests/event-v4-lifecycle.test.mjs tests/event-v4-preview.test.mjs tests/event-v4-live.test.mjs tests/event-v4-backup.test.mjs tests/time-machine.test.mjs tests/walki-attendance.test.mjs tests/player-profile.test.mjs tests/intelligence.test.mjs tests/command-center.test.mjs tests/war-roast.test.mjs tests/exchange-summary.test.mjs tests/active-replacement.test.mjs tests/event-v4-alternatives-performance.test.mjs tests/family-identities.test.mjs tests/war-identity-visual.test.mjs
       - run: npx --yes firebase-tools@13.35.1 emulators:exec --project demo-family-scanner --only firestore --config tests/firebase-emulator.json "node --test tests/firestore.integration.mjs"
   browser:
     runs-on: ubuntu-24.04
@@ -42,16 +42,27 @@ jobs:
         run: node tests/build-walki-fixture.cjs
         env:
           CI: 'false'
-      - run: node --test tests/walki-mobile.test.mjs tests/walki-season-mobile.test.mjs tests/gangi-mobile.test.mjs tests/gangi-dual-mobile.test.mjs tests/talie-mobile.test.mjs tests/event-mobile.test.mjs tests/smart-import-event-mobile.test.mjs tests/smart-import-main-mobile.test.mjs tests/event-v4-mobile.test.mjs tests/event-v4-live-mobile.test.mjs tests/game-mirror.test.mjs tests/clean-interface.test.mjs tests/player-profile-mobile.test.mjs tests/intelligence-mobile.test.mjs tests/command-center-mobile.test.mjs tests/active-replacement-browser.test.mjs tests/family-identities-dane-browser.test.mjs tests/family-identities-profile-browser.test.mjs
+      - run: node --test tests/walki-mobile.test.mjs tests/walki-season-mobile.test.mjs tests/gangi-mobile.test.mjs tests/gangi-dual-mobile.test.mjs tests/talie-mobile.test.mjs tests/event-mobile.test.mjs tests/smart-import-event-mobile.test.mjs tests/smart-import-main-mobile.test.mjs tests/event-v4-mobile.test.mjs tests/event-v4-live-mobile.test.mjs tests/game-mirror.test.mjs tests/clean-interface.test.mjs tests/player-profile-mobile.test.mjs tests/intelligence-mobile.test.mjs tests/command-center-mobile.test.mjs tests/active-replacement-browser.test.mjs tests/family-identities-dane-browser.test.mjs tests/family-identities-profile-browser.test.mjs tests/family-identities-war-browser.test.mjs
 
       - name: Save WAR ROOM screenshots (isolated fixture)
         if: success()
         uses: actions/upload-artifact@v4
         with:
           name: war-room-screenshots
-          path: test-results/war-room-*.png
+          path: |
+            test-results/war-room-*.png
+            test-results/family-identities-war-*.png
           retention-days: 3
           if-no-files-found: error
+
+      - name: Save MVP VISUAL failure screenshots (isolated fixture)
+        if: failure()
+        uses: actions/upload-artifact@v4
+        with:
+          name: family-identities-war-diagnostics
+          path: test-results/family-identities-war-*.png
+          retention-days: 3
+          if-no-files-found: warn
 
       - name: Save GAME MIRROR screenshots (isolated fixture)
         if: success()

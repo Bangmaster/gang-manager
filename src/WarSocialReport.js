@@ -3,6 +3,7 @@ import {smartWarRanking,formatWarDamage,warLevelProgress} from "./walkiSeason";
 import {frekwencjaDane} from "./walkiQuality";
 import {profileMember} from "./playerProfile.mjs";
 import "./playerProfile.css";
+import {WarIdentityEmblem} from "./WarIdentityVisual";
 const modes=[["general","Raport ogólny"],["damage","Ranking obrażeń"],["priority","Ważne walki"],["attendance","Frekwencja"],["level","Progres poziomów"]];
 function reportData(players,war,mode,compact){
  const priority=new Map(war.priorytet.map(x=>[x.nazwa,x]));
@@ -16,11 +17,11 @@ function reportData(players,war,mode,compact){
  return {headers,rows:compact?rows.slice(0,12):rows,total:rows.length};
 }
 // Read-only live season overview; export controls and their state stay independent.
-export function WarSummaryTables({players,war,roster=[],onOpenProfile}){
+export function WarSummaryTables({players,war,roster=[],onOpenProfile,identityEmblem}){
  const [criterion,setCriterion]=useState("damage");
  const ranking=smartWarRanking(players,criterion,war.priorytet);
  const attendance=smartWarRanking(players,"attendance",war.priorytet);
- const nameCell=g=>onOpenProfile&&profileMember(roster,g.nazwa)?<button type="button" className="pp-name" aria-label={"Profil "+g.nazwa} onClick={()=>onOpenProfile(g.nazwa)}>{g.nazwa}</button>:g.nazwa;
+ const nameCell=g=><><WarIdentityEmblem asset={identityEmblem?.(g)}/>{onOpenProfile&&profileMember(roster,g.nazwa)?<button type="button" className="pp-name" aria-label={"Profil "+g.nazwa} onClick={()=>onOpenProfile(g.nazwa)}>{g.nazwa}</button>:g.nazwa}</>;
  if(!players.length)return null;
  return <>
  <section className="war-section war-summary-damage" aria-label="Ranking obrażeń i poziomów">
