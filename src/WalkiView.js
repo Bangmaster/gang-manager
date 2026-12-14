@@ -13,8 +13,8 @@ import {profileMember} from "./playerProfile.mjs";
 import { WarComparison, WarCommand, WarBadge, WarBadgeGallery } from "./WarRoomPremium";
 import { WAR_ROOM_STYLES } from "./walkiSeasonStyles";
 import {WarIdentityEmblem,WarMvpCard,WAR_IDENTITY_STYLES} from "./WarIdentityVisual";
-import WarIdentityReview,{WAR_IDENTITY_REVIEW_STYLES} from "./WarIdentityReview";
-import {prepareWarIdentityReview} from "./warIdentityLab.mjs";
+import WarIdentityReview,{WAR_IDENTITY_REVIEW_STYLES,HistoricalIdentityReview} from "./WarIdentityReview";
+import {prepareWarIdentityReview,prepareLabHistoricalReview} from "./warIdentityLab.mjs";
 
 // Decorative art must never obscure or replace actual battle information.
 function BattleArtwork({ file, fallback, kind = "crest" }) {
@@ -636,7 +636,7 @@ export default function WalkiView({ czlonkowie, walki, zapiszWalki, isAdmin, arc
       )}
 
       {podglad === "historia" && (
-        <HistoriaWalk initialBattleId={initialBattleId} walki={walki || []} usunWalke={usunWalke} isAdmin={isAdmin} zapiszWalki={zapiszWalki} attendanceQueue={attendanceQueue} identityVisual={identityVisual} />
+        <HistoriaWalk initialBattleId={initialBattleId} walki={walki || []} usunWalke={usunWalke} isAdmin={isAdmin} zapiszWalki={zapiszWalki} attendanceQueue={attendanceQueue} identityVisual={identityVisual} identityLab={identityLab} />
       )}
 
       {podglad === "sezon" && (
@@ -1048,7 +1048,7 @@ function LigaView({ isAdmin, walki, zapiszWalki }) {
   );
 }
 
-function HistoriaWalk({ walki, usunWalke, isAdmin, zapiszWalki, attendanceQueue, initialBattleId, identityVisual }) {
+function HistoriaWalk({ walki, usunWalke, isAdmin, zapiszWalki, attendanceQueue, initialBattleId, identityVisual, identityLab }) {
   const attendance=useAttendanceView(attendanceQueue);
   const [rozwiniete, setRozwiniete] = useState(()=>isAdmin&&walki.some(w=>w.id===initialBattleId)?initialBattleId:null);
   const [trybEdycji, setTrybEdycji] = useState(null); // id walki w trybie edycji obecności
@@ -1123,6 +1123,7 @@ function HistoriaWalk({ walki, usunWalke, isAdmin, zapiszWalki, attendanceQueue,
           .slice(0, 3);
 
         const identity=rozwiniete===w.id?identityVisual?.battle(w,walki):null;
+        const historicalReview=rozwiniete===w.id&&isAdmin&&identityLab?.ready===true&&identityLab.data?.walki===walki&&typeof identityLab.reviewHistory==="function"&&trybEdycji!==w.id&&trybEdycjiLvl!==w.id&&!attendance.error&&!attendance.overlay.size?prepareLabHistoricalReview(identityLab.data,w,true):null;
         // Pasek postępu — nasza suma vs suma top3 przeciwników (szacunek)
         const naszeObr = w.gracze.reduce((s, g) => s + (g.obrazenia || 0), 0);
 
@@ -1305,6 +1306,8 @@ function HistoriaWalk({ walki, usunWalke, isAdmin, zapiszWalki, attendanceQueue,
               <div className="family-battle-details" style={{ marginTop: 12 }}>
                 {w.wersjaAktywnosci===2&&<div className="family-battle-legend">Aktywność czasowa: zielona — w progu, czerwona — poza progiem, szara — brak danych. {w.opoznienieAktywnosci!=null?`Próg ${30+w.opoznienieAktywnosci} min.`:""} Zapisana obecność jest oznaczona osobno.</div>}
                 <RankingTabela gracze={w.gracze} edytowalne={false} identityRow={identity?.row} />
+                {historicalReview&&<HistoricalIdentityReview key={historicalReview.key} review={historicalReview} onSave={confirmation=>withProtectedOperation(()=>identityLab.reviewHistory(w,confirmation))}/>}
+
               </div>
             )}
             </div>

@@ -17,7 +17,7 @@ import {activeCollection,activeCardWriter,checkedReplacement} from "./activeRepl
 import FamilyHeader from "./FamilyHeader";
 import {ASSET_KEYS,IDENTITY_FIELD,createFamilyIdentitySnapshotResolver} from "./familyIdentities.mjs";
 import {createWarIdentityVisualResolver,warIdentityVersion} from "./warIdentityVisual.mjs";
-import {planLabAppend,planLabEdit,readLabIdentityVisual,WAR_IDENTITY_FIELD} from "./warIdentityLab.mjs";
+import {planLabAppend,planLabEdit,planLabHistoricalReview,readLabIdentityVisual,WAR_IDENTITY_FIELD} from "./warIdentityLab.mjs";
 import {useEventSnapshot} from "./eventSync";
 import SmartImportEventPanel from "./SmartImportEventPanel";
 import {validateSmartWrites,compareMainImportReadback} from "./smartImport.mjs";
@@ -190,7 +190,7 @@ function IdentityLabFixture(){
  const [ready,setReady]=useState(true),[fail,setFail]=useState(false),[visual,setVisual]=useState(null);
  const server=useRef(data);const update=n=>{server.current=n;setData(n);};
  useEffect(()=>{let active=true;readLabIdentityVisual(data,ready,true).then(v=>{if(active)setVisual({data,ready,v});}).catch(()=>{if(active)setVisual(null);});return()=>{active=false;};},[data,ready]);
- const identityLab={data,ready,save:async(w,aliases,confirmation)=>{if(!admin||fail)return false;const p=await planLabAppend(server.current,w,aliases,confirmation);if(p.fields)update({...server.current,...p.fields});return p.status==="ok"?true:p.status;}};
+ const identityLab={data,ready,save:async(w,aliases,confirmation)=>{if(!admin||fail)return false;const p=await planLabAppend(server.current,w,aliases,confirmation);if(p.fields)update({...server.current,...p.fields});return p.status==="ok"?true:p.status;},reviewHistory:async(w,confirmation)=>{if(!admin||!ready||fail)return false;const p=await planLabHistoricalReview(server.current,w,confirmation);if(p.fields)update({...server.current,...p.fields});return p.status;}};
  return <main style={{padding:8,boxSizing:"border-box",color:"#ddd","--accent":"#e6c27b","--text":"#ddd","--border":"#57451c","--card":"#17171e","--card-solid":"#17171e","--muted":"#aaa"}}>
  <button onClick={()=>setReady(v=>!v)}>Zmień gotowość LAB</button><button onClick={()=>setFail(v=>!v)}>Symuluj awarię zapisu LAB</button>
  <output hidden data-testid="lab-saved">{JSON.stringify(data.walki)}</output><output hidden data-testid="lab-proofs">{JSON.stringify(data[WAR_IDENTITY_FIELD]||null)}</output>

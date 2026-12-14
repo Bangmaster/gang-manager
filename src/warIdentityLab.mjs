@@ -103,10 +103,24 @@ export async function planLabAppend(d,w,aliases={},confirmation=null){
  else if(own(d,WAR_IDENTITY_FIELD))fields[WAR_IDENTITY_FIELD]={...reg,entries:reg.entries.filter(x=>x.battleId!==w.id)};
  return {status:"ok",fields};
 }
+// Historical approval binds the reviewed battle, roster, epoch AND the previous
+// registry entry. Concurrent edits of other battles are allowed, same battle conflicts.
+export function prepareLabHistoricalReview(d,w,ready){
+ if(ready!==true||!plain(d)||!Array.isArray(d.walki))return null;
+ const matches=d.walki.filter(x=>x?.id===w?.id);
+ if(matches.length!==1||!same(matches[0],w))return null;
+ const review=prepareWarIdentityReview(d,w,ready);if(!review)return null;
+ const reg=registry(d);
+ if(own(d,WAR_IDENTITY_FIELD)&&reg!==d[WAR_IDENTITY_FIELD])return null;
+ const previous=reg.entries.find(x=>x.battleId===w.id)||null;
+ const key=warIdentityVersion([review.key,previous]);
+ return key===null?null:{...review,key,replaces:previous!==null,baseKey:review.key};
+}
 export async function planLabHistoricalReview(d,w,confirmation){
- requireData(d);const matches=d.walki.filter(x=>x?.id===w?.id);
- if(matches.length!==1||!same(matches[0],w))throw Error("Walka zmieniła się.");
- const e=await entryFor(d,w,confirmation),reg=registry(d);
+ requireData(d);
+ const review=prepareLabHistoricalReview(d,w,true);
+ if(!review||confirmation?.key!==review.key||!confirmWarIdentityReview(review,confirmation.memberIds,true))throw Error("Walka lub potwierdzenia zmieniły się. Sprawdź ponownie.");
+ const e=await entryFor(d,w,{key:review.baseKey,memberIds:confirmation.memberIds}),reg=registry(d);
  const fields={[WAR_IDENTITY_FIELD]:{...reg,entries:[...reg.entries.filter(x=>x.battleId!==w.id),e]}};
  budget({...d,...fields});return {status:"ok",fields};
 }
