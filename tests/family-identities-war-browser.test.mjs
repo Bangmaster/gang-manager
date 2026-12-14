@@ -37,7 +37,7 @@ test("MVP VISUAL: mobile expanded scene, verified emblems, unchanged rank and no
    await openBattle(p);await scene(p).waitFor();await decoded(scene(p).locator("img"),art("mvp",ASSET_KEYS[0]));
    assert.match(await scene(p).innerText(),/Testowy 01/);assert.match((await scene(p).innerText()).replace(/\s/g,""),/8450000DMG/);
    assert.deepEqual(await card.locator(".family-battle-podium-name").allTextContents(),before);
-   assert.equal(await card.locator(".family-battle-podium .war-identity-emblem img").count(),3);assert.equal(await card.locator(".family-battle-ranking-row .war-identity-emblem img").count(),4);
+   assert.equal(await card.locator(".family-battle-podium .war-identity-emblem img").count(),3);assert.equal(await card.locator(".family-battle-ranking-row .war-identity-emblem").count(),0);
    assert.equal(await card.locator(".family-battle-ranking-row").count(),4);await fit(p,width);
    await scene(p).scrollIntoViewIfNeeded();await p.screenshot({path:"test-results/family-identities-war-"+width+".png"});
    assert.deepEqual([...new Set(x.requests.filter(a=>a.includes("/mvp/")))],[art("mvp",ASSET_KEYS[0])]);

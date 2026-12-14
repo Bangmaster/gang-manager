@@ -27,11 +27,54 @@ function rosterKey(data){
 function validBattle(w){
  return plain(w)&&typeof w.id==="string"&&id(w.id)!==null&&Array.isArray(w.gracze)&&w.gracze.length>0&&w.gracze.length<=20&&w.gracze.every(g=>plain(g)&&nick(g.nazwa)&&amount(g.obrazenia)&&amount(g.tarcze))&&unique(w.gracze.map(g=>g.nazwa))&&warIdentityVersion(w)!==null;
 }
+// New imports capture the exact roster IDs and restore revision before OCR.
+export function newBattleIdentityRosterKey(data,ready){
+ if(ready!==true||!plain(data)||epoch(data)===undefined)return null;
+ const roster=rosterKey(data);
+ return roster===null?null:warIdentityVersion([roster,epoch(data)]);
+}
+function manuallyChosen(g,m){return typeof g.identityManualMemberId==="string"&&g.identityManualMemberId===id(m.id);}
+function reviewReason(g,m){
+ if(!m)return "Nieznany członek";
+ if((own(g,"memberId")&&id(g.memberId)!==id(m.id))||(own(g,"identityManualMemberId")&&!manuallyChosen(g,m)))return "Sprzeczne ID";
+ if(g.konfliktOdczytu||g.sugestiaNicku||(g.duplikatOdczytu&&!manuallyChosen(g,m)))return "Niepewny odczyt";
+ return null;
+}
+// Only exact/uniquely normalized raw OCR, an existing ID-bound alias, or an
+// explicit member selection in the current draft. Never trust a fuzzy guess,
+// fixed spelling alone, a bare memberId, or a historical name as new evidence.
+export function newBattleIdentityRow(data,g){
+ if(!plain(data)||!Array.isArray(data.czlonkowie)||!plain(g))return {memberId:null,reason:"Brak aktualnych danych"};
+ const matches=data.czlonkowie.filter(m=>m.nazwa===g.nazwa),m=matches.length===1?matches[0]:null;
+ const reason=reviewReason(g,m);
+ if(reason||!m||id(m.id)===null)return {memberId:null,reason:reason||"Sprzeczne ID"};
+ if(manuallyChosen(g,m))return {memberId:id(m.id),reason:null};
+ if(g.poziomMetoda==="konflikt"||g.poziomPowod==="konflikt_dopasowania")return {memberId:null,reason:"Sprzeczne odczyty"};
+ const key=typeof g.nazwaOCR==="string"?normNick(g.nazwaOCR):"";
+ if(!key)return {memberId:null,reason:"Brak źródłowego nicku"};
+ const normalized=data.czlonkowie.filter(c=>normNick(c.nazwa)===key);
+ if(normalized.length===1&&normalized[0]===m)return {memberId:id(m.id),reason:null};
+ if(normalized.length)return {memberId:null,reason:"Sprzeczne dopasowanie"};
+ const aliases=data.walkiAliasy||{},a=own(aliases,key)?aliases[key]:null;
+ if(a&&id(a.id)===id(m.id)&&a.nazwa===m.nazwa)return {memberId:id(m.id),reason:null};
+ return {memberId:null,reason:"Niepewne dopasowanie nicku"};
+}
+export function prepareAutomaticWarIdentityReview(data,w,ready,expectedRosterKey,aliases={}){
+ if(!expectedRosterKey||newBattleIdentityRosterKey(data,ready)!==expectedRosterKey)return null;
+ const review=prepareWarIdentityReview(data,w,ready);if(!review)return null;
+ let merged;try{merged=aliasesFor(data,aliases);}catch{return null;}
+ const snapshot={...data,walkiAliasy:merged};
+ return {...review,rosterKey:expectedRosterKey,rows:review.rows.map((r,i)=>({...r,...newBattleIdentityRow(snapshot,w.gracze[i])}))};
+}
+export function automaticWarIdentityConfirmation(review){
+ const c=confirmWarIdentityReview(review,review?.rows.filter(r=>r.memberId!==null).map(r=>r.memberId),true);
+ return c&&review.rosterKey?{...c,mode:"auto-v1",rosterKey:review.rosterKey}:null;
+}
 export function prepareWarIdentityReview(data,w,ready){
  if(ready!==true||!plain(data)||epoch(data)===undefined||!rosterKey(data)||!validBattle(w)||!unique(w.gracze.map(g=>normNick(g.nazwa))))return null;
  const rows=w.gracze.map(g=>{
   const m=data.czlonkowie.find(x=>x.nazwa===g.nazwa);
-  const reason=!m?"Nieznany członek":g.konfliktOdczytu||g.sugestiaNicku||g.duplikatOdczytu?"Niepewny odczyt":own(g,"memberId")&&id(g.memberId)!==id(m.id)?"Sprzeczne ID":null;
+  const reason=reviewReason(g,m);
   return {nickname:g.nazwa,ocr:typeof g.nazwaOCR==="string"?g.nazwaOCR:g.nazwa,damage:g.obrazenia,memberId:reason?null:id(m.id),reason};
  });
  const key=warIdentityVersion([rosterKey(data),epoch(data),w]);
@@ -104,6 +147,10 @@ function requireData(d){if(!plain(d)||!Array.isArray(d.walki)||!Array.isArray(d.
 export async function planLabAppend(d,w,aliases={},confirmation=null){
  requireData(d);
  if(!validBattle(w)||!w.gracze.every(g=>d.czlonkowie.some(m=>m.nazwa===g.nazwa)))throw Error("Nieprawidłowy ranking lub zmieniony skład.");
+ if(confirmation?.mode==="auto-v1"){
+  const expected=automaticWarIdentityConfirmation(prepareAutomaticWarIdentityReview(d,w,true,confirmation.rosterKey,aliases));
+  if(!expected||!same(expected,confirmation))throw Error("Dopasowania lub skład zmieniły się. Sprawdź ponownie odczyt.");
+ }
  const existing=d.walki.filter(x=>x?.id===w.id);
  if(existing.length){
   if(existing.length!==1||!same(existing[0],w))throw Error("Konflikt ID walki.");

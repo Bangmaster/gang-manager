@@ -13,8 +13,8 @@ import {profileMember} from "./playerProfile.mjs";
 import { WarComparison, WarCommand, WarBadge, WarBadgeGallery } from "./WarRoomPremium";
 import { WAR_ROOM_STYLES } from "./walkiSeasonStyles";
 import {WarIdentityEmblem,WarMvpCard,WAR_IDENTITY_STYLES} from "./WarIdentityVisual";
-import WarIdentityReview,{WAR_IDENTITY_REVIEW_STYLES,HistoricalIdentityReview} from "./WarIdentityReview";
-import {prepareWarIdentityReview,prepareLabHistoricalReview} from "./warIdentityLab.mjs";
+import {WAR_IDENTITY_REVIEW_STYLES,HistoricalIdentityReview} from "./WarIdentityReview";
+import {newBattleIdentityRosterKey,newBattleIdentityRow,prepareAutomaticWarIdentityReview,automaticWarIdentityConfirmation,prepareLabHistoricalReview} from "./warIdentityLab.mjs";
 
 // Decorative art must never obscure or replace actual battle information.
 function BattleArtwork({ file, fallback, kind = "crest" }) {
@@ -251,11 +251,11 @@ export default function WalkiView({ czlonkowie, walki, zapiszWalki, isAdmin, arc
   const [aktDolaczona,setAktDolaczona]=useState(false);
   const wszyscyAliasy={...aliases,...noweAliasy};
   const kontrola=kontrolaWalki(wyniki?.gracze||[],czlonkowie||[]);
-  const [identityConfirmation,setIdentityConfirmation]=useState(null);
   const reviewDraft=useMemo(()=>identityLab&&isAdmin&&wyniki?{id:wyniki.id,nazwa:nazwaWalki.trim(),data:wyniki.dataAnalizy,gracze:wyniki.gracze.map(g=>przygotujGraczaDoZapisu(g,aktDolaczona)),wygrana:wynikWalki,wazna:waznaWalka,wersjaAktywnosci:2,opoznienieAktywnosci:aktDolaczona?liczbaNieujemna(opoznienie):null}:null,[identityLab,isAdmin,wyniki,nazwaWalki,aktDolaczona,wynikWalki,waznaWalka,opoznienie]);
-  const identityReview=reviewDraft&&edytowanyGracz===null&&!analizujac&&!analizujacAktywnosc?prepareWarIdentityReview(identityLab.data,reviewDraft,identityLab.ready):null;
-  const identityReviewKey=identityReview?.key;
-  useEffect(()=>{setIdentityConfirmation(null);},[identityReviewKey]);
+  const identityRosterCurrent=newBattleIdentityRosterKey(identityLab?.data,identityLab?.ready);
+  const identityDraftCurrent=!!(wyniki?.identityRosterKey&&wyniki.identityRosterKey===identityRosterCurrent);
+  const identityReview=reviewDraft&&identityDraftCurrent&&edytowanyGracz===null&&!analizujac&&!analizujacAktywnosc?prepareAutomaticWarIdentityReview(identityLab.data,reviewDraft,identityLab.ready,wyniki.identityRosterKey,noweAliasy):null;
+  const identityCorrection=identityDraftCurrent?g=>newBattleIdentityRow({...identityLab.data,walkiAliasy:wszyscyAliasy},g):undefined;
   const draftToken=useRef({});
   const dirty=!!(pliki.length||plikiAktywnosci.length||wyniki||wynikiAktywnosci||nazwaWalki.trim());
   useLayoutEffect(()=>{const token=draftToken.current;setBattleDraft(token,dirty);return()=>setBattleDraft(token,false);},[dirty]);
@@ -281,11 +281,12 @@ export default function WalkiView({ czlonkowie, walki, zapiszWalki, isAdmin, arc
 
   const analizuj = () => withProtectedOperation(async () => {
     if(!pliki.length||analizujac||analizujacAktywnosc||zapisWalki)return;
+    const identityRosterKey=newBattleIdentityRosterKey(identityLab?.data,identityLab?.ready);
     setAnalizujac(true);setWyniki(null);setAktDolaczona(false);setEdytowanyGracz(null);
     try{
       const {rows,errors}=await odczytajWalki(pliki,czlonkowie||[],wszyscyAliasy,false,setProgressMsg);
       const gracze=scalGraczy(rows).sort((a,b)=>(b.obrazenia??-1)-(a.obrazenia??-1));
-      setWyniki({gracze,bledy:errors,dataAnalizy:new Date().toISOString(),id:crypto.randomUUID()});
+      setWyniki({gracze,bledy:errors,dataAnalizy:new Date().toISOString(),id:crypto.randomUUID(),identityRosterKey});
     }finally{setAnalizujac(false);setProgressMsg("");}
   });
 
@@ -316,7 +317,12 @@ export default function WalkiView({ czlonkowie, walki, zapiszWalki, isAdmin, arc
     const aktywnosc=scalAktywnosc(wynikiAktywnosci.map(c=>({...c,nazwa:members.has(c.nazwa)?c.nazwa:dopasujNick(c.nazwaOCR||c.nazwa,czlonkowie||[],wszyscyAliasy)})));
     const unknown=aktywnosc.filter(c=>!members.has(c.nazwa));
     if(unknown.length){alert("Nierozpoznane nicki aktywności: "+unknown.map(c=>c.nazwa).join(", ")+". Popraw je przed połączeniem.");return;}
-    setWyniki(prev=>({...prev,gracze:dolaczAktywnosc(prev.gracze,aktywnosc,opoznienie)}));
+    setWyniki(prev=>({...prev,gracze:dolaczAktywnosc(prev.gracze,aktywnosc,opoznienie).map(g=>{
+      if(!identityCorrection||!g.tylkoAktywnosc)return g;
+      const source=aktywnosc.find(a=>a.nazwa===g.nazwa);
+      // Preserve source OCR for zero-damage activity-only rows without changing attendance.
+      return source&&!source.konfliktAktywnosci&&typeof source.nazwaOCR==="string"?{...g,nazwaOCR:source.nazwaOCR,sugestiaNicku:source.sugestiaNicku??null}:g;
+    })}));
     setAktDolaczona(true);
   };
 
@@ -339,7 +345,7 @@ export default function WalkiView({ czlonkowie, walki, zapiszWalki, isAdmin, arc
     blokadaZapisu.current=true;setZapisWalki(true);
     try{
       const walka={id:wyniki.id,nazwa:nazwaWalki.trim(),data:wyniki.dataAnalizy,gracze:wyniki.gracze.map(g=>przygotujGraczaDoZapisu(g,aktDolaczona)),wygrana:wynikWalki,wazna:waznaWalka,wersjaAktywnosci:2,opoznienieAktywnosci:aktDolaczona?liczbaNieujemna(opoznienie):null};
-      if(identityLab&&identityConfirmation&&identityConfirmation.key!==identityReviewKey){alert("Sprawdź ponownie przypisania.");return;}
+      const identityConfirmation=automaticWarIdentityConfirmation(identityReview);
       const ok=await measurePerformance("walki.zapis",()=>identityLab?identityLab.save(walka,noweAliasy,identityConfirmation):dodajWalke(walka,noweAliasy),result=>result===true||result==="bez_zmian");
       if(ok!==true&&ok!=="bez_zmian"){alert("Nie zapisano walki. Dane pozostają w formularzu.");return;}
       void startProtectedBackup("walki.backup",()=>backupWalki("zapis_walki"),()=>alert("⚠️ Walka została zapisana, ale nie udało się wykonać kopii zapasowej. Nie dodawaj walki ponownie. Wykonaj kopię w panelu administracyjnym."));
@@ -582,7 +588,7 @@ export default function WalkiView({ czlonkowie, walki, zapiszWalki, isAdmin, arc
                 }}>{zapisWalki?"Zapisywanie…":"✓ Zapisz walkę"}</button>
               </div>
 
-              {identityReview&&<WarIdentityReview key={identityReview.key} review={identityReview} onConfirm={setIdentityConfirmation} disabled={zapisWalki}/>}
+              {identityLab&&<div data-testid="identity-draft-status" role="status" style={{padding:8,border:"1px solid #725c37",borderRadius:6,marginBottom:8,color:"#e5c27b",fontSize:12}}>{identityReview?<>Automatyczne dopasowanie: {identityReview.rows.filter(r=>r.memberId!==null).length}/{identityReview.rows.length}. {identityReview.rows.some(r=>r.memberId===null)?"Przy niepewnym wierszu wybierz gracza. Bez korekty pozostanie bez personalizacji.":"Zapis walki utrwali dopasowania bez dodatkowego potwierdzenia."}</>:identityDraftCurrent?"Dokończ korektę rankingu, aby zweryfikować dopasowania.":"Brak aktualnego składu do personalizacji. Ponów odczyt po ustabilizowaniu danych lub zapisz zwykłą walkę."}</div>}
               {aktDolaczona&&<div role="status" data-testid="draft-attendance" style={{padding:8,border:"1px solid #395c48",borderRadius:6,fontSize:12,marginBottom:8}}>Obecność do zapisu: 🟢 {wyniki.gracze.filter(g=>g.bylNaWalce===true).length} obecnych · 🔴 {wyniki.gracze.filter(g=>g.bylNaWalce===false).length} nieobecnych · ⚪ {wyniki.gracze.filter(g=>g.bylNaWalce==null).length} nieustalonych. Zapisz walkę, aby utrwalić te statusy.</div>}
               <div style={{padding:8,border:"1px solid #444",borderRadius:6,fontSize:12,marginBottom:8}}>
                 Rozpoznano {kontrola.rozpoznano}/{(czlonkowie||[]).length} członków.
@@ -629,7 +635,7 @@ export default function WalkiView({ czlonkowie, walki, zapiszWalki, isAdmin, arc
                 edytowanyGracz={edytowanyGracz}
                 setEdytowanyGracz={setEdytowanyGracz}
                 czlonkowie={czlonkowie||[]} zapamietajAlias={zapamietajAlias}
-                aktywnoscDolaczona={aktDolaczona}
+                aktywnoscDolaczona={aktDolaczona} identityCorrection={identityCorrection} disabled={zapisWalki||analizujac||analizujacAktywnosc}
                 onChange={(now) => setWyniki(w => ({ ...w, gracze: now }))}
               />
             </div>
@@ -657,7 +663,7 @@ export default function WalkiView({ czlonkowie, walki, zapiszWalki, isAdmin, arc
   );
 }
 
-function RankingTabelaEdycja({ gracze, edytowanyGracz, setEdytowanyGracz, onChange, czlonkowie=[], zapamietajAlias, aktywnoscDolaczona=false }) {
+function RankingTabelaEdycja({ gracze, edytowanyGracz, setEdytowanyGracz, onChange, czlonkowie=[], zapamietajAlias, aktywnoscDolaczona=false, identityCorrection, disabled=false }) {
   const [tempVal, setTempVal] = useState({});
 
   const fmt = (n) => {
@@ -674,7 +680,7 @@ function RankingTabelaEdycja({ gracze, edytowanyGracz, setEdytowanyGracz, onChan
 
   const startEdycji = (i) => {
     setEdytowanyGracz(i);
-    setTempVal({ nazwa: gracze[i].sugestiaNicku||gracze[i].nazwa, obrazenia: String(gracze[i].obrazenia??""), tarcze: String(gracze[i].tarcze??""), poziom: String(gracze[i].poziom || ""), poziomAkt:String(gracze[i].poziomAkt||""),potwierdzLvl:false,potwierdzLvlAkt:false });
+    setTempVal({ nazwaWybrana:false,nazwa: gracze[i].sugestiaNicku||gracze[i].nazwa, obrazenia: String(gracze[i].obrazenia??""), tarcze: String(gracze[i].tarcze??""), poziom: String(gracze[i].poziom || ""), poziomAkt:String(gracze[i].poziomAkt||""),potwierdzLvl:false,potwierdzLvlAkt:false });
   };
 
   const zapiszEdycje = (i) => {
@@ -687,17 +693,38 @@ function RankingTabelaEdycja({ gracze, edytowanyGracz, setEdytowanyGracz, onChan
     if(obr===null||tarcze===null||(tempVal.poziom&&!lvl)||(tempVal.poziomAkt&&!lvlAkt)){alert("Sprawdź liczby.");return;}
     if(nazwa!==g.nazwa)zapamietajAlias?.(g.nazwaOCR||g.nazwa,nazwa);
     now[i]={...g,nazwa,sugestiaNicku:null,obrazenia:obr,tarcze,poziom:lvl,poziomAkt:lvlAkt,poziomNiepewny:!lvl||(!tempVal.potwierdzLvl&&!!g.poziomNiepewny),poziomAktNiepewny:!tempVal.potwierdzLvlAkt&&!!g.poziomAktNiepewny,poziomAktRecznie:!!(g.poziomAktRecznie||tempVal.potwierdzLvlAkt||lvlAkt!==(g.poziomAkt??null)),konfliktOdczytu:false};
+    if(identityCorrection){
+      const chosen=czlonkowie.filter(c=>c.nazwa===nazwa);
+      if(chosen.length===1&&tempVal.nazwaWybrana&&tempVal.nazwa===nazwa){
+        now[i]={...now[i],memberId:String(chosen[0].id),identityManualMemberId:String(chosen[0].id)};
+      }else if(nazwa!==g.nazwa){
+        delete now[i].identityManualMemberId;delete now[i].memberId;
+      }
+    }
     now.sort((a, b) => b.obrazenia - a.obrazenia);
     onChange(now);
     setEdytowanyGracz(null);
   };
 
+  // One explicit selection in the existing result row, no second approval panel.
+  const wybierzTozsamosc=(i,value)=>{
+    if(!identityCorrection||disabled||edytowanyGracz!==null||!value)return;
+    const matches=czlonkowie.filter(c=>String(c.id)===value);
+    const g=gracze[i];if(matches.length!==1||!g)return;
+    const m=matches[0];
+    if(aktywnoscDolaczona&&m.nazwa!==g.nazwa){alert("Najpierw odłącz screeny aktywności, aby zmienić nick.");return;}
+    if(gracze.some((v,j)=>j!==i&&normNick(v.nazwa)===normNick(m.nazwa))){alert("Ten członek jest już w rankingu. Porównaj wpisy ze screenem.");return;}
+    if(m.nazwa!==g.nazwa)zapamietajAlias?.(g.nazwaOCR||g.nazwa,m.nazwa);
+    onChange(gracze.map((row,j)=>j===i?{...row,nazwa:m.nazwa,sugestiaNicku:null,memberId:value,identityManualMemberId:value}:row));
+  };
   const usun = (i) => {if(aktywnoscDolaczona){alert("Przed usunięciem wiersza usuń lub ponownie wybierz screeny aktywności.");return;}onChange(gracze.filter((_, idx) => idx !== i));};
   const polacz=(i,target)=>{
     const next=polaczPotwierdzonyDuplikatRankingu(gracze,i,target,czlonkowie);
     if(!next){alert("Odczyty obrażeń lub tarcz różnią się. Sprawdź oba wpisy ręcznie.");return;}
     if(!window.confirm("Połączyć "+gracze[i].nazwa+" z "+target+"? Obrażenia nie zostaną zsumowane."))return;
-    zapamietajAlias?.(gracze[i].nazwaOCR||gracze[i].nazwa,target);onChange(next);setEdytowanyGracz(null);
+    zapamietajAlias?.(gracze[i].nazwaOCR||gracze[i].nazwa,target);
+    const chosen=czlonkowie.filter(c=>c.nazwa===target);
+    onChange(identityCorrection&&chosen.length===1?next.map(g=>g.nazwa===target?{...g,memberId:String(chosen[0].id),identityManualMemberId:String(chosen[0].id)}:g):next);setEdytowanyGracz(null);
   };
 
   const dodajGracza = () => {
@@ -717,6 +744,7 @@ function RankingTabelaEdycja({ gracze, edytowanyGracz, setEdytowanyGracz, onChan
         const kolor = i === 0 ? "#ffd700" : i === 1 ? "#c0c0c0" : i === 2 ? "#cd7f32" : "#888";
         const edytuje = edytowanyGracz === i;
         const cel=g.sugestiaNicku;
+        const identityReason=identityCorrection?.(g)?.reason;
         const duplikat=cel&&!czlonkowie.some(c=>c.nazwa===g.nazwa)&&gracze.some((v,j)=>j!==i&&v.nazwa===cel);
         return (
           <div key={i} style={{
@@ -725,12 +753,22 @@ function RankingTabelaEdycja({ gracze, edytowanyGracz, setEdytowanyGracz, onChan
             border: edytuje ? `1px solid ${kolor}88` : undefined,
           }}>
             {duplikat&&!aktywnoscDolaczona&&!edytuje&&<div className="walki-ocr-duplicate" style={{padding:8,color:"#fa0",fontSize:12}}>Możliwy duplikat: {g.nazwa} → {cel} <button type="button" onClick={()=>polacz(i,cel)} style={{display:"block",minHeight:44,color:"#ffd700",background:"#302719",border:"1px solid #8b713d",borderRadius:6,marginTop:4}}>Połącz jako {cel}</button></div>}
+            {identityReason&&!edytuje&&<div style={{padding:"7px 10px",color:"#ffc480",fontSize:12,overflowWrap:"anywhere"}}>
+              <label>Tożsamość: {identityReason}
+                <select aria-label={"Wybierz gracza dla "+g.nazwa} value="" disabled={disabled||edytowanyGracz!==null} onChange={e=>wybierzTozsamosc(i,e.target.value)} style={{display:"block",width:"100%",minWidth:0,maxWidth:"100%",minHeight:44,background:"#302719",color:"#fff",border:"1px solid #927646",borderRadius:6,marginTop:4}}>
+                  <option value="">Wybierz właściwego gracza…</option>
+                  {czlonkowie.map(c=><option key={c.id} value={String(c.id)} disabled={(aktywnoscDolaczona&&g.nazwa!==c.nazwa)||gracze.some((r,j)=>j!==i&&normNick(r.nazwa)===normNick(c.nazwa))}>{c.nazwa}</option>)}
+                </select>
+              </label>
+              {g.konfliktOdczytu&&<small>Sprawdź również obrażenia i tarcze w edycji.</small>}
+              {aktywnoscDolaczona&&<small>Zmiana na inny nick wymaga odłączenia aktywności.</small>}
+            </div>}
             {edytuje ? (
               // TRYB EDYCJI
               <div style={{ padding: "8px 10px" }}>
                 <div style={{ fontSize: 11, color: "#ffd700", marginBottom: 6 }}>✏️ Edytujesz gracza #{i + 1}</div>
                 <div style={{ display: "flex", flexDirection: "column", gap: 6 }}>
-                  <input value={tempVal.nazwa} onChange={e => setTempVal(v => ({ ...v, nazwa: e.target.value }))}
+                  <input value={tempVal.nazwa} onChange={e => setTempVal(v => ({ ...v, nazwa: e.target.value,nazwaWybrana:true }))}
                     placeholder="Nazwa gracza" list="walki-roster"
                     style={{ padding: "5px 8px", background: "#12122a", border: "1px solid #444", borderRadius: 4, color: "#fff", fontSize: 12 }} />
                   <div style={{ display: "flex", gap: 6 }}>
@@ -792,7 +830,7 @@ function RankingTabelaEdycja({ gracze, edytowanyGracz, setEdytowanyGracz, onChan
 }
 
 function BattleDot({color,label}){return <span className="family-battle-dot" role="img" aria-label={label} title={label} style={{background:color}}/>;}
-function RankingTabela({ gracze, edytowalne, onChange, identityRow }) {
+function RankingTabela({ gracze, edytowalne, onChange }) {
   const fmt = (n) => {
     if (n >= 1000000) return (n / 1000000).toFixed(2).replace(".", ",") + "M";
     if (n >= 1000) return (n / 1000).toFixed(2).replace(".", ",") + "k";
@@ -817,7 +855,7 @@ function RankingTabela({ gracze, edytowalne, onChange, identityRow }) {
             <BattleDot {...wskaznikWalki(g)}/>
             {obecnosc!=null&&["mozliwa","brak_oznak","brak_danych"].includes(g.statusAktywnosci)&&<span className="family-battle-manual" title="Zapisana obecność"><BattleDot {...wskaznikWalki({...g,statusAktywnosci:null})}/></span>}
             <span className="family-battle-player" style={{ flex: 1, fontSize: 12, color: "#ddd", fontWeight: i < 3 ? "bold" : "normal", zIndex: 1 }}>
-              <WarIdentityEmblem asset={identityRow?.(g)?.emblem}/>{g.nazwa} <span style={{fontSize:10,color:g.poziomNiepewny||g.poziomAktNiepewny?"#fa0":"#aaa"}}>{etykietaPoziomu(g)}</span>
+              {g.nazwa} <span style={{fontSize:10,color:g.poziomNiepewny||g.poziomAktNiepewny?"#fa0":"#aaa"}}>{etykietaPoziomu(g)}</span>
             </span>
             <span style={{ fontSize: 12, color: "#ffd700", minWidth: 70, textAlign: "right", zIndex: 1 }}>🔫 {fmt(g.obrazenia)}</span>
             <span style={{ fontSize: 12, color: "#87CEEB", minWidth: 40, textAlign: "right", zIndex: 1 }}>🛡️ {g.tarcze}</span>
@@ -1307,7 +1345,7 @@ function HistoriaWalk({ walki, usunWalke, isAdmin, zapiszWalki, attendanceQueue,
             {rozwiniete === w.id && (
               <div className="family-battle-details" style={{ marginTop: 12 }}>
                 {w.wersjaAktywnosci===2&&<div className="family-battle-legend">Aktywność czasowa: zielona — w progu, czerwona — poza progiem, szara — brak danych. {w.opoznienieAktywnosci!=null?`Próg ${30+w.opoznienieAktywnosci} min.`:""} Zapisana obecność jest oznaczona osobno.</div>}
-                <RankingTabela gracze={w.gracze} edytowalne={false} identityRow={identity?.row} />
+                <RankingTabela gracze={w.gracze} edytowalne={false} />
                 {historicalReview&&<HistoricalIdentityReview key={historicalReview.key} review={historicalReview} onSave={confirmation=>withProtectedOperation(()=>identityLab.reviewHistory(w,confirmation))}/>}
 
               </div>

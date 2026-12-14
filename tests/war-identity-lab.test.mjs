@@ -1,7 +1,7 @@
 import test from "node:test";
 import assert from "node:assert/strict";
 import {labData,labBattle,approved,historicallyApproved} from "./war-identity-lab-fixture.mjs";
-import {prepareWarIdentityReview,prepareLabHistoricalReview,confirmWarIdentityReview,identityDigest,readLabIdentityVisual,planLabAppend,planLabHistoricalReview,planLabEdit,planLabAttendance,planLabRoster,planLabRestore,planLabReset,WAR_IDENTITY_FIELD,labDocumentBytes,identityMetadataBytes,assertIdentityBudget} from "../src/warIdentityLab.mjs";
+import {prepareWarIdentityReview,prepareLabHistoricalReview,confirmWarIdentityReview,identityDigest,readLabIdentityVisual,planLabAppend,planLabHistoricalReview,planLabEdit,planLabAttendance,planLabRoster,planLabRestore,planLabReset,WAR_IDENTITY_FIELD,labDocumentBytes,identityMetadataBytes,assertIdentityBudget,newBattleIdentityRosterKey,newBattleIdentityRow,prepareAutomaticWarIdentityReview,automaticWarIdentityConfirmation} from "../src/warIdentityLab.mjs";
 const apply=(d,p)=>({...d,...p.fields});
 const visual=async d=>{const v=await readLabIdentityVisual(d,true,true);return v.battle(d.walki[0],d.walki);};
 const seeded=async()=>{const d=labData(),w=labBattle(d);return apply(d,await planLabAppend(d,w,{},approved(d,w)));};
@@ -108,4 +108,47 @@ test("LAB routine attendance corrections retain only already confirmed rows; mat
  assert.ok((await visual(n)).winner);
  const changed={...n.walki[0],gracze:n.walki[0].gracze.map((g,i)=>i?g:{...g,tarcze:g.tarcze+1})};
  n=apply(n,await planLabEdit(n,n.walki,[changed]));assert.equal(await visual(n),null);
+});
+
+test("IDENTITIES 1.0.2 automatically binds only credible new OCR and keeps uncertain results neutral",async()=>{
+ const d=labData(),w=labBattle(d),key=newBattleIdentityRosterKey(d,true);
+ w.gracze[0].nazwaOCR="™FAM™Fixture 0";
+ w.gracze[1].nazwaOCR="Fixture typo";
+ w.gracze[2].duplikatOdczytu=true;
+ const review=prepareAutomaticWarIdentityReview(d,w,true,key);
+ assert.deepEqual(review.rows.map(r=>r.memberId),["900001",null,null]);
+ const a=automaticWarIdentityConfirmation(review),n=apply(d,await planLabAppend(d,w,{},a));
+ assert.deepEqual(n.walki,[w]);assert.equal(n[WAR_IDENTITY_FIELD].entries[0].rows.length,1);assert.ok((await visual(n)).winner);
+ assert.equal(automaticWarIdentityConfirmation(prepareAutomaticWarIdentityReview(d,w,false,key)),null);
+ for(const changed of [{...d,czlonkowie:d.czlonkowie.map((m,i)=>i?m:{...m,id:123})},{...d,eventImportRestoreRevision:"fresh"}]){
+  assert.equal(prepareAutomaticWarIdentityReview(changed,w,true,key),null);await assert.rejects(planLabAppend(changed,w,{},a));
+ }
+ await assert.rejects(planLabAppend(d,{...w,nazwa:"changed"}, {},a));
+ await assert.rejects(planLabAppend(d,w,{}, {...a,memberIds:["900001","900002"]}));
+ const legacy=apply(d,await planLabAppend(d,w));await assert.rejects(planLabAppend(legacy,w,{},a));
+});
+test("IDENTITIES 1.0.2 explicit roster selection resolves overlap without clearing original diagnostics",async()=>{
+ const d=labData(),w=labBattle(d),key=newBattleIdentityRosterKey(d,true);
+ w.gracze[0]={...w.gracze[0],nazwaOCR:"Fixture typo",duplikatOdczytu:true,memberId:"900001",identityManualMemberId:"900001"};
+ const a=automaticWarIdentityConfirmation(prepareAutomaticWarIdentityReview(d,w,true,key)),n=apply(d,await planLabAppend(d,w,{},a));
+ assert.equal(a.memberIds.length,3);assert.ok((await visual(n)).winner);assert.equal(n.walki[0].gracze[0].duplikatOdczytu,true);
+ assert.equal((await readLabIdentityVisual({...d,walki:[w]},true,true)).battle(w,[w]),null);
+ for(const change of [{identityManualMemberId:"900002"},{memberId:"900002"},{konfliktOdczytu:true},{sugestiaNicku:"Other"}]){
+  assert.equal(newBattleIdentityRow(d,{...w.gracze[0],...change}).memberId,null);
+ }
+ assert.equal(newBattleIdentityRow(d,{...w.gracze[1],nazwaOCR:"Fixture 0"}).memberId,null);
+});
+test("IDENTITIES 1.0.2 saved ID-bound aliases may match; stale aliases, OCR conflicts and guesses may not",async()=>{
+ const d=labData(),w=labBattle(d),key=newBattleIdentityRosterKey(d,true),g={...w.gracze[0],nazwaOCR:"Source typo"};
+ assert.equal(newBattleIdentityRow(d,g).memberId,null);
+ const aliases={sourcetypo:{id:"900001",nazwa:"Fixture 0"}};
+ const data={...d,walkiAliasy:aliases};
+ assert.equal(newBattleIdentityRow(data,g).memberId,"900001");
+ assert.equal(newBattleIdentityRow(data,{...g,poziomMetoda:"konflikt"}).memberId,null);
+ assert.equal(newBattleIdentityRow({...data,walkiAliasy:{sourcetypo:{id:"900002",nazwa:"Fixture 0"}}},g).memberId,null);
+ w.gracze[0]=g;
+ const a=automaticWarIdentityConfirmation(prepareAutomaticWarIdentityReview(data,w,true,key));
+ await assert.rejects(planLabAppend(d,w,{},a));
+ assert.equal((await planLabAppend(data,w,{},a)).status,"ok");
+ assert.equal(newBattleIdentityRow(d,{...g,nazwaOCR:undefined,memberId:"900001"}).memberId,null);
 });

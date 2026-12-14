@@ -1,7 +1,7 @@
 name: Firestore integration (emulator only)
 on:
   push:
-    branches: ['fix/backup-scanner-safety','fix/scanner-run-import','fix/exchange-confirmation-audit','fix/confirmation-idempotency','fix/walki-2-quality','fix/walki-2-1','fix/walki-2-2-update-guard','fix/version-build-id','fix/walki-2-3-ui','feature/walki-2-4-gang-edition','feature/walki-2-5-war-room','feature/gangi-2-season-edition','fix/reset-rewards-k1-k5','feature/talie-smart-season-import','feature/event-2-smart-import','feature/gangi-2-1-mobile-stats','feature/event-2-gangi-2-1','feature/gangi-2-2-event-refresh','feature/gangi-2-4-smart-matching','feature/dane-2-game-mirror','fix/game-mirror-dup-contrast','fix/gangi-2-4-1-css','fix/gangi-2-4-2-ocr','fix/gangi-2-4-3-ocr-classic','fix/gangi-2-4-4-first-roster','feature/family-performance-1-0','fix/walki-2-5-1-stability','fix/walki-2-5-2-attendance','feature/gangi-3-0-hybrid-matching','feature/trade-v4-preview','feature/smart-import-1.0','feature/trade-v4-1-2','feature/unlimited-circles','feature/event-unlimited-circles','feature/time-machine-export','feature/clean-interface-1-0','fix/game-mirror-missing-contrast','fix/walki-performance-1-1','fix/walki-smart-attendance-1-2','feature/war-report-2-0','fix/backup-gangi-json','feature/player-profile-1-0','feature/intelligence-1-0','feature/command-center-1-0','feature/gangi-3-1-dual-edition','feature/event-v4-priority-engine','feature/smart-import-event','test/event-v4-smart-import-integration','fix/event-v4-release-hardening','feature/family-roast-report-1-0','feature/family-header-1-1','feature/v4-1-unified-edition','feature/smart-import-guard-1-0','feature/event-v4-audit-history-1-0','feature/family-identities-1-0','fix/family-identities-1-0-1','main']
+    branches: ['fix/backup-scanner-safety','fix/scanner-run-import','fix/exchange-confirmation-audit','fix/confirmation-idempotency','fix/walki-2-quality','fix/walki-2-1','fix/walki-2-2-update-guard','fix/version-build-id','fix/walki-2-3-ui','feature/walki-2-4-gang-edition','feature/walki-2-5-war-room','feature/gangi-2-season-edition','fix/reset-rewards-k1-k5','feature/talie-smart-season-import','feature/event-2-smart-import','feature/gangi-2-1-mobile-stats','feature/event-2-gangi-2-1','feature/gangi-2-2-event-refresh','feature/gangi-2-4-smart-matching','feature/dane-2-game-mirror','fix/game-mirror-dup-contrast','fix/gangi-2-4-1-css','fix/gangi-2-4-2-ocr','fix/gangi-2-4-3-ocr-classic','fix/gangi-2-4-4-first-roster','feature/family-performance-1-0','fix/walki-2-5-1-stability','fix/walki-2-5-2-attendance','feature/gangi-3-0-hybrid-matching','feature/trade-v4-preview','feature/smart-import-1.0','feature/trade-v4-1-2','feature/unlimited-circles','feature/event-unlimited-circles','feature/time-machine-export','feature/clean-interface-1-0','fix/game-mirror-missing-contrast','fix/walki-performance-1-1','fix/walki-smart-attendance-1-2','feature/war-report-2-0','fix/backup-gangi-json','feature/player-profile-1-0','feature/intelligence-1-0','feature/command-center-1-0','feature/gangi-3-1-dual-edition','feature/event-v4-priority-engine','feature/smart-import-event','test/event-v4-smart-import-integration','fix/event-v4-release-hardening','feature/family-roast-report-1-0','feature/family-header-1-1','feature/v4-1-unified-edition','feature/smart-import-guard-1-0','feature/event-v4-audit-history-1-0','feature/family-identities-1-0','fix/family-identities-1-0-1','fix/family-identities-1-0-2','main']
     paths: ['src/**','api/**','public/static/walki-2-4/**','public/static/game-mirror/**','public/static/family-identities/**','scripts/**','package.json','vercel.json','tests/**','.github/workflows/firestore-emulator.yml']
   workflow_dispatch:
 permissions:
@@ -39,7 +39,7 @@ jobs:
       - run: npx playwright install --with-deps chromium
       - run: node --test tests/version-browser.test.mjs
       - name: Benchmark identity LAB with full SHA-256 and throttled Chromium
-        if: (github.ref_name == 'feature/family-identities-1-0' || github.ref_name == 'fix/family-identities-1-0-1')
+        if: (github.ref_name == 'feature/family-identities-1-0' || github.ref_name == 'fix/family-identities-1-0-1' || github.ref_name == 'fix/family-identities-1-0-2')
         run: node --test tests/war-identity-performance-browser.test.mjs
       - name: Compile isolated WALKI view fixture
         run: node tests/build-walki-fixture.cjs
@@ -141,16 +141,16 @@ jobs:
           if-no-files-found: error
 
       - name: Compile real App for local IDENTITIES emulator
-        if: success() && (github.ref_name == 'feature/family-identities-1-0' || github.ref_name == 'fix/family-identities-1-0-1')
+        if: success() && (github.ref_name == 'feature/family-identities-1-0' || github.ref_name == 'fix/family-identities-1-0-1' || github.ref_name == 'fix/family-identities-1-0-2')
         run: npm run build
         env:
           CI: 'true'
           REACT_APP_FAMILY_IDENTITIES_EMULATOR: '1'
       - name: Test real App IDENTITIES against local emulator
-        if: success() && (github.ref_name == 'feature/family-identities-1-0' || github.ref_name == 'fix/family-identities-1-0-1')
+        if: success() && (github.ref_name == 'feature/family-identities-1-0' || github.ref_name == 'fix/family-identities-1-0-1' || github.ref_name == 'fix/family-identities-1-0-2')
         run: npx --yes firebase-tools@13.35.1 emulators:exec --project demo-family-scanner --only firestore --config tests/firebase-emulator.json "node --test tests/family-identities-app-browser.test.mjs"
       - name: Save real App IDENTITIES screenshots
-        if: always() && (github.ref_name == 'feature/family-identities-1-0' || github.ref_name == 'fix/family-identities-1-0-1')
+        if: always() && (github.ref_name == 'feature/family-identities-1-0' || github.ref_name == 'fix/family-identities-1-0-1' || github.ref_name == 'fix/family-identities-1-0-2')
         uses: actions/upload-artifact@v4
         with:
           name: family-identities-app-screenshots

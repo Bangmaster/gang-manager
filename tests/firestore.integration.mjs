@@ -6,7 +6,7 @@ import {eventImportEpoch,eventImportManifest} from "../src/smartImportEvent.mjs"
 import {snapshotKey,signals} from "../src/v4Safety.mjs";
 import {membershipExpectation,readMembership,MEMBERSHIP_FIELD} from "../src/eventV4Membership.mjs";
 import {ASSET_KEYS,IDENTITY_FIELD} from "../src/familyIdentities.mjs";
-import {WAR_IDENTITY_FIELD,planLabAppend,prepareWarIdentityReview,confirmWarIdentityReview,prepareLabHistoricalReview,readLabIdentityVisual,labDocumentBytes,identityMetadataBytes} from "../src/warIdentityLab.mjs";
+import {WAR_IDENTITY_FIELD,planLabAppend,prepareWarIdentityReview,confirmWarIdentityReview,prepareLabHistoricalReview,readLabIdentityVisual,labDocumentBytes,identityMetadataBytes,newBattleIdentityRosterKey,prepareAutomaticWarIdentityReview,automaticWarIdentityConfirmation} from "../src/warIdentityLab.mjs";
 import {prepareIdentityAssignment,prepareIdentityRestoreReview} from "../src/identityManagement.mjs";
 import {makeEventPublicationRequest} from "../src/eventV4Publication.mjs";
 import {prepareEventCollections} from "../src/eventV4LiveData.mjs";
@@ -1633,4 +1633,19 @@ test("IDENTITIES hotfix: explicit backup graphic recovery on a large document pr
  const n=await read(mainRef);
  assert.equal(n.czlonkowie[0][IDENTITY_FIELD].restoreRevision,"large-restored");assert.equal(n.czlonkowie[0][IDENTITY_FIELD].assetKey,"arczi");
  assert.deepEqual(n,{...d,czlonkowie:n.czlonkowie});
+});
+
+test("IDENTITIES 1.0.2 auto import uses transaction snapshot, preserves results and rejects a stale roster",async()=>{
+ const d={...main,czlonkowie:[identityMember,{id:2,nazwa:"Other"}],walki:[],fixturePadding:"x".repeat(760*1024)};
+ const w=identityBattle("auto-import");w.gracze[0].nazwaOCR="™FAM™Test";
+ w.gracze.push({nazwa:"Other",nazwaOCR:"OCR typo",obrazenia:7,tarcze:0,memberId:"2",identityManualMemberId:"2",duplikatOdczytu:true});
+ await setDoc(mainRef,d);
+ const a=automaticWarIdentityConfirmation(prepareAutomaticWarIdentityReview(d,w,true,newBattleIdentityRosterKey(d,true)));
+ assert.deepEqual(a.memberIds,["1","2"]);
+ await assert.rejects(identityWriter(()=>({role:"zastepca",ready:true})).saveBattle(w,{},a));
+ const changed={...d,czlonkowie:[identityMember,{id:3,nazwa:"Other"}]};
+ await setDoc(mainRef,changed);await assert.rejects(identityWriter().saveBattle(w,{},a));assert.deepEqual(await read(mainRef),changed);
+ await setDoc(mainRef,d);assert.equal(await identityWriter().saveBattle(w,{},a),true);
+ const n=await read(mainRef);assert.deepEqual(n.walki,[w]);assert.equal(n.fixturePadding,d.fixturePadding);assert.equal(n[WAR_IDENTITY_FIELD].entries[0].rows.length,2);
+ assert.ok((await readLabIdentityVisual(n,true,true)).battle(w,n.walki).winner);
 });

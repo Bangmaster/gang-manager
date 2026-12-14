@@ -50,7 +50,8 @@
       "feature/smart-import-guard-1-0": false,
       "feature/event-v4-audit-history-1-0": false,
       "feature/family-identities-1-0": false,
-      "fix/family-identities-1-0-1": false
+      "fix/family-identities-1-0-1": false,
+      "fix/family-identities-1-0-2": false
     }
   }
 }
