@@ -33,3 +33,26 @@ test("LAB historical concurrent different approvals conflict; unrelated battle r
  assert.deepEqual(n[WAR_IDENTITY_FIELD].entries.find(e=>e.battleId===b.id),before[WAR_IDENTITY_FIELD].entries.find(e=>e.battleId===b.id));
  assert.equal(n[WAR_IDENTITY_FIELD].entries.find(e=>e.battleId===a.id).rows.length,1);
 });
+
+test("LAB historical emulator rejects stale roster, changed battle and restore without partial writes",async()=>{
+ const base=await read(),w=labBattle(base,"history-stale"),legacy={...base,walki:[w]},a=historicallyApproved(legacy,w,["900001"]);
+ for(const change of [
+  async()=>tx(s=>planLabRoster(s,s.czlonkowie.map((m,i)=>i?m:{...m,id:777}))),
+  async()=>tx(s=>planLabEdit(s,s.walki,[{...w,wygrana:false}])),
+  async()=>setDoc(ref,planLabRestore(legacy,legacy,"restored-fixture"))
+ ]){
+  await setDoc(ref,legacy);await change();const before=await read();
+  await assert.rejects(tx(s=>planLabHistoricalReview(s,w,a)));
+  assert.deepEqual(await read(),before);
+ }
+});
+test("LAB historical emulator concurrent reviews of distinct battles both survive",async()=>{
+ const d=await read(),a=labBattle(d,"history-a"),b=labBattle(d,"history-b"),legacy={...d,walki:[a,b]};
+ await setDoc(ref,legacy);
+ const approvals=[historicallyApproved(legacy,a,["900001"]),historicallyApproved(legacy,b,["900002"])];
+ await Promise.all([tx(s=>planLabHistoricalReview(s,a,approvals[0])),tx(s=>planLabHistoricalReview(s,b,approvals[1]))]);
+ const n=await read();assert.deepEqual(n.walki,legacy.walki);
+ assert.equal(n[WAR_IDENTITY_FIELD].entries.length,2);
+ assert.equal(n[WAR_IDENTITY_FIELD].entries.find(e=>e.battleId===a.id).rows[0].memberId,"900001");
+ assert.equal(n[WAR_IDENTITY_FIELD].entries.find(e=>e.battleId===b.id).rows[0].memberId,"900002");
+});

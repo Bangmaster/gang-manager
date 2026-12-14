@@ -17,7 +17,7 @@ import {activeCollection,activeCardWriter,checkedReplacement} from "./activeRepl
 import FamilyHeader from "./FamilyHeader";
 import {ASSET_KEYS,IDENTITY_FIELD,createFamilyIdentitySnapshotResolver} from "./familyIdentities.mjs";
 import {createWarIdentityVisualResolver,warIdentityVersion} from "./warIdentityVisual.mjs";
-import {planLabAppend,planLabEdit,planLabHistoricalReview,readLabIdentityVisual,WAR_IDENTITY_FIELD} from "./warIdentityLab.mjs";
+import {planLabAppend,planLabEdit,planLabHistoricalReview,planLabRoster,readLabIdentityVisual,WAR_IDENTITY_FIELD} from "./warIdentityLab.mjs";
 import {useEventSnapshot} from "./eventSync";
 import SmartImportEventPanel from "./SmartImportEventPanel";
 import {validateSmartWrites,compareMainImportReadback} from "./smartImport.mjs";
@@ -186,13 +186,18 @@ function IdentitiesDaneFixture(){
 // LAB only — synthetic local state. Real form and OCR flow; network mocked by browser test.
 function IdentityLabFixture(){
  const role=new URLSearchParams(window.location.search).get("role")||"admin",admin=role==="admin"||role==="zastepca";
- const [data,setData]=useState(()=>({czlonkowie:ASSET_KEYS.slice(0,3).map((assetKey,i)=>({id:820001+i,nazwa:"Testowy 0"+(i+1),[IDENTITY_FIELD]:{version:1,approved:true,memberId:String(820001+i),assetKey,restoreRevision:null}})),walki:[]}));
+ const [data,setData]=useState(()=>{
+  const czlonkowie=ASSET_KEYS.slice(0,3).map((assetKey,i)=>({id:820001+i,nazwa:"Testowy 0"+(i+1),[IDENTITY_FIELD]:{version:1,approved:true,memberId:String(820001+i),assetKey,restoreRevision:null}}));
+  const walki=new URLSearchParams(window.location.search).has("history")?[{id:"fixture-history",nazwa:"LAB - Walka 29",data:"2026-12-01T18:00:00Z",wygrana:true,wazna:false,gracze:czlonkowie.map((m,i)=>({nazwa:m.nazwa,nazwaOCR:m.nazwa,obrazenia:8450000-i*1000000,tarcze:i,poziom:100+i,bylNaWalce:null}))}]:[];
+  return {czlonkowie,walki};
+ });
  const [ready,setReady]=useState(true),[fail,setFail]=useState(false),[visual,setVisual]=useState(null);
  const server=useRef(data);const update=n=>{server.current=n;setData(n);};
  useEffect(()=>{let active=true;readLabIdentityVisual(data,ready,true).then(v=>{if(active)setVisual({data,ready,v});}).catch(()=>{if(active)setVisual(null);});return()=>{active=false;};},[data,ready]);
  const identityLab={data,ready,save:async(w,aliases,confirmation)=>{if(!admin||fail)return false;const p=await planLabAppend(server.current,w,aliases,confirmation);if(p.fields)update({...server.current,...p.fields});return p.status==="ok"?true:p.status;},reviewHistory:async(w,confirmation)=>{if(!admin||!ready||fail)return false;const p=await planLabHistoricalReview(server.current,w,confirmation);if(p.fields)update({...server.current,...p.fields});return p.status;}};
  return <main style={{padding:8,boxSizing:"border-box",color:"#ddd","--accent":"#e6c27b","--text":"#ddd","--border":"#57451c","--card":"#17171e","--card-solid":"#17171e","--muted":"#aaa"}}>
  <button onClick={()=>setReady(v=>!v)}>Zmień gotowość LAB</button><button onClick={()=>setFail(v=>!v)}>Symuluj awarię zapisu LAB</button>
+ <button onClick={()=>{const s=server.current,p=planLabRoster(s,s.czlonkowie.map((m,i)=>i?m:{id:m.id+100000,nazwa:m.nazwa}));update({...s,...p.fields});}}>Zmień ID testowego gracza</button>
  <output hidden data-testid="lab-saved">{JSON.stringify(data.walki)}</output><output hidden data-testid="lab-proofs">{JSON.stringify(data[WAR_IDENTITY_FIELD]||null)}</output>
  <WalkiView isAdmin={admin} czlonkowie={data.czlonkowie} walki={data.walki} identityLab={identityLab} identityVisual={visual?.data===data&&visual.ready===ready?visual.v:undefined} backupWalki={async()=>true} zapiszWalki={async next=>{if(!admin)throw Error("Member write");const p=await planLabEdit(server.current,data.walki,next);update({...server.current,...p.fields});return true;}}/>
  </main>;

@@ -30,3 +30,35 @@ test("LAB historical review binds previous approvals, requires historical key, n
  assert.equal(prepareLabHistoricalReview(bad,w,true),null);
  await assert.rejects(planLabHistoricalReview(bad,w,a));
 });
+
+test("LAB historical stale snapshot fails closed after roster, result, ID, deletion or restore changes",async()=>{
+ const d=labData(),w=labBattle(d),legacy=apply(d,await planLabAppend(d,w)),a=historicallyApproved(legacy,w,["900001"]);
+ const variants=[
+  {...legacy,czlonkowie:legacy.czlonkowie.map((m,i)=>i?m:{...m,id:777})},
+  {...legacy,czlonkowie:legacy.czlonkowie.map((m,i)=>i?m:{...m,nazwa:"Changed fixture"})},
+  {...legacy,czlonkowie:legacy.czlonkowie.slice(1)},
+  {...legacy,czlonkowie:[...legacy.czlonkowie,{...legacy.czlonkowie[0],id:777}]},
+  {...legacy,walki:[{...w,gracze:w.gracze.map((g,i)=>i?g:{...g,obrazenia:g.obrazenia+1})}]},
+  {...legacy,walki:[{...w,id:"changed-id"}]},
+  {...legacy,walki:[]},
+  {...legacy,walki:[w,w]},
+  planLabRestore(legacy,legacy,"fresh-epoch")
+ ];
+ for(const n of variants){
+  const before=JSON.stringify(n);
+  await assert.rejects(planLabHistoricalReview(n,w,a));
+  assert.equal(JSON.stringify(n),before);
+ }
+});
+test("LAB historical selection rejects duplicates, unknown IDs, empty confirmation and unresolved rows",async()=>{
+ const d=labData(),raw=labBattle(d),w={...raw,gracze:raw.gracze.map((g,i)=>i===1?{...g,sugestiaNicku:"uncertain"}:i===2?{...g,memberId:999}:g)};
+ const legacy={...d,walki:[w]},r=prepareLabHistoricalReview(legacy,w,true);
+ assert.ok(r);assert.equal(r.rows.filter(x=>x.memberId!==null).length,1);
+ for(const memberIds of [[],["900001","900001"],["900002"],["900003"],["999999"]]){
+  await assert.rejects(planLabHistoricalReview(legacy,w,{key:r.key,memberIds}));
+ }
+ await assert.rejects(planLabHistoricalReview(legacy,w,null));
+ const next=apply(legacy,await planLabHistoricalReview(legacy,w,historicallyApproved(legacy,w,["900001"])));
+ assert.deepEqual(next.walki,legacy.walki);
+ assert.equal(next[WAR_IDENTITY_FIELD].entries[0].rows.length,1);
+});

@@ -11,12 +11,12 @@ async function isolated(run){
  await new Promise(r=>server.listen(0,"127.0.0.1",r));let browser;
  try{browser=await chromium.launch();await run(browser,"http://127.0.0.1:"+server.address().port);}finally{if(browser)await browser.close();await new Promise(r=>server.close(r));}
 }
-async function open(browser,base,width,role="admin"){
+async function open(browser,base,width,role="admin",query=""){
  const p=await browser.newPage({viewport:{width,height:800},deviceScaleFactor:1,isMobile:true,hasTouch:true,serviceWorkers:"block"}),external=[],errors=[];
  p.on("pageerror",e=>errors.push(e.message));p.on("dialog",d=>d.accept());
  const rows=[0,1,2].map(i=>({miejsce:i+1,nazwa:"Testowy 0"+(i+1),poziom:100+i,obrazenia:8450000-i*1000000,tarcze:i}));
  await p.route("**/*",route=>{const url=route.request().url();if(!url.startsWith(base+"/")){external.push(url);return route.abort();}if(url===base+"/api/gemini")return route.fulfill({json:{candidates:[{content:{parts:[{text:JSON.stringify({gracze:rows})}]}}]}});return route.continue();});
- await p.goto(base+"/?view=identity-lab&role="+role);return {p,external,errors};
+ await p.goto(base+"/?view=identity-lab&role="+role+query);return {p,external,errors};
 }
 const box=p=>p.locator(".war-identity-review");
 const confirm=p=>p.getByRole("checkbox",{name:"Potwierdzam tożsamość wybranych graczy"});
@@ -64,4 +64,27 @@ test("MVP IDENTITY LAB: historical review explicit opt-in, cancel, failure and r
   await p.locator(".war-identity-mvp").waitFor({state:"detached"});
   assert.deepEqual(await saved(p),before);clean(x);
  }finally{await p.close();}
+}));
+
+test("MVP IDENTITY LAB: historical authorization visibility and reset on readiness or rejoin",async()=>isolated(async(browser,base)=>{
+ const x=await open(browser,base,393,"zastepca","&history=1"),p=x.p;
+ try{
+  await p.getByRole("button",{name:/Historia \(1\)/}).click();
+  await p.getByRole("button",{name:"Pokaż szczegóły walki"}).click();
+  const openReview=()=>p.getByRole("button",{name:"Zweryfikuj tożsamość historyczną"}).click();
+  const choose=async()=>{await p.getByRole("checkbox",{name:"Przypisanie Testowy 01"}).check();await confirm(p).check();};
+  await openReview();await choose();
+  await p.getByRole("button",{name:"Zmień gotowość LAB"}).click();await box(p).waitFor({state:"detached"});
+  await p.getByRole("button",{name:"Zmień gotowość LAB"}).click();await openReview();
+  assert.match(await box(p).innerText(),/0\/3 wybrane/);assert.equal(await confirm(p).isChecked(),false);
+  await choose();await p.getByRole("button",{name:"Zmień ID testowego gracza"}).click();await box(p).waitFor({state:"detached"});
+  await openReview();assert.equal(await confirm(p).isChecked(),false);assert.equal(await proofs(p).then(v=>v?.entries?.length||0),0);
+  clean(x);
+ }finally{await p.close();}
+ const y=await open(browser,base,360,"member","&history=1");
+ try{
+  await y.p.getByRole("button",{name:/Historia \(1\)/}).click();await y.p.getByRole("button",{name:"Pokaż szczegóły walki"}).click();
+  assert.equal(await y.p.getByRole("button",{name:"Zweryfikuj tożsamość historyczną"}).count(),0);
+  assert.equal(await box(y.p).count(),0);assert.equal(await proofs(y.p),null);clean(y);
+ }finally{await y.p.close();}
 }));
