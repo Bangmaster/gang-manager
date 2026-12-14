@@ -1,0 +1,47 @@
+// FAMILY IDENTITIES 1.0: pure read-only presentation mapping, NOT authentication.
+// Asset keys are filenames, not account IDs. Never resolve a person by nickname.
+export const IDENTITY_FIELD = "familyIdentityV1";
+export const ASSET_ROOT = "/static/family-identities/v1";
+export const ASSET_KEYS = Object.freeze(["arczi","b4stek","bangmasta","bubu","chupacabra","fallven","joker","kasia","kay4k","krime","krystian","ponton","sonny","szumi","tatus","trojkat71","wariacik","wolfgang","zielu"]);
+const kinds = Object.freeze({emblem:["emblematy",128,128],portrait:["portrety",768,1024],mvp:["mvp",1280,720]});
+const keys = new Set(ASSET_KEYS);
+const own = (o,k) => Object.prototype.hasOwnProperty.call(o,k);
+const object = v => v !== null && typeof v === "object" && !Array.isArray(v);
+const id = v => Number.isSafeInteger(v) && v > 0 ? String(v) :
+  typeof v === "string" && v.length <= 200 && v.length > 0 && v.trim() === v && !/[\x00-\x1f\x7f]/.test(v) ? v : null;
+const validRevision = v => v === null || (typeof v === "string" && /^[A-Za-z0-9_-]{1,128}$/.test(v));
+const empty = () => null;
+const bundles = new Map(ASSET_KEYS.map(key => [key, Object.freeze(Object.fromEntries(
+  Object.entries(kinds).map(([kind,[folder,width,height]]) => [kind,Object.freeze({src:ASSET_ROOT+"/"+folder+"/"+key+".webp",width,height})])
+))]));
+// ready must mean a verified, current server roster, not defaults or a cached/demo roster.
+// restoreRevision must be passed explicitly: null is only the verified pre-restore epoch.
+// No fallback lookup by name; null means use existing neutral UI, not another player's art.
+export function createFamilyIdentityResolver({members,ready,restoreRevision} = {}) {
+  if (ready !== true || !validRevision(restoreRevision) || !Array.isArray(members) ||
+      members.length < 1 || members.length > 20) return empty;
+  const byId = new Map(), claims = new Map();
+  for (const member of members) {
+    if (!object(member) || !own(member,"id") || !own(member,"nazwa") ||
+        typeof member.nazwa !== "string" || !member.nazwa.trim() || /^Osoba \d+$/.test(member.nazwa)) return empty;
+    const memberId = id(member.id);
+    if (memberId === null || byId.has(memberId)) return empty;
+    byId.set(memberId,member);
+    const b = own(member,IDENTITY_FIELD) ? member[IDENTITY_FIELD] : null;
+    // Even malformed/stale competing claims are ambiguous: don't render that asset.
+    if (object(b) && own(b,"assetKey") && keys.has(b.assetKey))
+      claims.set(b.assetKey,(claims.get(b.assetKey)||0)+1);
+  }
+  const resolved = new Map();
+  for (const [memberId,member] of byId) {
+    const b = own(member,IDENTITY_FIELD) ? member[IDENTITY_FIELD] : null;
+    if (!object(b) || Object.keys(b).length !== 5 ||
+        !["version","memberId","assetKey","restoreRevision","approved"].every(k=>own(b,k)) ||
+        b.version !== 1 || b.approved !== true || b.memberId !== memberId ||
+        b.restoreRevision !== restoreRevision || !keys.has(b.assetKey) || claims.get(b.assetKey) !== 1) continue;
+    resolved.set(memberId,bundles.get(b.assetKey));
+  }
+  return memberId => resolved.get(id(memberId)) || null;
+}
+// Historical rows are deliberately unsupported here: even an exact nickname is not proof.
+// A future history adapter must separately verify provenance and membership continuity.
