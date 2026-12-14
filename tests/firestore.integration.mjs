@@ -6,7 +6,9 @@ import {eventImportEpoch,eventImportManifest} from "../src/smartImportEvent.mjs"
 import {snapshotKey,signals} from "../src/v4Safety.mjs";
 import {membershipExpectation,readMembership,MEMBERSHIP_FIELD} from "../src/eventV4Membership.mjs";
 import {IDENTITY_FIELD} from "../src/familyIdentities.mjs";
-import {WAR_IDENTITY_FIELD,planLabAppend,prepareWarIdentityReview,confirmWarIdentityReview} from "../src/warIdentityLab.mjs";
+import {WAR_IDENTITY_FIELD,planLabAppend,prepareWarIdentityReview,confirmWarIdentityReview,prepareLabHistoricalReview,readLabIdentityVisual} from "../src/warIdentityLab.mjs";
+import {prepareIdentityAssignment,prepareIdentityRestoreReview} from "../src/identityManagement.mjs";
+import {createIdentityWriteAdapter} from "../src/identityWriteAdapter.mjs";
 import {makeEventPublicationRequest} from "../src/eventV4Publication.mjs";
 import {prepareEventCollections} from "../src/eventV4LiveData.mjs";
 import {prepareEventPreview} from "../src/eventV4PreviewInput.mjs";
@@ -14,7 +16,7 @@ import {solveEventV4} from "../src/eventV4Priority.mjs";
 import {demoFixture} from "../src/eventV4Demo.mjs";
 import { test, after, beforeEach } from "node:test";
 import { readFile, writeFile, unlink } from "node:fs/promises";
-import { setDoc, getDocFromServer, doc, getDocs, collection, terminate, disableNetwork, enableNetwork } from "firebase/firestore";
+import { setDoc, getDocFromServer, doc, getDocs, collection, terminate, disableNetwork, enableNetwork, runTransaction, deleteField } from "firebase/firestore";
 
 const project = "demo-family-scanner";
 if (process.env.FIRESTORE_EMULATOR_HOST !== "127.0.0.1:8080") throw new Error("Local Firestore emulator required.");
@@ -1515,4 +1517,90 @@ test("IDENTITIES season reset keeps current portraits and clears active battle e
  const d=await identitySeed();await api.resetSezonAtomowo("legacy","tester");
  const n=await read(mainRef);assert.deepEqual(n.czlonkowie,d.czlonkowie);assert.deepEqual(n.walki,[]);
  assert.equal(n[WAR_IDENTITY_FIELD],undefined);assert.deepEqual(n.archiwumWalk[0].walki,d.walki);
+});
+
+// The same adapter used by the real panel and WalkiView in the isolated browser fixture,
+// bound here to the already isolated application's database and its gang/main document.
+function identityWriter(getContext=()=>({role:"admin",ready:true})){
+ if(process.env.FIRESTORE_EMULATOR_HOST!=="127.0.0.1:8080"||db.app.options.projectId!==project)throw Error("Local demo emulator required.");
+ return createIdentityWriteAdapter({getContext,transaction:planner=>runTransaction(db,async tx=>{
+  const snap=await tx.get(mainRef);if(!snap.exists())throw Error("Missing synthetic main.");
+  const p=await planner(snap.data());
+  if(p.fields)tx.update(mainRef,{...p.fields,...(p.removeWarEvidence?{[WAR_IDENTITY_FIELD]:deleteField()}:{})});
+  return p.status;
+ })});
+}
+const identityRequest=(d,memberId,assetKey)=>({key:prepareIdentityAssignment(d,true,"admin").key,memberId,assetKey,confirmed:true});
+test("IDENTITIES shared writer commits assignment and revoke; ordinary roster/card changes preserve binding",async()=>{
+ const d={...main,walki:[],unrelated:{keep:true}};await setDoc(mainRef,d);
+ const writer=identityWriter();
+ assert.equal(await writer.save(identityRequest(d,"1","arczi")),true);
+ let n=await read(mainRef);assert.deepEqual(n.czlonkowie[0][IDENTITY_FIELD],identityMember[IDENTITY_FIELD]);
+ assert.deepEqual(n.posiadane,d.posiadane);assert.deepEqual(n.unrelated,d.unrelated);
+ assert.equal(await writer.save(identityRequest(n,"1","arczi")),"bez_zmian");
+ assert.equal(await api.setStructure("czlonkowie",[{...n.czlonkowie[0],krag:2}],membershipExpectation(n)),true);
+ n=await read(mainRef);assert.deepEqual(n.czlonkowie[0][IDENTITY_FIELD],identityMember[IDENTITY_FIELD]);
+ assert.equal(await api.setCardField("posiadane","other",false),true);
+ n=await read(mainRef);assert.deepEqual(n.czlonkowie[0][IDENTITY_FIELD],identityMember[IDENTITY_FIELD]);
+ assert.equal(await writer.save(identityRequest(n,"1",null)),true);
+ assert.equal((await read(mainRef)).czlonkowie[0][IDENTITY_FIELD],undefined);
+});
+test("IDENTITIES shared writer rejects nonowner UI context and concurrent stale assignment",async()=>{
+ const d={...main,walki:[],czlonkowie:[{id:1,nazwa:"Test"},{id:2,nazwa:"Other"}]};await setDoc(mainRef,d);
+ const a=identityRequest(d,"1","arczi"),b=identityRequest(d,"2","arczi");
+ for(const c of [{role:"zastepca",ready:true},{role:"czlonek",ready:true},{role:"admin",ready:false}]){
+  await assert.rejects(identityWriter(()=>c).save(a));assert.deepEqual(await read(mainRef),d);
+ }
+ const w=identityWriter(),results=await Promise.allSettled([w.save(a),w.save(b)]);
+ assert.equal(results.filter(r=>r.status==="fulfilled"&&r.value===true).length,1);
+ assert.equal(results.filter(r=>r.status==="rejected").length,1);
+ const n=await read(mainRef);assert.equal(n.czlonkowie.filter(m=>m[IDENTITY_FIELD]).length,1);
+});
+test("IDENTITIES shared writer saves confirmed battle, ordinary deputy append and safe corrections",async()=>{
+ const d={...main,czlonkowie:[identityMember],walki:[]};await setDoc(mainRef,d);
+ const w=identityBattle("adapter-a"),a=confirmWarIdentityReview(prepareWarIdentityReview(d,w,true),["1"],true);
+ const owner=identityWriter(),deputy=identityWriter(()=>({role:"zastepca",ready:true}));
+ await assert.rejects(deputy.saveBattle(w,{},a));assert.deepEqual(await read(mainRef),d);
+ assert.equal(await owner.saveBattle(w,{},a),true);
+ assert.equal(await owner.saveBattle(w,{},a),"bez_zmian");
+ assert.equal(await deputy.saveBattle(identityBattle("adapter-b"),{},null),true);
+ let n=await read(mainRef);assert.equal(n[WAR_IDENTITY_FIELD].entries.length,1);
+ assert.equal(await deputy.attendance([{walkaId:w.id,dataWalki:w.data,graczNazwa:"Test",expected:null,value:true}]),"ok");
+ n=await read(mainRef);
+ assert.equal(n.walki[0].gracze[0].bylNaWalce,true);
+ assert.ok((await readLabIdentityVisual(n,true,true)).battle(n.walki[0],n.walki).winner);
+ const next=[{...n.walki[0],wazna:true},n.walki[1]];
+ assert.equal(await owner.editBattles(n.walki,next),true);
+ n=await read(mainRef);assert.ok((await readLabIdentityVisual(n,true,true)).battle(n.walki[0],n.walki).winner);
+ await assert.rejects(owner.editBattles(d.walki,[]));
+ const material=[{...n.walki[0],gracze:[{...n.walki[0].gracze[0],obrazenia:999}]},n.walki[1]];
+ assert.equal(await owner.editBattles(n.walki,material),true);
+ n=await read(mainRef);assert.equal((await readLabIdentityVisual(n,true,true)).battle(n.walki[0],n.walki),null);
+});
+test("IDENTITIES shared writer historical review keeps results and revoke/reassign cannot revive proofs",async()=>{
+ const w=identityBattle("adapter-history"),d={...main,czlonkowie:[identityMember],walki:[w]};await setDoc(mainRef,d);
+ const req=confirmWarIdentityReview(prepareLabHistoricalReview(d,w,true),["1"],true),owner=identityWriter();
+ await assert.rejects(identityWriter(()=>({role:"zastepca",ready:true})).reviewHistory(w,req));
+ assert.equal(await owner.reviewHistory(w,req),"ok");
+ let n=await read(mainRef);assert.deepEqual(n.walki,d.walki);
+ assert.ok((await readLabIdentityVisual(n,true,true)).battle(n.walki[0],n.walki).winner);
+ await assert.rejects(owner.reviewHistory(w,req));
+ assert.equal(await owner.save(identityRequest(n,"1",null)),true);
+ n=await read(mainRef);assert.equal(n[WAR_IDENTITY_FIELD],undefined);
+ assert.equal(await owner.save(identityRequest(n,"1","arczi")),true);
+ n=await read(mainRef);assert.equal((await readLabIdentityVisual(n,true,true)).battle(n.walki[0],n.walki),null);
+});
+test("IDENTITIES shared writer recovery uses actual restored emulator snapshot and never revives history",async()=>{
+ const d=await identitySeed(),backup=await api.pobierzPelnyBackup();
+ await api.przywrocPelnyBackup(backup);
+ const n=await read(mainRef);assert.equal(n[WAR_IDENTITY_FIELD],undefined);assert.equal(n.czlonkowie[0][IDENTITY_FIELD],undefined);
+ const review=prepareIdentityRestoreReview(n,backup,true,"admin"),req={key:review.key,memberIds:["1"],confirmed:true};
+ assert.equal(review.candidates.length,1);
+ await assert.rejects(identityWriter(()=>({role:"zastepca",ready:true})).saveRestore(backup,req));
+ const writer=identityWriter();assert.equal(await writer.saveRestore(backup,req),true);
+ let restored=await read(mainRef);assert.equal(restored.czlonkowie[0][IDENTITY_FIELD].restoreRevision,n.eventImportRestoreRevision);
+ assert.deepEqual(restored.walki,d.walki);assert.equal(restored[WAR_IDENTITY_FIELD],undefined);
+ await assert.rejects(writer.saveRestore(backup,req));
+ await api.resetSezonAtomowo("legacy","tester");restored=await read(mainRef);
+ assert.deepEqual(restored.walki,[]);assert.ok(restored.czlonkowie[0][IDENTITY_FIELD]);assert.equal(restored[WAR_IDENTITY_FIELD],undefined);
 });

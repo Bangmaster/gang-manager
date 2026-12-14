@@ -16,9 +16,9 @@ import {EdycjaTalii,EdycjaTaliiEvent,DaneView,EdycjaCzlonkow,FamilySessionAction
 import {activeCollection,activeCardWriter,checkedReplacement} from "./activeReplacement.mjs";
 import FamilyHeader from "./FamilyHeader";
 import {ASSET_KEYS,IDENTITY_FIELD,createFamilyIdentitySnapshotResolver} from "./familyIdentities.mjs";
-import {planIdentityAssignment,planIdentityRestoreReview} from "./identityManagement.mjs";
+import {createIdentityWriteAdapter,applyIdentityWritePatch} from "./identityWriteAdapter.mjs";
 import {createWarIdentityVisualResolver,warIdentityVersion} from "./warIdentityVisual.mjs";
-import {planLabAppend,planLabEdit,planLabHistoricalReview,planLabRoster,readLabIdentityVisual,WAR_IDENTITY_FIELD} from "./warIdentityLab.mjs";
+import {planLabRoster,readLabIdentityVisual,WAR_IDENTITY_FIELD} from "./warIdentityLab.mjs";
 import {useEventSnapshot} from "./eventSync";
 import SmartImportEventPanel from "./SmartImportEventPanel";
 import {validateSmartWrites,compareMainImportReadback} from "./smartImport.mjs";
@@ -198,13 +198,17 @@ function IdentityLabFixture(){
  const [ready,setReady]=useState(true),[fail,setFail]=useState(false),[visual,setVisual]=useState(null);
  const server=useRef(data);const update=n=>{server.current=n;setData(n);};
  useEffect(()=>{let active=true;readLabIdentityVisual(data,ready,true).then(v=>{if(active)setVisual({data,ready,v});}).catch(()=>{if(active)setVisual(null);});return()=>{active=false;};},[data,ready]);
- const identityLab={data,ready,save:async(w,aliases,confirmation)=>{if(!owner||fail)return false;const p=await planLabAppend(server.current,w,aliases,confirmation);if(p.fields)update({...server.current,...p.fields});return p.status==="ok"?true:p.status;},reviewHistory:async(w,confirmation)=>{if(!owner||!ready||fail)return false;const p=await planLabHistoricalReview(server.current,w,confirmation);if(p.fields)update({...server.current,...p.fields});return p.status;}};
+ const writer=createIdentityWriteAdapter({getContext:()=>({role,ready}),transaction:async planner=>{
+  if(fail)return false;const before=server.current,p=await planner(before);
+  if(server.current!==before)throw Error("Dane zmieniły się.");if(p.fields)update(applyIdentityWritePatch(before,p));return p.status;
+ }});
+ const identityLab={data,ready,save:(w,aliases,confirmation)=>writer.saveBattle(w,aliases,confirmation),reviewHistory:writer.reviewHistory};
  return <main style={{padding:8,boxSizing:"border-box",color:"#ddd","--accent":"#e6c27b","--text":"#ddd","--border":"#57451c","--card":"#17171e","--card-solid":"#17171e","--muted":"#aaa"}}>
  <label>Rola testowa IDENTITIES <select aria-label="Rola testowa IDENTITIES" value={role} onChange={e=>setRole(e.target.value)}><option value="admin">Admin</option><option value="zastepca">Zastępca</option><option value="member">Członek</option></select></label>
  <button onClick={()=>setReady(v=>!v)}>Zmień gotowość LAB</button><button onClick={()=>setFail(v=>!v)}>Symuluj awarię zapisu LAB</button>
  <button onClick={()=>{const s=server.current,p=planLabRoster(s,s.czlonkowie.map((m,i)=>i?m:{id:m.id+100000,nazwa:m.nazwa}));update({...s,...p.fields});}}>Zmień ID testowego gracza</button>
  <output hidden data-testid="lab-saved">{JSON.stringify(data.walki)}</output><output hidden data-testid="lab-proofs">{JSON.stringify(data[WAR_IDENTITY_FIELD]||null)}</output>
- <WalkiView key={role} isAdmin={admin} identityOwner={owner} czlonkowie={data.czlonkowie} walki={data.walki} identityLab={identityLab} dodajWalke={async(w,aliases)=>{if(!admin||fail)return false;const p=await planLabAppend(server.current,w,aliases,null);if(p.fields)update({...server.current,...p.fields});return p.status==="ok"?true:p.status;}} identityVisual={visual?.data===data&&visual.ready===ready?visual.v:undefined} backupWalki={async()=>true} zapiszWalki={async next=>{if(!admin)throw Error("Member write");const p=await planLabEdit(server.current,data.walki,next);update({...server.current,...p.fields});return true;}}/>
+ <WalkiView key={role} isAdmin={admin} identityOwner={owner} czlonkowie={data.czlonkowie} walki={data.walki} identityLab={identityLab} dodajWalke={(w,aliases)=>writer.saveBattle(w,aliases,null)} identityVisual={visual?.data===data&&visual.ready===ready?visual.v:undefined} backupWalki={async()=>true} zapiszWalki={next=>writer.editBattles(data.walki,next)}/>
  </main>;
 }
 function IdentitiesWarFixture(){
@@ -265,17 +269,11 @@ function IdentityManagementFixture(){
  const [ready,setReady]=useState(true),[fail,setFail]=useState(false),[writes,setWrites]=useState(0),[rosterWrites,setRosterWrites]=useState(0);
  const server=useRef(data);
  const update=d=>{server.current=d;setData(d);};
- const saveRestore=async request=>{
-  if(fail)return false;
-  const result=planIdentityRestoreReview(server.current,{main:backupMain},request,{role,ready});
-  update(result.data);setWrites(n=>n+1);return true;
- };
- const save=async request=>{
-  if(fail)return false;
-  const result=planIdentityAssignment(server.current,request,{role,ready});
-  if(result.status==="ok"){update(result.data);setWrites(n=>n+1);return true;}
-  return result.status;
- };
+ const writer=createIdentityWriteAdapter({getContext:()=>({role,ready}),transaction:async planner=>{
+  if(fail)return false;const before=server.current,p=await planner(before);
+  if(server.current!==before)throw Error("Dane zmieniły się.");if(p.fields){update(applyIdentityWritePatch(before,p));setWrites(n=>n+1);}return p.status;
+ }});
+ const saveRestore=request=>writer.saveRestore({main:backupMain},request),save=writer.save;
  return <main style={{padding:8,boxSizing:"border-box","--accent":"#e5c27b","--text":"#ddd","--muted":"#aaa","--card-solid":"#17171e"}}>
  <label>Rola testowa <select aria-label="Rola panelu" value={role} onChange={e=>setRole(e.target.value)}><option value="admin">Admin</option><option value="zastepca">Zastępca</option><option value="czlonek">Członek</option></select></label>
  <button onClick={()=>setReady(v=>!v)}>Gotowość panelu</button><button onClick={()=>setFail(v=>!v)}>Awaria panelu</button>
