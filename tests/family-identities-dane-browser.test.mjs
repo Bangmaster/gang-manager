@@ -84,7 +84,13 @@ test("IDENTITIES MANAGEMENT: admin assign, replace, revoke, occupied asset disab
   const x=await openManagement(browser,base,width),p=x.p;
   try{
    await panel(p).waitFor();await selectMember(p,"990020");
-   assert.equal(await p.getByLabel("Grafika IDENTITIES").locator('option[value="arczi"]').isDisabled(),true);
+   // Inspect the native option property, not the generic accessibility disabled matcher.
+   // Keep the assertion strict and report the rendered state if the UI is actually wrong.
+   const occupied=p.getByLabel("Grafika IDENTITIES").locator('option[value="arczi"]');
+   await occupied.waitFor({state:"attached"});
+   const optionState=await occupied.evaluate(e=>({disabled:e.disabled,text:e.textContent,html:e.outerHTML}));
+   assert.equal(optionState.disabled,true,JSON.stringify(optionState));
+   assert.match(optionState.text,/zajęta/);
    assert.equal(await p.getByRole("button",{name:"Zapisz grafikę"}).isDisabled(),true);
    await selectArt(p,"joker");
    const preview=p.getByTestId("identity-assignment-preview");
