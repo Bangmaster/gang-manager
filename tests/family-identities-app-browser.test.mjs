@@ -77,6 +77,7 @@ test("Real App IDENTITIES: owner writes to emulator, reload and deputy/member se
     await p.route(base+"/api/gemini",route=>route.fulfill({json:{candidates:[{content:{parts:[{text:JSON.stringify({gracze:rows})}]}}]}}));
     await p.getByPlaceholder(/Nazwa\/data walki/).fill("Fixture auto battle");
     await p.locator('input[type="file"]').first().setInputFiles(fixtureFile);
+    // The main analysis button waits for server-confirmed roster readiness.
     await p.getByRole("button",{name:/Analizuj screen/}).click();
     await p.getByTestId("identity-draft-status").waitFor();
     assert.match(await p.getByTestId("identity-draft-status").innerText(),/1\/2/);

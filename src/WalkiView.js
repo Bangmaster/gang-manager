@@ -253,6 +253,8 @@ export default function WalkiView({ czlonkowie, walki, zapiszWalki, isAdmin, arc
   const kontrola=kontrolaWalki(wyniki?.gracze||[],czlonkowie||[]);
   const reviewDraft=useMemo(()=>identityLab&&isAdmin&&wyniki?{id:wyniki.id,nazwa:nazwaWalki.trim(),data:wyniki.dataAnalizy,gracze:wyniki.gracze.map(g=>przygotujGraczaDoZapisu(g,aktDolaczona)),wygrana:wynikWalki,wazna:waznaWalka,wersjaAktywnosci:2,opoznienieAktywnosci:aktDolaczona?liczbaNieujemna(opoznienie):null}:null,[identityLab,isAdmin,wyniki,nazwaWalki,aktDolaczona,wynikWalki,waznaWalka,opoznienie]);
   const identityRosterCurrent=newBattleIdentityRosterKey(identityLab?.data,identityLab?.ready);
+  const identityWaiting=!!identityLab&&identityLab.ready!==true;
+  const analysisDisabled=!pliki.length||analizujac||analizujacAktywnosc||zapisWalki;
   const identityDraftCurrent=!!(wyniki?.identityRosterKey&&wyniki.identityRosterKey===identityRosterCurrent);
   const identityReview=reviewDraft&&identityDraftCurrent&&edytowanyGracz===null&&!analizujac&&!analizujacAktywnosc?prepareAutomaticWarIdentityReview(identityLab.data,reviewDraft,identityLab.ready,wyniki.identityRosterKey,noweAliasy):null;
   const identityCorrection=identityDraftCurrent?g=>newBattleIdentityRow({...identityLab.data,walkiAliasy:wszyscyAliasy},g):undefined;
@@ -279,9 +281,9 @@ export default function WalkiView({ czlonkowie, walki, zapiszWalki, isAdmin, arc
 
   const [progressMsg, setProgressMsg] = useState("");
 
-  const analizuj = () => withProtectedOperation(async () => {
-    if(!pliki.length||analizujac||analizujacAktywnosc||zapisWalki)return;
-    const identityRosterKey=newBattleIdentityRosterKey(identityLab?.data,identityLab?.ready);
+  const analizuj = (ordinary=false) => withProtectedOperation(async () => {
+    if(analysisDisabled||(!ordinary&&identityWaiting))return;
+    const identityRosterKey=ordinary?null:newBattleIdentityRosterKey(identityLab?.data,identityLab?.ready);
     setAnalizujac(true);setWyniki(null);setAktDolaczona(false);setEdytowanyGracz(null);
     try{
       const {rows,errors}=await odczytajWalki(pliki,czlonkowie||[],wszyscyAliasy,false,setProgressMsg);
@@ -478,15 +480,17 @@ export default function WalkiView({ czlonkowie, walki, zapiszWalki, isAdmin, arc
               </div>
             )}
 
-            <button onClick={analizuj} disabled={pliki.length === 0 || analizujac || analizujacAktywnosc || zapisWalki}
+            {identityWaiting&&<p role="status" data-testid="identity-roster-wait" style={{fontSize:12,color:"#e5c27b"}}>Synchronizacja składu FAMILY — analiza z personalizacją będzie dostępna automatycznie po pobraniu aktualnych danych.</p>}
+            <button onClick={()=>analizuj()} disabled={analysisDisabled||identityWaiting}
               style={{
                 width: "100%", padding: 12,
-                background: pliki.length === 0 || analizujac ? "rgba(255,255,255,0.05)" : "linear-gradient(135deg,#b8860b,#ffd700)",
-                border: "none", borderRadius: 8, color: pliki.length === 0 || analizujac ? "#666" : "#000",
-                fontSize: 14, fontWeight: "bold", cursor: pliki.length === 0 || analizujac ? "not-allowed" : "pointer",
+                background: analysisDisabled||identityWaiting ? "rgba(255,255,255,0.05)" : "linear-gradient(135deg,#b8860b,#ffd700)",
+                border: "none", borderRadius: 8, color: analysisDisabled||identityWaiting ? "#666" : "#000",
+                fontSize: 14, fontWeight: "bold", cursor: analysisDisabled||identityWaiting ? "not-allowed" : "pointer",
               }}>
               {analizujac ? `⏳ Analizuję...` : `🤖 Analizuj ${pliki.length > 1 ? `${pliki.length} screeny (scalone)` : "screen"}`}
             </button>
+            {identityWaiting&&pliki.length>0&&<button type="button" disabled={analysisDisabled} onClick={()=>analizuj(true)} style={{width:"100%",minHeight:44,marginTop:6,background:"transparent",color:"#e5c27b",border:"1px solid #725c37",borderRadius:6}}>Kontynuuj bez personalizacji</button>}
 
             {analizujac && (
               <div style={{ marginTop: 10, background: "rgba(255,215,0,0.06)", border: "1px solid #b8860b33", borderRadius: 6, padding: 10 }}>

@@ -202,3 +202,33 @@ test("IDENTITIES 1.0.2: identical screen overlap needs no manual correction; old
   const w=(await saved(p))[0];assert.equal(w.gracze.length,3);assert.ok(w.gracze.every(g=>g.duplikatOdczytu&&g.identityOverlapMemberId));clean(x);
  }finally{await p.close();}
 }));
+
+test("IDENTITIES 1.0.2: initial roster synchronization gates personalized OCR, explicit ordinary fallback remains available",async()=>isolated(async(browser,base)=>{
+ const x=await open(browser,base,393),p=x.p;
+ try{
+  await p.getByRole("button",{name:"Zmień gotowość LAB"}).click();
+  await p.getByPlaceholder(/Nazwa\/data walki/).fill("LAB sync");
+  await p.locator('input[type="file"]').first().setInputFiles(file);
+  const analyze=p.getByRole("button",{name:/Analizuj screen/});
+  await p.getByTestId("identity-roster-wait").waitFor();
+  assert.equal(await analyze.isDisabled(),true);
+  assert.equal(await p.getByRole("button",{name:"Kontynuuj bez personalizacji"}).isEnabled(),true);
+  await p.getByRole("button",{name:"Zmień gotowość LAB"}).click();
+  await p.getByTestId("identity-roster-wait").waitFor({state:"detached"});
+  assert.equal(await analyze.isEnabled(),true);
+  await analyze.click();await p.getByTestId("identity-draft-status").waitFor();
+  assert.match(await p.getByTestId("identity-draft-status").innerText(),/3\/3/);
+  await save(p);await awaitSaved(p);assert.equal((await proofs(p)).entries[0].rows.length,3);clean(x);
+ }finally{await p.close();}
+ const y=await open(browser,base,360),q=y.p;
+ try{
+  await q.getByRole("button",{name:"Zmień gotowość LAB"}).click();
+  await q.getByPlaceholder(/Nazwa\/data walki/).fill("LAB ordinary");
+  await q.locator('input[type="file"]').first().setInputFiles(file);
+  await q.getByRole("button",{name:"Kontynuuj bez personalizacji"}).click();
+  await q.getByTestId("identity-draft-status").waitFor();
+  await q.getByRole("button",{name:"Zmień gotowość LAB"}).click();
+  assert.match(await q.getByTestId("identity-draft-status").innerText(),/Brak aktualnego składu/);
+  await save(q);await awaitSaved(q);assert.equal(await proofs(q),null);assert.equal((await saved(q))[0].gracze.length,3);clean(y);
+ }finally{await q.close();}
+}));
