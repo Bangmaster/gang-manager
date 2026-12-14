@@ -21,6 +21,7 @@ import "./gameMirror.css";
 import {createFamilyIdentitySnapshotResolver} from "./familyIdentities.mjs";
 import FamilyIdentityImage from "./FamilyIdentityImage";
 import IdentityAssignmentPanel from "./IdentityAssignmentPanel";
+import {prepareIdentityAssignment} from "./identityManagement.mjs";
 import { withConfirmationWrite, withProtectedOperation, measurePerformance, startProtectedBackup } from "./versionGuard";
 import {useEventSnapshot} from "./eventSync";
 import { resetEventAtomowo, epokaEventu, celTaliiSezonowej, polaNagrodTalii, zapiszTalieSezonowa, resetSezonAtomowo, subscribeSezonyGangow, zapiszCzlonkostwoEvent, zapiszRozpiskeEventV4, zmienRozpiskeEventV4, loadGangData, saveGangData, subscribeGangData, setCardField, setStructure, ustawPotwierdzenie, ustawWymianyAktywnej, zapiszRozpiske, logiRozpiski, brakujaceLogiRozpiski, dodajWalkeAtomowo, edytujWalkiAtomowo, zapiszObecnoscAtomowo, setOnline, setOffline, subscribeOnline, zapiszKalendarz, subscribeKalendarz, zapiszLog, subscribeLogi, getFingerprint, pobierzFingerprinty, zapiszFingerprint, zapiszHistorieWymian, pobierzHistorieWymian, subscribeHistoria, obliczLicznikOtrzymanych, zablokujUrządzenie, odblokujUrządzenie, pobierzZablokowane, subscribeZablokowane, zapiszArchiwumWalk, subscribeArchiwumWalk, zapiszWiadomosc, subscribeChat, pobierzPelnyBackup, przywrocPelnyBackup, zapiszAutoBackup, zapiszSmartImport, sprawdzSmartImport, naprawSmartImport, zapiszSmartImportEvent, sprawdzSmartImportEvent, pobierzListeBackupow, przywrocAutoBackup, zapiszPin, sprawdzPin, maPin, resetujPin, pobierzStatusyPinow, registerFCMToken, unregisterFCMToken, onForegroundMessage, loadEventData, setEventCardField, setEventStructure, subscribeEventData } from "./firebase"; // eslint-disable-line no-unused-vars
@@ -910,10 +911,11 @@ function App() {
       setStatusZapisu("⚠️ Ktoś właśnie zmienił te dane");
       alert("⚠️ Ktoś inny właśnie zmienił te same dane. Odświeżyłem widok do najnowszej wersji — powtórz swoją zmianę, żeby nie nadpisać cudzej.");
       setTimeout(() => setStatusZapisu(""), 3000);
-      return;
+      return false;
     }
     setStatusZapisu(ok ? "✓ Zapisano" : "❌ Błąd");
     setTimeout(() => setStatusZapisu(""), 1200);
+    return ok===true;
   };
 
   // Zapis kart eventowych
@@ -3373,10 +3375,29 @@ export function EdycjaCzlonkow({czlonkowie,zapisz,identityRole,identityManagemen
   const [edytujId,setEdytujId]=useState(null);
   const [tempNazwa,setTempNazwa]=useState("");
 
-  const dodaj=()=>{
-    if(!nowyNick.trim()) return;
-    zapisz([...czlonkowie,{id:Date.now(),nazwa:nowyNick.trim()}]);
-    setNowyNick("");
+  const [adding,setAdding]=useState(false),[addError,setAddError]=useState("");
+  const [identityReminder,setIdentityReminder]=useState(null),[identityTarget,setIdentityTarget]=useState("");
+  const addLock=useRef(false),panelRef=useRef(null);
+  const managementEnabled=identityRole==="admin"&&typeof identityManagement?.save==="function";
+  const review=managementEnabled?prepareIdentityAssignment(identityManagement.data,identityManagement.ready,identityRole):null;
+  const reminderMember=review?.members.find(m=>m.id===identityReminder);
+  useEffect(()=>{if(!managementEnabled){setIdentityReminder(null);setIdentityTarget("");}},[managementEnabled]);
+  useEffect(()=>{if(identityTarget&&panelRef.current){panelRef.current.scrollIntoView({block:"start"});panelRef.current.querySelector('select[aria-label="Członek IDENTITIES"]')?.focus();}},[identityTarget]);
+  const dodaj=async()=>{
+    const nazwa=nowyNick.trim();
+    if(!nazwa||addLock.current)return;
+    const member={id:Date.now(),nazwa};
+    addLock.current=true;setAdding(true);setAddError("");
+    try{
+      const result=await zapisz([...czlonkowie,member]);
+      // Existing local fixtures may return undefined. Only explicit success can trigger a reminder.
+      if(result!==true&&(managementEnabled||result!==undefined)){
+        setAddError("Nie udało się dodać członka. Spróbuj ponownie.");return;
+      }
+      setNowyNick("");
+      if(managementEnabled&&result===true){setIdentityReminder(String(member.id));}
+    }catch{setAddError("Nie udało się dodać członka. Spróbuj ponownie.");}
+    finally{addLock.current=false;setAdding(false);}
   };
   const usun=id=>{
     const c=czlonkowie.find(x=>x.id===id);
@@ -3408,7 +3429,7 @@ export function EdycjaCzlonkow({czlonkowie,zapisz,identityRole,identityManagemen
   return (
     <div>
       <div style={{fontSize:14,fontWeight:"bold",color:"var(--accent)",marginBottom:4}}>👥 Członkowie ({czlonkowie.length})</div>
-      {identityRole==="admin"&&identityManagement&&<IdentityAssignmentPanel role={identityRole} data={identityManagement.data} ready={identityManagement.ready} save={identityManagement.save}/>}
+      {managementEnabled&&<div ref={panelRef}><IdentityAssignmentPanel role={identityRole} data={identityManagement.data} ready={identityManagement.ready} save={identityManagement.save} initialMemberId={identityTarget}/></div>}
       <div style={{fontSize:11,color:"var(--muted)",marginBottom:12}}>Użyj ▲▼ żeby ustawić kolejność według poziomu w grze. Kolejność wpływa na rangi.</div>
       {czlonkowie.map((c,i)=>{
         const ranga=rangaDla(i);
@@ -3419,6 +3440,7 @@ export function EdycjaCzlonkow({czlonkowie,zapisz,identityRole,identityManagemen
               <strong style={{minWidth:0,overflowWrap:"anywhere",color:"var(--text)",fontSize:13}}>{c.nazwa}</strong>
               <span style={{fontSize:10,color:"#c5bdac"}}>{ranga.nazwa}</span>
             </div>
+            {review&&review.members.some(m=>m.id===String(c.id)&&!m.currentKey)&&<div style={{fontSize:11,color:"#e5b667",marginBottom:6}}>🟠 {review.members.find(m=>m.id===String(c.id)).hasBinding?"Grafika do sprawdzenia":"Brak grafiki"}</div>}
             {edytujId===c.id?<div style={{display:"grid",gridTemplateColumns:"minmax(0,1fr) auto auto",gap:5}}>
               <input aria-label={"Nowy nick "+c.nazwa} value={tempNazwa} onChange={e=>setTempNazwa(e.target.value)} onKeyDown={e=>e.key==="Enter"&&zapiszN(c.id)} style={{minWidth:0,width:"100%",boxSizing:"border-box",padding:6,background:"var(--card-solid)",border:"1px solid #ffd700",borderRadius:5,color:"#fff",fontSize:13}}/>
               <button onClick={()=>zapiszN(c.id)} style={{minHeight:44,color:"#ffd700",background:"#302719",border:"1px solid #655334",borderRadius:5}}>OK</button>
@@ -3435,11 +3457,19 @@ export function EdycjaCzlonkow({czlonkowie,zapisz,identityRole,identityManagemen
         );
       })}
       <div style={{display:"flex",gap:8,marginTop:14}}>
-        <input value={nowyNick} onChange={e=>setNowyNick(e.target.value)} placeholder="Nick nowego członka"
+        <input value={nowyNick} disabled={adding} onChange={e=>setNowyNick(e.target.value)} placeholder="Nick nowego członka"
           onKeyDown={e=>e.key==="Enter"&&dodaj()}
           style={{flex:1,minWidth:0,padding:"8px 10px",background:"var(--card-solid)",border:"1px solid #333",borderRadius:6,color:"#fff",fontSize:13}}/>
-        <button onClick={dodaj} style={{padding:"8px 16px",background:"rgba(0,200,100,0.12)",border:"1px solid #0c655",borderRadius:6,color:"#0c6",cursor:"pointer",fontWeight:"bold",fontSize:13}}>+ Dodaj</button>
+        <button onClick={dodaj} disabled={adding} style={{padding:"8px 16px",background:"rgba(0,200,100,0.12)",border:"1px solid #0c655",borderRadius:6,color:"#0c6",cursor:"pointer",fontWeight:"bold",fontSize:13}}>+ Dodaj</button>
       </div>
+      {addError&&<p role="status" style={{color:"#ff8585",fontSize:12}}>{addError}</p>}
+      {managementEnabled&&reminderMember&&!reminderMember.currentKey&&<section aria-label="Nowy gangster w FAMILY" style={{marginTop:10,padding:12,background:"#201b15",border:"1px solid #806332",borderRadius:8,minWidth:0,color:"#eee",overflowWrap:"anywhere"}}>
+        <div role="status"><strong style={{color:"#e5c27b",fontSize:13}}>🛡️ NOWY GANGSTER W FAMILY</strong><p style={{fontSize:12,margin:"6px 0"}}>{reminderMember.name} dołączył do rodziny.</p><p style={{fontSize:13,margin:"8px 0"}}>Pamiętaj o grafice dla tego gangstera! 😉</p></div>
+        <div style={{display:"grid",gap:6}}>
+          <button type="button" onClick={()=>{setIdentityTarget(reminderMember.id);setIdentityReminder(null);}} style={{minHeight:44,background:"#302719",color:"#e5c27b",border:"1px solid #655334",borderRadius:6,fontWeight:"bold"}}>🎨 Przejdź do IDENTITIES</button>
+          <button type="button" onClick={()=>setIdentityReminder(null)} style={{minHeight:44,background:"transparent",color:"#c5bdac",border:"1px solid #655334",borderRadius:6}}>Zrobię to później</button>
+        </div>
+      </section>}
       <div style={{marginTop:14,padding:10,background:"rgba(0,0,0,0.2)",borderRadius:8}}>
         <div style={{fontSize:11,color:"var(--muted)",marginBottom:6}}>Rangi według pozycji:</div>
         {RANGI.map((r,i)=>(

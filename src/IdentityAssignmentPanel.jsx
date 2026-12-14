@@ -4,8 +4,8 @@ import {prepareIdentityAssignment} from "./identityManagement.mjs";
 import FamilyIdentityImage from "./FamilyIdentityImage";
 const control={width:"100%",minWidth:0,boxSizing:"border-box",minHeight:44,padding:"7px 10px",background:"var(--card-solid,#17171e)",color:"var(--text,#eee)",border:"1px solid #655334",borderRadius:6,fontSize:14};
 const action={...control,background:"#302719",color:"#e5c27b",fontWeight:"bold"};
-function Editor({review,save,onMessage}){
- const [memberId,setMemberId]=useState(""),[assetKey,setAssetKey]=useState(""),[busy,setBusy]=useState(false);
+function Editor({review,save,onMessage,initialMemberId}){
+ const [memberId,setMemberId]=useState(()=>review.members.some(m=>m.id===initialMemberId)?initialMemberId:""),[assetKey,setAssetKey]=useState(""),[busy,setBusy]=useState(false);
  const lock=useRef(false),member=review.members.find(m=>m.id===memberId),asset=familyIdentityAsset(assetKey);
  const occupied=key=>review.members.some(m=>m.id!==memberId&&m.claimedKey===key);
  const submit=async key=>{
@@ -22,7 +22,7 @@ function Editor({review,save,onMessage}){
  return <div style={{display:"grid",gap:9,minWidth:0}}>
   <label style={{display:"grid",gap:4,minWidth:0,fontSize:12}}>Członek FAMILY
    <select aria-label="Członek IDENTITIES" style={control} disabled={busy} value={memberId} onChange={e=>{setMemberId(e.target.value);setAssetKey("");onMessage("");}}>
-    <option value="">Wybierz członka</option>{review.members.map(m=><option key={m.id} value={m.id}>{m.name} — {m.currentKey|| (m.hasBinding?"do sprawdzenia":"bez grafiki")}</option>)}
+    <option value="">Wybierz członka</option>{review.members.map(m=><option key={m.id} value={m.id}>{m.name} — {m.currentKey|| (m.hasBinding?"do sprawdzenia":"🟠 Brak grafiki")}</option>)}
    </select>
   </label>
   {member&&<>
@@ -42,13 +42,13 @@ function Editor({review,save,onMessage}){
  </div>;
 }
 // No write adapter = no panel. The only adapter in this stage lives in a synthetic fixture.
-export default function IdentityAssignmentPanel({role,data,ready,save}){
+export default function IdentityAssignmentPanel({role,data,ready,save,initialMemberId=""}){
  const [message,setMessage]=useState("");
  if(role!=="admin"||typeof save!=="function")return null;
  const review=prepareIdentityAssignment(data,ready,role);
  return <section aria-label="FAMILY IDENTITIES — zarządzanie" style={{padding:12,border:"1px solid #655334",background:"#201b15",borderRadius:8,marginBottom:14,minWidth:0,color:"#eee"}}>
   <style>{".identity-assignment-art{display:block;width:100%;height:100%}.identity-assignment-art img{display:block;width:100%;height:100%;object-fit:contain}"}</style>
   <h3 style={{fontSize:14,color:"#e5c27b",margin:"0 0 6px"}}>FAMILY IDENTITIES</h3>
-  {review?<><p style={{fontSize:12,margin:"0 0 10px"}}>Przypisano grafiki: {review.members.filter(m=>m.currentKey).length}/{review.members.length}. Wybierz członka i zestaw. Zapis dotyczy portretu, emblematu i MVP.</p><Editor key={review.key} review={review} save={save} onMessage={setMessage}/>{message&&<p role="status" style={{fontSize:12,overflowWrap:"anywhere"}}>{message}</p>}</>:<p role="status" style={{fontSize:12}}>Brak aktualnego, jednoznacznego składu. Zarządzanie wstrzymane.</p>}
+  {review?<><p style={{fontSize:12,margin:"0 0 10px"}}>Przypisano grafiki: {review.members.filter(m=>m.currentKey).length}/{review.members.length}. Wybierz członka i zestaw. Zapis dotyczy portretu, emblematu i MVP.</p><Editor key={review.key+":"+initialMemberId} review={review} save={save} onMessage={setMessage} initialMemberId={initialMemberId}/>{message&&<p role="status" style={{fontSize:12,overflowWrap:"anywhere"}}>{message}</p>}</>:<p role="status" style={{fontSize:12}}>Brak aktualnego, jednoznacznego składu. Zarządzanie wstrzymane.</p>}
  </section>;
 }

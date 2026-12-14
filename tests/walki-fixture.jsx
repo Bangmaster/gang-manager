@@ -259,8 +259,8 @@ function IdentitiesProfileFixture(){
 
 function IdentityManagementFixture(){
  const [role,setRole]=useState(()=>new URLSearchParams(window.location.search).get("role")||"admin");
- const [data,setData]=useState(()=>({czlonkowie:Array.from({length:20},(_,i)=>({id:990001+i,nazwa:"Fixture "+String(i+1).padStart(2,"0")+(i===19?" BardzoDługiNickBezSpacjiDoTestuTelefonu":""),...(i<2?{[IDENTITY_FIELD]:{version:1,approved:true,memberId:String(990001+i),assetKey:ASSET_KEYS[i],restoreRevision:null}}:{})})),walki:[]}));
- const [ready,setReady]=useState(true),[fail,setFail]=useState(false),[writes,setWrites]=useState(0);
+ const [data,setData]=useState(()=>({czlonkowie:Array.from({length:new URLSearchParams(window.location.search).has("reminder")?18:20},(_,i)=>({id:990001+i,nazwa:"Fixture "+String(i+1).padStart(2,"0")+(i===19?" BardzoDługiNickBezSpacjiDoTestuTelefonu":""),...(i<2?{[IDENTITY_FIELD]:{version:1,approved:true,memberId:String(990001+i),assetKey:ASSET_KEYS[i],restoreRevision:null}}:{})})),walki:[]}));
+ const [ready,setReady]=useState(true),[fail,setFail]=useState(false),[writes,setWrites]=useState(0),[rosterWrites,setRosterWrites]=useState(0);
  const server=useRef(data);
  const update=d=>{server.current=d;setData(d);};
  const save=async request=>{
@@ -273,8 +273,8 @@ function IdentityManagementFixture(){
  <label>Rola testowa <select aria-label="Rola panelu" value={role} onChange={e=>setRole(e.target.value)}><option value="admin">Admin</option><option value="zastepca">Zastępca</option><option value="czlonek">Członek</option></select></label>
  <button onClick={()=>setReady(v=>!v)}>Gotowość panelu</button><button onClick={()=>setFail(v=>!v)}>Awaria panelu</button>
  <button onClick={()=>{server.current={...server.current,czlonkowie:server.current.czlonkowie.map((m,i)=>i===0?{...m,nazwa:"Zmieniony"}:m)};}}>Konflikt panelu</button>
- <output hidden data-testid="identity-management-state">{JSON.stringify(data)}</output><output hidden data-testid="identity-management-writes">{writes}</output>
- {role!=="czlonek"&&<EdycjaCzlonkow czlonkowie={data.czlonkowie} zapisz={members=>update({...server.current,czlonkowie:members})} identityRole={role} identityManagement={{data,ready,save}}/>}
+ <output hidden data-testid="identity-management-state">{JSON.stringify(data)}</output><output hidden data-testid="identity-management-writes">{writes}</output><output hidden data-testid="identity-roster-writes">{rosterWrites}</output>
+ {role!=="czlonek"&&<EdycjaCzlonkow czlonkowie={data.czlonkowie} zapisz={async members=>{if(fail||server.current!==data)return false;update({...server.current,czlonkowie:members});setRosterWrites(n=>n+1);return true;}} identityRole={role} identityManagement={{data,ready,save}}/>}
  </main>;
 }
 

@@ -82,6 +82,17 @@ jobs:
           retention-days: 3
           if-no-files-found: error
 
+      - name: Save IDENTITIES management and reminder screenshots (isolated fixture)
+        if: always()
+        uses: actions/upload-artifact@v4
+        with:
+          name: family-identities-management-screenshots
+          path: |
+            test-results/family-identities-management-*.png
+            test-results/family-identities-reminder-*.png
+          retention-days: 3
+          if-no-files-found: warn
+
       - name: Save GANGI screenshots (isolated fixture)
         if: success()
         uses: actions/upload-artifact@v4

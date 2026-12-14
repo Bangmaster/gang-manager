@@ -65,11 +65,11 @@ test("DANE IDENTITIES: broken WebP fallback holds size, switching member resets 
  }finally{await p.close();}
 }));
 
-async function openManagement(browser,base,width,role="admin"){
+async function openManagement(browser,base,width,role="admin",reminder=false){
  const p=await browser.newPage({viewport:{width,height:800},deviceScaleFactor:1,isMobile:true,hasTouch:true,serviceWorkers:"block"}),errors=[],external=[];
  p.on("pageerror",e=>errors.push(e.message));p.on("dialog",d=>d.accept());
  await p.route("**/*",route=>{if(!route.request().url().startsWith(base+"/")){external.push(route.request().url());return route.abort();}return route.continue();});
- await p.goto(base+"/?view=identity-management&role="+role);
+ await p.goto(base+"/?view=identity-management&role="+role+(reminder?"&reminder=1":""));
  await p.getByLabel("Rola panelu").waitFor();return {p,errors,external};
 }
 const managementState=async p=>JSON.parse(await p.getByTestId("identity-management-state").textContent());
@@ -127,6 +127,64 @@ test("IDENTITIES MANAGEMENT: role, readiness, failed save and stale server snaps
   await p.getByRole("button",{name:"Awaria panelu"}).click();
   await p.getByRole("button",{name:"Konflikt panelu"}).click();await p.getByRole("button",{name:"Zapisz grafikę"}).click();
   await panel(p).getByRole("status").filter({hasText:"skład zmienił się"}).waitFor();assert.equal(await managementWrites(p),0);
+  assert.deepEqual(x.errors,[]);assert.deepEqual(x.external,[]);
+ }finally{await p.close();}
+}));
+
+const reminderRegion=p=>p.getByRole("region",{name:"Nowy gangster w FAMILY"});
+const addMember=async(p,nick)=>{await p.getByPlaceholder("Nick nowego członka").fill(nick);await p.getByRole("button",{name:"+ Dodaj",exact:true}).click();};
+const rosterWrites=async p=>Number(await p.getByTestId("identity-roster-writes").textContent());
+test("NEW GANGSTER REMINDER: owner success only, exact new member selection, dismiss and mobile fit",async()=>isolated(async(browser,base)=>{
+ await mkdir("test-results",{recursive:true});
+ for(const width of [320,360,393,430]){
+  const x=await openManagement(browser,base,width,"admin",true),p=x.p;
+  try{
+   assert.equal(await reminderRegion(p).count(),0);
+   await addMember(p,"Rambo Fixture");
+   await reminderRegion(p).waitFor();
+   assert.match(await reminderRegion(p).textContent(),/Rambo Fixture dołączył do rodziny/);
+   assert.match(await reminderRegion(p).textContent(),/Pamiętaj o grafice dla tego gangstera/);
+   const state=await managementState(p),newMember=state.czlonkowie.at(-1);
+   assert.equal(newMember.nazwa,"Rambo Fixture");
+   assert.equal(newMember.familyIdentityV1,undefined);
+   assert.equal(await rosterWrites(p),1);
+   assert.equal(await managementWrites(p),0);
+   assert.ok(await p.evaluate(()=>document.documentElement.scrollWidth<=innerWidth+1));
+   for(const button of await reminderRegion(p).getByRole("button").all())assert.ok(await button.evaluate(e=>e.getBoundingClientRect().height>=44));
+   await reminderRegion(p).screenshot({path:"test-results/family-identities-reminder-"+width+".png"});
+   await reminderRegion(p).getByRole("button",{name:/Przejdź do IDENTITIES/}).click();
+   assert.equal(await reminderRegion(p).count(),0);
+   assert.equal(await p.getByLabel("Członek IDENTITIES").inputValue(),String(newMember.id));
+   assert.ok(await p.getByLabel("Członek IDENTITIES").evaluate(e=>e===document.activeElement));
+   assert.match(await panel(p).textContent(),/Brak grafiki/);
+   await addMember(p,"Drugi Fixture");
+   await reminderRegion(p).waitFor();
+   await reminderRegion(p).getByRole("button",{name:"Zrobię to później"}).click();
+   assert.equal(await reminderRegion(p).count(),0);
+   assert.equal(await rosterWrites(p),2);
+   assert.equal(await managementWrites(p),0);
+   assert.deepEqual(x.errors,[]);assert.deepEqual(x.external,[]);
+  }finally{await p.close();}
+ }
+}));
+test("NEW GANGSTER REMINDER: failed addition and deputy do not show reminder; rename does not trigger",async()=>isolated(async(browser,base)=>{
+ const x=await openManagement(browser,base,393,"admin",true),p=x.p;
+ try{
+  await p.getByRole("button",{name:"Awaria panelu"}).click();await addMember(p,"Nie zapisano Fixture");
+  await p.getByRole("status").filter({hasText:"Nie udało się dodać członka"}).waitFor();
+  assert.equal(await reminderRegion(p).count(),0);assert.equal(await rosterWrites(p),0);
+  assert.equal(await p.getByPlaceholder("Nick nowego członka").inputValue(),"Nie zapisano Fixture");
+  await p.getByRole("button",{name:"Awaria panelu"}).click();
+  await p.getByRole("button",{name:"Edytuj Fixture 01"}).click();
+  await p.getByLabel("Nowy nick Fixture 01").fill("Zmieniony Fixture");
+  await p.getByRole("button",{name:"OK",exact:true}).click();
+  assert.equal(await reminderRegion(p).count(),0);assert.equal(await rosterWrites(p),1);
+  await p.getByLabel("Rola panelu").selectOption("zastepca");
+  await addMember(p,"Zastępca Fixture");
+  await p.waitForFunction(()=>Number(document.querySelector('[data-testid="identity-roster-writes"]').textContent)===2);
+  assert.equal(await reminderRegion(p).count(),0);assert.equal(await panel(p).count(),0);
+  await p.getByLabel("Rola panelu").selectOption("admin");
+  assert.equal(await reminderRegion(p).count(),0);assert.equal(await managementWrites(p),0);
   assert.deepEqual(x.errors,[]);assert.deepEqual(x.external,[]);
  }finally{await p.close();}
 }));
