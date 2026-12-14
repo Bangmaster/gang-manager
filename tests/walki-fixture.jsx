@@ -187,7 +187,9 @@ function IdentitiesDaneFixture(){
 function IdentityLabFixture(){
  const role=new URLSearchParams(window.location.search).get("role")||"admin",admin=role==="admin"||role==="zastepca";
  const [data,setData]=useState(()=>{
-  const czlonkowie=ASSET_KEYS.slice(0,3).map((assetKey,i)=>({id:820001+i,nazwa:"Testowy 0"+(i+1),[IDENTITY_FIELD]:{version:1,approved:true,memberId:String(820001+i),assetKey,restoreRevision:null}}));
+  const full=new URLSearchParams(window.location.search).has("full");
+  // 19 existing assets, 20 roster members: the last member deliberately has no asset.
+  const czlonkowie=Array.from({length:full?20:3},(_,i)=>({id:820001+i,nazwa:"Testowy "+String(i+1).padStart(2,"0")+(i===19?" BardzoDługiNickBezSpacjiDoTestuResponsywności":""),...(ASSET_KEYS[i]?{[IDENTITY_FIELD]:{version:1,approved:true,memberId:String(820001+i),assetKey:ASSET_KEYS[i],restoreRevision:null}}:{})}));
   const walki=new URLSearchParams(window.location.search).has("history")?[{id:"fixture-history",nazwa:"LAB - Walka 29",data:"2026-12-01T18:00:00Z",wygrana:true,wazna:false,gracze:czlonkowie.map((m,i)=>({nazwa:m.nazwa,nazwaOCR:m.nazwa,obrazenia:8450000-i*1000000,tarcze:i,poziom:100+i,bylNaWalce:null}))}]:[];
   return {czlonkowie,walki};
  });

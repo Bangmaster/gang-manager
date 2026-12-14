@@ -14,7 +14,8 @@ async function isolated(run){
 async function open(browser,base,width,role="admin",query=""){
  const p=await browser.newPage({viewport:{width,height:800},deviceScaleFactor:1,isMobile:true,hasTouch:true,serviceWorkers:"block"}),external=[],errors=[];
  p.on("pageerror",e=>errors.push(e.message));p.on("dialog",d=>d.accept());
- const rows=[0,1,2].map(i=>({miejsce:i+1,nazwa:"Testowy 0"+(i+1),poziom:100+i,obrazenia:8450000-i*1000000,tarcze:i}));
+ const full=new URLSearchParams(query).has("full");
+ const rows=Array.from({length:full?20:3},(_,i)=>({miejsce:i+1,nazwa:"Testowy "+String(i+1).padStart(2,"0")+(i===19?" BardzoDługiNickBezSpacjiDoTestuResponsywności":""),poziom:100+i,obrazenia:8450000-i*(full?300000:1000000),tarcze:i}));
  await p.route("**/*",route=>{const url=route.request().url();if(!url.startsWith(base+"/")){external.push(url);return route.abort();}if(url===base+"/api/gemini")return route.fulfill({json:{candidates:[{content:{parts:[{text:JSON.stringify({gracze:rows})}]}}]}});return route.continue();});
  await p.goto(base+"/?view=identity-lab&role="+role+query);return {p,external,errors};
 }
@@ -88,3 +89,60 @@ test("MVP IDENTITY LAB: historical authorization visibility and reset on readine
   assert.equal(await box(y.p).count(),0);assert.equal(await proofs(y.p),null);clean(y);
  }finally{await y.p.close();}
 }));
+
+async function checkMobileReview(p,width){
+ const geometry=await box(p).evaluate(el=>{
+  const r=el.getBoundingClientRect();
+  const labels=[...el.querySelectorAll(".war-identity-review-row")];
+  const rows=labels.map(l=>{const b=l.getBoundingClientRect(),input=l.querySelector("input").getBoundingClientRect();return {height:b.height,inside:b.left>=r.left-1&&b.right<=r.right+1&&input.left>=b.left-1&&input.right<=b.right+1,overflow:l.scrollWidth>l.clientWidth+1};});
+  return {width:innerWidth,body:document.documentElement.scrollWidth,inside:r.left>=-1&&r.right<=innerWidth+1,overflow:el.scrollWidth>el.clientWidth+1,rows};
+ });
+ assert.equal(geometry.width,width);
+ assert.ok(geometry.body<=width+1,"horizontal page overflow "+JSON.stringify(geometry));
+ assert.ok(geometry.inside&&!geometry.overflow,"fieldset overflow");
+ assert.equal(geometry.rows.length,21);
+ assert.ok(geometry.rows.every(r=>r.height>=43&&r.inside&&!r.overflow),"row touch target or overflow "+JSON.stringify(geometry.rows));
+}
+for(const [width,role] of [[320,"admin"],[360,"zastepca"],[393,"admin"],[430,"admin"]]){
+ test("LAB mobile full roster 20/20: new and historical review "+width+"px "+role,async()=>isolated(async(browser,base)=>{
+  await mkdir("test-results",{recursive:true});
+  const x=await open(browser,base,width,role,"&full=1"),p=x.p;
+  const prefix="test-results/family-identities-lab-full-"+width;
+  try{
+   await draft(p);
+   assert.match(await box(p).innerText(),/20\/20 wybrane/);
+   assert.equal(await confirm(p).isChecked(),false);
+   assert.equal(await box(p).getByRole("checkbox").count(),21);
+   await checkMobileReview(p,width);
+   await p.getByRole("checkbox",{name:"Przypisanie Testowy 19",exact:true}).uncheck();
+   await confirm(p).check();
+   assert.match(await box(p).innerText(),/19\/20 wybrane/);
+   await box(p).screenshot({path:prefix+"-new.png"});
+   await confirm(p).scrollIntoViewIfNeeded();
+   await p.screenshot({path:prefix+"-new-viewport.png"});
+   await save(p);await awaitSaved(p);
+   const before=await saved(p);
+   assert.equal(before[0].gracze.length,20);
+   assert.equal((await proofs(p)).entries[0].rows.length,19);
+   await p.getByRole("button",{name:/Historia \(1\)/}).click();
+   await p.getByRole("button",{name:"Pokaż szczegóły walki"}).click();
+   await p.locator(".war-identity-mvp").waitFor();
+   assert.equal(await p.locator(".family-battle-ranking-row .war-identity-emblem img").count(),18);
+   await p.getByRole("button",{name:"Zweryfikuj tożsamość historyczną"}).click();
+   assert.match(await box(p).innerText(),/0\/20 wybrane/);
+   assert.equal(await confirm(p).isDisabled(),true);
+   await checkMobileReview(p,width);
+   await p.getByRole("checkbox",{name:"Przypisanie Testowy 01",exact:true}).check();
+   await p.getByRole("checkbox",{name:/Przypisanie Testowy 20/}).check();
+   await confirm(p).check();
+   await p.locator(".war-identity-history").screenshot({path:prefix+"-history.png"});
+   await p.getByRole("button",{name:"Zastąp potwierdzenia",exact:true}).scrollIntoViewIfNeeded();
+   await p.screenshot({path:prefix+"-history-viewport.png"});
+   await p.getByRole("button",{name:"Zastąp potwierdzenia",exact:true}).click();
+   await p.waitForFunction(()=>JSON.parse(document.querySelector('[data-testid="lab-proofs"]').textContent).entries[0].rows.length===2);
+   await p.waitForFunction(()=>document.querySelectorAll(".family-battle-ranking-row .war-identity-emblem img").length===1);
+   assert.deepEqual(await saved(p),before);clean(x);
+   console.log("LAB_MOBILE_FULL "+JSON.stringify({width,role,players:20,newProofs:19,newEmblems:18,historyProofs:2,historyEmblems:1,touchRows:21,overflow:false}));
+  }catch(e){await p.screenshot({path:prefix+"-failure.png"}).catch(()=>{});throw e;}finally{await p.close();}
+ }));
+}
