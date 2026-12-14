@@ -1,7 +1,7 @@
 import test from "node:test";
 import assert from "node:assert/strict";
 import {labData,labBattle,approved,historicallyApproved} from "./war-identity-lab-fixture.mjs";
-import {prepareWarIdentityReview,prepareLabHistoricalReview,confirmWarIdentityReview,identityDigest,readLabIdentityVisual,planLabAppend,planLabHistoricalReview,planLabEdit,planLabAttendance,planLabRoster,planLabRestore,planLabReset,WAR_IDENTITY_FIELD,labDocumentBytes} from "../src/warIdentityLab.mjs";
+import {prepareWarIdentityReview,prepareLabHistoricalReview,confirmWarIdentityReview,identityDigest,readLabIdentityVisual,planLabAppend,planLabHistoricalReview,planLabEdit,planLabAttendance,planLabRoster,planLabRestore,planLabReset,WAR_IDENTITY_FIELD,labDocumentBytes,identityMetadataBytes,assertIdentityBudget} from "../src/warIdentityLab.mjs";
 const apply=(d,p)=>({...d,...p.fields});
 const visual=async d=>{const v=await readLabIdentityVisual(d,true,true);return v.battle(d.walki[0],d.walki);};
 const seeded=async()=>{const d=labData(),w=labBattle(d);return apply(d,await planLabAppend(d,w,{},approved(d,w)));};
@@ -13,7 +13,39 @@ test("LAB attendance and important flag preserve only prior verified proofs",asy
 test("LAB result or level edit invalidates, delete/undo cannot resurrect",async()=>{const d=await seeded(),w=d.walki[0];for(const g of [{...w.gracze[0],obrazenia:42},{...w.gracze[0],poziom:999}]){const n=apply(d,await planLabEdit(d,d.walki,[{...w,gracze:[g,...w.gracze.slice(1)]}]));assert.equal(await visual(n),null);}let n=apply(d,await planLabEdit(d,d.walki,[]));n=apply(n,await planLabEdit(n,[],[w]));assert.equal(await visual(n),null);});
 test("LAB roster edits, restore and season clear; circle edits preserve",async()=>{const d=await seeded();let n=apply(d,planLabRoster(d,d.czlonkowie.map(m=>({...m,krag:2})).reverse()));assert.ok((await visual(n)).winner);n=apply(n,planLabRoster(n,n.czlonkowie.map(m=>m.id===900001?{...m,nazwa:"New"}:m)));n=apply(n,planLabRoster(n,d.czlonkowie));assert.equal(await visual(n),null);assert.equal(await visual(planLabRestore(d,d,"fresh")),null);assert.equal(apply(d,planLabReset(d))[WAR_IDENTITY_FIELD].entries.length,0);});
 test("LAB incomplete season remains neutral and tampered digest never selects leader",async()=>{let d=await seeded();const w=labBattle(d,"fixture-2");d=apply(d,await planLabAppend(d,w));const v=await readLabIdentityVisual(d,true,true);assert.equal(v.season({nazwa:"Fixture 0",obrazeniaLacznie:2000,uczestnictwa:2},d.walki),null);const t=structuredClone(d);t[WAR_IDENTITY_FIELD].entries[0].rows[0].rowHash="0".repeat(64);assert.equal((await visual(t)).winner,null);});
-test("LAB size guard and invalid selection or alias reject opt-in",async()=>{const d=labData(),w=labBattle(d);await assert.rejects(planLabAppend(d,w,{}, {key:"bad",memberIds:["900001"]}));await assert.rejects(planLabAppend(d,w,{bad:{id:"wrong",nazwa:"Fixture 0"}},approved(d,w)));const large={...d,fixturePadding:"x".repeat(720*1024)};await assert.rejects(planLabAppend(large,w,{},approved(large,w)),/budżet/);assert.ok(labDocumentBytes(d)<10000);});
+test("LAB invalid selection or alias rejects opt-in; unrelated large document does not count toward identity budget",async()=>{
+ const d=labData(),w=labBattle(d);
+ await assert.rejects(planLabAppend(d,w,{}, {key:"bad",memberIds:["900001"]}));
+ await assert.rejects(planLabAppend(d,w,{bad:{id:"wrong",nazwa:"Fixture 0"}},approved(d,w)));
+ const large={...d,fixturePadding:"x".repeat(760*1024)};
+ assert.ok(labDocumentBytes(large)>700*1024);
+ assert.equal(identityMetadataBytes(large),identityMetadataBytes(d));
+ const next=apply(large,await planLabAppend(large,w,{},approved(large,w)));
+ assert.equal(next.fixturePadding,large.fixturePadding);
+ assert.equal(next[WAR_IDENTITY_FIELD].entries.length,1);
+ const historical={...large,walki:[w]};
+ const reviewed=apply(historical,await planLabHistoricalReview(historical,w,historicallyApproved(historical,w)));
+ assert.deepEqual(reviewed.walki,historical.walki);assert.equal(reviewed[WAR_IDENTITY_FIELD].entries.length,1);
+ assert.ok(identityMetadataBytes(reviewed)<10000);
+});
+test("IDENTITIES metadata budget rejects growth above original cap, allows reduction and ignores unrelated data",()=>{
+ const base=labData(),row=i=>({memberId:String(900001+i),rowHash:i.toString(16).padStart(64,"0")});
+ const entry=i=>({battleId:"fixture-"+i,battleHash:i.toString(16).padStart(64,"0"),rows:Array.from({length:20},(_,j)=>row(j))});
+ const make=n=>({...base,[WAR_IDENTITY_FIELD]:{version:1,restoreRevision:null,entries:Array.from({length:n},(_,i)=>entry(i))}});
+ const large=make(450),larger=make(451);
+ assert.ok(identityMetadataBytes(large)>700*1024);
+ assert.throws(()=>assertIdentityBudget(base,large),/budżet metadanych/);
+ assert.throws(()=>assertIdentityBudget(large,larger),/budżet metadanych/);
+ assert.doesNotThrow(()=>assertIdentityBudget(larger,large));
+ assert.doesNotThrow(()=>assertIdentityBudget(large,{...large,fixturePadding:"x".repeat(760*1024)}));
+});
+test("IDENTITIES metadata guard does not allow registry growth beyond 1000 entries",()=>{
+ const d=labData(),entries=Array.from({length:1001},(_,i)=>({battleId:"x"+i,battleHash:"a".repeat(64),rows:[{memberId:"900001",rowHash:"b".repeat(64)}]}));
+ const data=n=>({...d,[WAR_IDENTITY_FIELD]:{version:1,restoreRevision:null,entries:entries.slice(0,n)}});
+ assert.ok(identityMetadataBytes(data(1001))<700*1024);
+ assert.throws(()=>assertIdentityBudget(data(1000),data(1001)),/limit potwierdzonych walk/);
+ assert.doesNotThrow(()=>assertIdentityBudget(data(1001),data(1000)));
+});
 
 test("LAB historical review binds previous approvals, requires historical key, never modifies battle results",async()=>{
  const d=labData(),w=labBattle(d),legacy=apply(d,await planLabAppend(d,w));

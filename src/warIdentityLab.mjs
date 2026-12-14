@@ -1,6 +1,7 @@
 // MVP IDENTITY LAB: pure planners. No Firestore, network, authorization or production activation.
 import {warIdentityVersion,createWarIdentityVisualResolver} from "./warIdentityVisual.mjs";
 import {normNick} from "./walkiQuality.js";
+import {IDENTITY_FIELD} from "./familyIdentities.mjs";
 import {applyAttendancePatches} from "./walkiAttendance.mjs";
 export const WAR_IDENTITY_FIELD="warIdentityV1";
 const own=(o,k)=>Object.prototype.hasOwnProperty.call(o,k);
@@ -86,7 +87,19 @@ function aliasesFor(d,aliases){
  return merged;
 }
 export function labDocumentBytes(d){return new TextEncoder().encode(JSON.stringify(d)).length;}
-function budget(d){if(labDocumentBytes(d)>700*1024)throw Error("LAB: przekroczony konserwatywny budżet JSON dokumentu.");}
+// JSON is not the encoded Firestore document size. The database enforces its own
+// hard document limit atomically; the application only limits its new metadata.
+// Do not count unrelated cards, battle results, archive or membership data.
+export function identityMetadataBytes(d){
+ const bindings=(Array.isArray(d?.czlonkowie)?d.czlonkowie:[]).filter(m=>m&&own(m,IDENTITY_FIELD)).map(m=>m[IDENTITY_FIELD]);
+ return labDocumentBytes({bindings,evidence:d?.[WAR_IDENTITY_FIELD]??null});
+}
+export function assertIdentityBudget(before,next){
+ const size=identityMetadataBytes(next);
+ if(size>700*1024&&size>identityMetadataBytes(before))throw Error("Przekroczony budżet metadanych IDENTITIES.");
+ const entries=d=>Array.isArray(d?.[WAR_IDENTITY_FIELD]?.entries)?d[WAR_IDENTITY_FIELD].entries.length:0;
+ if(entries(next)>1000&&entries(next)>entries(before))throw Error("Przekroczony limit potwierdzonych walk IDENTITIES.");
+}
 function requireData(d){if(!plain(d)||!Array.isArray(d.walki)||!Array.isArray(d.czlonkowie)||epoch(d)===undefined)throw Error("Nieprawidłowy snapshot.");}
 export async function planLabAppend(d,w,aliases={},confirmation=null){
  requireData(d);
@@ -99,7 +112,7 @@ export async function planLabAppend(d,w,aliases={},confirmation=null){
  }
  const fields={walki:[...d.walki,w],walkiAliasy:aliasesFor(d,aliases)};
  const reg=registry(d);
- if(confirmation){const e=await entryFor(d,w,confirmation);fields[WAR_IDENTITY_FIELD]={...reg,entries:[...reg.entries.filter(x=>x.battleId!==w.id),e]};budget({...d,...fields});}
+ if(confirmation){const e=await entryFor(d,w,confirmation);fields[WAR_IDENTITY_FIELD]={...reg,entries:[...reg.entries.filter(x=>x.battleId!==w.id),e]};assertIdentityBudget(d,{...d,...fields});}
  else if(own(d,WAR_IDENTITY_FIELD))fields[WAR_IDENTITY_FIELD]={...reg,entries:reg.entries.filter(x=>x.battleId!==w.id)};
  return {status:"ok",fields};
 }
@@ -122,7 +135,7 @@ export async function planLabHistoricalReview(d,w,confirmation){
  if(!review||confirmation?.key!==review.key||!confirmWarIdentityReview(review,confirmation.memberIds,true))throw Error("Walka lub potwierdzenia zmieniły się. Sprawdź ponownie.");
  const e=await entryFor(d,w,{key:review.baseKey,memberIds:confirmation.memberIds}),reg=registry(d);
  const fields={[WAR_IDENTITY_FIELD]:{...reg,entries:[...reg.entries.filter(x=>x.battleId!==w.id),e]}};
- budget({...d,...fields});return {status:"ok",fields};
+ assertIdentityBudget(d,{...d,...fields});return {status:"ok",fields};
 }
 const withoutAttendance=g=>Object.fromEntries(Object.entries(g).filter(([k])=>k!=="bylNaWalce"));
 const withoutAllowed=w=>({...Object.fromEntries(Object.entries(w).filter(([k])=>k!=="wazna"&&k!=="gracze")),gracze:w.gracze.map(withoutAttendance)});

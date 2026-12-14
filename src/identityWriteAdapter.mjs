@@ -1,7 +1,7 @@
 // Shared ordinary IDENTITIES functional adapter. The injected context is a UI role,
 // NOT server authorization. Release opt-in is a feature switch, not an access boundary.
 import {planIdentityAssignment,planIdentityRestoreReview} from "./identityManagement.mjs";
-import {WAR_IDENTITY_FIELD,planLabAppend,planLabHistoricalReview,planLabEdit,planLabAttendance,labDocumentBytes} from "./warIdentityLab.mjs";
+import {WAR_IDENTITY_FIELD,planLabAppend,planLabHistoricalReview,planLabEdit,planLabAttendance,assertIdentityBudget} from "./warIdentityLab.mjs";
 // Modes are mutually exclusive. Release opt-in is separate from the local emulator.
 // A build flag never grants database permissions or substitutes for an existing denial.
 export function identityFeatureMode(emulator,release,productionBuild){
@@ -23,7 +23,7 @@ function assignmentPatch(before,p){
  const fields={czlonkowie:p.data.czlonkowie};
  if(own(p.data,WAR_IDENTITY_FIELD))fields[WAR_IDENTITY_FIELD]=p.data[WAR_IDENTITY_FIELD];
  const removeWarEvidence=own(before,WAR_IDENTITY_FIELD)&&!own(p.data,WAR_IDENTITY_FIELD);
- if(labDocumentBytes(p.data)>700*1024&&labDocumentBytes(p.data)>labDocumentBytes(before))throw Error("Przekroczony budżet danych IDENTITIES.");
+ assertIdentityBudget(before,p.data);
  return {status:p.status,fields,removeWarEvidence};
 }
 export function applyIdentityWritePatch(data,patch){

@@ -12,7 +12,7 @@ connectFirestoreEmulator(db,"127.0.0.1",8080);
 const main=doc(db,"gang","main"),read=async()=> (await getDocFromServer(main)).data();
 const members=[{id:101,nazwa:"Fixture A"},{id:102,nazwa:"Fixture B"}];
 const battle={id:"app-history",nazwa:"Fixture history",data:"2026-12-01T10:00:00Z",wygrana:true,wazna:false,gracze:[{nazwa:"Fixture A",obrazenia:100,tarcze:0,poziom:100,bylNaWalce:null},{nazwa:"Fixture B",obrazenia:10,tarcze:0,poziom:50,bylNaWalce:null}]};
-const seed={czlonkowie:members,talie:[{id:"t",numer:1,nazwa:"Test deck",karty:[{nazwa:"Card"}]}],posiadane:{},duplikaty:{},walki:[battle],eventImportRestoreRevision:"restored_fixture"};
+const seed={czlonkowie:members,talie:[{id:"t",numer:1,nazwa:"Test deck",karty:[{nazwa:"Card"}]}],posiadane:{},duplikaty:{},walki:[battle],eventImportRestoreRevision:"restored_fixture",fixturePadding:"x".repeat(760*1024)};
 const panel=p=>p.getByRole("region",{name:"FAMILY IDENTITIES — zarządzanie"});
 const tab=(p,name)=>p.getByRole("button",{name,exact:true}).first();
 async function until(fn){for(let i=0;i<80;i++){if(await fn())return;await new Promise(r=>setTimeout(r,150));}throw Error("Brak potwierdzonego odczytu po zapisie.");}
@@ -32,6 +32,7 @@ async function open(browser,base,role){
 }
 test("Real App IDENTITIES: owner writes to emulator, reload and deputy/member see existing art",async()=>{
  try{
+  assert.ok(Buffer.byteLength(JSON.stringify(seed))>700*1024);
   await setDoc(main,seed);await mkdir("test-results",{recursive:true});
   await localBrowser(async(browser,base)=>{
    const x=await open(browser,base,"admin"),p=x.page;
@@ -51,7 +52,7 @@ test("Real App IDENTITIES: owner writes to emulator, reload and deputy/member se
     await p.screenshot({path:"test-results/family-identities-app-restore.png"});
     await panel(p).getByRole("button",{name:"Potwierdź przypisania (1)",exact:true}).click();
     await until(async()=> (await read()).czlonkowie[1].familyIdentityV1?.assetKey==="bubu");
-    const n=await read();assert.equal(n.czlonkowie[1].familyIdentityV1.restoreRevision,seed.eventImportRestoreRevision);assert.deepEqual(n.walki,seed.walki);assert.equal(n.warIdentityV1,undefined);
+    const n=await read();assert.equal(n.czlonkowie[1].familyIdentityV1.restoreRevision,seed.eventImportRestoreRevision);assert.deepEqual(n.walki,seed.walki);assert.equal(n.fixturePadding,seed.fixturePadding);assert.equal(n.warIdentityV1,undefined);
     await tab(p,"🎯 Walki").click();
     await p.getByRole("button",{name:/Historia \(1\)/}).click();
     await p.getByRole("button",{name:"Pokaż szczegóły walki"}).click();
@@ -61,7 +62,7 @@ test("Real App IDENTITIES: owner writes to emulator, reload and deputy/member se
     await p.getByRole("button",{name:"Zapisz potwierdzenia",exact:true}).click();
     await until(async()=> (await read()).warIdentityV1?.entries?.length===1);
     await p.locator(".war-identity-mvp").waitFor();
-    assert.deepEqual((await read()).walki,seed.walki);
+    const saved=await read();assert.deepEqual(saved.walki,seed.walki);assert.equal(saved.fixturePadding,seed.fixturePadding);
     await p.getByRole("button",{name:"Oznacz jako ważną walkę",exact:true}).click();
     await until(async()=> (await read()).walki[0].wazna===true);
     await p.getByRole("button",{name:"Odznacz jako ważną",exact:true}).waitFor();

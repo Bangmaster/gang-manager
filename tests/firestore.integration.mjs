@@ -5,8 +5,8 @@ import {mainImportManifest} from "../src/smartImport.mjs";
 import {eventImportEpoch,eventImportManifest} from "../src/smartImportEvent.mjs";
 import {snapshotKey,signals} from "../src/v4Safety.mjs";
 import {membershipExpectation,readMembership,MEMBERSHIP_FIELD} from "../src/eventV4Membership.mjs";
-import {IDENTITY_FIELD} from "../src/familyIdentities.mjs";
-import {WAR_IDENTITY_FIELD,planLabAppend,prepareWarIdentityReview,confirmWarIdentityReview,prepareLabHistoricalReview,readLabIdentityVisual} from "../src/warIdentityLab.mjs";
+import {ASSET_KEYS,IDENTITY_FIELD} from "../src/familyIdentities.mjs";
+import {WAR_IDENTITY_FIELD,planLabAppend,prepareWarIdentityReview,confirmWarIdentityReview,prepareLabHistoricalReview,readLabIdentityVisual,labDocumentBytes,identityMetadataBytes} from "../src/warIdentityLab.mjs";
 import {prepareIdentityAssignment,prepareIdentityRestoreReview} from "../src/identityManagement.mjs";
 import {makeEventPublicationRequest} from "../src/eventV4Publication.mjs";
 import {prepareEventCollections} from "../src/eventV4LiveData.mjs";
@@ -1597,4 +1597,40 @@ test("IDENTITIES shared writer recovery uses actual restored emulator snapshot a
  await assert.rejects(writer.saveRestore(backup,req));
  await api.resetSezonAtomowo("legacy","tester");restored=await read(mainRef);
  assert.deepEqual(restored.walki,[]);assert.ok(restored.czlonkowie[0][IDENTITY_FIELD]);assert.equal(restored[WAR_IDENTITY_FIELD],undefined);
+});
+
+// Regression for production screenshot: the previous assignment guard rejected any
+// growth of a large existing JSON document, even the first small binding.
+test("IDENTITIES hotfix: 19 assignments on a large existing document, history, new battle and revoke",async()=>{
+ const members=ASSET_KEYS.map((_,i)=>({id:i+1,nazwa:i?"Fixture "+i:"Test"}));
+ const w=identityBattle("large-history"),d={...main,czlonkowie:members,walki:[w],fixturePadding:"x".repeat(760*1024)};
+ await setDoc(mainRef,d);assert.ok(labDocumentBytes(d)>700*1024);
+ const writer=identityWriter();let n=await read(mainRef);
+ for(let i=0;i<ASSET_KEYS.length;i++){
+  assert.equal(await writer.save(identityRequest(n,String(i+1),ASSET_KEYS[i])),true);
+  n=await read(mainRef);
+ }
+ assert.equal(n.czlonkowie.filter(m=>m[IDENTITY_FIELD]).length,19);
+ assert.ok(identityMetadataBytes(n)<10000);
+ assert.deepEqual(n.walki,d.walki);assert.deepEqual(n.posiadane,d.posiadane);assert.deepEqual(n.duplikaty,d.duplikaty);assert.equal(n.fixturePadding,d.fixturePadding);
+ assert.equal(await writer.reviewHistory(w,confirmWarIdentityReview(prepareLabHistoricalReview(n,w,true),["1"],true)),"ok");
+ n=await read(mainRef);assert.ok((await readLabIdentityVisual(n,true,true)).battle(w,n.walki).winner);
+ const next=identityBattle("large-new");
+ assert.equal(await writer.saveBattle(next,{},confirmWarIdentityReview(prepareWarIdentityReview(n,next,true),["1"],true)),true);
+ n=await read(mainRef);assert.equal(n[WAR_IDENTITY_FIELD].entries.length,2);
+ assert.equal(await writer.save(identityRequest(n,"1",null)),true);
+ n=await read(mainRef);assert.equal(n.czlonkowie[0][IDENTITY_FIELD],undefined);assert.equal(n[WAR_IDENTITY_FIELD],undefined);
+ assert.deepEqual(n.walki,[w,next]);assert.equal(n.fixturePadding,d.fixturePadding);
+});
+test("IDENTITIES hotfix: explicit backup graphic recovery on a large document preserves unrelated data",async()=>{
+ const d={...main,czlonkowie:[{id:1,nazwa:"Test"}],walki:[],eventImportRestoreRevision:"large-restored",fixturePadding:"x".repeat(760*1024)};
+ const backup={main:{czlonkowie:[identityMember]}};
+ await setDoc(mainRef,d);
+ const review=prepareIdentityRestoreReview(d,backup,true,"admin");
+ assert.equal(review.candidates.length,1);
+ const writer=identityWriter();
+ assert.equal(await writer.saveRestore(backup,{key:review.key,memberIds:["1"],confirmed:true}),true);
+ const n=await read(mainRef);
+ assert.equal(n.czlonkowie[0][IDENTITY_FIELD].restoreRevision,"large-restored");assert.equal(n.czlonkowie[0][IDENTITY_FIELD].assetKey,"arczi");
+ assert.deepEqual(n,{...d,czlonkowie:n.czlonkowie});
 });
