@@ -8,8 +8,8 @@ test("GUARD REPAIR standalone acceptance: both real panels, two missing gains, p
  const browser=await chromium.launch();
  try{for(const width of [320,360,393,430]){
   const page=await browser.newPage({viewport:{width,height:800},deviceScaleFactor:1,isMobile:true,hasTouch:true,serviceWorkers:"block"}),errors=[],requests=[];
-  page.on("pageerror",e=>errors.push(e.message));page.on("dialog",d=>d.accept());page.on("request",r=>{if(/^https?:/.test(r.url()))requests.push(r.url());});
-  await page.route("http**://**/*",route=>route.abort());await page.goto(file);
+  page.on("pageerror",e=>{errors.push(e.message);console.error("PAGE ERROR:",e.message)});page.on("console",m=>{if(m.type()==="error")console.error("BROWSER:",m.text())});page.on("dialog",d=>d.accept());page.on("request",r=>{if(/^https?:/.test(r.url()))requests.push(r.url());});
+  await page.route("http**://**/*",route=>route.abort());await page.goto(file);await page.getByRole("heading",{name:/SMART IMPORT/}).waitFor({timeout:10000});assert.deepEqual(errors,[]);
   const click=name=>page.getByRole("button",{name,exact:true}).click();
   const select=async(kind,mode)=>{await page.getByLabel("Kolekcja",{exact:true}).selectOption(kind);await page.getByLabel("Scenariusz",{exact:true}).selectOption(mode);await click("Resetuj scenariusz");};
   const importScan=async()=>{await click("Wczytaj fikcyjny skan");await page.getByRole("button",{name:/^(✅ )?Zapisz \d+ zmian/}).click();};

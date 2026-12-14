@@ -111,8 +111,8 @@ function Lab({kind,mode}){
 function App(){
  const [kind,setKind]=useState("event"),[mode,setMode]=useState("missing"),[epoch,setEpoch]=useState(0);
  return <main><header><small>FAMILY / LABORATORIUM AKCEPTACYJNE</small><h1>SMART IMPORT<br/>GUARD + REPAIR 1.0</h1><p className="safe">OFFLINE · TYLKO FIKCYJNE DANE · BRAK POŁĄCZENIA Z PRODUKCJĄ</p><p>Test prawdziwych paneli i logiki importu, z lokalnym symulatorem bazy. Nie zastępuje testów emulatora ani produkcji.</p></header>
- <section className="lab"><label>Kolekcja <select value={kind} onChange={e=>{setKind(e.target.value);setEpoch(x=>x+1);}}><option value="event">EVENT · 19 graczy / 1197 kart</option><option value="main">MAIN · 20 graczy / 2700 kart</option></select></label>
- <label>Scenariusz <select value={mode} onChange={e=>{setMode(e.target.value);setEpoch(x=>x+1);}}>{modes.map(([id,name])=><option key={id} value={id}>{name}</option>)}</select></label>
+ <section className="lab"><label>Kolekcja <select aria-label="Kolekcja" value={kind} onChange={e=>{setKind(e.target.value);setEpoch(x=>x+1);}}><option value="event">EVENT · 19 graczy / 1197 kart</option><option value="main">MAIN · 20 graczy / 2700 kart</option></select></label>
+ <label>Scenariusz <select aria-label="Scenariusz" value={mode} onChange={e=>{setMode(e.target.value);setEpoch(x=>x+1);}}>{modes.map(([id,name])=><option key={id} value={id}>{name}</option>)}</select></label>
  <button type="button" onClick={()=>setEpoch(x=>x+1)}>Resetuj scenariusz</button>
  <p>Zmiana scenariusza lub reset usuwa lokalny stan testu. W EVENT scenariusz dwóch kart odtwarza 97/99 oczekiwanych zmian.</p></section>
  <Lab key={kind+mode+epoch} kind={kind} mode={mode}/><footer>Źródło testowanych paneli: 71c6cbb0c919 · build {VERSION}</footer></main>;
