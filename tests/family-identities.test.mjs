@@ -1,5 +1,6 @@
 import test from "node:test";
 import assert from "node:assert/strict";
+import {prepareIdentityAssignment,planIdentityAssignment} from "../src/identityManagement.mjs";
 import {ASSET_KEYS,ASSET_ROOT,IDENTITY_FIELD,createFamilyIdentityResolver,createFamilyIdentitySnapshotResolver} from "../src/familyIdentities.mjs";
 const binding=(id,key,rev=null)=>({version:1,memberId:String(id),assetKey:key,restoreRevision:rev,approved:true});
 const person=(id,name,key,rev=null)=>({id,nazwa:name,...(key?{[IDENTITY_FIELD]:binding(id,key,rev)}:{})});
@@ -53,4 +54,50 @@ test("snapshot adapter invalidates stale and malformed restore epochs",()=>{
 test("control characters cannot appear inside otherwise valid member IDs",()=>{
  for(const c of [0,1,9,10,31,127]){const value="a"+String.fromCharCode(c)+"b";assert.equal(resolver([person(value,"Fixture","arczi")])(value),null);}
  assert.ok(resolver([person("id-A_123","Fixture","arczi")])("id-A_123"));
+});
+
+const managementData=()=>({czlonkowie:[a(),b(),person(100003,"Fixture C")],walki:[],unrelated:{keep:true}});
+const managementRequest=(d,memberId,assetKey)=>({key:prepareIdentityAssignment(d,true,"admin").key,memberId,assetKey,confirmed:true});
+const ownerContext={role:"admin",ready:true};
+test("IDENTITIES management explicit assign, replace and remove, immutable input",()=>{
+ const d=managementData(),original=structuredClone(d);
+ const assigned=planIdentityAssignment(d,managementRequest(d,"100003","joker"),ownerContext).data;
+ assert.deepEqual(d,original);assert.equal(assigned.czlonkowie[2][IDENTITY_FIELD].assetKey,"joker");
+ assert.deepEqual(assigned.unrelated,d.unrelated);assert.deepEqual(assigned.walki,d.walki);
+ const replaced=planIdentityAssignment(assigned,managementRequest(assigned,"100003","kasia"),ownerContext).data;
+ assert.equal(replaced.czlonkowie[2][IDENTITY_FIELD].assetKey,"kasia");
+ const removed=planIdentityAssignment(replaced,managementRequest(replaced,"100003",null),ownerContext).data;
+ assert.equal(removed.czlonkowie[2][IDENTITY_FIELD],undefined);assert.deepEqual(removed,d);
+});
+test("IDENTITIES management denies nonowner, unready, unconfirmed and stale requests",()=>{
+ const d=managementData(),req=managementRequest(d,"100003","joker");
+ for(const role of ["zastepca","czlonek",undefined]){assert.equal(prepareIdentityAssignment(d,true,role),null);assert.throws(()=>planIdentityAssignment(d,req,{role,ready:true}));}
+ assert.throws(()=>planIdentityAssignment(d,req,{role:"admin",ready:false}));
+ assert.throws(()=>planIdentityAssignment(d,{...req,confirmed:false},ownerContext));
+ for(const next of [{...d,czlonkowie:d.czlonkowie.map((m,i)=>i?m:{...m,nazwa:"Changed"})},{...d,eventImportRestoreRevision:"newEpoch"},{...d,eventMembershipV1:{revision:"new"}}])assert.throws(()=>planIdentityAssignment(next,req,ownerContext));
+});
+test("IDENTITIES management blocks duplicate or malformed competing claims, never maps nick",()=>{
+ const d=managementData();assert.throws(()=>planIdentityAssignment(d,managementRequest(d,"100003","arczi"),ownerContext));
+ const bad={...d,czlonkowie:[{...a(),[IDENTITY_FIELD]:{assetKey:"joker"}},b(),d.czlonkowie[2]]};
+ assert.throws(()=>planIdentityAssignment(bad,managementRequest(bad,"100003","joker"),ownerContext));
+ for(const key of ["unknown","../joker","__proto__"])assert.throws(()=>planIdentityAssignment(d,managementRequest(d,"100003",key),ownerContext));
+ const renamed={...d,czlonkowie:d.czlonkowie.map((m,i)=>i===2?{...m,nazwa:"Joker"}:m)};
+ assert.equal(prepareIdentityAssignment(renamed,true,"admin").members[2].currentKey,null);
+});
+test("IDENTITIES management rejects ambiguous roster and uses current restore epoch",()=>{
+ const d=managementData();
+ for(const members of [[a(),{...b(),id:a().id}],[a(),{...b(),nazwa:a().nazwa}],[a(),person(2,"Osoba 2")]])assert.equal(prepareIdentityAssignment({...d,czlonkowie:members},true,"admin"),null);
+ const restored={...d,eventImportRestoreRevision:"fresh",czlonkowie:[person(1,"New")]};
+ const n=planIdentityAssignment(restored,managementRequest(restored,"1","arczi"),ownerContext).data;
+ assert.equal(n.czlonkowie[0][IDENTITY_FIELD].restoreRevision,"fresh");
+ assert.ok(createFamilyIdentitySnapshotResolver(n,true)(1));
+});
+test("IDENTITIES management clears only the changed member's prior proof; reassign cannot revive it",()=>{
+ const d=managementData(),w={id:"war",gracze:[{nazwa:"Test A",obrazenia:1,tarcze:0},{nazwa:"Test B",obrazenia:2,tarcze:0}]};
+ d.walki=[w];d.warIdentityV1={version:1,restoreRevision:null,entries:[{battleId:"war",battleHash:"a".repeat(64),rows:[{memberId:"100001",rowHash:"b".repeat(64)},{memberId:"100002",rowHash:"c".repeat(64)}]}]};
+ const n=planIdentityAssignment(d,managementRequest(d,"100001","joker"),ownerContext).data;
+ assert.deepEqual(n.warIdentityV1.entries[0].rows,[d.warIdentityV1.entries[0].rows[1]]);
+ const restored=planIdentityAssignment(n,managementRequest(n,"100001","arczi"),ownerContext).data;
+ assert.deepEqual(restored.warIdentityV1,n.warIdentityV1);
+ assert.equal(planIdentityAssignment(d,managementRequest(d,"100001","arczi"),ownerContext).status,"bez_zmian");
 });

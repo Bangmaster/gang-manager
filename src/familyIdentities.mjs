@@ -15,6 +15,8 @@ const empty = () => null;
 const bundles = new Map(ASSET_KEYS.map(key => [key, Object.freeze(Object.fromEntries(
   Object.entries(kinds).map(([kind,[folder,width,height]]) => [kind,Object.freeze({src:ASSET_ROOT+"/"+folder+"/"+key+".webp",width,height})])
 ))]));
+// Explicit catalog preview, never a lookup of a member by nickname.
+export function familyIdentityAsset(assetKey){return bundles.get(assetKey)||null;}
 // ready must mean a verified, current server roster, not defaults or a cached/demo roster.
 // restoreRevision must be passed explicitly: null is only the verified pre-restore epoch.
 // No fallback lookup by name; null means use existing neutral UI, not another player's art.

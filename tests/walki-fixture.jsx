@@ -16,6 +16,7 @@ import {EdycjaTalii,EdycjaTaliiEvent,DaneView,EdycjaCzlonkow,FamilySessionAction
 import {activeCollection,activeCardWriter,checkedReplacement} from "./activeReplacement.mjs";
 import FamilyHeader from "./FamilyHeader";
 import {ASSET_KEYS,IDENTITY_FIELD,createFamilyIdentitySnapshotResolver} from "./familyIdentities.mjs";
+import {planIdentityAssignment} from "./identityManagement.mjs";
 import {createWarIdentityVisualResolver,warIdentityVersion} from "./warIdentityVisual.mjs";
 import {planLabAppend,planLabEdit,planLabHistoricalReview,planLabRoster,readLabIdentityVisual,WAR_IDENTITY_FIELD} from "./warIdentityLab.mjs";
 import {useEventSnapshot} from "./eventSync";
@@ -255,6 +256,28 @@ function IdentitiesProfileFixture(){
   {member&&<PlayerProfile key={String(member.id)+profile.event} member={member} roster={members} resolveFamilyIdentity={resolver} event={profile.event} talie={profile.event?mirrorDecks.map(t=>({...t,id:"evt-"+t.id})):mirrorDecks} posiadane={profile.event?{}:owned} duplikaty={{}} walki={warRows} historiaWymian={history} zalogowany={{rola:role,login:"Testowy 01"}} zapiszStrukture={save} onClose={()=>setProfile(null)}/>}
  </main>;
 }
+
+function IdentityManagementFixture(){
+ const [role,setRole]=useState(()=>new URLSearchParams(window.location.search).get("role")||"admin");
+ const [data,setData]=useState(()=>({czlonkowie:Array.from({length:20},(_,i)=>({id:990001+i,nazwa:"Fixture "+String(i+1).padStart(2,"0")+(i===19?" BardzoDługiNickBezSpacjiDoTestuTelefonu":""),...(i<2?{[IDENTITY_FIELD]:{version:1,approved:true,memberId:String(990001+i),assetKey:ASSET_KEYS[i],restoreRevision:null}}:{})})),walki:[]}));
+ const [ready,setReady]=useState(true),[fail,setFail]=useState(false),[writes,setWrites]=useState(0);
+ const server=useRef(data);
+ const update=d=>{server.current=d;setData(d);};
+ const save=async request=>{
+  if(fail)return false;
+  const result=planIdentityAssignment(server.current,request,{role,ready});
+  if(result.status==="ok"){update(result.data);setWrites(n=>n+1);return true;}
+  return result.status;
+ };
+ return <main style={{padding:8,boxSizing:"border-box","--accent":"#e5c27b","--text":"#ddd","--muted":"#aaa","--card-solid":"#17171e"}}>
+ <label>Rola testowa <select aria-label="Rola panelu" value={role} onChange={e=>setRole(e.target.value)}><option value="admin">Admin</option><option value="zastepca">Zastępca</option><option value="czlonek">Członek</option></select></label>
+ <button onClick={()=>setReady(v=>!v)}>Gotowość panelu</button><button onClick={()=>setFail(v=>!v)}>Awaria panelu</button>
+ <button onClick={()=>{server.current={...server.current,czlonkowie:server.current.czlonkowie.map((m,i)=>i===0?{...m,nazwa:"Zmieniony"}:m)};}}>Konflikt panelu</button>
+ <output hidden data-testid="identity-management-state">{JSON.stringify(data)}</output><output hidden data-testid="identity-management-writes">{writes}</output>
+ {role!=="czlonek"&&<EdycjaCzlonkow czlonkowie={data.czlonkowie} zapisz={members=>update({...server.current,czlonkowie:members})} identityRole={role} identityManagement={{data,ready,save}}/>}
+ </main>;
+}
+
 function MembersFixture(){const [members,setMembers]=useState([...roster,{id:99,nazwa:"BardzoDługiNickBezSpacjiDoTestuTelefonu",krag:5,kragEvent:3}]);return <main style={{padding:14,"--accent":"#ffd700","--text":"#ddd","--muted":"#aaa","--card-solid":"#17171e"}}><EdycjaCzlonkow czlonkowie={members} zapisz={setMembers}/></main>;}
 function CleanFixture(){
  const role=new URLSearchParams(window.location.search).get("role")||"admin";
@@ -482,4 +505,4 @@ function ReplacementFixture(){
  {data&&<AktywnaWymiana key={data.aktywnaWymiana.idRozpiski} aktywnaWymiana={data.aktywnaWymiana} zalogowany={{login:'admin',rola:'admin'}} czlonkowie={ctx.czlonkowie} talie={ctx.talie} posiadane={ctx.posiadane} duplikaty={ctx.duplikaty} typWymiany={ctx.kind} collectionReady={ctx.valid} isAdmin loadHistory={emptyReplacementHistory} zapiszWymianyAkt={async(rows,nick,expected,request)=>{const checked=checkedReplacement(data,event,data.aktywnaWymiana,request);setData(d=>({...d,aktywnaWymiana:{...d.aktywnaWymiana,wymiany:checked.rows,wersjaRozpiski:d.aktywnaWymiana.wersjaRozpiski+1}}));setResult('podmieniono');return true;}} zapiszPotwierdzenie={async(nick,value)=>{setData(d=>({...d,aktywnaWymiana:{...d.aktywnaWymiana,potwierdzone:{[nick]:value}}}));return true;}} zapiszKarte={activeCardWriter(ctx,async(pole,k,value)=>{setData(d=>({...d,posiadane:{...d.posiadane,[k]:value}}));setResult("ordinary:"+k);},async(pole,k,value)=>{setEvent(d=>({...d,posiadaneEvent:{...d.posiadaneEvent,[k]:value}}));setResult("event:"+k);})}/>}
  </main>;
 }
-ReactDOM.createRoot(document.getElementById("root")).render(view==="replacement"?<ReplacementFixture/>:view==="smart-event-import"?<SmartEventImportFixture/>:view==="smart-main-import"?<SmartMainImportFixture/>:view==="eventv4history"?<EventV4HistoryFixture/>:view==="eventv4e2e"?<EventV4EndToEndFixture/>:view==="eventv4memory"?<EventV4MemoryFixture/>:view==="eventv4live"?<EventV4LiveFixture/>:view==="eventv4"?<EventV4Demo/>:view==="command"?<CommandFixture/>:view==="intelligence"?<IntelligenceFixture/>:view==="profile"?<PlayerProfileDemo/>:view==="clean"?<CleanFixture/>:view==="members"?<MembersFixture/>:view==="identity-lab"?<IdentityLabFixture/>:view==="identities-war"?<IdentitiesWarFixture/>:view==="identities-profile"?<IdentitiesProfileFixture/>:view==="identities-dane"?<IdentitiesDaneFixture/>:view==="mirror"?<MirrorFixture/>:view==="gangi"?<GangiFixture/>:view==="talie"?<TalieFixture/>:view==="event"?<EventFixture/>:<Fixture/>);
+ReactDOM.createRoot(document.getElementById("root")).render(view==="replacement"?<ReplacementFixture/>:view==="smart-event-import"?<SmartEventImportFixture/>:view==="smart-main-import"?<SmartMainImportFixture/>:view==="eventv4history"?<EventV4HistoryFixture/>:view==="eventv4e2e"?<EventV4EndToEndFixture/>:view==="eventv4memory"?<EventV4MemoryFixture/>:view==="eventv4live"?<EventV4LiveFixture/>:view==="eventv4"?<EventV4Demo/>:view==="command"?<CommandFixture/>:view==="intelligence"?<IntelligenceFixture/>:view==="profile"?<PlayerProfileDemo/>:view==="clean"?<CleanFixture/>:view==="identity-management"?<IdentityManagementFixture/>:view==="members"?<MembersFixture/>:view==="identity-lab"?<IdentityLabFixture/>:view==="identities-war"?<IdentitiesWarFixture/>:view==="identities-profile"?<IdentitiesProfileFixture/>:view==="identities-dane"?<IdentitiesDaneFixture/>:view==="mirror"?<MirrorFixture/>:view==="gangi"?<GangiFixture/>:view==="talie"?<TalieFixture/>:view==="event"?<EventFixture/>:<Fixture/>);

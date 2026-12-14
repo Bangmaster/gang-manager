@@ -64,3 +64,63 @@ test("DANE IDENTITIES: broken WebP fallback holds size, switching member resets 
   await list(p).nth(1).click();await verifyImage(selected(p),ASSET_KEYS[1]);assert.equal((await selected(p).boundingBox()).width,36);await list(p).first().click();await selected(p).locator(".gm-family-mark").waitFor();assert.deepEqual(await writes(p),[]);noBackend(x);
  }finally{await p.close();}
 }));
+
+async function openManagement(browser,base,width,role="admin"){
+ const p=await browser.newPage({viewport:{width,height:800},deviceScaleFactor:1,isMobile:true,hasTouch:true,serviceWorkers:"block"}),errors=[],external=[];
+ p.on("pageerror",e=>errors.push(e.message));p.on("dialog",d=>d.accept());
+ await p.route("**/*",route=>{if(!route.request().url().startsWith(base+"/")){external.push(route.request().url());return route.abort();}return route.continue();});
+ await p.goto(base+"/?view=identity-management&role="+role);
+ await p.getByLabel("Rola panelu").waitFor();return {p,errors,external};
+}
+const managementState=async p=>JSON.parse(await p.getByTestId("identity-management-state").textContent());
+const managementWrites=async p=>Number(await p.getByTestId("identity-management-writes").textContent());
+const panel=p=>p.getByRole("region",{name:"FAMILY IDENTITIES — zarządzanie"});
+const selectMember=(p,id)=>p.getByLabel("Członek IDENTITIES").selectOption(id);
+const selectArt=(p,key)=>p.getByLabel("Grafika IDENTITIES").selectOption(key);
+async function waitManagementWrites(p,n){await p.waitForFunction(n=>Number(document.querySelector('[data-testid="identity-management-writes"]').textContent)===n,n);}
+test("IDENTITIES MANAGEMENT: admin assign, replace, revoke, occupied asset disabled, four mobile widths",async()=>isolated(async(browser,base)=>{
+ await mkdir("test-results",{recursive:true});
+ for(const width of [320,360,393,430]){
+  const x=await openManagement(browser,base,width),p=x.p;
+  try{
+   await panel(p).waitFor();await selectMember(p,"990020");
+   assert.equal(await p.getByLabel("Grafika IDENTITIES").locator('option[value="arczi"]').isDisabled(),true);
+   assert.equal(await p.getByRole("button",{name:"Zapisz grafikę"}).isDisabled(),true);
+   await selectArt(p,"joker");
+   const preview=p.getByTestId("identity-assignment-preview");
+   for(const img of await preview.locator("img").all()){await img.scrollIntoViewIfNeeded();await img.evaluate(e=>e.decode());}
+   assert.equal(await preview.locator("img").count(),2);
+   assert.ok(await p.evaluate(()=>document.documentElement.scrollWidth<=innerWidth+1));
+   assert.ok(await p.getByRole("button",{name:"Zapisz grafikę"}).evaluate(e=>e.getBoundingClientRect().height>=44));
+   await panel(p).screenshot({path:"test-results/family-identities-management-"+width+".png"});
+   await p.getByRole("button",{name:"Zapisz grafikę"}).click();await waitManagementWrites(p,1);
+   assert.equal((await managementState(p)).czlonkowie[19].familyIdentityV1.assetKey,"joker");
+   await selectMember(p,"990020");await selectArt(p,"kasia");await p.getByRole("button",{name:"Zapisz grafikę"}).click();await waitManagementWrites(p,2);
+   assert.equal((await managementState(p)).czlonkowie[19].familyIdentityV1.assetKey,"kasia");
+   await selectMember(p,"990020");await p.getByRole("button",{name:"Usuń przypisanie"}).click();await waitManagementWrites(p,3);
+   assert.equal((await managementState(p)).czlonkowie[19].familyIdentityV1,undefined);
+   assert.deepEqual(x.errors,[]);assert.deepEqual(x.external,[]);
+  }finally{await p.close();}
+ }
+}));
+test("IDENTITIES MANAGEMENT: role, readiness, failed save and stale server snapshot",async()=>isolated(async(browser,base)=>{
+ const x=await openManagement(browser,base,393),p=x.p;
+ try{
+  await selectMember(p,"990003");await selectArt(p,"joker");
+  await p.getByLabel("Rola panelu").selectOption("zastepca");assert.equal(await panel(p).count(),0);
+  assert.ok(await p.getByRole("button",{name:"Edytuj Fixture 01"}).count());
+  await p.getByLabel("Rola panelu").selectOption("czlonek");assert.equal(await panel(p).count(),0);
+  await p.getByLabel("Rola panelu").selectOption("admin");assert.equal(await p.getByLabel("Członek IDENTITIES").inputValue(),"");
+  await selectMember(p,"990003");await selectArt(p,"joker");
+  await p.getByRole("button",{name:"Gotowość panelu"}).click();assert.equal(await p.getByRole("button",{name:"Zapisz grafikę"}).count(),0);
+  await p.getByRole("button",{name:"Gotowość panelu"}).click();assert.equal(await p.getByLabel("Członek IDENTITIES").inputValue(),"");
+  await selectMember(p,"990003");await selectArt(p,"joker");
+  await p.getByRole("button",{name:"Awaria panelu"}).click();await p.getByRole("button",{name:"Zapisz grafikę"}).click();
+  await panel(p).getByRole("status").filter({hasText:"Nie zapisano"}).waitFor();assert.equal(await managementWrites(p),0);
+  assert.equal(await p.getByLabel("Grafika IDENTITIES").inputValue(),"joker");
+  await p.getByRole("button",{name:"Awaria panelu"}).click();
+  await p.getByRole("button",{name:"Konflikt panelu"}).click();await p.getByRole("button",{name:"Zapisz grafikę"}).click();
+  await panel(p).getByRole("status").filter({hasText:"skład zmienił się"}).waitFor();assert.equal(await managementWrites(p),0);
+  assert.deepEqual(x.errors,[]);assert.deepEqual(x.external,[]);
+ }finally{await p.close();}
+}));

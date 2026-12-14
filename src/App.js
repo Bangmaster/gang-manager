@@ -20,6 +20,7 @@ import "./gangStyles.css";
 import "./gameMirror.css";
 import {createFamilyIdentitySnapshotResolver} from "./familyIdentities.mjs";
 import FamilyIdentityImage from "./FamilyIdentityImage";
+import IdentityAssignmentPanel from "./IdentityAssignmentPanel";
 import { withConfirmationWrite, withProtectedOperation, measurePerformance, startProtectedBackup } from "./versionGuard";
 import {useEventSnapshot} from "./eventSync";
 import { resetEventAtomowo, epokaEventu, celTaliiSezonowej, polaNagrodTalii, zapiszTalieSezonowa, resetSezonAtomowo, subscribeSezonyGangow, zapiszCzlonkostwoEvent, zapiszRozpiskeEventV4, zmienRozpiskeEventV4, loadGangData, saveGangData, subscribeGangData, setCardField, setStructure, ustawPotwierdzenie, ustawWymianyAktywnej, zapiszRozpiske, logiRozpiski, brakujaceLogiRozpiski, dodajWalkeAtomowo, edytujWalkiAtomowo, zapiszObecnoscAtomowo, setOnline, setOffline, subscribeOnline, zapiszKalendarz, subscribeKalendarz, zapiszLog, subscribeLogi, getFingerprint, pobierzFingerprinty, zapiszFingerprint, zapiszHistorieWymian, pobierzHistorieWymian, subscribeHistoria, obliczLicznikOtrzymanych, zablokujUrządzenie, odblokujUrządzenie, pobierzZablokowane, subscribeZablokowane, zapiszArchiwumWalk, subscribeArchiwumWalk, zapiszWiadomosc, subscribeChat, pobierzPelnyBackup, przywrocPelnyBackup, zapiszAutoBackup, zapiszSmartImport, sprawdzSmartImport, naprawSmartImport, zapiszSmartImportEvent, sprawdzSmartImportEvent, pobierzListeBackupow, przywrocAutoBackup, zapiszPin, sprawdzPin, maPin, resetujPin, pobierzStatusyPinow, registerFCMToken, unregisterFCMToken, onForegroundMessage, loadEventData, setEventCardField, setEventStructure, subscribeEventData } from "./firebase"; // eslint-disable-line no-unused-vars
@@ -1266,7 +1267,7 @@ function App() {
           zapisz={(noweTalie)=>zapiszStrukturEvent("talieEvent",noweTalie)}
         />}
         {zakładka==="czlonkowie"&&isAdmin&&<EdycjaCzlonkow
-          czlonkowie={dane.czlonkowie} zapisz={(now)=>zapiszStrukture("czlonkowie",now)}
+          czlonkowie={dane.czlonkowie} zapisz={(now)=>zapiszStrukture("czlonkowie",now)} identityRole={zalogowany.rola}
         />}
         {zakładka==="testy"&&isAdmin&&<TestyView
           tryb={testMode} setTryb={setTestMode}
@@ -3365,7 +3366,7 @@ export function EdycjaTalii({talie,zapisz,talieEvent=[],eventEpoch="legacy",tylk
   );
 }
 
-export function EdycjaCzlonkow({czlonkowie,zapisz}) {
+export function EdycjaCzlonkow({czlonkowie,zapisz,identityRole,identityManagement}) {
   const zapiszKrag = (id, krag) => {if(validCircle(Number(krag)))zapisz(czlonkowie.map(c => c.id===id ? {...c, krag:Number(krag)} : c));};
   const zapiszKragEvent = (id, krag) => {if(validCircle(Number(krag)))zapisz(czlonkowie.map(c => c.id===id ? {...c, kragEvent:Number(krag)} : c));};
   const [nowyNick,setNowyNick]=useState("");
@@ -3407,6 +3408,7 @@ export function EdycjaCzlonkow({czlonkowie,zapisz}) {
   return (
     <div>
       <div style={{fontSize:14,fontWeight:"bold",color:"var(--accent)",marginBottom:4}}>👥 Członkowie ({czlonkowie.length})</div>
+      {identityRole==="admin"&&identityManagement&&<IdentityAssignmentPanel role={identityRole} data={identityManagement.data} ready={identityManagement.ready} save={identityManagement.save}/>}
       <div style={{fontSize:11,color:"var(--muted)",marginBottom:12}}>Użyj ▲▼ żeby ustawić kolejność według poziomu w grze. Kolejność wpływa na rangi.</div>
       {czlonkowie.map((c,i)=>{
         const ranga=rangaDla(i);
