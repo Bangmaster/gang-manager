@@ -34,10 +34,11 @@ export function newBattleIdentityRosterKey(data,ready){
  return roster===null?null:warIdentityVersion([roster,epoch(data)]);
 }
 function manuallyChosen(g,m){return typeof g.identityManualMemberId==="string"&&g.identityManualMemberId===id(m.id);}
+function verifiedOverlap(g,m){return typeof g.identityOverlapMemberId==="string"&&g.identityOverlapMemberId===id(m.id);}
 function reviewReason(g,m){
  if(!m)return "Nieznany członek";
- if((own(g,"memberId")&&id(g.memberId)!==id(m.id))||(own(g,"identityManualMemberId")&&!manuallyChosen(g,m)))return "Sprzeczne ID";
- if(g.konfliktOdczytu||g.sugestiaNicku||(g.duplikatOdczytu&&!manuallyChosen(g,m)))return "Niepewny odczyt";
+ if((own(g,"memberId")&&id(g.memberId)!==id(m.id))||(own(g,"identityManualMemberId")&&!manuallyChosen(g,m))||(own(g,"identityOverlapMemberId")&&!verifiedOverlap(g,m)))return "Sprzeczne ID";
+ if(g.konfliktOdczytu||g.sugestiaNicku||(g.duplikatOdczytu&&!manuallyChosen(g,m)&&!verifiedOverlap(g,m)))return "Niepewny odczyt";
  return null;
 }
 // Only exact/uniquely normalized raw OCR, an existing ID-bound alias, or an
@@ -58,6 +59,19 @@ export function newBattleIdentityRow(data,g){
  const aliases=data.walkiAliasy||{},a=own(aliases,key)?aliases[key]:null;
  if(a&&id(a.id)===id(m.id)&&a.nazwa===m.nazwa)return {memberId:id(m.id),reason:null};
  return {memberId:null,reason:"Niepewne dopasowanie nicku"};
+}
+// Compare source rows before scalGraczy drops the overlapping raw readings.
+// A duplicated result is automatic only if every source identifies the same
+// member and printed position, damage and shields agree exactly.
+export function markVerifiedIdentityOverlaps(data,source,merged){
+ if(!newBattleIdentityRosterKey(data,true)||!Array.isArray(source)||!Array.isArray(merged))return merged;
+ return merged.map(g=>{
+  if(!g.duplikatOdczytu||g.konfliktOdczytu||!Number.isInteger(g.miejsce)||g.miejsce<1||g.miejsce>20)return g;
+  const rows=source.filter(r=>r.nazwa===g.nazwa),ids=rows.map(r=>newBattleIdentityRow(data,r).memberId);
+  if(rows.length<2||!ids[0]||!ids.every(v=>v===ids[0])||!amount(g.obrazenia)||!amount(g.tarcze)||
+     !rows.every(r=>r.miejsce===g.miejsce&&r.obrazenia===g.obrazenia&&r.tarcze===g.tarcze))return g;
+  return {...g,identityOverlapMemberId:ids[0]};
+ });
 }
 export function prepareAutomaticWarIdentityReview(data,w,ready,expectedRosterKey,aliases={}){
  if(!expectedRosterKey||newBattleIdentityRosterKey(data,ready)!==expectedRosterKey)return null;

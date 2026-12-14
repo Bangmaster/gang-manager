@@ -1,7 +1,7 @@
 import test from "node:test";
 import assert from "node:assert/strict";
 import {labData,labBattle,approved,historicallyApproved} from "./war-identity-lab-fixture.mjs";
-import {prepareWarIdentityReview,prepareLabHistoricalReview,confirmWarIdentityReview,identityDigest,readLabIdentityVisual,planLabAppend,planLabHistoricalReview,planLabEdit,planLabAttendance,planLabRoster,planLabRestore,planLabReset,WAR_IDENTITY_FIELD,labDocumentBytes,identityMetadataBytes,assertIdentityBudget,newBattleIdentityRosterKey,newBattleIdentityRow,prepareAutomaticWarIdentityReview,automaticWarIdentityConfirmation} from "../src/warIdentityLab.mjs";
+import {prepareWarIdentityReview,prepareLabHistoricalReview,confirmWarIdentityReview,identityDigest,readLabIdentityVisual,planLabAppend,planLabHistoricalReview,planLabEdit,planLabAttendance,planLabRoster,planLabRestore,planLabReset,WAR_IDENTITY_FIELD,labDocumentBytes,identityMetadataBytes,assertIdentityBudget,newBattleIdentityRosterKey,newBattleIdentityRow,markVerifiedIdentityOverlaps,prepareAutomaticWarIdentityReview,automaticWarIdentityConfirmation} from "../src/warIdentityLab.mjs";
 const apply=(d,p)=>({...d,...p.fields});
 const visual=async d=>{const v=await readLabIdentityVisual(d,true,true);return v.battle(d.walki[0],d.walki);};
 const seeded=async()=>{const d=labData(),w=labBattle(d);return apply(d,await planLabAppend(d,w,{},approved(d,w)));};
@@ -132,7 +132,7 @@ test("IDENTITIES 1.0.2 explicit roster selection resolves overlap without cleari
  w.gracze[0]={...w.gracze[0],nazwaOCR:"Fixture typo",duplikatOdczytu:true,memberId:"900001",identityManualMemberId:"900001"};
  const a=automaticWarIdentityConfirmation(prepareAutomaticWarIdentityReview(d,w,true,key)),n=apply(d,await planLabAppend(d,w,{},a));
  assert.equal(a.memberIds.length,3);assert.ok((await visual(n)).winner);assert.equal(n.walki[0].gracze[0].duplikatOdczytu,true);
- assert.equal((await readLabIdentityVisual({...d,walki:[w]},true,true)).battle(w,[w]),null);
+ const unconfirmed={...d,walki:[w]};assert.equal((await readLabIdentityVisual(unconfirmed,true,true)).battle(w,unconfirmed.walki),null);
  for(const change of [{identityManualMemberId:"900002"},{memberId:"900002"},{konfliktOdczytu:true},{sugestiaNicku:"Other"}]){
   assert.equal(newBattleIdentityRow(d,{...w.gracze[0],...change}).memberId,null);
  }
@@ -151,4 +151,17 @@ test("IDENTITIES 1.0.2 saved ID-bound aliases may match; stale aliases, OCR conf
  await assert.rejects(planLabAppend(d,w,{},a));
  assert.equal((await planLabAppend(data,w,{},a)).status,"ok");
  assert.equal(newBattleIdentityRow(d,{...g,nazwaOCR:undefined,memberId:"900001"}).memberId,null);
+});
+
+test("IDENTITIES 1.0.2 exact overlapping screen rows are auto-confirmed; mismatched rank or data require manual choice",async()=>{
+ const d=labData(),w=labBattle(d),g={...w.gracze[0],miejsce:1},merged={...g,duplikatOdczytu:true};
+ const rows=markVerifiedIdentityOverlaps(d,[g,{...g,nazwaOCR:"™FAM™Fixture 0"}],[merged]);
+ assert.equal(rows[0].identityOverlapMemberId,"900001");assert.equal(rows[0].duplikatOdczytu,true);
+ assert.equal(newBattleIdentityRow(d,rows[0]).memberId,"900001");
+ for(const bad of [{miejsce:2},{miejsce:null},{obrazenia:g.obrazenia+1},{tarcze:g.tarcze+1},{nazwaOCR:"Different raw"},{poziomMetoda:"konflikt"}]){
+  const n=markVerifiedIdentityOverlaps(d,[g,{...g,...bad}],[merged]);assert.equal(n[0].identityOverlapMemberId,undefined);assert.equal(newBattleIdentityRow(d,n[0]).memberId,null);
+ }
+ w.gracze[0]=rows[0];const a=automaticWarIdentityConfirmation(prepareAutomaticWarIdentityReview(d,w,true,newBattleIdentityRosterKey(d,true)));
+ const n=apply(d,await planLabAppend(d,w,{},a));assert.ok((await visual(n)).winner);
+ assert.equal(newBattleIdentityRow(d,{...rows[0],identityOverlapMemberId:"900002"}).memberId,null);
 });

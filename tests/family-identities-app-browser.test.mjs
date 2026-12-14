@@ -14,6 +14,7 @@ const members=[{id:101,nazwa:"Fixture A"},{id:102,nazwa:"Fixture B"}];
 const battle={id:"app-history",nazwa:"Fixture history",data:"2026-12-01T10:00:00Z",wygrana:true,wazna:false,gracze:[{nazwa:"Fixture A",obrazenia:100,tarcze:0,poziom:100,bylNaWalce:null},{nazwa:"Fixture B",obrazenia:10,tarcze:0,poziom:50,bylNaWalce:null}]};
 const seed={czlonkowie:members,talie:[{id:"t",numer:1,nazwa:"Test deck",karty:[{nazwa:"Card"}]}],posiadane:{},duplikaty:{},walki:[battle],eventImportRestoreRevision:"restored_fixture",fixturePadding:"x".repeat(760*1024)};
 const panel=p=>p.getByRole("region",{name:"FAMILY IDENTITIES — zarządzanie"});
+const fixtureFile={name:"fixture.png",mimeType:"image/png",buffer:Buffer.from("iVBORw0KGgoAAAANSUhEUgAAABAAAAAQCAIAAACQkWg2AAAAGUlEQVR4nGP8//8/AymAiSTVoxpGNQwpDQBVbQMdPVIhQwAAAABJRU5ErkJggg==","base64")};
 const tab=(p,name)=>p.getByRole("button",{name,exact:true}).first();
 async function until(fn){for(let i=0;i<80;i++){if(await fn())return;await new Promise(r=>setTimeout(r,150));}throw Error("Brak potwierdzonego odczytu po zapisie.");}
 async function localBrowser(run){
@@ -68,6 +69,26 @@ test("Real App IDENTITIES: owner writes to emulator, reload and deputy/member se
     await p.getByRole("button",{name:"Odznacz jako ważną",exact:true}).waitFor();
     await p.locator(".war-identity-mvp").waitFor();
     await p.locator(".war-identity-mvp").screenshot({path:"test-results/family-identities-app-mvp.png"});
+    assert.equal(await p.locator(".family-battle-ranking-row .war-identity-emblem").count(),0);
+    // Keep the existing historical fixture and its verified proof intact for later role checks.
+    await p.reload();await tab(p,"🎯 Walki").click();
+    p.on("dialog",d=>d.accept());
+    const rows=[{miejsce:1,nazwa:"Fixture A",poziom:100,obrazenia:200,tarcze:0},{miejsce:2,nazwa:"Fixture Z",poziom:50,obrazenia:10,tarcze:0}];
+    await p.route(base+"/api/gemini",route=>route.fulfill({json:{candidates:[{content:{parts:[{text:JSON.stringify({gracze:rows})}]}}]}}));
+    await p.getByPlaceholder(/Nazwa\/data walki/).fill("Fixture auto battle");
+    await p.locator('input[type="file"]').first().setInputFiles(fixtureFile);
+    await p.getByRole("button",{name:/Analizuj screen/}).click();
+    await p.getByTestId("identity-draft-status").waitFor();
+    assert.match(await p.getByTestId("identity-draft-status").innerText(),/1\/2/);
+    const select=p.getByRole("combobox",{name:"Wybierz gracza dla Fixture Z"});
+    await select.selectOption("102");await select.waitFor({state:"detached"});
+    assert.match(await p.getByTestId("identity-draft-status").innerText(),/2\/2/);
+    await p.getByRole("button",{name:/Zapisz walkę/}).click();
+    await until(async()=> (await read()).walki.length===2);
+    const auto=await read();assert.equal(auto.warIdentityV1.entries.length,2);
+    const added=auto.walki.find(w=>w.nazwa==="Fixture auto battle");assert.equal(added.gracze[1].identityManualMemberId,"102");assert.equal(added.gracze[1].obrazenia,10);
+    assert.deepEqual(auto.walki[0],{...seed.walki[0],wazna:true});assert.equal(auto.fixturePadding,seed.fixturePadding);
+    await p.screenshot({path:"test-results/family-identities-app-auto.png"});
     assert.deepEqual(x.errors,[]);assert.ok(!x.external.some(u=>/firebase|firestore|googleapis|\/api\//i.test(u)),x.external.join("\n"));
    }finally{await p.close();}
    for(const role of ["zastepca","czlonek"]){
@@ -78,8 +99,8 @@ test("Real App IDENTITIES: owner writes to emulator, reload and deputy/member se
      await tab(p,"📋 Dane gangu").click();
      await p.locator('.gm-members img[src$="/arczi.webp"]').waitFor();await p.locator('.gm-members img[src$="/bubu.webp"]').waitFor();
      await tab(p,"🎯 Walki").click();
-     await p.getByRole("button",{name:/Historia \(1\)/}).click();
-     await p.getByRole("button",{name:"Pokaż szczegóły walki"}).click();
+     await p.getByRole("button",{name:/Historia \(2\)/}).click();
+     await p.getByRole("button",{name:"Pokaż szczegóły walki"}).first().click();
      await p.locator(".war-identity-mvp").waitFor();
      assert.equal(await p.getByRole("button",{name:"Zweryfikuj tożsamość historyczną"}).count(),0);
      assert.deepEqual(y.errors,[]);assert.ok(!y.external.some(u=>/firebase|firestore|googleapis|\/api\//i.test(u)),y.external.join("\n"));

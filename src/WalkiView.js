@@ -14,7 +14,7 @@ import { WarComparison, WarCommand, WarBadge, WarBadgeGallery } from "./WarRoomP
 import { WAR_ROOM_STYLES } from "./walkiSeasonStyles";
 import {WarIdentityEmblem,WarMvpCard,WAR_IDENTITY_STYLES} from "./WarIdentityVisual";
 import {WAR_IDENTITY_REVIEW_STYLES,HistoricalIdentityReview} from "./WarIdentityReview";
-import {newBattleIdentityRosterKey,newBattleIdentityRow,prepareAutomaticWarIdentityReview,automaticWarIdentityConfirmation,prepareLabHistoricalReview} from "./warIdentityLab.mjs";
+import {newBattleIdentityRosterKey,newBattleIdentityRow,markVerifiedIdentityOverlaps,prepareAutomaticWarIdentityReview,automaticWarIdentityConfirmation,prepareLabHistoricalReview} from "./warIdentityLab.mjs";
 
 // Decorative art must never obscure or replace actual battle information.
 function BattleArtwork({ file, fallback, kind = "crest" }) {
@@ -285,7 +285,8 @@ export default function WalkiView({ czlonkowie, walki, zapiszWalki, isAdmin, arc
     setAnalizujac(true);setWyniki(null);setAktDolaczona(false);setEdytowanyGracz(null);
     try{
       const {rows,errors}=await odczytajWalki(pliki,czlonkowie||[],wszyscyAliasy,false,setProgressMsg);
-      const gracze=scalGraczy(rows).sort((a,b)=>(b.obrazenia??-1)-(a.obrazenia??-1));
+      const merged=scalGraczy(rows);
+      const gracze=(identityRosterKey?markVerifiedIdentityOverlaps({...identityLab.data,walkiAliasy:wszyscyAliasy},rows,merged):merged).sort((a,b)=>(b.obrazenia??-1)-(a.obrazenia??-1));
       setWyniki({gracze,bledy:errors,dataAnalizy:new Date().toISOString(),id:crypto.randomUUID(),identityRosterKey});
     }finally{setAnalizujac(false);setProgressMsg("");}
   });
@@ -345,7 +346,7 @@ export default function WalkiView({ czlonkowie, walki, zapiszWalki, isAdmin, arc
     blokadaZapisu.current=true;setZapisWalki(true);
     try{
       const walka={id:wyniki.id,nazwa:nazwaWalki.trim(),data:wyniki.dataAnalizy,gracze:wyniki.gracze.map(g=>przygotujGraczaDoZapisu(g,aktDolaczona)),wygrana:wynikWalki,wazna:waznaWalka,wersjaAktywnosci:2,opoznienieAktywnosci:aktDolaczona?liczbaNieujemna(opoznienie):null};
-      const identityConfirmation=automaticWarIdentityConfirmation(identityReview);
+      const identityConfirmation=wyniki.identitySkip?null:automaticWarIdentityConfirmation(identityReview);
       const ok=await measurePerformance("walki.zapis",()=>identityLab?identityLab.save(walka,noweAliasy,identityConfirmation):dodajWalke(walka,noweAliasy),result=>result===true||result==="bez_zmian");
       if(ok!==true&&ok!=="bez_zmian"){alert("Nie zapisano walki. Dane pozostają w formularzu.");return;}
       void startProtectedBackup("walki.backup",()=>backupWalki("zapis_walki"),()=>alert("⚠️ Walka została zapisana, ale nie udało się wykonać kopii zapasowej. Nie dodawaj walki ponownie. Wykonaj kopię w panelu administracyjnym."));
@@ -588,7 +589,7 @@ export default function WalkiView({ czlonkowie, walki, zapiszWalki, isAdmin, arc
                 }}>{zapisWalki?"Zapisywanie…":"✓ Zapisz walkę"}</button>
               </div>
 
-              {identityLab&&<div data-testid="identity-draft-status" role="status" style={{padding:8,border:"1px solid #725c37",borderRadius:6,marginBottom:8,color:"#e5c27b",fontSize:12}}>{identityReview?<>Automatyczne dopasowanie: {identityReview.rows.filter(r=>r.memberId!==null).length}/{identityReview.rows.length}. {identityReview.rows.some(r=>r.memberId===null)?"Przy niepewnym wierszu wybierz gracza. Bez korekty pozostanie bez personalizacji.":"Zapis walki utrwali dopasowania bez dodatkowego potwierdzenia."}</>:identityDraftCurrent?"Dokończ korektę rankingu, aby zweryfikować dopasowania.":"Brak aktualnego składu do personalizacji. Ponów odczyt po ustabilizowaniu danych lub zapisz zwykłą walkę."}</div>}
+              {identityLab&&<div data-testid="identity-draft-status" role="status" style={{padding:8,border:"1px solid #725c37",borderRadius:6,marginBottom:8,color:"#e5c27b",fontSize:12}}>{identityReview? <>{wyniki.identitySkip?"Ta walka zostanie zapisana bez personalizacji.":<>Automatyczne dopasowanie: {identityReview.rows.filter(r=>r.memberId!==null).length}/{identityReview.rows.length}. {identityReview.rows.some(r=>r.memberId===null)?"Przy niepewnym wierszu wybierz gracza. Bez korekty pozostanie bez personalizacji.":"Zapis walki utrwali dopasowania bez dodatkowego potwierdzenia."}</>}<button type="button" disabled={zapisWalki} onClick={()=>setWyniki(old=>({...old,identitySkip:!old.identitySkip}))} style={{display:"block",marginTop:6,minHeight:44,maxWidth:"100%",whiteSpace:"normal",color:"#e5c27b",background:"#302719",border:"1px solid #725c37",borderRadius:6,padding:6}}>{wyniki.identitySkip?"Włącz personalizację":"Wyłącz personalizację tej walki (np. stary screen)"}</button></>:identityDraftCurrent?"Dokończ korektę rankingu, aby zweryfikować dopasowania.":"Brak aktualnego składu do personalizacji. Ponów odczyt po ustabilizowaniu danych lub zapisz zwykłą walkę."}</div>}
               {aktDolaczona&&<div role="status" data-testid="draft-attendance" style={{padding:8,border:"1px solid #395c48",borderRadius:6,fontSize:12,marginBottom:8}}>Obecność do zapisu: 🟢 {wyniki.gracze.filter(g=>g.bylNaWalce===true).length} obecnych · 🔴 {wyniki.gracze.filter(g=>g.bylNaWalce===false).length} nieobecnych · ⚪ {wyniki.gracze.filter(g=>g.bylNaWalce==null).length} nieustalonych. Zapisz walkę, aby utrwalić te statusy.</div>}
               <div style={{padding:8,border:"1px solid #444",borderRadius:6,fontSize:12,marginBottom:8}}>
                 Rozpoznano {kontrola.rozpoznano}/{(czlonkowie||[]).length} członków.
@@ -696,9 +697,10 @@ function RankingTabelaEdycja({ gracze, edytowanyGracz, setEdytowanyGracz, onChan
     if(identityCorrection){
       const chosen=czlonkowie.filter(c=>c.nazwa===nazwa);
       if(chosen.length===1&&tempVal.nazwaWybrana&&tempVal.nazwa===nazwa){
-        now[i]={...now[i],memberId:String(chosen[0].id),identityManualMemberId:String(chosen[0].id)};
+        zapamietajAlias?.(g.nazwaOCR||g.nazwa,nazwa);
+        now[i]={...now[i],memberId:String(chosen[0].id),identityManualMemberId:String(chosen[0].id)};delete now[i].identityOverlapMemberId;
       }else if(nazwa!==g.nazwa){
-        delete now[i].identityManualMemberId;delete now[i].memberId;
+        delete now[i].identityManualMemberId;delete now[i].identityOverlapMemberId;delete now[i].memberId;
       }
     }
     now.sort((a, b) => b.obrazenia - a.obrazenia);
@@ -714,8 +716,8 @@ function RankingTabelaEdycja({ gracze, edytowanyGracz, setEdytowanyGracz, onChan
     const m=matches[0];
     if(aktywnoscDolaczona&&m.nazwa!==g.nazwa){alert("Najpierw odłącz screeny aktywności, aby zmienić nick.");return;}
     if(gracze.some((v,j)=>j!==i&&normNick(v.nazwa)===normNick(m.nazwa))){alert("Ten członek jest już w rankingu. Porównaj wpisy ze screenem.");return;}
-    if(m.nazwa!==g.nazwa)zapamietajAlias?.(g.nazwaOCR||g.nazwa,m.nazwa);
-    onChange(gracze.map((row,j)=>j===i?{...row,nazwa:m.nazwa,sugestiaNicku:null,memberId:value,identityManualMemberId:value}:row));
+    zapamietajAlias?.(g.nazwaOCR||g.nazwa,m.nazwa);
+    onChange(gracze.map((row,j)=>{if(j!==i)return row;const corrected={...row,nazwa:m.nazwa,sugestiaNicku:null,memberId:value,identityManualMemberId:value};delete corrected.identityOverlapMemberId;return corrected;}));
   };
   const usun = (i) => {if(aktywnoscDolaczona){alert("Przed usunięciem wiersza usuń lub ponownie wybierz screeny aktywności.");return;}onChange(gracze.filter((_, idx) => idx !== i));};
   const polacz=(i,target)=>{
@@ -724,7 +726,7 @@ function RankingTabelaEdycja({ gracze, edytowanyGracz, setEdytowanyGracz, onChan
     if(!window.confirm("Połączyć "+gracze[i].nazwa+" z "+target+"? Obrażenia nie zostaną zsumowane."))return;
     zapamietajAlias?.(gracze[i].nazwaOCR||gracze[i].nazwa,target);
     const chosen=czlonkowie.filter(c=>c.nazwa===target);
-    onChange(identityCorrection&&chosen.length===1?next.map(g=>g.nazwa===target?{...g,memberId:String(chosen[0].id),identityManualMemberId:String(chosen[0].id)}:g):next);setEdytowanyGracz(null);
+    onChange(identityCorrection&&chosen.length===1?next.map(g=>{if(g.nazwa!==target)return g;const corrected={...g,memberId:String(chosen[0].id),identityManualMemberId:String(chosen[0].id)};delete corrected.identityOverlapMemberId;return corrected;}):next);setEdytowanyGracz(null);
   };
 
   const dodajGracza = () => {

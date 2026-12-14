@@ -182,3 +182,23 @@ test("ADMIN ONLY: confirmed visuals stay visible for deputy and member without m
   clean(x);
  }finally{await p.close();}
 }));
+
+test("IDENTITIES 1.0.2: identical screen overlap needs no manual correction; old screen opt-out keeps ordinary save",async()=>isolated(async(browser,base)=>{
+ const x=await open(browser,base,393),p=x.p;
+ try{
+  await p.getByPlaceholder(/Nazwa\/data walki/).fill("LAB overlap");
+  await p.getByRole("button",{name:/Wygrana/}).click();
+  await p.locator('input[type="file"]').first().setInputFiles([file,{...file,name:"overlap.png"}]);
+  await p.getByRole("button",{name:/Analizuj 2 screeny/}).click();
+  await p.getByTestId("identity-draft-status").waitFor();
+  assert.match(await p.getByTestId("identity-draft-status").innerText(),/3\/3/);
+  assert.equal(await p.getByRole("combobox",{name:/Wybierz gracza dla/}).count(),0);
+  await p.getByRole("button",{name:/Wyłącz personalizację tej walki/}).click();
+  assert.match(await p.getByTestId("identity-draft-status").innerText(),/bez personalizacji/);
+  await p.getByRole("button",{name:"Włącz personalizację",exact:true}).click();
+  assert.match(await p.getByTestId("identity-draft-status").innerText(),/3\/3/);
+  await p.getByRole("button",{name:/Wyłącz personalizację tej walki/}).click();
+  await save(p);await awaitSaved(p);assert.equal(await proofs(p),null);
+  const w=(await saved(p))[0];assert.equal(w.gracze.length,3);assert.ok(w.gracze.every(g=>g.duplikatOdczytu&&g.identityOverlapMemberId));clean(x);
+ }finally{await p.close();}
+}));

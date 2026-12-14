@@ -46,13 +46,13 @@ export function createWarIdentityVisualResolver({data,ready,proofs}={}){
   const claims=byBattle.get(k)||[],bound=new Map();
   for(const g of rows){
    const rowVersion=warIdentityVersion(g);
-   if(rowVersion===null||g.konfliktOdczytu||g.sugestiaNicku||(g.duplikatOdczytu&&!own(g,"identityManualMemberId")))continue;
+   if(rowVersion===null||g.konfliktOdczytu||g.sugestiaNicku||(g.duplikatOdczytu&&!own(g,"identityManualMemberId")&&!own(g,"identityOverlapMemberId")))continue;
    const matching=claims.filter(p=>p.rowVersion===rowVersion);
    if(matching.length!==1)continue;
    const p=matching[0],member=byId.get(id(p.memberId));
    if(Object.keys(p).length!==7||!["version","approved","battleId","memberId","restoreRevision","battleVersion","rowVersion"].every(k=>own(p,k))||
       p.version!==1||p.approved!==true||typeof p.memberId!=="string"||p.battleId!==k||p.restoreRevision!==revision||p.battleVersion!==version||
-      !member||member.nazwa!==g.nazwa||(own(g,"memberId")&&id(g.memberId)!==p.memberId)||(own(g,"identityManualMemberId")&&g.identityManualMemberId!==p.memberId)||
+      !member||member.nazwa!==g.nazwa||(own(g,"memberId")&&id(g.memberId)!==p.memberId)||(own(g,"identityManualMemberId")&&g.identityManualMemberId!==p.memberId)||(own(g,"identityOverlapMemberId")&&g.identityOverlapMemberId!==p.memberId)||
       claims.filter(x=>id(x.memberId)===p.memberId).length!==1)continue;
    const bundle=resolve(p.memberId);if(bundle)bound.set(rowVersion,{memberId:p.memberId,bundle});
   }
