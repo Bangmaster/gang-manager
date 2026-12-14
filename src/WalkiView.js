@@ -2128,7 +2128,11 @@ function PodsumowanieSezonu({ podsumowanie, zapiszWalki, walki, readonly=false, 
   const [analizaLadowanie, setAnalizaLadowanie] = useState(false);
 
   const { wszyscy, ciekawostki, lacznaWalka } = podsumowanie || {wszyscy:[],ciekawostki:[],lacznaWalka:0};
-  const seasonArt=useMemo(()=>new Map(!readonly&&identityVisual?wszyscy.map(g=>[g.nazwa,identityVisual.season(g,walki)]):[]),[readonly,identityVisual,wszyscy,walki]);
+  const seasonArt=useMemo(()=>{
+    if(readonly||!identityVisual)return new Map();
+    const art=identityVisual.seasonMany(wszyscy,walki);
+    return new Map(wszyscy.map((g,i)=>[g.nazwa,art[i]]));
+  },[readonly,identityVisual,wszyscy,walki]);
   const odznakiSezonu = Object.assign(Object.create(null),obliczOdznaki(wszyscy, walki, lacznaWalka));
   const mozeEdytowac = isAdmin && !readonly && typeof zapiszWalki === "function";
   const war = statystykiWarRoom(walki, wszyscy);

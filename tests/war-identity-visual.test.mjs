@@ -1,4 +1,5 @@
 import test from "node:test";
+import {createWarIdentityVisualResolver as baselineResolver} from "./war-identity-visual-baseline.mjs";
 import assert from "node:assert/strict";
 import {createWarIdentityVisualResolver,warIdentityVersion} from "../src/warIdentityVisual.mjs";
 import {ASSET_KEYS,IDENTITY_FIELD} from "../src/familyIdentities.mjs";
@@ -19,3 +20,30 @@ test("conflicting OCR/alias or mismatched row memberId cannot be approved implic
 test("ties, zero damage and unverified leader do not choose a different MVP",()=>{for(const [a,b] of [[100,100],[0,0],[100,200]]){const s=setup();s.a.obrazenia=a;s.b.obrazenia=b;s.proofs=[proof(s.w,s.a,9001)];assert.equal(make(s).battle(s.w,s.data.walki).winner,null);}});
 test("partial season, incorrect totals/count or alias variant stay neutral",()=>{const s=setup();assert.equal(season(s,{nazwa:"Fixture A",obrazeniaLacznie:501,uczestnictwa:2}),null);assert.equal(season(s,{nazwa:"Fixture A",obrazeniaLacznie:500,uczestnictwa:1}),null);s.proofs.pop();assert.ok(season(s));s.proofs.pop();assert.equal(season(s),null);});
 test("version token stable across object ordering, rejects malformed or cyclic values",()=>{assert.equal(warIdentityVersion({b:1,a:[2]}),warIdentityVersion({a:[2],b:1}));assert.notEqual(warIdentityVersion({a:[2,1]}),warIdentityVersion({a:[1,2]}));assert.equal(warIdentityVersion({a:undefined}),null);const c={};c.c=c;assert.equal(warIdentityVersion(c),null);});
+
+test("batch: exact equivalence with pinned old adapter, including invalid data and post-creation mutations",()=>{
+ const groups=[{nazwa:"Fixture A",obrazeniaLacznie:500,uczestnictwa:2},{nazwa:"Fixture B",obrazeniaLacznie:250,uczestnictwa:2},{nazwa:"fixture a",obrazeniaLacznie:500,uczestnictwa:2},{nazwa:"Fixture A",obrazeniaLacznie:501,uczestnictwa:2},{nazwa:"Fixture A",obrazeniaLacznie:500,uczestnictwa:1},null];
+ const changes=[()=>{},s=>s.proofs.pop(),s=>s.proofs.push({...s.proofs[0]}),s=>s.w.gracze[0].nazwa="fixture a",s=>s.w.gracze[0].obrazenia++,s=>s.w.gracze[0].bylNaWalce=false,s=>s.w.gracze.push(row("fixture a")),s=>s.w.gracze.push(row("Unrelated",-1)),s=>s.w.nazwa="changed",s=>s.data.czlonkowie[0]=member(2,"Fixture A"),s=>s.data.eventImportRestoreRevision="fresh",s=>s.data.walki.push({...s.w}),s=>s.proofs[0].memberId="9002",s=>s.proofs[0].approved=false,s=>s.w.gracze[0].sugestiaNicku="Other"];
+ for(const change of changes){
+  const s=setup();change(s);
+  for(const ready of [true,false]){
+   const args={data:s.data,proofs:s.proofs,ready},a=createWarIdentityVisualResolver(args),b=baselineResolver(args),before=JSON.stringify(s);
+   assert.deepEqual(a.seasonMany(groups,s.data.walki),groups.map(g=>b.season(g,s.data.walki)));
+   assert.deepEqual(a.seasonMany(groups,[...s.data.walki]),groups.map(()=>null));
+   assert.equal(JSON.stringify(s),before);
+  }
+ }
+ for(const change of changes.slice(3,9)){
+  const s=setup(),args={data:s.data,proofs:s.proofs,ready:true},a=createWarIdentityVisualResolver(args),b=baselineResolver(args);
+  assert.deepEqual(a.seasonMany(groups,s.data.walki),groups.map(g=>b.season(g,s.data.walki)));
+  change(s);
+  assert.deepEqual(a.seasonMany(groups,s.data.walki),groups.map(g=>b.season(g,s.data.walki)));
+ }
+});
+test("batch: no persistent positive cache, malformed unrelated row blocks everyone",()=>{
+ const s=setup(),r=make(s),groups=[{nazwa:"Fixture A",obrazeniaLacznie:500,uczestnictwa:2},{nazwa:"Fixture B",obrazeniaLacznie:250,uczestnictwa:2}];
+ assert.ok(r.seasonMany(groups,s.data.walki).every(Boolean));
+ s.w.gracze.push(row("Unrelated",-1));
+ assert.deepEqual(r.seasonMany(groups,s.data.walki),[null,null]);
+ assert.deepEqual(r.seasonMany(groups,[...s.data.walki]),[null,null]);
+});

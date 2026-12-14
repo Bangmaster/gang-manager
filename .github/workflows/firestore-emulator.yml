@@ -38,6 +38,9 @@ jobs:
       - run: npm install --no-save --package-lock=false --ignore-scripts playwright@1.56.1
       - run: npx playwright install --with-deps chromium
       - run: node --test tests/version-browser.test.mjs
+      - name: Benchmark identity LAB with full SHA-256 and throttled Chromium
+        if: github.ref_name == 'feature/family-identities-1-0'
+        run: node --test tests/war-identity-performance-browser.test.mjs
       - name: Compile isolated WALKI view fixture
         run: node tests/build-walki-fixture.cjs
         env:

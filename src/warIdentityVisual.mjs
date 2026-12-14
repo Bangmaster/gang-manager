@@ -10,7 +10,7 @@ const id=v=>Number.isSafeInteger(v)&&v>0?String(v):typeof v==="string"&&v.length
 const amount=v=>Number.isSafeInteger(v)&&v>=0;
 const name=v=>typeof v==="string"&&v.trim()===v&&v.length>0&&v.length<=200&&normNick(v);
 const none=()=>null;
-const EMPTY=Object.freeze({battle:none,season:none});
+const EMPTY=Object.freeze({battle:none,season:none,seasonMany:groups=>Array.isArray(groups)?groups.map(none):[]});
 export function warIdentityVersion(value){
  let nodes=0;
  function canonical(v,depth){
@@ -69,21 +69,37 @@ export function createWarIdentityVisualResolver({data,ready,proofs}={}){
   const winner=leaders.length===1&&row(leaders[0])?{row:leaders[0],asset:row(leaders[0]).mvp}:null;
   return {row,winner};
  }
- function season(g,source){
-  if(source!==walki||!g||!name(g.nazwa)||!amount(g.obrazeniaLacznie)||!Number.isSafeInteger(g.uczestnictwa)||g.uczestnictwa<1)return null;
-  let memberId=null,bundle=null,total=0,count=0;
+ // A batch is scoped to one current source read. Never persist a season cache:
+ // re-check exact raw battle versions, even if the array reference has not changed.
+ function seasonMany(groups,source){
+  if(!Array.isArray(groups))return [];
+  const empty=()=>groups.map(none);
+  if(source!==walki)return empty();
+  const validGroup=g=>g&&name(g.nazwa)&&amount(g.obrazeniaLacznie)&&Number.isSafeInteger(g.uczestnictwa)&&g.uczestnictwa>=1;
+  const keys=groups.map(g=>validGroup(g)?normNick(g.nazwa):null);
+  const totals=new Map(keys.filter(k=>k!==null).map(k=>[k,{nickname:null,memberId:null,bundle:null,total:0,count:0,invalid:false}]));
+  if(!totals.size)return empty();
   for(const w of walki){
-   // A malformed or ambiguous raw row cannot silently disappear from the proof set.
-   if(!w.gracze.every(validRow)||!unique(w.gracze,r=>normNick(r.nazwa)))return null;
-   const matching=w.gracze.filter(r=>normNick(r.nazwa)===normNick(g.nazwa));
-   for(const r of matching){
-    if(r.nazwa!==g.nazwa)return null;
-    const entry=entries.get(id(w.id)),binding=entry?.bound.get(warIdentityVersion(r));
-    if(!binding||warIdentityVersion(w)!==entry.version||(memberId!==null&&memberId!==binding.memberId))return null;
-    memberId=binding.memberId;bundle=binding.bundle;total+=r.obrazenia;count++;
+   // A malformed or ambiguous raw row invalidates every season identity, not just its player.
+   if(!plain(w)||!Array.isArray(w.gracze)||!w.gracze.every(validRow)||!unique(w.gracze,r=>normNick(r.nazwa)))return empty();
+   const entry=entries.get(id(w.id));
+   let versionChecked=false,versionMatches=false;
+   for(const r of w.gracze){
+    if(!validRow(r))return empty();
+    const t=totals.get(normNick(r.nazwa));
+    if(!t||t.invalid)continue;
+    if(!entry){t.invalid=true;continue;}
+    if(!versionChecked){versionMatches=warIdentityVersion(w)===entry.version;versionChecked=true;}
+    const binding=versionMatches?entry.bound.get(warIdentityVersion(r)):null;
+    if(!binding||(t.nickname!==null&&t.nickname!==r.nazwa)||(t.memberId!==null&&t.memberId!==binding.memberId)){t.invalid=true;continue;}
+    t.nickname=r.nazwa;t.memberId=binding.memberId;t.bundle=binding.bundle;t.total+=r.obrazenia;t.count++;
    }
   }
-  return count===g.uczestnictwa&&total===g.obrazeniaLacznie?bundle:null;
+  return groups.map((g,i)=>{
+   const t=totals.get(keys[i]);
+   return t&&!t.invalid&&t.nickname===g.nazwa&&t.count===g.uczestnictwa&&t.total===g.obrazeniaLacznie?t.bundle:null;
+  });
  }
- return Object.freeze({battle,season});
+ function season(g,source){return seasonMany([g],source)[0];}
+ return Object.freeze({battle,season,seasonMany});
 }
