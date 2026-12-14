@@ -1,0 +1,582 @@
+import assert from "node:assert/strict";
+import {snapshotKey,signals} from "../src/v4Safety.mjs";
+import { test, after, beforeEach } from "node:test";
+import { readFile, writeFile, unlink } from "node:fs/promises";
+import { setDoc, getDocFromServer, doc, getDocs, collection, terminate } from "firebase/firestore";
+
+const project = "demo-family-scanner";
+if (process.env.FIRESTORE_EMULATOR_HOST !== "127.0.0.1:8080") throw new Error("Local Firestore emulator required.");
+const src = await readFile(new URL("../src/firebase.js", import.meta.url), "utf8");
+const configPattern = /const firebaseConfig = \{[\s\S]*?\};/g;
+if ([...src.matchAll(configPattern)].length !== 1 || src.split("export const db = getFirestore(app);").length !== 2) throw new Error("Firebase initialization changed; refusing to run.");
+const logicSrc=await readFile(new URL("../src/gangiLogika.js",import.meta.url),"utf8");
+const logicUrl="data:text/javascript;base64,"+Buffer.from(logicSrc).toString("base64");
+const isolated = src.replace('"./gangiLogika.js"',JSON.stringify(logicUrl)).replace('"./v4Safety.mjs"','"../src/v4Safety.mjs"').replace('"./smartImport.mjs"','"../src/smartImport.mjs"').replace('"./circleRewards.mjs"','"../src/circleRewards.mjs"').replace(configPattern, 'const firebaseConfig = {projectId:"demo-family-scanner",apiKey:"fake-key",appId:"1:123:web:test"};')
+  .replace("export const db = getFirestore(app);", 'export const db = getFirestore(app);\nconnectFirestoreEmulator(db, "127.0.0.1", 8080);');
+if (isolated.includes("gang-wymiana")) throw new Error("Production configuration remains in test module.");
+const temp = new URL("./firebase-isolated.generated.mjs", import.meta.url);
+await writeFile(temp, 'import { connectFirestoreEmulator } from "firebase/firestore";\n'+isolated);
+let api;
+try { api = await import(temp.href); } finally { await unlink(temp); }
+const db = api.db;
+const mainRef = doc(db,"gang","main"), eventRef = doc(db,"gang","event");
+const key="1_t_Card", ek="1_e_Event";
+const main = {czlonkowie:[{id:1,nazwa:"Test"}],talie:[{id:"t",karty:[{nazwa:"Card"}]}],posiadane:{[key]:true,other:true},duplikaty:{[key]:true},walki:[1]};
+const event = {talieEvent:[{id:"e",karty:[{nazwa:"Event"}]}],posiadaneEvent:{},duplikatyEvent:{}};
+const z={doc:"zwykla",pole:"duplikaty",klucz:key,wart:null,przed:true,kontrola:{osobaId:1,osoba:"Test",taliaId:"t",karta:"Card",mam:true,dup:true}};
+const ev={doc:"event",pole:"posiadaneEvent",klucz:ek,wart:true,przed:false,kontrola:{osobaId:1,osoba:"Test",taliaId:"e",karta:"Event",mam:false,dup:false}};
+const read=async r=>(await getDocFromServer(r)).data();
+const backups=async()=> (await getDocs(collection(db,"gang_backupy"))).docs.filter(d=>d.data().kind!=="event");
+beforeEach(async()=>{
+  const response=await fetch("http://127.0.0.1:8080/emulator/v1/projects/"+project+"/databases/(default)/documents",{method:"DELETE"});
+  assert.ok(response.ok);
+  await setDoc(mainRef, main);
+  await setDoc(eventRef, event);
+});
+after(async()=>terminate(db));
+
+test("Import main and event atomically; restore paired backup",async()=>{
+  assert.equal(await api.zapiszKartyHurtem([z,ev]),true);
+  assert.deepEqual((await read(mainRef)).posiadane,main.posiadane);
+  assert.deepEqual((await read(mainRef)).duplikaty,{});
+  assert.equal((await read(eventRef)).posiadaneEvent[ek],true);
+  const copies=await backups(); assert.equal(copies.length,1);
+  assert.deepEqual(copies[0].data().main,main);
+  await api.przywrocAutoBackup(copies[0].id);
+  assert.deepEqual(await read(mainRef),main);
+  assert.deepEqual(await read(eventRef),event);
+});
+
+test("Stale paired flag rejects all changes",async()=>{
+  const changed={...main,posiadane:{other:true}};
+  await setDoc(mainRef,changed);
+  await assert.rejects(api.zapiszKartyHurtem([z,ev]));
+  assert.deepEqual(await read(mainRef),changed);
+  assert.deepEqual(await read(eventRef),event);
+  assert.equal((await backups()).length,0);
+});
+
+test("Emulator rules deny backup: no card writes committed",async()=>{
+  const blocked={...main,testBlockBackup:true};
+  await setDoc(mainRef,blocked);
+  await assert.rejects(api.zapiszKartyHurtem([z,ev]));
+  assert.deepEqual(await read(mainRef),blocked);
+  assert.deepEqual(await read(eventRef),event);
+  assert.equal((await backups()).length,0);
+});
+
+test("Full restore blocked when safety copy is denied",async()=>{
+  const blocked={...main,testBlockBackup:true};
+  await setDoc(mainRef,blocked);
+  await assert.rejects(api.przywrocPelnyBackup({main:{...main,posiadane:{},duplikaty:{}}}));
+  assert.deepEqual(await read(mainRef),blocked);
+});
+
+test("Full export and restore preserves omitted sections and replaces maps",async()=>{
+  await setDoc(doc(db,"gang","historia"),{historia:"[]"});
+  await setDoc(doc(db,"gang","kalendarz"),{eventy:"[]"});
+  await setDoc(doc(db,"gang_data","taktyka"),{notatki:"x"});
+  await setDoc(doc(db,"gang_data","chat"),{wiadomosci:[1]});
+  const exported=await api.pobierzPelnyBackup();
+  assert.deepEqual(Object.keys(exported).sort(),["chat","event","historia","kalendarz","main","taktyka"]);
+  await api.przywrocPelnyBackup({main:{...main,posiadane:{},duplikaty:{}}});
+  assert.deepEqual((await read(mainRef)).posiadane,{});
+  assert.deepEqual(await read(eventRef),event);
+  const copies=await backups();
+  assert.equal(copies.length,1);
+  assert.ok(copies[0].data().extraBackupIds.chat);
+});
+
+test("Legacy backup replaces card maps without removing unrelated fields",async()=>{
+  await api.przywrocPelnyBackup({dane:{czlonkowie:main.czlonkowie,talie:main.talie,posiadane:{},duplikaty:{}}});
+  assert.deepEqual((await read(mainRef)).posiadane,{});
+  assert.deepEqual((await read(mainRef)).walki,[1]);
+  assert.deepEqual(await read(eventRef),event);
+});
+
+const runChange={id:1,nazwa:"Test",przed:1,run:2,karty:[{taliaId:"t",karta:"Card",mam:true,dup:true,status:"posiada",nowyDup:false}]};
+test("Run advance and card update are atomic",async()=>{
+  await api.zapiszKartyHurtem([z],[runChange]);
+  const d=await read(mainRef);
+  assert.equal(d.czlonkowie[0].krag,2);
+  assert.deepEqual(d.duplikaty,{});
+  assert.deepEqual((await backups())[0].data().main,main);
+});
+test("Older or changed run cannot overwrite cards",async()=>{
+  const changed={...main,czlonkowie:[{id:1,nazwa:"Test",krag:3}]};
+  await setDoc(mainRef,changed);
+  await assert.rejects(api.zapiszKartyHurtem([z],[runChange]));
+  assert.deepEqual(await read(mainRef),changed);
+});
+test("Run advance requires full matching collection",async()=>{
+  await assert.rejects(api.zapiszKartyHurtem([],[runChange]));
+  await assert.rejects(api.zapiszKartyHurtem([z],[{...runChange,karty:[]}]));
+  assert.deepEqual(await read(mainRef),main);
+});
+test("Run-only update preserves event run",async()=>{
+  await setDoc(mainRef,{...main,czlonkowie:[{id:1,nazwa:"Test",kragEvent:3}]});
+  await api.zapiszKartyHurtem([],[{...runChange,karty:[{...runChange.karty[0],nowyDup:true}]}]);
+  assert.deepEqual((await read(mainRef)).czlonkowie,[{id:1,nazwa:"Test",kragEvent:3,krag:2}]);
+});
+test("Backup failure blocks run and card writes",async()=>{
+  const blocked={...main,testBlockBackup:true};
+  await setDoc(mainRef,blocked);
+  await assert.rejects(api.zapiszKartyHurtem([z],[runChange]));
+  assert.deepEqual(await read(mainRef),blocked);
+});
+
+const rozpiska={idRozpiski:"r1",wersjaRozpiski:0,data:"2026-01-01T10:00:00Z",typWymiany:"złote",wymiany:[{od:"Test",do:"A",karta:"X",talia:"T"},{od:"Joker",do:"B",karta:"Y",talia:"T"}],potwierdzone:{}};
+const ocz={id:"r1",wersja:0};
+const seed=()=>setDoc(mainRef,{...main,aktywnaWymiana:rozpiska});
+test("Concurrent confirmations and audit entries survive",async()=>{
+  await seed();
+  assert.deepEqual(await Promise.all([api.ustawPotwierdzenie("Test",true,ocz,"Test"),api.ustawPotwierdzenie("Joker",true,ocz,"Joker")]),[true,true]);
+  const w=(await read(mainRef)).aktywnaWymiana;
+  assert.deepEqual(w.potwierdzone,{Test:true,Joker:true});
+  assert.equal(Object.keys(w.logiPotwierdzen).length,2);
+  assert.ok(api.logiRozpiski(w).every(l=>l.czas>0));
+});
+test("Old schedule cannot be confirmed",async()=>{
+  await seed();
+  assert.equal(await api.ustawPotwierdzenie("Test",true,{id:"old",wersja:0},"Test"),"brak");
+  assert.deepEqual((await read(mainRef)).aktywnaWymiana.potwierdzone,{});
+});
+test("Replacement resets confirmation and invalidates old version",async()=>{
+  await seed();
+  assert.equal(await api.ustawPotwierdzenie("Test",true,ocz,"Test"),true);
+  assert.equal(await api.ustawWymianyAktywnej(rozpiska.wymiany,"Test",ocz,"admin"),true);
+  assert.equal(await api.ustawPotwierdzenie("Test",true,ocz,"Test"),"brak");
+  const w=(await read(mainRef)).aktywnaWymiana;
+  assert.equal(w.potwierdzone.Test,false);
+  assert.equal(w.wersjaRozpiski,1);
+  assert.equal(Object.keys(w.logiPotwierdzen).length,2);
+});
+test("Canonical nick and undo preserve audit",async()=>{
+  await seed();
+  assert.equal(await api.ustawPotwierdzenie("test",true,ocz,"test"),true);
+  assert.equal(await api.ustawPotwierdzenie("Test",false,ocz,"admin"),true);
+  const w=(await read(mainRef)).aktywnaWymiana;
+  assert.deepEqual(w.potwierdzone,{Test:false});
+  assert.deepEqual(Object.values(w.logiPotwierdzen).map(l=>l.typ).sort(),["cofniecie","potwierdzenie"]);
+});
+test("Closing archives actual server state and audit",async()=>{
+  await seed();
+  assert.equal(await api.ustawPotwierdzenie("Test",true,ocz,"Test"),true);
+  assert.equal(await api.zapiszRozpiske(null,ocz,"admin"),true);
+  assert.equal((await read(mainRef)).aktywnaWymiana,null);
+  const h=await api.pobierzHistorieWymian();
+  assert.equal(h[0].potwierdzone.Test,true);
+  assert.equal(h[0].logiPotwierdzen.length,1);
+  assert.ok(h[0].logiPotwierdzen[0].czas>0);
+});
+test("Publishing replaces the whole map without stale flags",async()=>{
+  await seed();
+  assert.equal(await api.ustawPotwierdzenie("Test",true,ocz,"Test"),true);
+  assert.equal(await api.zapiszRozpiske(rozpiska,ocz,"admin"),true);
+  const w=(await read(mainRef)).aktywnaWymiana;
+  assert.notEqual(w.idRozpiski,"r1");
+  assert.deepEqual(w.potwierdzone,{});
+  assert.equal(Object.keys(w.logiPotwierdzen).length,1);
+});
+
+test("Duplicate confirmation across devices writes only one log",async()=>{
+  await seed();
+  const results=await Promise.all([api.ustawPotwierdzenie("Test",true,ocz,"Test"),api.ustawPotwierdzenie("Test",true,ocz,"Test")]);
+  assert.deepEqual(results.sort(),[true,"bez_zmian"].sort());
+  const w=(await read(mainRef)).aktywnaWymiana;
+  assert.equal(Object.keys(w.logiPotwierdzen).length,1);
+  assert.deepEqual(api.brakujaceLogiRozpiski(w),[]);
+});
+test("Undo and reconfirm are legitimate distinct operations",async()=>{
+  await seed();
+  assert.equal(await api.ustawPotwierdzenie("Test",true,ocz,"Test"),true);
+  assert.equal(await api.ustawPotwierdzenie("Test",false,ocz,"Test"),true);
+  assert.equal(await api.ustawPotwierdzenie("Test",false,ocz,"Test"),"bez_zmian");
+  assert.equal(await api.ustawPotwierdzenie("Test",true,ocz,"Test"),true);
+  assert.equal(Object.keys((await read(mainRef)).aktywnaWymiana.logiPotwierdzen).length,3);
+});
+test("Legacy confirmation without audit is detected",async()=>{
+  await seed();
+  await setDoc(mainRef,{...main,aktywnaWymiana:{...rozpiska,potwierdzone:{Test:true},potwierdzoneTs:{Test:123}}});
+  assert.deepEqual(api.brakujaceLogiRozpiski((await read(mainRef)).aktywnaWymiana),["Test"]);
+});
+
+test("Battle append retries and concurrent distinct uploads are atomic",async()=>{
+  const player={nazwa:"Test",obrazenia:12345,tarcze:0,poziom:2607};
+  const battle=id=>({id,nazwa:id,gracze:[player]});
+  const result=await Promise.all([api.dodajWalkeAtomowo(battle("a"),{testalias:{id:"1",nazwa:"Test"}}),api.dodajWalkeAtomowo(battle("a")),api.dodajWalkeAtomowo(battle("b"))]);
+  assert.equal(result.filter(x=>x===true).length,2);
+  assert.equal(result.filter(x=>x==="bez_zmian").length,1);
+  const d=await read(mainRef);
+  assert.equal(d.walki.length,3);
+  assert.ok(d.walki.some(w=>w.id==="a")&&d.walki.some(w=>w.id==="b"));
+  // A retry can carry an alias only if it was in the winning request.
+  assert.equal(await api.dodajWalkeAtomowo(battle("c"),{testalias:{id:"1",nazwa:"Test"}}),true);
+  assert.deepEqual((await read(mainRef)).walkiAliasy.testalias,{id:"1",nazwa:"Test"});
+});
+test("Battle rejects unknown member and duplicate rows",async()=>{
+  const g={nazwa:"Test",obrazenia:1,tarcze:0};
+  assert.equal(await api.dodajWalkeAtomowo({id:"a",gracze:[{...g,nazwa:"Ghost"}]}),"konflikt");
+  assert.equal(await api.dodajWalkeAtomowo({id:"b",gracze:[g,g]}),"konflikt");
+  assert.deepEqual((await read(mainRef)).walki,main.walki);
+});
+test("Stale history edit does not erase new battle",async()=>{
+  await api.dodajWalkeAtomowo({id:"new",gracze:[{nazwa:"Test",obrazenia:1,tarcze:0}]});
+  assert.equal(await api.edytujWalkiAtomowo(main.walki,[]),"konflikt");
+  assert.equal((await read(mainRef)).walki.length,2);
+  const current=(await read(mainRef)).walki;
+  assert.equal(await api.edytujWalkiAtomowo(current,[]),true);
+  assert.deepEqual((await read(mainRef)).walki,[]);
+});
+
+
+// GANGI seasonal isolation: always local emulator (see module guard above).
+const porownanieRef=doc(db,"gang","porownanie");
+const indeksSezonow=doc(db,"gang","porownanie_sezony");
+const sezonGangow=id=>doc(db,"gang","porownanie_sezon_"+id);
+const familyGang={id:"fam",nazwa:"FAMILY",nasz:true,snapshoty:[{data:"2026-11-25",ts:1795564800000,moc:100,gracze:[{m:1,n:"Test",l:100}]}]};
+const rivalGang={...familyGang,id:"rival",nazwa:"RIVAL",nasz:false};
+test("GANGI first reset archives exact server data, resets common season and isolates legacy writes",async()=>{
+  await setDoc(porownanieRef,{gangi:{fam:familyGang,rival:rivalGang}});
+  const id=await api.resetSezonAtomowo("legacy","tester");
+  assert.deepEqual((await read(sezonGangow("legacy"))).gangi,{fam:familyGang,rival:rivalGang});
+  assert.deepEqual((await read(sezonGangow(id))).gangi,{});
+  const m=await read(mainRef);
+  assert.deepEqual(m.walki,[]);assert.deepEqual(m.archiwumWalk[0].walki,main.walki);
+  assert.deepEqual(m.posiadane,{});assert.deepEqual(m.duplikaty,{});assert.deepEqual(m.czlonkowie,main.czlonkowie);
+  assert.deepEqual(await read(eventRef),event);
+  await setDoc(porownanieRef,{gangi:{fam:{...familyGang,nazwa:"OLD CLIENT"}}});
+  assert.deepEqual((await read(sezonGangow("legacy"))).gangi.fam,familyGang);
+  assert.deepEqual((await read(sezonGangow(id))).gangi,{});
+  assert.equal(await api.zapiszGangPorownanie(familyGang,"legacy",familyGang),false);
+  assert.equal(await api.zapiszGangPorownanie(familyGang,id,null),true);
+  assert.equal(await api.zapiszGangPorownanie(rivalGang,id,null),true);
+  const second=await api.resetSezonAtomowo(id,"tester");
+  assert.deepEqual((await read(sezonGangow(id))).gangi,{fam:familyGang,rival:rivalGang});
+  assert.deepEqual((await read(sezonGangow(second))).gangi,{});
+  assert.deepEqual((await read(indeksSezonow)).historia.map(s=>s.id),[id,"legacy"]);
+  await assert.rejects(api.resetSezonAtomowo(id,"tester"));
+  await assert.rejects(api.resetSezonAtomowo(second,"tester"));
+});
+test("GANGI concurrent resets commit at most one transition",async()=>{
+  await setDoc(porownanieRef,{gangi:{fam:familyGang}});
+  const result=await Promise.allSettled([api.resetSezonAtomowo("legacy","a"),api.resetSezonAtomowo("legacy","b")]);
+  assert.equal(result.filter(x=>x.status==="fulfilled").length,1);
+  assert.equal((await read(indeksSezonow)).historia.length,1);
+  assert.equal((await read(mainRef)).archiwumWalk.length,1);
+});
+test("GANGI concurrent writes preserve distinct gangs and reject stale edits",async()=>{
+  assert.deepEqual(await Promise.all([api.zapiszGangPorownanie(familyGang,"legacy",null),api.zapiszGangPorownanie(rivalGang,"legacy",null)]),[true,true]);
+  const edited={...familyGang,nazwa:"FAMILY EDIT"};
+  assert.equal(await api.zapiszGangPorownanie(edited,"legacy",familyGang),true);
+  assert.equal(await api.usunGangPorownanie("fam","legacy",familyGang),false);
+  assert.equal(await api.zapiszGangPorownanie({...rivalGang,nasz:true},"legacy",rivalGang),true);
+  const map=(await read(porownanieRef)).gangi;
+  assert.equal(map.fam.nasz,false);assert.equal(map.rival.nasz,true);
+});
+test("GANGI reset preserves exchange audit and rewards; invalid archive index blocks all writes",async()=>{
+  await setDoc(mainRef,{...main,talie:[{id:"t",numer:1,nazwa:"old",karty:[],nagroda_amunicja:10,nagroda_amunicja_k5:50}],aktywnaWymiana:{idRozpiski:"test",data:"2026-11-25",wymiany:[{od:"Test"}],potwierdzone:{Test:true}}});
+  await setDoc(porownanieRef,{gangi:{fam:familyGang}});
+  await setDoc(indeksSezonow,{aktywny:"legacy",historia:"invalid"});
+  const przed=await read(mainRef);
+  await assert.rejects(api.resetSezonAtomowo("legacy","tester"));
+  assert.deepEqual(await read(mainRef),przed);
+  assert.deepEqual((await read(porownanieRef)).gangi,{fam:familyGang});
+  await setDoc(indeksSezonow,{aktywny:"legacy",historia:[]});
+  await api.resetSezonAtomowo("legacy","tester");
+  const m=await read(mainRef);
+  assert.equal(m.talie[0].nagroda_amunicja_k5,50);assert.equal(m.talie[0].nazwa,"");assert.equal(m.aktywnaWymiana,null);
+  assert.equal(JSON.parse((await read(doc(db,"gang","historia"))).historia)[0].idRozpiski,"test");
+});
+
+test("GANGI archive permission failure rolls back every reset write",async()=>{
+  await setDoc(porownanieRef,{gangi:{fam:{...familyGang,nazwa:"BLOCK_ARCHIVE"}}});
+  const przed=await read(mainRef);
+  await assert.rejects(api.resetSezonAtomowo("legacy","tester"));
+  assert.deepEqual(await read(mainRef),przed);
+  assert.equal((await getDocFromServer(indeksSezonow)).exists(),false);
+  assert.equal((await getDocFromServer(sezonGangow("legacy"))).exists(),false);
+  assert.equal((await read(porownanieRef)).gangi.fam.nazwa,"BLOCK_ARCHIVE");
+});
+test("GANGI racing save is either archived or rejected, never carried into new season",async()=>{
+  await setDoc(porownanieRef,{gangi:{fam:familyGang}});
+  const edited={...familyGang,snapshoty:[...familyGang.snapshoty,{...familyGang.snapshoty[0],data:"2026-12-03",ts:1796256000000,moc:110}]};
+  const [saved,id]=await Promise.all([api.zapiszGangPorownanie(edited,"legacy",familyGang),api.resetSezonAtomowo("legacy","tester")]);
+  assert.deepEqual((await read(sezonGangow("legacy"))).gangi.fam,saved?edited:familyGang);
+  assert.deepEqual((await read(sezonGangow(id))).gangi,{});
+});
+test("GANGI JSON copy exports all seasons and recovery never overwrites active or existing archive",async()=>{
+  await setDoc(porownanieRef,{gangi:{fam:familyGang}});
+  const id=await api.resetSezonAtomowo("legacy","tester");
+  await api.zapiszGangPorownanie(rivalGang,id,null);
+  const copy=await api.pobierzKopieGangow();
+  assert.equal(copy.typ,"family-gangi");assert.deepEqual(copy.aktualny.gangi,{rival:rivalGang});
+  assert.deepEqual(copy.historia[0].gangi,{fam:familyGang});
+  assert.equal(await api.przywrocKopieGangowDoHistorii(copy),2);
+  assert.equal(await api.przywrocKopieGangowDoHistorii(copy),0);
+  const index=await read(indeksSezonow);
+  assert.equal(index.aktywny,id);
+  assert.equal(index.historia.length,3);
+  assert.deepEqual((await read(sezonGangow(id))).gangi,{rival:rivalGang});
+  assert.deepEqual((await read(sezonGangow("legacy"))).gangi,{fam:familyGang});
+  await assert.rejects(api.przywrocKopieGangowDoHistorii({...copy,historia:[{id:"bad",zakonczono:copy.data,gangi:{broken:{id:"other"}}}]}));
+  assert.deepEqual(await read(indeksSezonow),index);
+});
+
+test("GANGI backup accepts Unicode gang identifiers produced by name normalization",async()=>{
+  const unicode={...rivalGang,id:"東京_abc",nazwa:"東京"};
+  await setDoc(porownanieRef,{gangi:{[unicode.id]:unicode}});
+  const copy=await api.pobierzKopieGangow();
+  assert.equal(await api.przywrocKopieGangowDoHistorii(copy),1);
+  const index=await read(indeksSezonow);
+  assert.equal(index.aktywny,"legacy");
+  assert.deepEqual((await read(sezonGangow(index.historia[0].id))).gangi,{[unicode.id]:unicode});
+});
+
+test("Season reset and full backup preserve all five reward fields, including zero and absent optional values",async()=>{
+  const talie=[
+    {id:"t1",numer:1,nazwa:"Old 1",karty:[{nazwa:"Card"}],nagroda_amunicja:101,nagroda_amunicja_k2:202,nagroda_amunicja_k3:303,nagroda_amunicja_k4:404,nagroda_amunicja_k5:505,nagroda_amunicja_k6:606,nagroda_amunicja_k7:0,nagroda_amunicja_k12:1212},
+    {id:"t2",numer:2,nazwa:"Old 2",karty:[{nazwa:"Card2"}],nagroda_amunicja:0,nagroda_amunicja_k2:0,nagroda_amunicja_k3:0,nagroda_amunicja_k4:0,nagroda_amunicja_k5:0},
+    {id:"t3",numer:3,nazwa:"Old 3",karty:[],nagroda_amunicja:700,nagroda_amunicja_k4:900}
+  ];
+  await setDoc(mainRef,{...main,talie});
+  const copy=await api.pobierzPelnyBackup();
+  assert.deepEqual(copy.main.talie,talie);
+  await api.resetSezonAtomowo("legacy","tester");
+  const expected=talie.map(t=>({...t,nazwa:"",karty:[]}));
+  assert.deepEqual((await read(mainRef)).talie,expected);
+  assert.deepEqual((await api.pobierzPelnyBackup()).main.talie,expected);
+  assert.deepEqual(await read(eventRef),event);
+  await api.przywrocPelnyBackup(copy);
+  assert.deepEqual((await read(mainRef)).talie,talie);
+});
+
+const slot=(n)=>({id:"slot_"+n,numer:n,nazwa:"",karty:[],nagroda_amunicja:n*100,nagroda_amunicja_k2:n*200,nagroda_amunicja_k3:0,nagroda_amunicja_k4:n*400,nagroda_amunicja_k5:n*500});
+const importCards=[{nazwa:"Nowa karta",typ:"złota"},{nazwa:"Inna karta",typ:"diamentowa"}];
+const importDeck=(t,extra={})=>({numer:t.numer,nazwa:"Nowa "+t.numer,karty:importCards,id:"new_"+t.numer,oczekiwana:t,...extra});
+test("SMART TALIE: fill all 15 reset slots with OCR, preserve IDs and all K1–K5 rewards",async()=>{
+  const talie=Array.from({length:15},(_,i)=>({...slot(i+1),nazwa:"Stara "+(i+1),karty:importCards}));
+  await setDoc(mainRef,{...main,talie});
+  await api.resetSezonAtomowo("legacy","tester");
+  const reset=(await read(mainRef)).talie;
+  for(const t of reset)await api.zapiszTalieSezonowa(importDeck(t,{noweNagrody:{nagroda_amunicja:999,nagroda_amunicja_k5:999}}));
+  assert.deepEqual((await read(mainRef)).talie,reset.map(t=>({...t,nazwa:"Nowa "+t.numer,karty:importCards})));
+  assert.deepEqual(await read(eventRef),event);
+});
+test("SMART TALIE: manual fill preserves zero, missing fields and latest server rewards",async()=>{
+  const t={...slot(1),nagroda_amunicja_k4:0};delete t.nagroda_amunicja_k5;
+  await setDoc(mainRef,{...main,talie:[{...t,nagroda_amunicja_k2:999}]});
+  const result=await api.zapiszTalieSezonowa(importDeck(t,{tryb:"recznie",karty:[],noweNagrody:{nagroda_amunicja_k2:12,nagroda_amunicja_k5:44}}));
+  assert.deepEqual(result,{...t,nazwa:"Nowa 1",nagroda_amunicja_k2:999});
+  assert.deepEqual((await read(mainRef)).talie,[result]);
+});
+test("SMART TALIE: absent slot creates new deck; duplicate numbers/names and wrong occupied slots block",async()=>{
+  const t=slot(1);await setDoc(mainRef,{...main,talie:[t,{...slot(2),nazwa:"Zajęta",karty:importCards},{...slot(3),id:"dup1"},{...slot(3),id:"dup2"}]});
+  const before=await read(mainRef);
+  await assert.rejects(api.zapiszTalieSezonowa(importDeck(t,{numer:3,oczekiwana:null})));
+  await assert.rejects(api.zapiszTalieSezonowa(importDeck(t,{nazwa:"Zajęta"})));
+  await assert.rejects(api.zapiszTalieSezonowa(importDeck(before.talie[1],{nazwa:"Inna",potwierdzono:true})));
+  await assert.rejects(api.zapiszTalieSezonowa(importDeck(t,{numer:"1.5"})));
+  assert.deepEqual(await read(mainRef),before);
+  const added=await api.zapiszTalieSezonowa({numer:"16",nazwa:"Nowa",karty:importCards,id:"new_16",noweNagrody:{nagroda_amunicja:0,nagroda_amunicja_k5:"500"}});
+  assert.deepEqual(added,{id:"new_16",numer:16,nazwa:"Nowa",karty:importCards,nagroda_amunicja:0,nagroda_amunicja_k5:500});
+  assert.deepEqual((await read(mainRef)).talie,[...before.talie,added]);
+});
+test("SMART TALIE: concurrent fills of same slot reject stale write; other slots remain intact",async()=>{
+  const t=slot(1),u=slot(2);await setDoc(mainRef,{...main,talie:[t,u]});
+  const result=await Promise.allSettled([api.zapiszTalieSezonowa(importDeck(t)),api.zapiszTalieSezonowa(importDeck(t,{nazwa:"Konkurent"})),api.zapiszTalieSezonowa(importDeck(u))]);
+  assert.equal(result.filter(r=>r.status==="fulfilled").length,2);
+  assert.equal(result.filter(r=>r.status==="rejected").length,1);
+  const rows=(await read(mainRef)).talie;
+  assert.equal(rows.length,2);assert.equal(rows[0].id,t.id);assert.deepEqual(rows[1],{...u,nazwa:"Nowa 2",karty:importCards});
+});
+test("SMART TALIE: existing same-name OCR requires confirmation and protects collected cards",async()=>{
+  const t={...slot(1),nazwa:"Nowa 1",karty:importCards};await setDoc(mainRef,{...main,talie:[t],posiadane:{"1_slot_1_Nowa karta":true}});
+  await assert.rejects(api.zapiszTalieSezonowa(importDeck(t)));
+  await assert.rejects(api.zapiszTalieSezonowa(importDeck(t,{potwierdzono:true,karty:[{nazwa:"Inna",typ:"złota"}]})));
+  assert.deepEqual(await api.zapiszTalieSezonowa(importDeck(t,{potwierdzono:true})),t);
+  assert.deepEqual((await read(mainRef)).posiadane,{"1_slot_1_Nowa karta":true});
+});
+
+const eventCards=Array.from({length:9},(_,i)=>({nazwa:"Nowa E "+(i+1),typ:"diamentowa"}));
+const eventSlot=n=>({id:"event_slot_"+n,numer:n,nazwa:"Stara "+n,karty:eventCards.map(c=>({...c,nazwa:"Stara "+c.nazwa})),nagroda_amunicja:100*n,nagroda_amunicja_k2:0,nagroda_amunicja_k3:300*n});
+test("EVENT reset is independent, preserves numbers, IDs, rewards, ordinary season and exchange",async()=>{
+ const talie=Array.from({length:7},(_,i)=>({...eventSlot(i+1),nagroda_amunicja_k4:400,nagroda_amunicja_k5:0,nagroda_amunicja_k12:1200}));
+ const m={...main,czlonkowie:[{id:1,nazwa:"Test",krag:5,kragEvent:12}],aktywnaWymiana:{typWymiany:"złote",wymiany:[]}};
+ await setDoc(mainRef,m);
+ await setDoc(eventRef,{talieEvent:talie,posiadaneEvent:{old:true},duplikatyEvent:{old:true},extra:"preserve"});
+ const epoch=await api.resetEventAtomowo("legacy",talie);
+ const after=await read(eventRef);
+ assert.deepEqual(after,{talieEvent:talie.map(t=>({...t,nazwa:"",karty:[]})),posiadaneEvent:{},duplikatyEvent:{},extra:"preserve",eventEpoch:epoch});
+ assert.deepEqual(await read(mainRef),{...m,czlonkowie:[{...m.czlonkowie[0],kragEvent:1}]});
+ await assert.rejects(api.resetEventAtomowo("legacy",talie));
+ await assert.rejects(api.resetEventAtomowo(epoch,after.talieEvent));
+ for(const t of after.talieEvent)await api.zapiszTalieSezonowa({numer:t.numer,nazwa:"Nowa "+t.numer,karty:eventCards,id:"new_e_"+t.numer,oczekiwana:t,eventowy:true,oczekiwanyEvent:epoch,noweNagrody:{nagroda_amunicja:999}});
+ assert.deepEqual((await read(eventRef)).talieEvent,after.talieEvent.map(t=>({...t,nazwa:"Nowa "+t.numer,karty:eventCards})));
+ assert.deepEqual(await read(mainRef),{...m,czlonkowie:[{...m.czlonkowie[0],kragEvent:1}]});
+});
+test("EVENT reset blocks active event exchange, duplicate numbering and stale structure",async()=>{
+ const talie=[eventSlot(1),eventSlot(2)];
+ await setDoc(eventRef,{talieEvent:talie,posiadaneEvent:{a:true},duplikatyEvent:{}});
+ await setDoc(mainRef,{...main,aktywnaWymiana:{typWymiany:"event"}});
+ const before=await read(eventRef);
+ await assert.rejects(api.resetEventAtomowo("legacy",talie));
+ assert.deepEqual(await read(eventRef),before);
+ await setDoc(mainRef,main);
+ await assert.rejects(api.resetEventAtomowo("legacy",[talie[0]]));
+ await setDoc(eventRef,{...before,talieEvent:[talie[0],{...talie[1],numer:1}]});
+ await assert.rejects(api.resetEventAtomowo("legacy",(await read(eventRef)).talieEvent));
+ assert.deepEqual(await read(mainRef),main);
+});
+test("EVENT epoch guards stale imports, old card edits and whole-array saves",async()=>{
+ const talie=[eventSlot(1)];
+ await setDoc(eventRef,{talieEvent:talie,posiadaneEvent:{},duplikatyEvent:{}});
+ const epoch=await api.resetEventAtomowo("legacy",talie),slot=(await read(eventRef)).talieEvent[0];
+ const req={numer:1,nazwa:"Nowa",karty:eventCards,id:"new_e",oczekiwana:slot,eventowy:true,oczekiwanyEvent:epoch};
+ await assert.rejects(api.zapiszTalieSezonowa({...req,oczekiwanyEvent:"legacy"}));
+ await assert.rejects(api.zapiszTalieSezonowa({...req,karty:eventCards.slice(0,8)}));
+ await assert.rejects(api.zapiszTalieSezonowa({...req,karty:eventCards.map(c=>({...c,typ:"złota"}))}));
+ assert.equal(await api.setEventCardField("posiadaneEvent","old",true,"legacy"),false);
+ assert.equal(await api.setEventStructure("talieEvent",talie,"legacy",talie),"konflikt");
+ const manual=await api.zapiszTalieSezonowa({...req,tryb:"recznie",karty:[]});
+ assert.deepEqual(manual,{...slot,nazwa:"Nowa"});
+ assert.equal(await api.setEventStructure("talieEvent",talie,epoch,[slot]),"konflikt");
+ assert.deepEqual((await read(eventRef)).talieEvent,[manual]);
+});
+test("Ordinary season reset still leaves event data and event circles untouched",async()=>{
+ const talie=[eventSlot(1)];
+ const data={talieEvent:talie,posiadaneEvent:{a:true},duplikatyEvent:{b:true},eventEpoch:"e1"};
+ await setDoc(eventRef,data);await setDoc(mainRef,{...main,czlonkowie:[{id:1,nazwa:"Test",krag:4,kragEvent:3}]});
+ await api.resetSezonAtomowo("legacy","tester");
+ assert.deepEqual(await read(eventRef),data);
+ assert.equal((await read(mainRef)).czlonkowie[0].kragEvent,3);
+});
+
+test("EVENT reset returns committed snapshot for immediate refresh while preserving existing API",async()=>{
+ const talie=[eventSlot(1),eventSlot(2)];
+ await setDoc(eventRef,{talieEvent:talie,posiadaneEvent:{a:true},duplikatyEvent:{b:true},extra:"preserved"});
+ const confirmed=await api.resetEventAtomowo("legacy",talie,{zwrocDane:true});
+ assert.notEqual(confirmed.eventEpoch,"legacy");
+ assert.deepEqual(confirmed,await read(eventRef));
+ assert.deepEqual(confirmed.talieEvent,talie.map(t=>({...t,nazwa:"",karty:[]})));
+ assert.deepEqual(confirmed.posiadaneEvent,{});assert.deepEqual(confirmed.duplikatyEvent,{});
+});
+
+test("GANGI alias review persists metadata only in active/archived season and rejects stale record",async()=>{
+ const ix=doc(db,"gang","porownanie_sezony"),archive=doc(db,"gang","porownanie_sezon_old"),active=doc(db,"gang","porownanie_sezon_live");
+ const g={id:"g",nazwa:"TEST",snapshoty:[{data:"2026-11-01",ts:1793520000000,gracze:[{m:1,n:"MAJSTER",l:100}]},{data:"2026-11-02",ts:1793606400000,gracze:[{m:1,n:"MA⚡STER",l:120}]}]};
+ await setDoc(ix,{aktywny:"live",historia:[{id:"old",zakonczono:1793700000000,gangow:1}]});
+ await setDoc(archive,{gangi:{g},extra:"preserved"});await setDoc(active,{gangi:{g}});
+ assert.equal(await api.zapiszDecyzjeNickow("g","old",true,g,"MAJSTER","MA⚡STER","same"),true);
+ const stored=await read(archive);assert.deepEqual(stored.gangi.g.snapshoty,g.snapshoty);assert.equal(stored.extra,"preserved");
+ assert.equal(stored.gangi.g.decyzjeNickow[0].typ,"same");assert.deepEqual((await read(active)).gangi.g,g);
+ await assert.rejects(api.zapiszDecyzjeNickow("g","old",true,g,"MAJSTER","MA⚡STER","undo"),/zmieniły/);
+ await assert.rejects(api.zapiszDecyzjeNickow("g","old",false,stored.gangi.g,"MAJSTER","MA⚡STER","undo"),/Sezon/);
+ assert.equal(await api.zapiszDecyzjeNickow("g","old",true,stored.gangi.g,"MAJSTER","MA⚡STER","undo"),true);
+ assert.deepEqual((await read(archive)).gangi.g.decyzjeNickow,[]);
+ assert.equal(await api.zapiszDecyzjeNickow("g","live",false,g,"MAJSTER","MA⚡STER","different"),true);
+ const copy=await api.pobierzKopieGangow();assert.equal(copy.aktualny.gangi.g.decyzjeNickow[0].typ,"different");
+});
+
+
+test("SMART BACKUP keeps the ten newest ordinary copies and their paired events, plus protected and legacy sections",async()=>{
+ const backupRef=id=>doc(db,"gang_backupy",id);
+ const put=(id,data)=>setDoc(backupRef(id),data);
+ const normalIds=Array.from({length:38},(_,i)=>"normal-"+i);
+ await Promise.all(normalIds.flatMap((id,i)=>[
+  put(id,{timestamp:i+1,powod:"zapis_walki",main,eventBackupId:id+"_event"}),
+  put(id+"_event",{timestamp:i+1,kind:"event",event})
+ ]));
+ await Promise.all([
+  put("protected-import",{timestamp:1,powod:"przed_importem_skanu",main,eventBackupId:"protected-import_event"}),
+  put("protected-import_event",{timestamp:1,kind:"event",event}),
+  put("protected-restore",{timestamp:2,powod:"przed_przywracaniem",main,eventBackupId:"protected-restore_event",extraBackupIds:{chat:"protected-chat"}}),
+  put("protected-restore_event",{timestamp:2,kind:"event",event}),
+  put("protected-chat",{timestamp:2,kind:"event",section:{wiadomosci:[1]}}),
+  put("legacy",{timestamp:3,main})
+ ]);
+ assert.equal(await api.zapiszAutoBackup("zapis_walki"),true);
+ const all=(await getDocs(collection(db,"gang_backupy"))).docs;
+ const ids=new Set(all.map(d=>d.id));
+ for(const id of ["protected-import","protected-import_event","protected-restore","protected-restore_event","protected-chat"])assert.ok(ids.has(id),id);
+ assert.equal(ids.has("legacy"),false);
+ const ordinary=all.filter(d=>d.get("kind")!=="event"&&!["przed_importem_skanu","przed_przywracaniem"].includes(d.get("powod")));
+ assert.equal(ordinary.length,10);
+ for(let i=0;i<38;i++){
+  assert.equal(ids.has("normal-"+i),i>=29);
+  assert.equal(ids.has("normal-"+i+"_event"),i>=29);
+ }
+ const created=ordinary.find(d=>!normalIds.includes(d.id));assert.ok(created);
+ assert.deepEqual(created.get("main"),main);
+ assert.deepEqual(await read(backupRef(created.get("eventBackupId"))),{timestamp:created.get("timestamp"),kind:"event",event});
+ assert.deepEqual(await read(mainRef),main);assert.deepEqual(await read(eventRef),event);
+});
+
+test("SMART BACKUP safety copy retains every available section and can restore it",async()=>{
+ const sections=[["historia",doc(db,"gang","historia"),{historia:"[]"}],["kalendarz",doc(db,"gang","kalendarz"),{eventy:"[]"}],["taktyka",doc(db,"gang_data","taktyka"),{notatki:"safe"}],["chat",doc(db,"gang_data","chat"),{wiadomosci:[1]}]];
+ await Promise.all(sections.map(([,ref,data])=>setDoc(ref,data)));
+ assert.equal(await api.zapiszAutoBackup("przed_przywracaniem"),true);
+ const [snapshot]=await backups();const d=snapshot.data();
+ assert.deepEqual(Object.keys(d.extraBackupIds).sort(),["chat","historia","kalendarz","taktyka"]);
+ assert.deepEqual(d.main,main);
+ for(const [key,ref,data] of sections){
+  assert.deepEqual((await read(doc(db,"gang_backupy",d.extraBackupIds[key]))).section,data);
+  await setDoc(ref,{changed:true});
+ }
+ await api.przywrocAutoBackup(snapshot.id);
+ for(const [,ref,data] of sections)assert.deepEqual(await read(ref),data);
+ assert.deepEqual(await read(mainRef),main);assert.deepEqual(await read(eventRef),event);
+});
+
+test("SMART BACKUP rejects suspicious default members and leaves existing copies untouched",async()=>{
+ const old=doc(db,"gang_backupy","protected");
+ await setDoc(old,{timestamp:1,powod:"przed_importem_skanu",main});
+ await setDoc(mainRef,{...main,czlonkowie:[{id:1,nazwa:"Osoba 1"}]});
+ assert.equal(await api.zapiszAutoBackup("zapis_walki"),false);
+ const all=await backups();assert.deepEqual(all.map(d=>d.id),["protected"]);
+ assert.deepEqual(await read(old),{timestamp:1,powod:"przed_importem_skanu",main});
+});
+
+const v4Data=()=>({talie:Array.from({length:15},(_,i)=>({id:'t'+i,numer:i+1,nazwa:'T'+(i+1),nagroda_amunicja:500,karty:Array.from({length:9},(_,j)=>({nazwa:'C'+(j+1),typ:j===8?'diamentowa':'złota'}))})),czlonkowie:[{id:'a',nazwa:'A',krag:1},{id:'b',nazwa:'B',krag:1}],posiadane:{a_t0_C1:true},duplikaty:{a_t0_C1:true},walki:[]});
+const v4Request=d=>{const at=Date.now();return {expected:snapshotKey(d),kind:'złote',algorithm:'v4',rows:[{od:'A',do:'B',talia:'T1',karta:'C1'}],seasonId:'legacy',seasonStart:null,signalAt:at,signal:signals(d.czlonkowie,d.walki,null,at)};};
+test("V4 atomic publication and simultaneous duplicate rejection",async()=>{
+ const data=v4Data();await setDoc(mainRef,data);
+ const request=v4Request(data);const results=await Promise.all([api.zapiszRozpiskeV4(request,'admin'),api.zapiszRozpiskeV4(request,'admin')]);
+ assert.equal(results.filter(x=>x===true).length,1);const actual=await read(mainRef);
+ assert.equal(actual.aktywnaWymiana.algorytm,'v4');assert.deepEqual(actual.aktywnaWymiana.wymiany,request.rows);assert.deepEqual(actual.posiadane,data.posiadane);assert.deepEqual(actual.duplikaty,data.duplikaty);assert.equal(actual.aktywnaWymiana.wersjaRozpiski,0);
+});
+test("V4 stale collection cannot publish or change active data",async()=>{
+ const data=v4Data(),request=v4Request(data);const changed={...data,posiadane:{...data.posiadane,b_t0_C1:true}};await setDoc(mainRef,changed);
+ assert.notEqual(await api.zapiszRozpiskeV4(request,'admin'),true);assert.deepEqual(await read(mainRef),changed);
+});
+test("V4 never replaces active exchange",async()=>{
+ const data=v4Data(),request=v4Request(data),active={...data,aktywnaWymiana:{idRozpiski:'x',wersjaRozpiski:0,wymiany:[]}};await setDoc(mainRef,active);
+ assert.notEqual(await api.zapiszRozpiskeV4(request,'admin'),true);assert.deepEqual(await read(mainRef),active);
+});
+test("V4 rejects invalid row and changed season",async()=>{
+ const data=v4Data();await setDoc(mainRef,data);const request=v4Request(data);
+ assert.notEqual(await api.zapiszRozpiskeV4({...request,rows:[{...request.rows[0],karta:'C2'}]},'admin'),true);
+ assert.notEqual(await api.zapiszRozpiskeV4({...request,seasonId:'changed'},'admin'),true);assert.deepEqual(await read(mainRef),data);
+});
+
+
+// SMART IMPORT: actual Firestore emulator transaction, never production.
+function fixture(now=Date.now()) {
+ const talie=Array.from({length:15},(_,i)=>({id:"t"+i,numer:i+1,nazwa:"Talia "+i,karty:Array.from({length:9},(_,j)=>({nazwa:"Karta "+j,typ:"złota"}))}));
+ const key="1_t0_Karta 0", current={czlonkowie:[{id:1,nazwa:"Test",krag:1}],talie,posiadane:{[key]:true},duplikaty:{}};
+ const base=JSON.parse(JSON.stringify(current));base.data=new Date(now-60000).toISOString();
+ const o={nazwa:"Test",run:1,czas_skanu:new Date(now-30000).toISOString(),aktualnosc:"aktualny",kontrola_licznika:"zgodny",licznik_kart:1,do_sprawdzenia:[],brakuje:[],talie:Object.fromEntries(talie.map(d=>[d.id,{typ:"zwykla",talia_id:d.id,nazwa:d.nazwa,karty:d.karty.map(k=>({nazwa:k.nazwa,status:d.id==="t0"&&k.nazwa==="Karta 0"?"posiada":"brak",dup:d.id==="t0"&&k.nazwa==="Karta 0"}))}]))};
+ return {now,current,key,scan:{program:"skaner-kart",wersja_importu:1,zakres:"zwykla",kompletny:true,gotowy_do_importu:true,niepotwierdzona_kolejnosc:[],pelny_gang:true,cel_id:["1"],data:new Date(now-1000).toISOString(),katalog_przed:base,osoby:{"1":o}}};
+}
+test("SMART IMPORT adds a duplicate and preserves event",async()=>{const f=fixture();await setDoc(mainRef,f.current);const ch={doc:"zwykla",pole:"duplikaty",klucz:f.key,wart:true,przed:false,kontrola:{osobaId:1,osoba:"Test",taliaId:"t0",karta:"Karta 0",mam:true,dup:false,krag:1}};assert.equal(await api.zapiszSmartImport(f.scan,[ch]),true);assert.equal((await read(mainRef)).duplikaty[f.key],true);assert.deepEqual(await read(eventRef),event);assert.equal((await backups()).length,1);});
+test("SMART IMPORT detects changed unrelated card inside transaction",async()=>{const f=fixture();const changed={...f.current,posiadane:{...f.current.posiadane,"1_t1_Karta 3":true}};await setDoc(mainRef,changed);const ch={doc:"zwykla",pole:"duplikaty",klucz:f.key,wart:true,przed:false,kontrola:{osobaId:1,osoba:"Test",taliaId:"t0",karta:"Karta 0",mam:true,dup:false,krag:1}};await assert.rejects(api.zapiszSmartImport(f.scan,[ch]));assert.deepEqual(await read(mainRef),changed);assert.equal((await backups()).length,0);});
+
+test("EVENT new high-circle rewards persist without changing ordinary data",async()=>{
+ const before={...main,czlonkowie:[{id:1,nazwa:"Test",krag:7,kragEvent:5}]};
+ await setDoc(mainRef,before);await setDoc(eventRef,{talieEvent:[],posiadaneEvent:{},duplikatyEvent:{},eventEpoch:"e-high"});
+ const req={numer:1,nazwa:"High",karty:eventCards,id:"high",eventowy:true,oczekiwanyEvent:"e-high",noweNagrody:{nagroda_amunicja:500,nagroda_amunicja_k4:400,nagroda_amunicja_k5:0,nagroda_amunicja_k12:"1200"}};
+ const result=await api.zapiszTalieSezonowa(req);
+ assert.equal(result.nagroda_amunicja_k4,400);assert.equal(result.nagroda_amunicja_k5,0);assert.equal(result.nagroda_amunicja_k12,1200);assert.deepEqual((await read(eventRef)).talieEvent,[result]);assert.deepEqual(await read(mainRef),before);
+ await assert.rejects(api.zapiszTalieSezonowa({...req,numer:2,id:"bad",nazwa:"Bad",noweNagrody:{nagroda_amunicja_k12:-1}}));
+ assert.deepEqual((await read(eventRef)).talieEvent,[result]);
+});

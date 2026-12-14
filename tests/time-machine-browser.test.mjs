@@ -1,0 +1,12 @@
+import {test} from 'node:test';
+import assert from 'node:assert/strict';
+import {createServer} from 'node:http';
+import {readFile} from 'node:fs/promises';
+import {resolve,extname} from 'node:path';
+import {chromium} from 'playwright';
+test('TIME MACHINE: mobile two-copy export, no network/write or restore',async()=>{
+ const root=resolve('build');const server=createServer(async(req,res)=>{try{const p=resolve(root,'.'+new URL(req.url,'http://localhost').pathname.replace(/^\/$/,'/index.html'));if(!p.startsWith(root+'/'))throw Error('path');const type={'.html':'text/html','.js':'text/javascript','.json':'application/json','.css':'text/css'}[extname(p)]||'application/octet-stream';res.writeHead(200,{'Content-Type':type});res.end(await readFile(p));}catch{res.end();}});
+ await new Promise(r=>server.listen(0,'127.0.0.1',r));const url='http://127.0.0.1:'+server.address().port;let browser;
+ try{browser=await chromium.launch();const ctx=await browser.newContext({viewport:{width:390,height:844},isMobile:true,hasTouch:true,acceptDownloads:true,serviceWorkers:'block'});const page=await ctx.newPage(),external=[],writes=[],errors=[];await ctx.route('**/*',r=>{if(!r.request().url().startsWith(url+'/')){external.push(r.request().url());return r.abort();}if(r.request().method()!=='GET')writes.push(r.request().method());return r.continue();});page.on('pageerror',e=>errors.push(e.message));await page.goto(url);await page.getByText('TIME MACHINE — eksport do analizy',{exact:false}).click();const btn=page.getByRole('button',{name:/Pobierz wybrane/});assert(await btn.isDisabled());const boxes=page.getByRole('checkbox');assert.equal(await boxes.count(),2);await boxes.nth(0).check();await boxes.nth(1).check();const [download]=await Promise.all([page.waitForEvent('download'),btn.click()]);const doc=JSON.parse(await readFile(await download.path(),'utf8'));assert.equal(doc.typ,'family-time-machine');assert.equal(doc.snapshots.length,2);assert.equal(doc.snapshots[0].source.id,'demo1');assert(!JSON.stringify(doc).includes('NOT_EXPORTED'));assert.equal(await page.getByRole('button',{name:'Przywróć',exact:true}).count(),0);await page.getByRole('button',{name:'Wyczyść wybór'}).click();assert(await btn.isDisabled());assert.equal(await page.evaluate(()=>document.documentElement.scrollWidth>innerWidth),false);assert.deepEqual(errors,[]);assert.deepEqual(writes,[]);assert.deepEqual(external.filter(x=>/firestore|firebase|googleapis|\/api\//i.test(x)),[]);
+ }finally{await browser?.close();await new Promise(r=>server.close(r));}
+});

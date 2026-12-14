@@ -1,0 +1,94 @@
+/* GAME MIRROR — scoped to DaneView, no new subscriptions or animations. */
+.gm-view { min-width:0; color:var(--text,#eee); }
+.gm-filters,.gm-members {display:flex;flex-wrap:wrap;gap:6px;margin-bottom:10px;}
+.gm-filters button,.gm-members button,.gm-deck-action {min-height:44px;min-width:44px;max-width:100%;overflow-wrap:anywhere;box-sizing:border-box;}
+.gm-person {min-width:0;background:rgba(0,0,0,.18);border:1px solid var(--border,#54431d);border-radius:10px;padding:6px;}
+.gm-person-name {overflow-wrap:anywhere;}
+.gm-decks {display:grid;grid-template-columns:repeat(auto-fit,minmax(min(100%,360px),1fr));gap:10px;align-items:start;}
+.gm-deck {min-width:0;box-sizing:border-box;contain-intrinsic-size:auto 440px;}
+.gm-deck span {overflow-wrap:anywhere;}
+.gm-cards {display:grid;grid-template-columns:repeat(3,minmax(0,1fr));grid-auto-rows:1fr;gap:6px;}
+.gm-card {--gm-metal:#70634d;--gm-ink:#dad4c9;--gm-face:#161618;min-width:0;display:grid;grid-template-rows:minmax(64px,1fr) 44px;border:1px solid var(--gm-metal);border-radius:8px;overflow:hidden;background:linear-gradient(145deg,#222124,#101012);color:var(--gm-ink);box-shadow:inset 0 0 0 1px rgba(255,255,255,.04),inset 0 1px 0 rgba(255,255,255,.12);}
+.gm-card.gm-diamond {--gm-metal:#4d6576;}
+.gm-card.gm-owned.gm-gold {--gm-metal:#edc55d;--gm-ink:#fff1cd;--gm-face:#35240d;background:radial-gradient(ellipse at 50% 0%,#624619 0%,#2d210d 65%,#1a140b 100%);box-shadow:inset 0 0 0 1px #b58b3e,inset 0 2px 0 #fbe0a0,0 1px 5px rgba(235,179,54,.16);}
+.gm-card.gm-owned.gm-diamond {--gm-metal:#83d6ff;--gm-ink:#e7f8ff;--gm-face:#102a40;background:radial-gradient(ellipse at 50% 0%,#23567b 0%,#142f48 65%,#101b2c 100%);box-shadow:inset 0 0 0 1px #487da5,inset 0 2px 0 #c0ebff,0 1px 5px rgba(90,180,245,.14);}
+/* Ownership, not rarity or donor availability, controls the premium frame. */
+.gm-card.gm-missing {--gm-metal:#35363a;--gm-ink:#bfc0c4;--gm-face:#111214;background:#111214;border-color:#35363a;box-shadow:none;}
+.gm-missing .gm-card-state {color:#b0b0b5;font-size:15px;font-weight:700;}
+.gm-missing .gm-card-status {color:#a7a8ae;font-weight:600;}
+.gm-ownership,.gm-dup {box-sizing:border-box;min-width:0;width:100%;font-family:inherit;border:0;color:inherit;cursor:pointer;}
+.gm-ownership {min-height:64px;padding:5px 5px 4px;display:grid;grid-template-rows:15px minmax(26px,1fr) 14px;align-items:center;gap:2px;background:transparent;text-align:center;position:relative;}
+.gm-card-name {position:relative;font-size:clamp(11px,1.3vw,15px);font-weight:bold;line-height:1.16;overflow-wrap:anywhere;z-index:1;}
+.gm-card-type {display:flex;justify-content:space-between;align-items:center;font-size:13px;color:#d9b45e;line-height:1;position:relative;z-index:1;}
+.gm-card-state {font-family:system-ui,sans-serif;font-size:12px;color:#a8a39b;}
+.gm-diamond .gm-card-type {color:#8ed6ff;}
+.gm-owned .gm-card-state {color:var(--gm-metal);font-weight:bold;}
+.gm-card-detail {display:flex;align-items:center;justify-content:center;position:relative;min-width:0;z-index:1;}
+.gm-card-status {font-size:10px;line-height:1.1;color:inherit;}
+.gm-missing.gm-available .gm-card-status {color:#9fe0bb;font-weight:700;}
+.gm-dup-label {font-weight:bold;color:var(--gm-metal);}
+.gm-ornament {display:flex;align-items:center;gap:4px;color:var(--gm-metal);font-size:7px;line-height:1;width:70%;opacity:.8;}
+.gm-ornament::before,.gm-ornament::after {content:"";height:1px;flex:1;background:currentColor;}
+.gm-dup {min-height:44px;padding:3px 1px;border-top:1px solid #625541;background:#181719;font-weight:bold;font-size:12px;}
+/* DUP status is independent of card rarity. No animation or layout shift. */
+.gm-owned .gm-dup {background:#17191c;color:#e0e0e0;border-top-color:#6e6e72;font-weight:700;font-size:13px;}
+.gm-owned .gm-dup[aria-pressed=true] {background:#13754a;color:#fff;border-top-color:#9df0b8;box-shadow:inset 0 0 0 2px #81e4a6; font-weight:800;}
+.gm-owned .gm-card-state.gm-dup-mark {display:inline-flex;align-items:center;justify-content:center;white-space:nowrap;background:#13754a;border:1px solid #81e4a6;color:#fff;border-radius:4px;padding:1px 3px;font-size:9px;line-height:11px;letter-spacing:0;}
+.gm-readonly .gm-dup-label {color:#81e4a6;font-weight:bold;}
+.gm-dup:disabled {cursor:default;color:#717278;background:#111214;border-top-color:#292a2d;font-size:9px;}
+.gm-ownership[aria-disabled=true] {cursor:default;}
+.gm-readonly .gm-card {grid-template-rows:minmax(82px,1fr);}
+.gm-readonly .gm-ownership {min-height:82px;padding:6px 5px;grid-template-rows:15px minmax(32px,1fr) 14px;}
+.gm-readonly .gm-deck {contain-intrinsic-size:auto 320px;}
+.gm-view button:focus-visible {outline:2px solid #fff;outline-offset:-3px;}
+@media (min-width:1200px) {.gm-decks {grid-template-columns:repeat(3,minmax(0,1fr));}}
+@media (min-width:760px) and (max-width:1199px) {.gm-decks {grid-template-columns:repeat(2,minmax(0,1fr));}}
+@media (max-width:759px) {.gm-decks {grid-template-columns:minmax(0,1fr);}}
+@media (pointer:fine) {.gm-ownership:hover:not([aria-disabled=true]) {background:rgba(255,255,255,.07);}}
+
+/* Static noir finish: no filters, loops, additional fonts or per-card images. */
+.gm-header {position:relative;isolation:isolate;box-sizing:border-box;padding:12px 16px;min-height:80px;text-shadow:0 1px 2px #000;}
+/* Portrait as a full-height decorative layer. All edges dissolve into the
+   same opaque header color, regardless of the viewport or header height. */
+.gm-header::before {
+  content:"";
+  position:absolute;
+  z-index:-1;
+  pointer-events:none;
+  top:0;
+  bottom:0;
+  right:205px;
+  height:100%;
+  aspect-ratio:3;
+  max-width:55%;
+  background-image:
+    linear-gradient(90deg,#080808 0%,rgba(8,8,8,.92) 12%,rgba(8,8,8,.0) 48%,rgba(8,8,8,.0) 82%,#080808 100%),
+    linear-gradient(180deg,#080808 0%,rgba(8,8,8,0) 16%,rgba(8,8,8,0) 80%,#080808 100%),
+    var(--gm-artwork,none);
+  background-repeat:no-repeat;
+  background-size:100% 100%,100% 100%,cover;
+  background-position:center,center,85% center;
+}
+.gm-header-copy {min-width:0;max-width:calc(100% - 420px);overflow-wrap:anywhere;}
+.gm-app-title {font-size:17px;font-weight:bold;letter-spacing:.65px;line-height:1.2;color:#ffe49a;text-shadow:0 1px 2px #080808;}
+.gm-header-actions {min-width:0;flex-wrap:wrap;}
+@media (max-width:799px) {
+  /* Right-hand artwork lane: title, metadata and controls stay to its left. */
+  .gm-header {--gm-art-reserve:clamp(96px,29vw,132px);padding:10px var(--gm-art-reserve) 10px 12px;min-height:100px;}
+  .gm-header::before {right:0;width:min(64%,300px);max-width:none;aspect-ratio:auto;background-position:center,center,85% center;}
+  .gm-header-copy,.gm-header-actions {flex:1 1 100%;max-width:100%;}
+  .gm-app-title {font-size:clamp(14px,3.8vw,16px);letter-spacing:.25px;}
+  .gm-header-copy > div:not(.gm-app-title) > span {max-width:100%;}
+}
+.gm-person {background:linear-gradient(135deg,rgba(180,137,44,.07),transparent 40%),#0c0c10;}
+.gm-person-name {display:inline-flex;align-items:center;gap:8px;color:#edce82;}
+.gm-family-mark {display:inline-grid;place-items:center;flex:none;width:24px;height:26px;border:1px solid #c9a14c;border-radius:4px 4px 9px 9px;background:linear-gradient(145deg,#392d13,#12100b);color:#e5c46e;font-family:Georgia,serif;font-size:15px;line-height:1;text-shadow:0 1px 2px #000;}
+.gm-deck-name {color:#f3e8cd;}
+
+/* GOLD EDITION: small static laurel motif, behind the name, never interactive. */
+@supports (mask-image: url("data:image/svg+xml,%3Csvg/%3E")) {
+  .gm-owned .gm-ownership::before {
+    content:"";position:absolute;inset:17px 3px 12px;pointer-events:none;opacity:.27;background:var(--gm-metal);
+    mask: url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 100 48'%3E%3Cg fill='black'%3E%3Cg id='l'%3E%3Cpath d='M28 45C9 35 6 19 13 3' fill='none' stroke='black' stroke-width='1.5'/%3E%3Cpath d='M12 12Q3 6 6 0Q15 4 12 12M10 19Q1 15 1 7Q11 10 10 19M12 27Q2 25 0 17Q10 19 12 27M17 35Q6 35 3 27Q14 27 17 35M24 42Q12 44 8 36Q19 35 24 42M12 19Q20 11 22 17Q19 24 12 19M15 28Q24 20 25 26Q24 33 15 28M21 37Q30 28 31 35Q29 42 21 37'/%3E%3C/g%3E%3Cuse href='%23l' transform='translate(100 0) scale(-1 1)'/%3E%3C/g%3E%3C/svg%3E") center/100% 100% no-repeat;
+  }
+}
