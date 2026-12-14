@@ -105,7 +105,7 @@
 .gm-members .gm-member-button {display:inline-flex;align-items:center;gap:6px;text-align:left;min-width:44px;max-width:100%;}
 .gm-member-label {min-width:0;overflow-wrap:anywhere;}
 .gm-person-name {min-width:0;max-width:100%;}
-.gm-identity-art {display:inline-grid;place-items:center;flex:none;box-sizing:border-box;overflow:hidden;vertical-align:middle;}
+.gm-identity-art {display:inline-grid;grid-template-columns:minmax(0,1fr);grid-template-rows:minmax(0,1fr);place-items:center;flex:none;box-sizing:border-box;overflow:hidden;vertical-align:middle;}
 .gm-identity-list {width:26px;height:26px;}
 .gm-identity-selected {width:36px;height:36px;}
 .gm-identity-art img {display:block;width:100%;height:100%;object-fit:contain;}

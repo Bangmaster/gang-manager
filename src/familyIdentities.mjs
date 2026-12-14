@@ -7,8 +7,9 @@ const kinds = Object.freeze({emblem:["emblematy",128,128],portrait:["portrety",7
 const keys = new Set(ASSET_KEYS);
 const own = (o,k) => Object.prototype.hasOwnProperty.call(o,k);
 const object = v => v !== null && typeof v === "object" && !Array.isArray(v);
+const hasControl = v => Array.from(v).some(ch => ch.charCodeAt(0) < 32 || ch.charCodeAt(0) === 127);
 const id = v => Number.isSafeInteger(v) && v > 0 ? String(v) :
-  typeof v === "string" && v.length <= 200 && v.length > 0 && v.trim() === v && !/[\x00-\x1f\x7f]/.test(v) ? v : null;
+  typeof v === "string" && v.length <= 200 && v.length > 0 && v.trim() === v && !hasControl(v) ? v : null;
 const validRevision = v => v === null || (typeof v === "string" && /^[A-Za-z0-9_-]{1,128}$/.test(v));
 const empty = () => null;
 const bundles = new Map(ASSET_KEYS.map(key => [key, Object.freeze(Object.fromEntries(

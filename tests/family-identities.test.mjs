@@ -49,3 +49,8 @@ test("snapshot adapter invalidates stale and malformed restore epochs",()=>{
  for(const revision of ["newEpoch",null,undefined,"",0,{}])assert.equal(createFamilyIdentitySnapshotResolver({czlonkowie:[a()],eventImportRestoreRevision:revision},true)(100001),null);
  assert.ok(createFamilyIdentitySnapshotResolver({czlonkowie:[person(100001,"Fixture","arczi","newEpoch")],eventImportRestoreRevision:"newEpoch"},true)(100001));
 });
+
+test("control characters cannot appear inside otherwise valid member IDs",()=>{
+ for(const c of [0,1,9,10,31,127]){const value="a"+String.fromCharCode(c)+"b";assert.equal(resolver([person(value,"Fixture","arczi")])(value),null);}
+ assert.ok(resolver([person("id-A_123","Fixture","arczi")])("id-A_123"));
+});
