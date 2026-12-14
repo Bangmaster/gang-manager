@@ -12,6 +12,7 @@ export default function SmartImportEventPanel({main,event,onSave,onVerify,onRepa
  const selected=plan?plan.filter(p=>ids.includes(p.id)):[];
  const selection={ids:selected.map(p=>p.id),confirmedLosses:losses.filter(k=>selected.some(p=>p.cards.some(c=>c.key===k&&c.requiresConfirmation)))};
  const active=plan&&selected.length?selectEventImport(plan,selection):null;
+ const advances=selected.filter(p=>p.run>p.przed);
  const eventRound=eventImportBlocked(main?.aktywnaWymiana);
  const load=async e=>{
   const file=e.target.files?.[0];e.target.value="";
@@ -37,7 +38,7 @@ export default function SmartImportEventPanel({main,event,onSave,onVerify,onRepa
    assertEventImportManifest(manifest,manifest,preview);
    const omitted=manifest.excluded.length?"\nPOMINIĘCI GRACZE: "+manifest.excluded.map(p=>p.nazwa).join(", "):"";
    const protectedLosses=manifest.skipped.length?"\nNiepotwierdzone utraty pominięte: "+manifest.skipped.length:"";
-   if(!window.confirm("Zapisać "+preview.total+" zmian EVENT dla "+selection.ids.length+" osób?"+omitted+protectedLosses+"\nZmiany kręgów są niepodzielne. Przed zapisem powstanie backup."))return;
+   if(!window.confirm("Zapisać "+preview.total+" zmian EVENT dla "+selection.ids.length+" osób?"+omitted+protectedLosses+(advances.length?"\nAwanse kręgów: "+advances.length+" (pełny reset kolekcji).":"")+"\nZmiany kręgów są niepodzielne. Przed zapisem powstanie backup."))return;
    lock.current=true;setBusy(true);setError("");setNotice("");
    invoked=true;setReview({manifest,committed:false,rechecked:false});
    const result=await onSave(scan,selection,manifest);
@@ -88,24 +89,27 @@ export default function SmartImportEventPanel({main,event,onSave,onVerify,onRepa
   {(error||problem)&&<p role="alert" style={{color:"#ff9366",fontSize:12}}>{error||problem}</p>}
   {plan&&<div style={{marginTop:12}}>
    <div style={{fontSize:11,color:"var(--muted)"}}>Skan: {new Date(scan.data).toLocaleString("pl-PL")} · Epoka eventu zweryfikowana · Maks. 30 min od katalogu i skanu.</div>
+   {selected.length<plan.length&&<p style={{color:"#fa0",fontSize:12}}>Pominięci gracze: {plan.filter(p=>!ids.includes(p.id)).map(p=>p.nazwa).join(", ")}.</p>}
+   {!!active?.skipped&&<p style={{color:"#fa0",fontSize:12}}>Pominięte niepotwierdzone utraty: {active.skipped}. Pozostałe zmiany można zapisać.</p>}
+   <div data-testid="smart-preview-summary" style={{padding:8,border:"1px solid #55462a",borderRadius:8,fontSize:12}}><strong>Wybrano {selected.length}/{plan.length} graczy · {active?.total||0} zmian planu · Awanse kręgów: {advances.length}</strong>{advances.map(p=><div key={p.id} style={{color:"#e5bd68"}}>{p.nazwa} · K{p.przed} → K{p.run} · naturalny reset</div>)}</div>
+   <button type="button" disabled={busy||!active?.total} onClick={save} style={{...button,width:"100%",marginTop:8,minHeight:44,opacity:busy||!active?.total?0.5:1}}>{busy?"Zapisuję event…":active?.total?"Zapisz "+active.total+" zmian eventowych ("+selection.ids.length+" osób)":"Brak zmian eventowych do zapisania"}</button>
    {plan.map(p=>{
     const checked=ids.includes(p.id),transition=p.run>p.przed;
     const gain=p.cards.filter(c=>!c.before&&c.after).length,loss=p.cards.filter(c=>c.before&&!c.after).length,dupGain=p.cards.filter(c=>!c.beforeDup&&c.afterDup).length,dupLoss=p.cards.filter(c=>c.beforeDup&&!c.afterDup).length;
     return <article key={p.id} style={{borderBottom:"1px solid #59482d",padding:"10px 0",minWidth:0}}>
      <label style={{...label,fontWeight:700,fontSize:13,color:"var(--text)"}}><input type="checkbox" checked={checked} disabled={busy} onChange={e=>{const on=e.target.checked;setIds(old=>on?[...old,p.id]:old.filter(k=>k!==p.id));if(!on)setLosses(old=>old.filter(k=>!p.cards.some(c=>c.key===k)));}}/>{p.nazwa}</label>
      {transition&&<div style={{color:"#e5bd68",fontWeight:700,fontSize:12}}>Krąg eventowy K{p.przed} → K{p.run} · Pełny reset 63 kart</div>}
-     <div style={{display:"flex",gap:8,flexWrap:"wrap",fontSize:12,margin:"4px 0"}}><span style={{color:"#00e676"}}>+{gain} kart</span><span style={{color:loss?"#ff8b79":"var(--muted)"}}>−{loss} kart</span><span style={{color:"#83cfff"}}>+{dupGain} dup.</span><span style={{color:"var(--muted)"}}>−{dupLoss} dup.</span></div>
+     <div style={{display:"flex",gap:8,flexWrap:"wrap",fontSize:12,margin:"4px 0"}}><span style={{color:"#00e676"}}>+{gain} kart</span><span style={{color:transition?"#e5bd68":loss?"#ff8b79":"var(--muted)"}}>−{loss} kart</span><span style={{color:"#83cfff"}}>+{dupGain} dup.</span><span style={{color:"var(--muted)"}}>−{dupLoss} dup.</span></div>
      {p.manual&&<div style={{fontSize:11,color:"#e5bd68"}}>Ręcznie potwierdzony nick lub licznik/krąg.</div>}
      {p.cards.length>0&&<details style={{fontSize:12,color:"var(--muted)"}}><summary style={{cursor:"pointer"}}>Szczegóły ({p.cards.length} kart)</summary>{p.cards.map(c=><div key={c.key} style={{margin:"4px 0"}}>{c.talia}: {c.karta} · {c.beforeDup?"duplikat":c.before?"posiada":"brak"} → {c.afterDup?"duplikat":c.after?"posiada":"brak"}</div>)}</details>}
-     {p.cards.filter(c=>c.requiresConfirmation).map(c=><label key={c.key} style={{...label,fontSize:12,color:"#fa0",marginTop:6}}>
+     {p.cards.some(c=>c.requiresConfirmation)&&<details style={{fontSize:12,color:"#fa0",marginTop:6}}><summary style={{cursor:"pointer",minHeight:32}}>Utraty do potwierdzenia ({p.cards.filter(c=>c.requiresConfirmation).length}) · {p.cards.filter(c=>c.requiresConfirmation&&losses.includes(c.key)).length} zaznaczono</summary>{p.cards.filter(c=>c.requiresConfirmation).map(c=><label key={c.key} style={{...label,fontSize:12,color:"#fa0",marginTop:6}}>
       <input type="checkbox" disabled={busy||!checked} checked={losses.includes(c.key)} onChange={e=>{const on=e.target.checked;setLosses(old=>on?[...old,c.key]:old.filter(k=>k!==c.key));}}/>
       Potwierdzam utratę {c.before&&!c.after?"karty":"duplikatu"}: {c.talia} / {c.karta}
-     </label>)}
+     </label>)}</details>}
     </article>;
    })}
-   {selected.length<plan.length&&<p style={{color:"#fa0",fontSize:12}}>Pominięci gracze: {plan.filter(p=>!ids.includes(p.id)).map(p=>p.nazwa).join(", ")}.</p>}
-   {!!active?.skipped&&<p style={{color:"#fa0",fontSize:12}}>Pominięte niepotwierdzone utraty: {active.skipped}. Pozostałe zmiany można zapisać.</p>}
-   <button type="button" disabled={busy||!active?.total} onClick={save} style={{...button,width:"100%",marginTop:10,opacity:busy||!active?.total?0.5:1}}>{busy?"Zapisuję event…":active?.total?"Zapisz "+active.total+" zmian eventowych ("+selection.ids.length+" osób)":"Brak zmian eventowych do zapisania"}</button>
+
+
   </div>}
   <p style={{fontSize:11,color:"var(--muted)",marginBottom:0}}>Backup i zapis w jednej transakcji. Kolekcje główne pozostają bez zmian.</p>
  </section>;

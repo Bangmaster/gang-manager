@@ -24,7 +24,7 @@ test("MAIN GUARD mobile selection, consent, verified report and read-only rechec
    await page.getByLabel("Uwzględnij Lab 2",{exact:true}).uncheck();await page.getByLabel("Uwzględnij Lab 3",{exact:true}).uncheck();
    await page.getByText("Pominięci gracze: Lab 2, Lab 3.",{exact:true}).waitFor();
    await page.getByRole("button",{name:"✅ Zapisz 4 zmian (1 osób)",exact:true}).waitFor();
-   await page.getByLabel(/Potwierdzam brak: Karta 0/).check();
+   await page.getByText(/^Utraty do potwierdzenia/).first().click();await page.getByLabel(/Potwierdzam brak: Karta 0/).check();
    await page.getByRole("button",{name:"✅ Zapisz 6 zmian (1 osób)",exact:true}).click();
    await page.getByText("IMPORT ZWERYFIKOWANY",{exact:true}).waitFor();
    assert.match(dialogs[0],/POMINIĘCI GRACZE: Lab 2, Lab 3/);assert.equal(await page.getByTestId("main-save-calls").textContent(),"1");

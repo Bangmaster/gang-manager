@@ -4628,7 +4628,8 @@ export function ImportSkanu({dane, daneEvent, onSave=zapiszSmartImport, onVerify
   const pomijane = o => new Set(usuniecia(o).filter(z => !usunPotw[kluczUsuniecia(z)]).map(kluczUsuniecia));
   const aktywneZm = o => { const skip = pomijane(o); return o.zm.filter(z => !skip.has(kluczUsuniecia(z))); };
   const sumaZmian = wybrane.reduce((s, o) => s + aktywneZm(o).length + (o.kragZm ? 1 : 0), 0);
-  const sumaUsuniec = wybrane.reduce((s, o) => s + aktywneZm(o).filter(z=>z.wart===null && ["posiadane","posiadaneEvent"].includes(z.pole)).length, 0);
+  const sumaUsuniec = wybrane.reduce((s, o) => s + aktywneZm(o).filter(z=>wymagaPotw(o,z)).length, 0);
+  const awanse = wybrane.filter(o=>o.kragZm);
   const sumaPominietych = wybrane.reduce((s,o)=>s+pomijane(o).size,0);
 
   const zastosuj = async () => {
@@ -4643,7 +4644,7 @@ export function ImportSkanu({dane, daneEvent, onSave=zapiszSmartImport, onVerify
       assertMainImportManifest(manifest,manifest,changes,runs);
       const omitted=manifest.excluded.length?"\nPOMINIĘCI GRACZE: "+manifest.excluded.map(p=>p.nazwa).join(", "):"";
       const protectedLosses=manifest.skipped.length?"\nNiepotwierdzone utraty pominięte: "+manifest.skipped.length:"";
-      if(!window.confirm("Zapisać "+sumaZmian+" zmian dla "+wybrane.length+" osób?"+omitted+protectedLosses+(sumaUsuniec?"\nUWAGA: "+sumaUsuniec+" kart zostanie USUNIĘTYCH.":"")+"\nPrzed zapisem zostanie zrobiony automatyczny backup."))return;
+      if(!window.confirm("Zapisać "+sumaZmian+" zmian dla "+wybrane.length+" osób?"+omitted+protectedLosses+(awanse.length?"\nAwanse kręgów: "+awanse.length+" (pełny reset kolekcji).":"")+(sumaUsuniec?"\nUWAGA: "+sumaUsuniec+" potwierdzonych utrat w bieżącym kręgu.":"")+"\nPrzed zapisem zostanie zrobiony automatyczny backup."))return;
       lock.current=true;++readSeq.current;setStosuje(true);setGuardError("");setGuardResult(null);
       invoked=true;setGuardReview({manifest,committed:false,rechecked:false});
       const result=await withProtectedOperation(()=>onSave(plan.skan,changes,runs,{selection,manifest}));
@@ -4713,6 +4714,10 @@ export function ImportSkanu({dane, daneEvent, onSave=zapiszSmartImport, onVerify
           ))}
           {wybrane.length<plan.osoby.length&&<p style={{color:"#fa0",fontSize:12}}>Pominięci gracze: {plan.osoby.filter(o=>wylaczone[o.id]).map(o=>o.nazwa).join(", ")}.</p>}
           {sumaPominietych > 0 && <div style={{color:"#fa0",fontSize:12,marginBottom:8}}>⚠️ {sumaPominietych} usunięć kart pominiętych domyślnie. Zaznacz tylko te, które sprawdzono w grze. Reset przy zmianie kręgu pozostaje niepodzielny.</div>}
+          <div data-testid="smart-preview-summary" style={{padding:8,border:"1px solid #55462a",borderRadius:8,fontSize:12}}><strong>Wybrano {wybrane.length}/{plan.osoby.length} graczy · {sumaZmian} zmian planu · Awanse kręgów: {awanse.length}</strong>{awanse.map(o=><div key={o.id} style={{color:"#e5bd68"}}>{o.nazwa} · K{o.kragZm.przed} → K{o.kragZm.run} · naturalny reset</div>)}</div>
+          <button onClick={zastosuj} disabled={stosuje || sumaZmian===0 || plan.niepotwierdzona.length>0} style={{...btn("0,200,100"),width:"100%",marginTop:8,minHeight:44,opacity:(stosuje||sumaZmian===0)?0.5:1}}>
+            {stosuje ? "⏳ Zapisuję..." : sumaZmian===0 ? "Brak zmian do zapisania" : `✅ Zapisz ${sumaZmian} zmian (${wybrane.length} osób)`}
+          </button>
           {plan.osoby.map(o => {
             const d = o.detal;
             const wyl = !!wylaczone[o.id];
@@ -4723,17 +4728,17 @@ export function ImportSkanu({dane, daneEvent, onSave=zapiszSmartImport, onVerify
                   <span style={{fontSize:13,color:"var(--text)",fontWeight:"bold",flex:1,minWidth:120}}>{o.nazwa}</span>
                   {o.kragZm && <span style={{fontSize:11,color:"#da70d6",fontWeight:"bold"}}>Krąg K{o.kragZm.przed} → K{o.kragZm.run}</span>}
                   <span style={{fontSize:11,color:"#0c6"}}>+{d.nowe.length} kart</span>
-                  <span style={{fontSize:11,color:d.usuniete.length?"#f55":"#555"}}>−{d.usuniete.length} kart</span>
+                  <span style={{fontSize:11,color:o.kragZm?"#e5bd68":d.usuniete.length?"#f55":"#555"}}>−{d.usuniete.length} kart</span>
                   <span style={{fontSize:11,color:"#87CEEB"}}>+{d.dupNowe.length} dup.</span>
                   <span style={{fontSize:11,color:"#888"}}>−{d.dupUsuniete.length} dup.</span>
                   <button onClick={()=>setSzczegoly(szczegoly===o.id?null:o.id)} style={{fontSize:10,padding:"2px 8px",background:"none",border:"1px solid #444",borderRadius:4,color:"#aaa",cursor:"pointer"}}>{szczegoly===o.id?"ukryj":"szczegóły"}</button>
                 </div>
-                {usuniecia(o).length > 0 && <div style={{margin:"6px 0 6px 24px",fontSize:12,color:"#fa0"}}>
+                {usuniecia(o).length > 0 && <details style={{margin:"6px 0 6px 12px",fontSize:12,color:"#fa0"}}><summary style={{cursor:"pointer",minHeight:32}}>Utraty do potwierdzenia ({usuniecia(o).length}) · {usuniecia(o).filter(z=>usunPotw[kluczUsuniecia(z)]).length} zaznaczono</summary>
                   {usuniecia(o).map(z => <label key={kluczUsuniecia(z)} style={{display:"block",marginBottom:4}}>
                     <input type="checkbox" disabled={wyl || stosuje} checked={!!usunPotw[kluczUsuniecia(z)]} onChange={e=>{const checked=e.target.checked;setUsunPotw(old=>({...old,[kluczUsuniecia(z)]:checked}));}}/>
                     Potwierdzam brak: {z.kontrola.karta} ({z.doc === "event" ? "event" : "główna"}, {(z.doc === "event" ? daneEvent?.talieEvent : dane.talie)?.find(t=>String(t.id)===String(z.kontrola.taliaId))?.nazwa || z.kontrola.taliaId})
                   </label>)}
-                </div>}
+                </details>}
                 {(o.brakuje.length > 0 || o.doSprawdzenia.length > 0) && (
                   <div style={{fontSize:10,color:"#fa0",marginTop:3,marginLeft:24}}>
                     {o.brakuje.length > 0 && <>Niezeskanowane talie: {o.brakuje.join(", ")}. </>}
@@ -4743,7 +4748,7 @@ export function ImportSkanu({dane, daneEvent, onSave=zapiszSmartImport, onVerify
                 {szczegoly === o.id && (
                   <div style={{fontSize:11,color:"#aaa",marginTop:6,marginLeft:24,lineHeight:1.6}}>
                     {[["Nowe karty",d.nowe,"#0c6"],["Karty do usunięcia",d.usuniete,"#f55"],["Nowe duplikaty",d.dupNowe,"#87CEEB"],["Znikające duplikaty",d.dupUsuniete,"#888"]].map(([t,l,k])=> l.length>0 && (
-                      <div key={t} style={{marginBottom:4}}><b style={{color:k}}>{t} ({l.length}):</b> {l.slice(0,60).join(" · ")}{l.length>60?" …":""}</div>
+                      <div key={t} style={{marginBottom:4}}><b style={{color:k}}>{t} ({l.length}):</b> {l.join(" · ")}</div>
                     ))}
                     {o.zm.length===0 && !o.kragZm && <div>Brak różnic względem aplikacji.</div>}
                   </div>
@@ -4751,9 +4756,7 @@ export function ImportSkanu({dane, daneEvent, onSave=zapiszSmartImport, onVerify
               </div>
             );
           })}
-          <button onClick={zastosuj} disabled={stosuje || sumaZmian===0 || plan.niepotwierdzona.length>0} style={{...btn("0,200,100"),width:"100%",marginTop:12,opacity:(stosuje||sumaZmian===0)?0.5:1}}>
-            {stosuje ? "⏳ Zapisuję..." : sumaZmian===0 ? "Brak zmian do zapisania" : `✅ Zapisz ${sumaZmian} zmian (${wybrane.length} osób)`}
-          </button>
+
         </div>
       )}
     </div>

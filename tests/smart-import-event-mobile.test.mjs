@@ -24,7 +24,7 @@ test("SMART EVENT mobile import preview, explicit losses, active round guard and
    const load=scan=>input.setInputFiles({name:"wynik_skanu_event.json",mimeType:"application/json",buffer:Buffer.from(JSON.stringify(scan))});
    await load({...fixture.scan,program:"family-event-auto"});await page.getByRole("alert").waitFor();
    await load(fixture.scan);await page.getByRole("button",{name:"Zapisz 7 zmian eventowych (2 osób)"}).waitFor();
-   await page.getByText("Krąg eventowy K1 → K2",{exact:false}).waitFor();await page.getByLabel("Potwierdzam utratę karty: Deck 0 / Card 0",{exact:true}).check();
+   await page.getByText("Krąg eventowy K1 → K2",{exact:false}).waitFor();await page.getByText(/^Utraty do potwierdzenia/).first().click();await page.getByLabel("Potwierdzam utratę karty: Deck 0 / Card 0",{exact:true}).check();
    await page.getByRole("button",{name:"Zapisz 9 zmian eventowych (2 osób)"}).waitFor();
    assert.ok(await page.evaluate(()=>document.documentElement.scrollWidth<=innerWidth+1),width+"px overflow");
    await page.getByRole("button",{name:"Zapisz 9 zmian eventowych (2 osób)"}).click();

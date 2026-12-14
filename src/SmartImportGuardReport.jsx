@@ -29,19 +29,24 @@ export default function SmartImportGuardReport({kind,verification,review,busy,on
  const verified=v?.status==="verified",good=verified&&review.committed;
  const title=v?({verified:review.repaired?"IMPORT ZWERYFIKOWANY PO NAPRAWIE":review.rechecked?"STAN DANYCH ZGODNY":"IMPORT ZWERYFIKOWANY",mismatch:"ROZBIEŻNOŚĆ PO ZAPISIE",context_changed:"KONTEKST KOLEKCJI ZMIENIONY",unavailable:"BRAK POTWIERDZENIA SERWERA"}[v.status]):busy?"KONTROLA DANYCH…":"WYNIK NIEPOTWIERDZONY";
  const approved=matchingOperations(kind,manifest,v||{});
- const metrics=[["Miejsca kart zgodne",known?(v.checkedSlots-cards)+"/"+manifest.slots.length:"—"],["Zgodne zmiany planu",approved===null?"—":approved+"/"+manifest.total],["Kręgi zgodne",known?(v.checkedCircles-wrongCircles)+"/"+manifest.circles.length:"—"],["Rozbieżności",known?v.mismatches.length:"—"],["Pominięci gracze",manifest.excluded.length],["Chronione ubytki",manifest.skipped.length],["Poza skanem",manifest.notScanned.length]];
+ const advances=manifest.circles.filter(c=>c.before!==c.expected);
+ const metrics=[["Miejsca kart zgodne",known?(v.checkedSlots-cards)+"/"+manifest.slots.length:"—"],["Zgodne zmiany planu",approved===null?"—":approved+"/"+manifest.total],["Kręgi zgodne",known?(v.checkedCircles-wrongCircles)+"/"+manifest.circles.length:"—"],["Rozbieżności",known?v.mismatches.length:"—"]];
  return <section aria-label={"Raport GUARD "+kind.toUpperCase()} style={{margin:"12px 0",background:"#171612",border:"1px solid #8a713c",borderRadius:12,padding:10,minWidth:0,overflowWrap:"anywhere",color:"#eee"}}>
-  <div style={{textAlign:"center",fontSize:12,letterSpacing:1,color:"#e5bd68",fontWeight:700}}>♛ FAMILY SMART IMPORT GUARD · {kind.toUpperCase()}</div>
+  <div style={{textAlign:"center",fontSize:12,letterSpacing:1,color:"#e5bd68",fontWeight:700}}>♛ FAMILY SMART REPORT 1.1 · {kind.toUpperCase()}</div>
   <div role="status" style={{textAlign:"center",padding:"12px 0",fontWeight:700,color:good?"#4ade80":"#f5bd66"}}>{title}</div>
   {verified&&!review.committed&&<p style={{fontSize:12,color:"#f5bd66"}}>Stan danych zgodny, ale nie potwierdza wykonania transakcji.</p>}
   {review.repaired>0&&<p style={{fontSize:12,color:"#e5bd68"}}>Naprawione miejsca kart: {review.repaired}. Status dotyczy ponownego odczytu całego zatwierdzonego zakresu.</p>}
-  <div style={{display:"grid",gridTemplateColumns:"repeat(2,minmax(0,1fr))",gap:6}}>
-   {metrics.map(([label,value])=><div key={label} style={tile}><div style={{fontSize:11,color:"#c6bda8"}}>{label}</div><strong style={{fontSize:18,color:"#e5bd68"}}>{value}</strong></div>)}
+  <p style={{fontSize:12,margin:"0 0 8px"}}>{known?"Sprawdzono":"Zakres planu:"} {manifest.circles.length} graczy · Zmiany planu obejmują flagi kart i kręgi.</p>
+  <div data-testid="guard-summary" style={{display:"grid",gridTemplateColumns:"repeat(2,minmax(0,1fr))",gap:6}}>
+   {metrics.map(([label,value])=><div key={label} data-testid={"guard-metric-"+label} style={tile}><div style={{fontSize:11,color:"#c6bda8"}}>{label}</div><strong style={{fontSize:18,color:"#e5bd68"}}>{value}</strong></div>)}
   </div>
+  {advances.length>0&&<div data-testid="guard-advances" style={{...tile,marginTop:8,fontSize:12}}><strong>Awanse kręgów ({advances.length})</strong><div style={{color:"#c6bda8"}}>Naturalny reset kolekcji — nie jest rozbieżnością.</div>{advances.map(c=>{const wrong=known&&v.mismatches.some(d=>d.kind==="circle"&&d.id===c.id);return <div key={c.id} style={{marginTop:4}}>{c.nazwa} · K{c.before} → K{c.expected} · <span style={{color:known&&!wrong?"#4ade80":"#f5bd66"}}>{known?(wrong?"niezgodny":"zgodny"):"oczekiwany"}</span></div>;})}</div>}
   {manifest.excluded.length>0&&<p style={{fontSize:12}}>Pominięci: {manifest.excluded.map(p=>p.nazwa).join(", ")}</p>}
   {manifest.notScanned.length>0&&<p style={{fontSize:12}}>Poza skanem: {manifest.notScanned.map(p=>p.nazwa).join(", ")}</p>}
   {manifest.skipped.length>0&&<details style={{fontSize:12,marginTop:8}}><summary>Chronione ubytki ({manifest.skipped.length})</summary>{manifest.skipped.map(c=><div key={c.key}>{c.nazwa} · {c.talia} / {c.karta}</div>)}</details>}
-  {v?.mismatches.map((d,i)=><div key={d.key||"circle-"+d.id+"-"+i} style={{...tile,marginTop:8,fontSize:12}}>
+  {onRecheck&&<button type="button" disabled={busy} onClick={onRecheck} style={{...button,marginTop:8}}>{busy?"Sprawdzam…":"Sprawdź ponownie (bez zapisu)"}</button>}
+  {v?.status==="mismatch"&&<h4 style={{fontSize:13,color:"#ff947d",margin:"12px 0 4px"}}>Rozbieżności do sprawdzenia ({v.mismatches.length})</h4>}
+  {v?.mismatches.map((d,i)=><div data-testid="guard-discrepancy" key={d.key||"circle-"+d.id+"-"+i} style={{...tile,marginTop:8,fontSize:12}}>
    <div style={{color:"#e5bd68"}}>{d.nazwa}{d.talia?" · "+d.talia:""}</div><strong>{d.kind==="circle"?"Krąg":d.karta}</strong>
    <div>Plan: {d.expected} · Serwer: <span style={{color:"#ff947d"}}>{d.observed}</span></div>
    {candidates.some(c=>c.key===d.key)&&<label style={{display:"flex",gap:8,alignItems:"center",minHeight:44}}><input type="checkbox" disabled={busy} checked={keys.includes(d.key)} onChange={e=>{const on=e.target.checked;setSelected(old=>on?[...old,d.key]:old.filter(k=>k!==d.key));setConfirmed(false);}}/>Napraw: {d.karta}</label>}
@@ -52,7 +57,6 @@ export default function SmartImportGuardReport({kind,verification,review,busy,on
    <p style={{fontSize:11,color:"#c6bda8"}}>Naprawa tylko w terminie ważności skanu. Nie usuwa kart i nie zmienia kręgów.</p>
   </div>}
   {v?.status==="mismatch"&&!candidates.length&&<p style={{fontSize:12,color:"#f5bd66"}}>Naprawa niedostępna dla tego wyniku. Sprawdź dane w grze i wykonaj świeży skan, jeśli potrzeba.</p>}
-  {onRecheck&&<button type="button" disabled={busy} onClick={onRecheck} style={{...button,marginTop:8}}>{busy?"Sprawdzam…":"Sprawdź ponownie (bez zapisu)"}</button>}
   <p style={{fontSize:11,color:"#c6bda8",marginBottom:0}}>Zgodność w chwili odczytu serwera. Nie oznacza blokady późniejszych zmian.</p>
  </section>;
 }
