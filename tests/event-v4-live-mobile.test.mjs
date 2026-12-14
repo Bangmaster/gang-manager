@@ -95,19 +95,34 @@ test('EVENT V4 end-to-end mobile: frozen preview, explicit publish, one member c
   await click('Gotowość serwera');assert.equal(await publish.count(),0);await click('Gotowość serwera');await run();
   await click('Odrzuć następny zapis');await publish.click();await page.getByText(/Symulowany konflikt publikacji/).waitFor();assert.equal(await writes.textContent(),'0');assert.equal(await publish.isEnabled(),false);
   await run();await publish.click();await page.getByTestId('ev4-active').waitFor();assert.equal(await writes.textContent(),'1');assert.equal(await owned.textContent(),'0');
-  const role=page.getByRole('combobox',{name:'Rola EVENT V4'});await role.selectOption('czlonek');
+  const role=page.getByRole('combobox',{name:'Rola EVENT V4'});
+  const audit=page.getByText('Historia operacji rozpiski (admin)',{exact:false});
+  assert.equal(await audit.count(),1);
+  assert.equal(await page.getByText(/Opublikowano rozpiskę/).count(),1);
+  assert.equal(await page.getByRole('button',{name:/Archiwizuj aktywną wymianę/}).count(),0);
+  assert.equal(await page.getByText(/EVENT V4 zostanie zarchiwizowany/).count(),1);
+  await role.selectOption('czlonek');assert.equal(await audit.count(),0);
   const confirm=page.getByRole('button',{name:'Potwierdź wysyłkę',exact:true});
-  assert.equal(await confirm.count(),1);assert.equal(await page.getByRole('button',{name:'Podmień',exact:true}).count(),0);assert.equal(await page.getByRole('button',{name:'Zamknij wymianę',exact:true}).count(),0);
+  assert.equal(await confirm.count(),1);assert.equal(await page.getByRole('button',{name:'Podmień',exact:true}).count(),0);assert.equal(await page.getByRole('button',{name:'Zakończ i archiwizuj',exact:true}).count(),0);
   await click('Gotowość serwera');assert.equal(await confirm.isEnabled(),false);await click('Gotowość serwera');
   await click('Odrzuć następny zapis');await confirm.click();await page.getByText(/Symulowany błąd zapisu/).waitFor();assert.equal(await owned.textContent(),'0');assert.equal(await writes.textContent(),'1');
   await confirm.click();await page.locator('[data-testid^="ev4-active-row-"][data-state="sent"]').first().waitFor();assert.equal(await confirm.count(),0);assert.equal(await owned.textContent(),'1');assert.equal(await writes.textContent(),'2');
   assert.equal(await page.getByRole('button',{name:/Cofnij|Potwierdź odbiór/}).count(),0);
-  await role.selectOption('zastepca');const sent=page.locator('[data-testid^="ev4-active-row-"][data-state="sent"]');assert.equal(await sent.getByRole('button').count(),0);
+  await role.selectOption('admin');assert.equal(await audit.count(),1);
+  assert.equal(await page.getByText(/Potwierdzono wysyłkę/).count(),1);
+  assert.equal(await page.getByText(/Potwierdzenia bez zgodnego logu/).count(),0);
+  const auditFilter=page.locator('select').filter({has:page.locator('option[value="potwierdzenie"]')});
+  await auditFilter.selectOption('potwierdzenie');assert.equal(await page.getByText(/Opublikowano rozpiskę/).count(),0);
+  await auditFilter.selectOption('all');assert.equal(await page.getByText(/Opublikowano rozpiskę/).count(),1);
+  await role.selectOption('zastepca');assert.equal(await audit.count(),0);const sent=page.locator('[data-testid^="ev4-active-row-"][data-state="sent"]');assert.equal(await sent.getByRole('button').count(),0);
   const pending=page.locator('[data-testid^="ev4-active-row-"][data-state="pending"]').first();await pending.getByRole('button',{name:'Podmień',exact:true}).click();
   await page.getByTestId('ev4-alternatives').waitFor();await pending.getByRole('button',{name:'Podmień',exact:true}).click();assert.equal(await page.getByTestId('ev4-alternatives').count(),0);
   assert.ok(await page.evaluate(()=>document.documentElement.scrollWidth<=innerWidth+1),width+'px overflow');
   await page.screenshot({path:'test-results/event-v4-active-'+width+'.png',fullPage:true});
-  await click('Zamknij wymianę');await page.getByRole('button',{name:'Generuj podgląd'}).waitFor();assert.equal(await page.getByTestId('ev4-fixture-history').textContent(),'1');assert.equal(await owned.textContent(),'1');assert.equal(await writes.textContent(),'3');
+  await click('Zakończ i archiwizuj');await page.getByRole('button',{name:'Generuj podgląd'}).waitFor();assert.equal(await page.getByTestId('ev4-fixture-history').textContent(),'1');assert.equal(await owned.textContent(),'1');assert.equal(await writes.textContent(),'3');
+  assert.equal(await page.getByText('🎉 EVENT V4',{exact:true}).count(),1);assert.equal(await audit.count(),0);
+  await role.selectOption('admin');assert.equal(await audit.count(),1);assert.equal(await page.getByText(/Potwierdzono wysyłkę/).count(),1);assert.equal(await page.getByText(/Opublikowano rozpiskę/).count(),1);
+  await role.selectOption('czlonek');assert.equal(await audit.count(),0);assert.equal(await page.getByText('🎉 EVENT V4',{exact:true}).count(),1);
   assert.deepEqual(errors,[]);assert.deepEqual(external,[]);await page.close();
  }
  }finally{if(browser)await browser.close();await new Promise(r=>server.close(r))}

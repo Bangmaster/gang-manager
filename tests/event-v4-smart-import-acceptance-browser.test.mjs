@@ -47,7 +47,7 @@ test('standalone EVENT V4 acceptance: actual lifecycle, offline, four mobile wid
   assert.equal(await rows.count(),count-1);assert.equal(await owned.textContent(),'1');
   assert.ok(await page.evaluate(()=>document.documentElement.scrollWidth<=innerWidth+1),width+'px overflow');
   await page.screenshot({path:'test-results/event-v4-smart-import-acceptance-'+width+'.png',fullPage:true});
-  await click('Zamknij wymianę');await page.getByRole('button',{name:'Generuj podgląd'}).waitFor();assert.equal(await history.textContent(),'1');assert.equal(await writes.textContent(),'5');assert.equal(await owned.textContent(),'1');
+  await click('Zakończ i archiwizuj');await page.getByRole('button',{name:'Generuj podgląd'}).waitFor();assert.equal(await history.textContent(),'1');assert.equal(await writes.textContent(),'5');assert.equal(await owned.textContent(),'1');
   await page.locator('details.ev4-row').first().locator('summary').click();await page.getByText(/Zamknięta niepełna/).waitFor();await page.getByText(/replace · TEST ZASTĘPCA/).waitFor();await page.getByText(/remove · TEST ZASTĘPCA/).waitFor();
   await click('Reset testera');assert.equal(await history.textContent(),'0');assert.equal(await owned.textContent(),'0');assert.equal(await writes.textContent(),'0');
   assert.deepEqual(errors,[]);assert.deepEqual(requests,[]);assert.deepEqual(await page.evaluate(()=>window.cspErrors||[]),[]);
@@ -80,7 +80,7 @@ test('combined offline acceptance: real importer, stale preview, round guard, pa
   assert.equal(await owned.textContent(),'1');assert.equal(await backups.textContent(),'1');assert.equal(await publish.count(),0);
   await run();await publish.click();await page.getByTestId('ev4-active').waitFor();
   assert.equal(await input.isDisabled(),true);await click('Przywróć ostatnią kopię testową');await page.getByText(/Nie przywracamy backupu/).waitFor();assert.equal(await writes.textContent(),'2');
-  await click('Zamknij wymianę');await page.getByRole('button',{name:'Generuj podgląd'}).waitFor();
+  await click('Zakończ i archiwizuj');await page.getByRole('button',{name:'Generuj podgląd'}).waitFor();
   await input.setInputFiles(one);await page.getByText(/Kolekcja zmieniła się od pobrania katalogu/).waitFor();
   await click('Przywróć ostatnią kopię testową');assert.equal(await owned.textContent(),'0');assert.equal(await backups.textContent(),'2');
   const next=await sample('Pobierz fikcyjny raport (nowy krąg)');await run();await input.setInputFiles(next);

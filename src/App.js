@@ -1196,7 +1196,7 @@ function App() {
           talie={talieSorted} czlonkowie={dane.czlonkowie}
           duplikaty={dane.duplikaty||{}}
         />}
-        {zakładka==="aktywna"&&(isGuardedEventPlan(dane.aktywnaWymiana)?<EventV4Active key={dane.aktywnaWymiana.idRozpiski} round={dane.aktywnaWymiana} members={dane.czlonkowie} eventData={daneEvent} gangReady={intelGangReady} eventReady={eventReady} actor={zalogowany} message={TEKSTY_ROZPISKI[Math.floor(Date.now()/3600000)%TEKSTY_ROZPISKI.length]} change={request=>withConfirmationWrite(()=>zmienRozpiskeEventV4(request,{login:zalogowany.login,rola:zalogowany.rola}))}/>:<AktywnaWymiana
+        {zakładka==="aktywna"&&(isGuardedEventPlan(dane.aktywnaWymiana)?<EventV4ActiveWithAudit key={dane.aktywnaWymiana.idRozpiski} round={dane.aktywnaWymiana} members={dane.czlonkowie} eventData={daneEvent} gangReady={intelGangReady} eventReady={eventReady} actor={zalogowany} message={TEKSTY_ROZPISKI[Math.floor(Date.now()/3600000)%TEKSTY_ROZPISKI.length]} change={request=>withConfirmationWrite(()=>zmienRozpiskeEventV4(request,{login:zalogowany.login,rola:zalogowany.rola}))}/>:<AktywnaWymiana
           aktywnaWymiana={dane.aktywnaWymiana}
           zalogowany={zalogowany}
           czlonkowie={activeData.czlonkowie}
@@ -3765,9 +3765,13 @@ export function AktywnaWymiana({aktywnaWymiana,zalogowany,czlonkowie,talie,posia
 }
 
 // ============================================================
-function LogiRozpiskiPanel({logi=[],brakujace=[]}) {
+export function EventV4ActiveWithAudit({round,actor,...props}) {
+  return <EventV4Active {...props} round={round} actor={actor} logPanel={actor?.rola==="admin"?<LogiRozpiskiPanel logi={logiRozpiski(round)} brakujace={brakujaceLogiRozpiski(round)} eventV4/>:null}/>;
+}
+
+function LogiRozpiskiPanel({logi=[],brakujace=[],eventV4=false}) {
   const [filtr,setFiltr]=useState("all");
-  const nazwy={publikacja:"Opublikowano rozpiskę",potwierdzenie:"Potwierdzono wysyłkę",cofniecie:"Cofnięto potwierdzenie",podmiana:"Podmieniono kartę — reset potwierdzenia",usuniecie_pozycji:"Usunięto pozycję"};
+  const nazwy={publikacja:"Opublikowano rozpiskę",potwierdzenie:"Potwierdzono wysyłkę",cofniecie:"Cofnięto potwierdzenie",podmiana:eventV4?"Podmieniono niewysłaną kartę":"Podmieniono kartę — reset potwierdzenia",usuniecie_pozycji:"Usunięto pozycję"};
   return <div style={{marginTop:16,padding:12,border:"1px solid var(--border)",borderRadius:10}}>
     <div style={{fontWeight:"bold",color:"var(--accent)",marginBottom:8}}>🕒 Historia operacji rozpiski (admin)</div>
     {brakujace.length>0&&<div style={{padding:8,color:"#fa0",fontSize:12}}>⚠️ Potwierdzenia bez zgodnego logu: {brakujace.join(", ")}. Możliwa starsza wersja aplikacji; nie jest to dowód niewysłania karty.</div>}
@@ -4217,7 +4221,7 @@ function HistoriaWymian({zapiszStrukture,aktywnaWymiana,czlonkowie=[],pokazLogi=
   }, []);
 
   const archiwizuj=async()=>{
-    if(!aktywnaWymiana) return;
+    if(!aktywnaWymiana||isGuardedEventPlan(aktywnaWymiana)) return;
     const wpis={
       id:Date.now(),
       data:aktywnaWymiana.data||new Date().toISOString(),
@@ -4239,12 +4243,18 @@ function HistoriaWymian({zapiszStrukture,aktywnaWymiana,czlonkowie=[],pokazLogi=
     await zapiszHistorieWymian(nowa);
   };
 
+  return <HistoriaWymianContent historia={historia} aktywnaWymiana={aktywnaWymiana} czlonkowie={czlonkowie} pokazLogi={pokazLogi} archiwizuj={archiwizuj} usunWpis={usunWpis}/>;
+}
+
+export function HistoriaWymianContent({historia,aktywnaWymiana,czlonkowie=[],pokazLogi=false,archiwizuj,usunWpis}) {
   return (
     <div>
       <div style={{background:"rgba(135,206,235,0.06)",border:"1px solid #87CEEB33",borderRadius:10,padding:14,marginBottom:14}}>
         <div style={{fontSize:14,fontWeight:"bold",color:"#87CEEB",marginBottom:6}}>📜 Historia wymian</div>
         <div style={{fontSize:11,color:"var(--muted)",marginBottom:10}}>Archiwum poprzednich wymian. Synchronizowane przez Firebase — widoczne na wszystkich urządzeniach.</div>
-        {aktywnaWymiana?(
+        {isGuardedEventPlan(aktywnaWymiana)?(
+          <div style={{fontSize:12,color:"var(--muted)"}}>EVENT V4 zostanie zarchiwizowany po zakończeniu aktywnej wymiany.</div>
+        ):aktywnaWymiana?(
           <button onClick={archiwizuj} style={{padding:"8px 16px",background:"linear-gradient(135deg,#87CEEB,#4169E1)",border:"none",borderRadius:6,color:"#fff",cursor:"pointer",fontSize:12,fontWeight:"bold"}}>
             📥 Archiwizuj aktywną wymianę
           </button>
@@ -4318,7 +4328,7 @@ function HistoriaWymian({zapiszStrukture,aktywnaWymiana,czlonkowie=[],pokazLogi=
           <div style={{display:"flex",justifyContent:"space-between",alignItems:"center",marginBottom:6}}>
             <div>
               <span style={{fontSize:12,fontWeight:"bold",color:"var(--text)"}}>{new Date(w.data).toLocaleString("pl-PL")}</span>
-              <span style={{fontSize:11,color:"var(--muted)",marginLeft:8}}>{w.typWymiany==="złote"?"⭐ Złote":"💎 Diamentowe"}</span>
+              <span style={{fontSize:11,color:"var(--muted)",marginLeft:8}}>{w.typWymiany==="event"?(w.algorytm==="event-v4"?"🎉 EVENT V4":"🎉 EVENT"):w.typWymiany==="złote"?"⭐ Złote":w.typWymiany==="diamentowe"?"💎 Diamentowe":"Nieznany typ"}</span>
             </div>
             <button onClick={()=>usunWpis(w.id)} style={{background:"none",border:"none",color:"#f5544466",cursor:"pointer",fontSize:12}}>✕</button>
           </div>
@@ -4335,7 +4345,7 @@ function HistoriaWymian({zapiszStrukture,aktywnaWymiana,czlonkowie=[],pokazLogi=
               }}>{x.od}→{x.do}</span>
             ))}
           </div>
-          {pokazLogi&&Array.isArray(w.logiPotwierdzen)&&<LogiRozpiskiPanel logi={w.logiPotwierdzen}/>}
+          {pokazLogi&&Array.isArray(w.logiPotwierdzen)&&<LogiRozpiskiPanel logi={w.logiPotwierdzen} eventV4={w.typWymiany==="event"&&w.algorytm==="event-v4"}/>}
         </div>
       ))}
     </div>

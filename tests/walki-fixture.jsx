@@ -22,7 +22,7 @@ import {repairDeadline,planImportRepair} from "./smartImportRepair.mjs";
 import {planEventImport,selectEventImport,eventImportManifest,assertEventImportManifest,compareEventImportReadback} from "./smartImportEvent.mjs";
 import {EventV4Demo} from "./EventV4Preview";
 import EventV4Live from "./EventV4Live";
-import EventV4Active from "./EventV4Active";
+import {EventV4ActiveWithAudit as EventV4Active,HistoriaWymianContent} from "./App";
 import {planEventPublication} from "./eventV4Publication.mjs";
 import {planEventLifecycle} from "./eventV4Lifecycle.mjs";
 import {reconcileContinuity} from "./eventV4Continuity.mjs";
@@ -313,17 +313,17 @@ function EventV4EndToEndFixture(){
  const publish=async request=>{
   if(fail){setFail(false);throw Error('Symulowany konflikt publikacji');}
   const round=planEventPublication({main:gang,event,season,request,now:Date.now(),ready});
-  setWrites(v=>v+1);setGang(g=>({...g,aktywnaWymiana:{...round,idRozpiski:'fixture-round',wersjaRozpiski:0,potwierdzoneTs:{},logiPotwierdzen:{}}}));return true;
+  setWrites(v=>v+1);setGang(g=>({...g,aktywnaWymiana:{...round,idRozpiski:'fixture-round',wersjaRozpiski:0,potwierdzoneTs:{},logiPotwierdzen:{publication:{typ:'publikacja',kto:actor.login,nick:'',czas:Date.now()}}}}));return true;
  };
  const change=async request=>{
   if(fail){setFail(false);throw Error('Symulowany błąd zapisu');}
   const p=planEventLifecycle({main:gang,event,season,request,actor,ready});
   if(p.kind==='noop')return 'bez_zmian';
   setWrites(v=>v+1);
-  if(p.kind==='close'){setHistory(h=>[...h,p.round]);setGang(g=>({...g,aktywnaWymiana:null}));return true;}
+  if(p.kind==='close'){const w=p.round;setHistory(h=>[{...w,id:Date.now(),lacznieWymian:w.wymiany.length,potwierdzonychCount:p.completed,logiPotwierdzen:Object.values(w.logiPotwierdzen).sort((a,b)=>b.czas-a.czas)},...h]);setGang(g=>({...g,aktywnaWymiana:null}));return true;}
   if(p.kind==='confirm'){
    setEvent(e=>({...e,posiadaneEvent:{...e.posiadaneEvent,[p.cardKey]:true}}));
-   setGang(g=>{const w=g.aktywnaWymiana;return {...g,aktywnaWymiana:{...w,wersjaRozpiski:p.revision,potwierdzone:{...w.potwierdzone,[p.row.od]:true},potwierdzoneTs:{...w.potwierdzoneTs,[p.row.od]:Date.now()}}};});
+   setGang(g=>{const w=g.aktywnaWymiana,czas=Date.now();return {...g,aktywnaWymiana:{...w,wersjaRozpiski:p.revision,potwierdzone:{...w.potwierdzone,[p.row.od]:true},potwierdzoneTs:{...w.potwierdzoneTs,[p.row.od]:czas},logiPotwierdzen:{...w.logiPotwierdzen,[p.row.rowId]:{typ:'potwierdzenie',kto:actor.login,nick:p.row.od,czas}}}};});
   }else setGang(g=>({...g,aktywnaWymiana:{...g.aktywnaWymiana,wymiany:p.rows,wersjaRozpiski:p.revision}}));
   return true;
  };
@@ -335,6 +335,7 @@ function EventV4EndToEndFixture(){
   <output data-testid="ev4-fixture-writes">{writes}</output><output data-testid="ev4-fixture-history">{history.length}</output>
   <output data-testid="ev4-fixture-owned">{Object.values(event.posiadaneEvent).filter(v=>v===true).length-Object.values(initial.eventData.posiadaneEvent).filter(v=>v===true).length}</output>
   {gang.aktywnaWymiana?<EventV4Active key={gang.aktywnaWymiana.idRozpiski} round={gang.aktywnaWymiana} members={gang.czlonkowie} eventData={event} gangReady={ready} eventReady={ready} actor={actor} change={change}/>:role!=='czlonek'?<EventV4Live gangData={gang} eventData={event} gangReady={ready} eventReady={ready} historySource={source} onPublish={publish}/>:<p>Brak aktywnej wymiany</p>}
+  <HistoriaWymianContent historia={history} aktywnaWymiana={gang.aktywnaWymiana} czlonkowie={gang.czlonkowie} pokazLogi={role==='admin'} archiwizuj={()=>{throw Error('Legacy archive must not run for EVENT V4');}} usunWpis={()=>{}}/>
  </main>;
 }
 

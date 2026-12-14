@@ -968,8 +968,22 @@ test('EVENT V4 lifecycle close archives once, partial close explicit, no card ch
  assert.equal(await api.zmienRozpiskeEventV4({...lifeReq(w,'close'),allowIncomplete:true},lifeAdmin),true);
  assert.equal(await active(),null);assert.deepEqual(await read(eventRef),e);
  const hist=await api.pobierzHistorieWymian();assert.equal(hist.length,1);assert.equal(hist[0].idRozpiski,w.idRozpiski);assert.equal(hist[0].potwierdzonychCount,1);assert.equal(hist[0].powodZamkniecia,'zamkniecie_niepelnej');assert.deepEqual(hist[0].wymiany,w.wymiany);
+ assert.equal(hist[0].typWymiany,'event');assert.equal(hist[0].algorytm,'event-v4');assert.deepEqual(hist[0].logiPotwierdzen,api.logiRozpiski(w));assert.deepEqual(hist[0].potwierdzone,w.potwierdzone);
  await assert.rejects(api.zmienRozpiskeEventV4({...lifeReq(w,'close'),allowIncomplete:true},lifeAdmin));assert.deepEqual(await api.pobierzHistorieWymian(),hist);
  assert.notEqual(await api.resetEventAtomowo(e.eventEpoch,e.talieEvent),x.eventData.eventEpoch);
+});
+test('EVENT V4 complete close preserves all audit entries and concurrent double close archives once',async()=>{
+ await lifecycleSeed();let w=await active();
+ for(const row of w.wymiany){await api.zmienRozpiskeEventV4(lifeReq(await active(),'confirm',row.rowId),lifeAdmin);}
+ w=await active();const eventBefore=await read(eventRef),logs=api.logiRozpiski(w);
+ assert.equal(logs.filter(l=>l.typ==='potwierdzenie').length,w.wymiany.length);
+ const req=lifeReq(w,'close');
+ const results=await Promise.allSettled([api.zmienRozpiskeEventV4(req,lifeAdmin),api.zmienRozpiskeEventV4(req,lifeAdmin)]);
+ assert.equal(results.filter(r=>r.status==='fulfilled'&&r.value===true).length,1);
+ assert.equal(results.filter(r=>r.status==='rejected').length,1);
+ assert.equal(await active(),null);assert.deepEqual(await read(eventRef),eventBefore);
+ const hist=await api.pobierzHistorieWymian();assert.equal(hist.length,1);assert.equal(hist[0].idRozpiski,w.idRozpiski);assert.equal(hist[0].powodZamkniecia,'zamkniecie');
+ assert.equal(hist[0].potwierdzonychCount,w.wymiany.length);assert.deepEqual(hist[0].logiPotwierdzen,logs);assert.deepEqual(hist[0].potwierdzone,w.potwierdzone);
 });
 test('EVENT V4 lifecycle blocks full, legacy and automatic restore across marked active plans and rejects imported marked plan',async()=>{
  const x=await lifecycleSeed(),saved=await read(mainRef),w=saved.aktywnaWymiana;

@@ -31,8 +31,8 @@ export default function ActiveExchangeView({typAkt,typWymiany,data,wymiany,isAdm
               {!eventGuard&&<button onClick={archiwizuj} style={{padding:"5px 12px",background:"rgba(135,206,235,0.15)",border:"1px solid #87CEEB88",borderRadius:6,color:"#87CEEB",cursor:"pointer",fontSize:11}}>
                 📥 Archiwizuj
               </button>}
-              <button onClick={zamknijWymiane} disabled={zamykanie||(eventGuard&&closeDisabled)} aria-label={eventGuard?"Zamknij wymianę":undefined} style={{padding:"5px 12px",background:"rgba(255,50,50,0.15)",border:"1px solid #f5544488",borderRadius:6,color:"#f55",cursor:"pointer",fontSize:11}}>
-                {zamykanie?"⏳":"🗑"} Zamknij
+              <button onClick={zamknijWymiane} disabled={zamykanie||(eventGuard&&closeDisabled)} aria-label={eventGuard?"Zakończ i archiwizuj":undefined} style={{padding:"5px 12px",background:"rgba(255,50,50,0.15)",border:"1px solid #f5544488",borderRadius:6,color:"#f55",cursor:"pointer",fontSize:11}}>
+                {zamykanie?"⏳":eventGuard?"📥":"🗑"} {eventGuard?"Zakończ i archiwizuj":"Zamknij"}
               </button>
             </div>
           )}
