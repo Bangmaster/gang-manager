@@ -25,7 +25,7 @@ function ProfileHero({portrait,monogram,children}){
  const [loaded,setLoaded]=useState(false);
  const personal=Boolean(portrait&&loaded);
  return <div className={"pp-hero"+(personal?" pp-hero-personal":"")} style={personal?{"--pp-personal-artwork":'url("'+portrait.src+'")'}:undefined}>
-  <FamilyIdentityImage asset={portrait} className={"pp-avatar"+(portrait?" pp-avatar-personal":"")} fallback={monogram} onLoad={()=>setLoaded(true)} onError={()=>setLoaded(false)}/>
+  <FamilyIdentityImage asset={portrait} loading="eager" className={"pp-avatar"+(portrait?" pp-avatar-personal":"")} fallback={monogram} onLoad={()=>setLoaded(true)} onError={()=>setLoaded(false)}/>
   {children}
  </div>;
 }

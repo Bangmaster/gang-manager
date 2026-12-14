@@ -26,8 +26,13 @@ const close=d=>d.getByRole("button",{name:"Zamknij profil"}).click();
 const openSelected=p=>p.locator(".gm-person").getByRole("button",{name:/^Profil /}).click();
 async function verifyArt(d,key){
  const hero=d.locator(".pp-hero"),avatar=d.locator(".pp-avatar"),img=avatar.locator("img");
- await hero.locator("img").waitFor();await img.evaluate(e=>e.decode());await d.locator(".pp-hero-personal").waitFor();
- assert.equal(await img.getAttribute("src"),portrait(key));assert.equal(await img.getAttribute("alt"),"");assert.equal(await img.getAttribute("loading"),"lazy");assert.equal(await img.getAttribute("decoding"),"async");assert.equal(await img.getAttribute("width"),"768");assert.equal(await img.getAttribute("height"),"1024");assert.equal(await avatar.getAttribute("aria-hidden"),"true");
+ // A mounted img is not necessarily loaded, particularly in a newly opened native dialog.
+ await img.waitFor({state:"visible",timeout:10000});
+ assert.equal(await img.getAttribute("src"),portrait(key));
+ await d.locator(".pp-hero-personal").waitFor({state:"visible",timeout:10000});
+ assert.ok(await img.evaluate(e=>e.complete&&e.naturalWidth===768&&e.naturalHeight===1024),"Selected portrait completed loading");
+ await img.evaluate(e=>e.decode());
+ assert.equal(await img.getAttribute("src"),portrait(key));assert.equal(await img.getAttribute("alt"),"");assert.equal(await img.getAttribute("loading"),"eager");assert.equal(await img.getAttribute("decoding"),"async");assert.equal(await img.getAttribute("width"),"768");assert.equal(await img.getAttribute("height"),"1024");assert.equal(await avatar.getAttribute("aria-hidden"),"true");
  assert.deepEqual(await img.evaluate(e=>[e.naturalWidth,e.naturalHeight]),[768,1024]);
  assert.ok(await img.evaluate(e=>{const a=e.getBoundingClientRect(),b=e.parentElement.getBoundingClientRect();return a.width>0&&a.height>0&&a.left>=b.left-1&&a.right<=b.right+1&&a.top>=b.top-1&&a.bottom<=b.bottom+1&&getComputedStyle(e).objectFit==="contain";}),"Portrait fits slot");
  const bg=await hero.evaluate(e=>getComputedStyle(e).backgroundImage);assert.ok(bg.includes(portrait(key)));assert.equal((bg.match(/linear-gradient\(/g)||[]).length,2);assert.ok(!bg.includes("header-family-friend"));
@@ -43,6 +48,8 @@ async function fit(d,width){
 }
 function noBackend(x){assert.deepEqual(x.errors,[]);assert.ok(!x.external.some(u=>/firestore|firebase|googleapis\.com|\/api\//i.test(u)),x.external.join("\n"));assert.ok(x.art.every(p=>!p.includes("/mvp/")));}
 const emit=(p,detail)=>p.evaluate(v=>window.dispatchEvent(new CustomEvent("fixture-profile-snapshot",{detail:v})),detail);
+async function diagnostic(p,name){await mkdir("test-results",{recursive:true});await p.screenshot({path:"test-results/family-identities-profile-failure-"+name+".png"}).catch(()=>{});}
+
 test("KARTOTEKA IDENTITIES: mobile portrait and same-source background, roles, MAIN/EVENT, current WALKI entry",async()=>isolated(async(browser,base)=>{
  await mkdir("test-results",{recursive:true});
  for(const [width,role] of [[320,"admin"],[360,"czlonek"],[393,"zastepca"],[430,"admin"]]){
@@ -62,13 +69,13 @@ test("KARTOTEKA IDENTITIES: mobile portrait and same-source background, roles, M
    await list(p).last().click();await openSelected(p);await neutral(d);await fit(d,width);await close(d);
    await p.getByRole("button",{name:"WALKI",exact:true}).click();await p.getByRole("button",{name:/Podsumowanie sezonu/}).click();await p.locator(".war-summary-damage").getByRole("button",{name:"Profil Testowy 01",exact:true}).click();await verifyArt(d,ASSET_KEYS[0]);await close(d);
    assert.equal(await writes(p),role==="czlonek"?"0":"2");noBackend(x);
-  }finally{await p.close();}
+  }catch(e){await diagnostic(p,String(width));throw e;}finally{await p.close();}
  }
 }));
 test("KARTOTEKA IDENTITIES: all 19 approved portraits load on demand, no MVP or foreign portrait",async()=>isolated(async(browser,base)=>{
  const x=await open(browser,base,393),p=x.page,d=dialog(p);
  try{
-  for(let i=0;i<ASSET_KEYS.length;i++){await list(p).nth(i).click();await openSelected(p);await verifyArt(d,ASSET_KEYS[i]);await close(d);}
+  for(let i=0;i<ASSET_KEYS.length;i++){try{await list(p).nth(i).click();await openSelected(p);await verifyArt(d,ASSET_KEYS[i]);await close(d);}catch(e){await diagnostic(p,"catalog-"+i);throw new Error("Portrait index "+i+" failed",{cause:e});}}
   assert.deepEqual([...new Set(x.art.filter(a=>a.includes("/portrety/")))].sort(),ASSET_KEYS.map(portrait).sort());assert.equal(await writes(p),"0");noBackend(x);
  }finally{await p.close();}
 }));

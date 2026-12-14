@@ -85,6 +85,15 @@ jobs:
           retention-days: 3
           if-no-files-found: error
 
+      - name: Save KARTOTEKA failure screenshots (isolated fixture)
+        if: failure()
+        uses: actions/upload-artifact@v4
+        with:
+          name: family-identities-profile-diagnostics
+          path: test-results/family-identities-profile-*.png
+          retention-days: 3
+          if-no-files-found: warn
+
       - name: Save INTELLIGENCE screenshots (isolated fixture)
         if: success()
         uses: actions/upload-artifact@v4
