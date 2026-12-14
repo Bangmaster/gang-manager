@@ -7,7 +7,7 @@ import {normNick} from "./walkiQuality.js";
 export {WAR_IDENTITY_FIELD};
 const own=(o,k)=>o!=null&&Object.prototype.hasOwnProperty.call(o,k);
 const plain=v=>v!==null&&typeof v==="object"&&!Array.isArray(v);
-const id=v=>Number.isSafeInteger(v)&&v>0?String(v):typeof v==="string"&&v.length>0&&v.length<=200&&v.trim()===v&&!/[\x00-\x1f\x7f]/.test(v)?v:null;
+const id=v=>Number.isSafeInteger(v)&&v>0?String(v):typeof v==="string"&&v.length>0&&v.length<=200&&v.trim()===v&&!Array.from(v).some(ch=>ch.charCodeAt(0)<32||ch.charCodeAt(0)===127)?v:null;
 const unique=a=>new Set(a).size===a.length;
 const revision=d=>!own(d,"eventImportRestoreRevision")?null:typeof d.eventImportRestoreRevision==="string"&&/^[A-Za-z0-9_-]{1,128}$/.test(d.eventImportRestoreRevision)?d.eventImportRestoreRevision:undefined;
 function rosterKey(members){
