@@ -42,7 +42,7 @@ jobs:
         run: node tests/build-walki-fixture.cjs
         env:
           CI: 'false'
-      - run: node --test tests/walki-mobile.test.mjs tests/walki-season-mobile.test.mjs tests/gangi-mobile.test.mjs tests/gangi-dual-mobile.test.mjs tests/talie-mobile.test.mjs tests/event-mobile.test.mjs tests/smart-import-event-mobile.test.mjs tests/smart-import-main-mobile.test.mjs tests/event-v4-mobile.test.mjs tests/event-v4-live-mobile.test.mjs tests/game-mirror.test.mjs tests/clean-interface.test.mjs tests/player-profile-mobile.test.mjs tests/intelligence-mobile.test.mjs tests/command-center-mobile.test.mjs tests/active-replacement-browser.test.mjs tests/family-identities-dane-browser.test.mjs tests/family-identities-profile-browser.test.mjs tests/family-identities-war-browser.test.mjs
+      - run: node --test tests/walki-mobile.test.mjs tests/walki-season-mobile.test.mjs tests/gangi-mobile.test.mjs tests/gangi-dual-mobile.test.mjs tests/talie-mobile.test.mjs tests/event-mobile.test.mjs tests/smart-import-event-mobile.test.mjs tests/smart-import-main-mobile.test.mjs tests/event-v4-mobile.test.mjs tests/event-v4-live-mobile.test.mjs tests/game-mirror.test.mjs tests/clean-interface.test.mjs tests/player-profile-mobile.test.mjs tests/intelligence-mobile.test.mjs tests/command-center-mobile.test.mjs tests/active-replacement-browser.test.mjs tests/family-identities-dane-browser.test.mjs tests/family-identities-profile-browser.test.mjs tests/family-identities-war-browser.test.mjs tests/war-identity-lab-browser.test.mjs
 
       - name: Save WAR ROOM screenshots (isolated fixture)
         if: success()
@@ -52,6 +52,7 @@ jobs:
           path: |
             test-results/war-room-*.png
             test-results/family-identities-war-*.png
+            test-results/family-identities-lab-*.png
           retention-days: 3
           if-no-files-found: error
 
@@ -60,7 +61,9 @@ jobs:
         uses: actions/upload-artifact@v4
         with:
           name: family-identities-war-diagnostics
-          path: test-results/family-identities-war-*.png
+          path: |
+            test-results/family-identities-war-*.png
+            test-results/family-identities-lab-*.png
           retention-days: 3
           if-no-files-found: warn
 

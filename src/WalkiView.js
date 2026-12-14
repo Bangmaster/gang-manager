@@ -13,6 +13,8 @@ import {profileMember} from "./playerProfile.mjs";
 import { WarComparison, WarCommand, WarBadge, WarBadgeGallery } from "./WarRoomPremium";
 import { WAR_ROOM_STYLES } from "./walkiSeasonStyles";
 import {WarIdentityEmblem,WarMvpCard,WAR_IDENTITY_STYLES} from "./WarIdentityVisual";
+import WarIdentityReview,{WAR_IDENTITY_REVIEW_STYLES} from "./WarIdentityReview";
+import {prepareWarIdentityReview} from "./warIdentityLab.mjs";
 
 // Decorative art must never obscure or replace actual battle information.
 function BattleArtwork({ file, fallback, kind = "crest" }) {
@@ -218,7 +220,7 @@ async function odczytajWalki(files,roster,aliases,activity,onProgress){
   return {rows,errors};
 }
 // Główny komponent
-export default function WalkiView({ czlonkowie, walki, zapiszWalki, isAdmin, archiwumWalk=[], talie=[], posiadane={}, duplikaty={}, aliases={}, dodajWalke, attendanceQueue, backupWalki=zapiszAutoBackup, onOpenProfile, initialHistory=false, initialBattleId, identityVisual }) {
+export default function WalkiView({ czlonkowie, walki, zapiszWalki, isAdmin, archiwumWalk=[], talie=[], posiadane={}, duplikaty={}, aliases={}, dodajWalke, attendanceQueue, backupWalki=zapiszAutoBackup, onOpenProfile, initialHistory=false, initialBattleId, identityVisual, identityLab }) {
   const [pliki, setPliki] = useState([]);
   const [podgladURL, setPodgladURL] = useState([]);
   const [ostatnioUsunieta, setOstatnioUsunieta] = useState(null); // {walka, idx} — do cofnięcia
@@ -247,6 +249,11 @@ export default function WalkiView({ czlonkowie, walki, zapiszWalki, isAdmin, arc
   const [aktDolaczona,setAktDolaczona]=useState(false);
   const wszyscyAliasy={...aliases,...noweAliasy};
   const kontrola=kontrolaWalki(wyniki?.gracze||[],czlonkowie||[]);
+  const [identityConfirmation,setIdentityConfirmation]=useState(null);
+  const reviewDraft=useMemo(()=>identityLab&&isAdmin&&wyniki?{id:wyniki.id,nazwa:nazwaWalki.trim(),data:wyniki.dataAnalizy,gracze:wyniki.gracze.map(g=>przygotujGraczaDoZapisu(g,aktDolaczona)),wygrana:wynikWalki,wazna:waznaWalka,wersjaAktywnosci:2,opoznienieAktywnosci:aktDolaczona?liczbaNieujemna(opoznienie):null}:null,[identityLab,isAdmin,wyniki,nazwaWalki,aktDolaczona,wynikWalki,waznaWalka,opoznienie]);
+  const identityReview=reviewDraft&&edytowanyGracz===null&&!analizujac&&!analizujacAktywnosci?prepareWarIdentityReview(identityLab.data,reviewDraft,identityLab.ready):null;
+  const identityReviewKey=identityReview?.key;
+  useEffect(()=>{setIdentityConfirmation(null);},[identityReviewKey]);
   const draftToken=useRef({});
   const dirty=!!(pliki.length||plikiAktywnosci.length||wyniki||wynikiAktywnosci||nazwaWalki.trim());
   useLayoutEffect(()=>{const token=draftToken.current;setBattleDraft(token,dirty);return()=>setBattleDraft(token,false);},[dirty]);
@@ -330,7 +337,8 @@ export default function WalkiView({ czlonkowie, walki, zapiszWalki, isAdmin, arc
     blokadaZapisu.current=true;setZapisWalki(true);
     try{
       const walka={id:wyniki.id,nazwa:nazwaWalki.trim(),data:wyniki.dataAnalizy,gracze:wyniki.gracze.map(g=>przygotujGraczaDoZapisu(g,aktDolaczona)),wygrana:wynikWalki,wazna:waznaWalka,wersjaAktywnosci:2,opoznienieAktywnosci:aktDolaczona?liczbaNieujemna(opoznienie):null};
-      const ok=await measurePerformance("walki.zapis",()=>dodajWalke(walka,noweAliasy),result=>result===true||result==="bez_zmian");
+      if(identityLab&&identityConfirmation&&identityConfirmation.key!==identityReviewKey){alert("Sprawdź ponownie przypisania.");return;}
+      const ok=await measurePerformance("walki.zapis",()=>identityLab?identityLab.save(walka,noweAliasy,identityConfirmation):dodajWalke(walka,noweAliasy),result=>result===true||result==="bez_zmian");
       if(ok!==true&&ok!=="bez_zmian"){alert("Nie zapisano walki. Dane pozostają w formularzu.");return;}
       void startProtectedBackup("walki.backup",()=>backupWalki("zapis_walki"),()=>alert("⚠️ Walka została zapisana, ale nie udało się wykonać kopii zapasowej. Nie dodawaj walki ponownie. Wykonaj kopię w panelu administracyjnym."));
       podgladURL.forEach(u=>URL.revokeObjectURL(u));podgladAktywnosci.forEach(u=>URL.revokeObjectURL(u));
@@ -380,7 +388,7 @@ export default function WalkiView({ czlonkowie, walki, zapiszWalki, isAdmin, arc
 
   return (
     <div className="family-walki-view">
-      <style data-family-walki-styles>{WALKI_PRESENTATION_STYLES+WAR_IDENTITY_STYLES}</style>
+      <style data-family-walki-styles>{WALKI_PRESENTATION_STYLES+WAR_IDENTITY_STYLES+(identityLab?WAR_IDENTITY_REVIEW_STYLES:"")}</style>
       {zoomScreen&&<div role="dialog" aria-modal="true" aria-label="Powiększony screen" style={{position:"fixed",inset:0,zIndex:99999,background:"#090910",display:"flex",flexDirection:"column"}}><div style={{display:"flex",gap:12,alignItems:"center",padding:12,color:"#fff"}}><button onClick={()=>setZoomScale(z=>Math.max(1,z-.5))}>−</button><span>{Math.round(zoomScale*100)}%</span><button onClick={()=>setZoomScale(z=>Math.min(4,z+.5))}>+</button><button autoFocus onClick={()=>setZoomScreen(null)} style={{marginLeft:"auto"}}>Zamknij ✕</button></div><div style={{overflow:"auto",flex:1}}><img src={zoomScreen} alt="Oryginalny screen gry" style={{width:zoomScale*100+"%",maxWidth:"none",display:"block"}}/></div></div>}
       {dirty&&<button disabled={analizujac||analizujacAktywnosc||zapisWalki} onClick={odrzucSzkic} style={{marginBottom:8,color:"#f99",background:"#251818",border:"1px solid #633",borderRadius:6,padding:6}}>Odrzuć niezapisany szkic walki</button>}
       {/* Cofnięcie ostatnio usuniętej walki */}
@@ -572,6 +580,7 @@ export default function WalkiView({ czlonkowie, walki, zapiszWalki, isAdmin, arc
                 }}>{zapisWalki?"Zapisywanie…":"✓ Zapisz walkę"}</button>
               </div>
 
+              {identityReview&&<WarIdentityReview key={identityReview.key} review={identityReview} onConfirm={setIdentityConfirmation} disabled={zapisWalki}/>}
               {aktDolaczona&&<div role="status" data-testid="draft-attendance" style={{padding:8,border:"1px solid #395c48",borderRadius:6,fontSize:12,marginBottom:8}}>Obecność do zapisu: 🟢 {wyniki.gracze.filter(g=>g.bylNaWalce===true).length} obecnych · 🔴 {wyniki.gracze.filter(g=>g.bylNaWalce===false).length} nieobecnych · ⚪ {wyniki.gracze.filter(g=>g.bylNaWalce==null).length} nieustalonych. Zapisz walkę, aby utrwalić te statusy.</div>}
               <div style={{padding:8,border:"1px solid #444",borderRadius:6,fontSize:12,marginBottom:8}}>
                 Rozpoznano {kontrola.rozpoznano}/{(czlonkowie||[]).length} członków.

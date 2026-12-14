@@ -1,0 +1,45 @@
+import test from "node:test";
+import assert from "node:assert/strict";
+import {createServer} from "node:http";
+import {readFile,mkdir} from "node:fs/promises";
+import {resolve,extname} from "node:path";
+import {chromium} from "playwright";
+const file={name:"fixture.png",mimeType:"image/png",buffer:Buffer.from("iVBORw0KGgoAAAANSUhEUgAAABAAAAAQCAIAAACQkWg2AAAAGUlEQVR4nGP8//8/AymAiSTVoxpGNQwpDQBVbQMdPVIhQwAAAABJRU5ErkJggg==","base64")};
+async function isolated(run){
+ const root=resolve("build"),mime={".html":"text/html",".js":"application/javascript",".css":"text/css",".json":"application/json",".webp":"image/webp"};
+ const server=createServer(async(req,res)=>{try{const p=new URL(req.url,"http://localhost").pathname,f=resolve(root,"."+(p==="/"?"/index.html":p));if(!f.startsWith(root+"/"))throw Error("path");const bytes=await readFile(f);res.writeHead(200,{"Content-Type":mime[extname(f)]||"application/octet-stream"});res.end(bytes);}catch{if(!res.headersSent)res.writeHead(404);res.end();}});
+ await new Promise(r=>server.listen(0,"127.0.0.1",r));let browser;
+ try{browser=await chromium.launch();await run(browser,"http://127.0.0.1:"+server.address().port);}finally{if(browser)await browser.close();await new Promise(r=>server.close(r));}
+}
+async function open(browser,base,width,role="admin"){
+ const p=await browser.newPage({viewport:{width,height:800},deviceScaleFactor:1,isMobile:true,hasTouch:true,serviceWorkers:"block"}),external=[],errors=[];
+ p.on("pageerror",e=>errors.push(e.message));p.on("dialog",d=>d.accept());
+ const rows=[0,1,2].map(i=>({miejsce:i+1,nazwa:"Testowy 0"+(i+1),poziom:100+i,obrazenia:8450000-i*1000000,tarcze:i}));
+ await p.route("**/*",route=>{const url=route.request().url();if(!url.startsWith(base+"/")){external.push(url);return route.abort();}if(url===base+"/api/gemini")return route.fulfill({json:{candidates:[{content:{parts:[{text:JSON.stringify({gracze:rows})}]}}]}});return route.continue();});
+ await p.goto(base+"/?view=identity-lab&role="+role);return {p,external,errors};
+}
+const box=p=>p.locator(".war-identity-review");
+const confirm=p=>p.getByRole("checkbox",{name:"Potwierdzam tożsamość wybranych graczy"});
+const saved=async p=>JSON.parse(await p.getByTestId("lab-saved").textContent());
+const proofs=async p=>JSON.parse(await p.getByTestId("lab-proofs").textContent());
+async function draft(p){await p.getByPlaceholder(/Nazwa\/data walki/).fill("LAB - Walka 30");await p.getByRole("button",{name:/Wygrana/}).click();await p.locator('input[type="file"]').first().setInputFiles(file);await p.getByRole("button",{name:/Analizuj screen/}).click();await box(p).waitFor();}
+async function save(p){await p.getByRole("button",{name:/Zapisz walkę/}).click();}
+async function awaitSaved(p){await p.waitForFunction(()=>JSON.parse(document.querySelector('[data-testid="lab-saved"]').textContent).length===1);}
+function clean(x){assert.deepEqual(x.errors,[]);assert.ok(!x.external.some(u=>/firestore|firebase|googleapis\.com|\/api\//i.test(u)));}
+test("MVP IDENTITY LAB: real mobile form, optional exclusion and one explicit confirmation",async()=>isolated(async(browser,base)=>{
+ await mkdir("test-results",{recursive:true});
+ for(const [width,role] of [[320,"admin"],[360,"zastepca"],[393,"admin"],[430,"admin"]]){const x=await open(browser,base,width,role),p=x.p;try{
+  await draft(p);assert.equal(await confirm(p).isChecked(),false);assert.match(await box(p).innerText(),/3\/3 wybrane/);
+  await p.getByRole("checkbox",{name:"Przypisanie Testowy 03"}).uncheck();await confirm(p).check();assert.match(await box(p).innerText(),/2\/3 wybrane/);
+  assert.ok(await p.evaluate(()=>document.documentElement.scrollWidth<=innerWidth+1));await box(p).scrollIntoViewIfNeeded();await p.screenshot({path:"test-results/family-identities-lab-"+width+".png"});
+  await save(p);await awaitSaved(p);assert.equal((await proofs(p)).entries[0].rows.length,2);assert.equal((await saved(p))[0].gracze.length,3);
+  await p.getByRole("button",{name:/Historia \(1\)/}).click();await p.getByRole("button",{name:"Pokaż szczegóły walki"}).click();await p.locator(".war-identity-mvp").waitFor();assert.equal(await p.locator(".family-battle-ranking-row .war-identity-emblem img").count(),2);clean(x);
+ }catch(e){await p.screenshot({path:"test-results/family-identities-lab-failure-"+width+".png"}).catch(()=>{});throw e;}finally{await p.close();}}
+}));
+test("MVP IDENTITY LAB: changed draft and readiness clear approval; normal save without personalization",async()=>isolated(async(browser,base)=>{
+ const x=await open(browser,base,393),p=x.p;try{await draft(p);await confirm(p).check();await p.getByPlaceholder(/Nazwa\/data walki/).fill("LAB - Walka 31");assert.equal(await confirm(p).isChecked(),false);await confirm(p).check();await p.getByRole("button",{name:"Zmień gotowość LAB"}).click();await box(p).waitFor({state:"detached"});await p.getByRole("button",{name:"Zmień gotowość LAB"}).click();await box(p).waitFor();assert.equal(await confirm(p).isChecked(),false);await save(p);await awaitSaved(p);assert.equal(await proofs(p),null);clean(x);}finally{await p.close();}
+}));
+test("MVP IDENTITY LAB: failed save retains draft and member cannot review",async()=>isolated(async(browser,base)=>{
+ const x=await open(browser,base,393),p=x.p;try{await draft(p);await confirm(p).check();await p.getByRole("button",{name:"Symuluj awarię zapisu LAB"}).click();await save(p);await p.getByRole("button",{name:/Zapisz walkę/}).waitFor();assert.equal((await saved(p)).length,0);assert.equal(await confirm(p).isChecked(),true);await p.getByRole("button",{name:"Symuluj awarię zapisu LAB"}).click();await save(p);await awaitSaved(p);clean(x);}finally{await p.close();}
+ const y=await open(browser,base,360,"member");try{await y.p.getByRole("button",{name:/Historia \(0\)/}).waitFor();assert.equal(await box(y.p).count(),0);assert.equal(await y.p.getByRole("button",{name:/Zapisz walkę/}).count(),0);clean(y);}finally{await y.p.close();}
+}));
