@@ -62,3 +62,18 @@ test("LAB historical selection rejects duplicates, unknown IDs, empty confirmati
  assert.deepEqual(next.walki,legacy.walki);
  assert.equal(next[WAR_IDENTITY_FIELD].entries[0].rows.length,1);
 });
+
+test("LAB routine attendance corrections retain only already confirmed rows; material edits and stale proofs stay neutral",async()=>{
+ const original=labData(),w=labBattle(original),d=apply(original,await planLabAppend(original,w,{},approved(original,w,["900001"])));
+ let n=d;
+ for(const value of [true,false,"U",null]){
+  const row=n.walki[0].gracze[0],p={walkaId:w.id,dataWalki:w.data,graczNazwa:row.nazwa,expected:row.bylNaWalce??null,value};
+  n=apply(n,await planLabAttendance(n,[p]));
+  assert.deepEqual(n[WAR_IDENTITY_FIELD].entries[0].rows.map(r=>r.memberId),["900001"]);
+  assert.ok((await visual(n)).winner);
+ }
+ n=apply(n,await planLabEdit(n,n.walki,[{...n.walki[0],wazna:true}]));
+ assert.ok((await visual(n)).winner);
+ const changed={...n.walki[0],gracze:n.walki[0].gracze.map((g,i)=>i?g:{...g,tarcze:g.tarcze+1})};
+ n=apply(n,await planLabEdit(n,n.walki,[changed]));assert.equal(await visual(n),null);
+});

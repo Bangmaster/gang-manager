@@ -1,6 +1,6 @@
 import React,{useState,useRef} from "react";
 import {ASSET_KEYS,familyIdentityAsset} from "./familyIdentities.mjs";
-import {prepareIdentityAssignment} from "./identityManagement.mjs";
+import {prepareIdentityAssignment,prepareIdentityRestoreReview} from "./identityManagement.mjs";
 import FamilyIdentityImage from "./FamilyIdentityImage";
 const control={width:"100%",minWidth:0,boxSizing:"border-box",minHeight:44,padding:"7px 10px",background:"var(--card-solid,#17171e)",color:"var(--text,#eee)",border:"1px solid #655334",borderRadius:6,fontSize:14};
 const action={...control,background:"#302719",color:"#e5c27b",fontWeight:"bold"};
@@ -41,14 +41,37 @@ function Editor({review,save,onMessage,initialMemberId}){
   </>}
  </div>;
 }
+function RestoreReview({review,save}){
+ const [selected,setSelected]=useState([]),[message,setMessage]=useState(""),[busy,setBusy]=useState(false);
+ const lock=useRef(false);
+ const submit=async()=>{
+  if(lock.current||!selected.length)return;
+  lock.current=true;setBusy(true);setMessage("");
+  try{
+   if(await save({key:review.key,memberIds:selected,confirmed:true})!==true)throw Error("Nie zapisano przypisań.");
+   setMessage("Zapisano przypisania.");
+  }catch(e){setMessage(e?.message||"Nie zapisano przypisań.");}
+  finally{lock.current=false;setBusy(false);}
+ };
+ return <div style={{borderTop:"1px solid #655334",marginTop:12,paddingTop:10,display:"grid",gap:6,minWidth:0}}>
+  <strong style={{fontSize:13,color:"#e5c27b"}}>Odzyskiwanie grafik z backupu</strong>
+  <div style={{fontSize:12}}>Sprawdź zgodne propozycje. Zaznacz tylko właściwe osoby. Potwierdzenia historycznych walk nie zostaną odtworzone.</div>
+  {review.candidates.length>0?<><button type="button" style={control} disabled={busy} onClick={()=>setSelected(selected.length===review.candidates.length?[]:review.candidates.map(c=>c.memberId))}>{selected.length===review.candidates.length?"Odznacz wszystkie":"Zaznacz wszystkie"}</button>
+   {review.candidates.map(c=><label key={c.memberId} style={{display:"flex",gap:8,alignItems:"center",minHeight:44,fontSize:12,overflowWrap:"anywhere"}}><input type="checkbox" checked={selected.includes(c.memberId)} disabled={busy} onChange={e=>setSelected(s=>e.target.checked?[...s,c.memberId]:s.filter(id=>id!==c.memberId))}/><span>{c.nickname} — {c.assetKey}</span></label>)}
+   <button type="button" style={action} disabled={busy||!selected.length} onClick={submit}>Potwierdź przypisania ({selected.length})</button></>:<div style={{fontSize:12}}>Brak zgodnych, wolnych przypisań do odzyskania.</div>}
+  {message&&<p role="status" style={{fontSize:12}}>{message}</p>}
+ </div>;
+}
 // No write adapter = no panel. The only adapter in this stage lives in a synthetic fixture.
-export default function IdentityAssignmentPanel({role,data,ready,save,initialMemberId=""}){
+export default function IdentityAssignmentPanel({role,data,ready,save,initialMemberId="",restoreBackup,saveRestore}){
  const [message,setMessage]=useState("");
  if(role!=="admin"||typeof save!=="function")return null;
  const review=prepareIdentityAssignment(data,ready,role);
+ const recovery=typeof saveRestore==="function"?prepareIdentityRestoreReview(data,restoreBackup,ready,role):null;
  return <section aria-label="FAMILY IDENTITIES — zarządzanie" style={{padding:12,border:"1px solid #655334",background:"#201b15",borderRadius:8,marginBottom:14,minWidth:0,color:"#eee"}}>
   <style>{".identity-assignment-art{display:block;width:100%;height:100%}.identity-assignment-art img{display:block;width:100%;height:100%;object-fit:contain}"}</style>
   <h3 style={{fontSize:14,color:"#e5c27b",margin:"0 0 6px"}}>FAMILY IDENTITIES</h3>
   {review?<><p style={{fontSize:12,margin:"0 0 10px"}}>Przypisano grafiki: {review.members.filter(m=>m.currentKey).length}/{review.members.length}. Wybierz członka i zestaw. Zapis dotyczy portretu, emblematu i MVP.</p><Editor key={review.key+":"+initialMemberId} review={review} save={save} onMessage={setMessage} initialMemberId={initialMemberId}/>{message&&<p role="status" style={{fontSize:12,overflowWrap:"anywhere"}}>{message}</p>}</>:<p role="status" style={{fontSize:12}}>Brak aktualnego, jednoznacznego składu. Zarządzanie wstrzymane.</p>}
+  {recovery&&<RestoreReview key={recovery.key} review={recovery} save={saveRestore}/>}
  </section>;
 }

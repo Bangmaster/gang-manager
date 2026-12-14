@@ -16,7 +16,7 @@ import {EdycjaTalii,EdycjaTaliiEvent,DaneView,EdycjaCzlonkow,FamilySessionAction
 import {activeCollection,activeCardWriter,checkedReplacement} from "./activeReplacement.mjs";
 import FamilyHeader from "./FamilyHeader";
 import {ASSET_KEYS,IDENTITY_FIELD,createFamilyIdentitySnapshotResolver} from "./familyIdentities.mjs";
-import {planIdentityAssignment} from "./identityManagement.mjs";
+import {planIdentityAssignment,planIdentityRestoreReview} from "./identityManagement.mjs";
 import {createWarIdentityVisualResolver,warIdentityVersion} from "./warIdentityVisual.mjs";
 import {planLabAppend,planLabEdit,planLabHistoricalReview,planLabRoster,readLabIdentityVisual,WAR_IDENTITY_FIELD} from "./warIdentityLab.mjs";
 import {useEventSnapshot} from "./eventSync";
@@ -258,11 +258,18 @@ function IdentitiesProfileFixture(){
 }
 
 function IdentityManagementFixture(){
+ const recoveryMode=new URLSearchParams(window.location.search).has("recovery");
  const [role,setRole]=useState(()=>new URLSearchParams(window.location.search).get("role")||"admin");
- const [data,setData]=useState(()=>({czlonkowie:Array.from({length:new URLSearchParams(window.location.search).has("reminder")?18:20},(_,i)=>({id:990001+i,nazwa:"Fixture "+String(i+1).padStart(2,"0")+(i===19?" BardzoDługiNickBezSpacjiDoTestuTelefonu":""),...(i<2?{[IDENTITY_FIELD]:{version:1,approved:true,memberId:String(990001+i),assetKey:ASSET_KEYS[i],restoreRevision:null}}:{})})),walki:[]}));
+ const [backupMain]=useState(()=>({czlonkowie:Array.from({length:new URLSearchParams(window.location.search).has("reminder")?18:20},(_,i)=>({id:990001+i,nazwa:"Fixture "+String(i+1).padStart(2,"0")+(i===19?" BardzoDługiNickBezSpacjiDoTestuTelefonu":""),...(i<2?{[IDENTITY_FIELD]:{version:1,approved:true,memberId:String(990001+i),assetKey:ASSET_KEYS[i],restoreRevision:null}}:{})})),walki:[]}));
+ const [data,setData]=useState(()=>recoveryMode?{...backupMain,eventImportRestoreRevision:"restored_fixture",czlonkowie:backupMain.czlonkowie.map(({[IDENTITY_FIELD]:ignored,...m})=>m)}:backupMain);
  const [ready,setReady]=useState(true),[fail,setFail]=useState(false),[writes,setWrites]=useState(0),[rosterWrites,setRosterWrites]=useState(0);
  const server=useRef(data);
  const update=d=>{server.current=d;setData(d);};
+ const saveRestore=async request=>{
+  if(fail)return false;
+  const result=planIdentityRestoreReview(server.current,{main:backupMain},request,{role,ready});
+  update(result.data);setWrites(n=>n+1);return true;
+ };
  const save=async request=>{
   if(fail)return false;
   const result=planIdentityAssignment(server.current,request,{role,ready});
@@ -274,7 +281,7 @@ function IdentityManagementFixture(){
  <button onClick={()=>setReady(v=>!v)}>Gotowość panelu</button><button onClick={()=>setFail(v=>!v)}>Awaria panelu</button>
  <button onClick={()=>{server.current={...server.current,czlonkowie:server.current.czlonkowie.map((m,i)=>i===0?{...m,nazwa:"Zmieniony"}:m)};}}>Konflikt panelu</button>
  <output hidden data-testid="identity-management-state">{JSON.stringify(data)}</output><output hidden data-testid="identity-management-writes">{writes}</output><output hidden data-testid="identity-roster-writes">{rosterWrites}</output>
- {role!=="czlonek"&&<EdycjaCzlonkow czlonkowie={data.czlonkowie} zapisz={async members=>{if(fail||server.current!==data)return false;update({...server.current,czlonkowie:members});setRosterWrites(n=>n+1);return true;}} identityRole={role} identityManagement={{data,ready,save}}/>}
+ {role!=="czlonek"&&<EdycjaCzlonkow czlonkowie={data.czlonkowie} zapisz={async members=>{if(fail||server.current!==data)return false;update({...server.current,czlonkowie:members});setRosterWrites(n=>n+1);return true;}} identityRole={role} identityManagement={{data,ready,save,...(recoveryMode?{restoreBackup:{main:backupMain},saveRestore}:{})}}/>}
  </main>;
 }
 

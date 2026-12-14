@@ -3429,7 +3429,7 @@ export function EdycjaCzlonkow({czlonkowie,zapisz,identityRole,identityManagemen
   return (
     <div>
       <div style={{fontSize:14,fontWeight:"bold",color:"var(--accent)",marginBottom:4}}>👥 Członkowie ({czlonkowie.length})</div>
-      {managementEnabled&&<div ref={panelRef}><IdentityAssignmentPanel role={identityRole} data={identityManagement.data} ready={identityManagement.ready} save={identityManagement.save} initialMemberId={identityTarget}/></div>}
+      {managementEnabled&&<div ref={panelRef}><IdentityAssignmentPanel role={identityRole} data={identityManagement.data} ready={identityManagement.ready} save={identityManagement.save} initialMemberId={identityTarget} restoreBackup={identityManagement.restoreBackup} saveRestore={identityManagement.saveRestore}/></div>}
       <div style={{fontSize:11,color:"var(--muted)",marginBottom:12}}>Użyj ▲▼ żeby ustawić kolejność według poziomu w grze. Kolejność wpływa na rangi.</div>
       {czlonkowie.map((c,i)=>{
         const ranga=rangaDla(i);

@@ -1,6 +1,6 @@
 import test from "node:test";
 import assert from "node:assert/strict";
-import {prepareIdentityAssignment,planIdentityAssignment} from "../src/identityManagement.mjs";
+import {prepareIdentityAssignment,planIdentityAssignment,prepareIdentityRestoreReview,planIdentityRestoreReview} from "../src/identityManagement.mjs";
 import {ASSET_KEYS,ASSET_ROOT,IDENTITY_FIELD,createFamilyIdentityResolver,createFamilyIdentitySnapshotResolver} from "../src/familyIdentities.mjs";
 const binding=(id,key,rev=null)=>({version:1,memberId:String(id),assetKey:key,restoreRevision:rev,approved:true});
 const person=(id,name,key,rev=null)=>({id,nazwa:name,...(key?{[IDENTITY_FIELD]:binding(id,key,rev)}:{})});
@@ -100,4 +100,37 @@ test("IDENTITIES management clears only the changed member's prior proof; reassi
  const restored=planIdentityAssignment(n,managementRequest(n,"100001","arczi"),ownerContext).data;
  assert.deepEqual(restored.warIdentityV1,n.warIdentityV1);
  assert.equal(planIdentityAssignment(d,managementRequest(d,"100001","arczi"),ownerContext).status,"bez_zmian");
+});
+
+const recoveryData=()=>({czlonkowie:[person(100001,"Test A"),person(100002,"Test B"),person(100003,"Fixture C")],walki:[],eventImportRestoreRevision:"newEpoch",unrelated:{keep:true}});
+test("IDENTITIES restore review requires explicit owner selection and never restores history",()=>{
+ const d=recoveryData(),backup={main:{...managementData(),warIdentityV1:{version:1,restoreRevision:null,entries:[]}}},original=structuredClone(d);
+ const review=prepareIdentityRestoreReview(d,backup,true,"admin");
+ assert.deepEqual(review.candidates.map(c=>[c.memberId,c.assetKey]),[["100001","arczi"],["100002","bubu"]]);
+ const req={key:review.key,memberIds:["100001","100002"],confirmed:true};
+ for(const request of [{...req,confirmed:false},{...req,memberIds:[]},{...req,memberIds:["100001","100001"]},{...req,memberIds:["100003"]}])assert.throws(()=>planIdentityRestoreReview(d,backup,request,ownerContext));
+ for(const role of ["zastepca","czlonek"])assert.throws(()=>planIdentityRestoreReview(d,backup,req,{role,ready:true}));
+ const n=planIdentityRestoreReview(d,backup,req,ownerContext).data;
+ assert.deepEqual(d,original);assert.equal(n.czlonkowie[0][IDENTITY_FIELD].restoreRevision,"newEpoch");assert.ok(createFamilyIdentitySnapshotResolver(n,true)(100002));
+ assert.equal(n.warIdentityV1,undefined);assert.deepEqual(n.walki,d.walki);assert.deepEqual(n.unrelated,d.unrelated);
+});
+test("IDENTITIES restore suggestions skip renamed/rejoined, occupied and malformed claims",()=>{
+ const d=recoveryData(),backup={dane:managementData()};
+ const changed={...d,czlonkowie:[person(999999,"Test A"),person(100002,"Renamed"),person(100003,"Fixture C")]};
+ assert.deepEqual(prepareIdentityRestoreReview(changed,backup,true,"admin").candidates,[]);
+ const occupied={...d,czlonkowie:[d.czlonkowie[0],d.czlonkowie[1],person(100003,"Fixture C","arczi","newEpoch")]};
+ assert.deepEqual(prepareIdentityRestoreReview(occupied,backup,true,"admin").candidates.map(c=>c.assetKey),["bubu"]);
+ const invalid={main:{...backup.dane,czlonkowie:[a(),{...b(),[IDENTITY_FIELD]:binding(100002,"arczi")}]}};
+ assert.deepEqual(prepareIdentityRestoreReview(d,invalid,true,"admin").candidates,[]);
+ assert.equal(prepareIdentityRestoreReview({...d,eventImportRestoreRevision:undefined},backup,true,"admin"),null);
+ assert.equal(prepareIdentityRestoreReview(backup.dane,backup,true,"admin"),null);
+});
+test("IDENTITIES restore review rejects stale source, roster, epoch, readiness and replay",()=>{
+ const d=recoveryData(),backup={main:managementData()},review=prepareIdentityRestoreReview(d,backup,true,"admin"),req={key:review.key,memberIds:["100001"],confirmed:true};
+ assert.throws(()=>planIdentityRestoreReview({...d,eventImportRestoreRevision:"other"},backup,req,ownerContext));
+ assert.throws(()=>planIdentityRestoreReview(d,{main:{...backup.main,czlonkowie:[person(100001,"Test A","joker"),b(),backup.main.czlonkowie[2]]}},req,ownerContext));
+ assert.throws(()=>planIdentityRestoreReview(d,backup,req,{role:"admin",ready:false}));
+ const n=planIdentityRestoreReview(d,backup,req,ownerContext).data;
+ assert.throws(()=>planIdentityRestoreReview(n,backup,req,ownerContext));
+ assert.deepEqual(prepareIdentityRestoreReview(n,backup,true,"admin").candidates.map(c=>c.memberId),["100002"]);
 });

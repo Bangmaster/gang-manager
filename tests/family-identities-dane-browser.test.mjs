@@ -65,11 +65,11 @@ test("DANE IDENTITIES: broken WebP fallback holds size, switching member resets 
  }finally{await p.close();}
 }));
 
-async function openManagement(browser,base,width,role="admin",reminder=false){
+async function openManagement(browser,base,width,role="admin",reminder=false,recovery=false){
  const p=await browser.newPage({viewport:{width,height:800},deviceScaleFactor:1,isMobile:true,hasTouch:true,serviceWorkers:"block"}),errors=[],external=[];
  p.on("pageerror",e=>errors.push(e.message));p.on("dialog",d=>d.accept());
  await p.route("**/*",route=>{if(!route.request().url().startsWith(base+"/")){external.push(route.request().url());return route.abort();}return route.continue();});
- await p.goto(base+"/?view=identity-management&role="+role+(reminder?"&reminder=1":""));
+ await p.goto(base+"/?view=identity-management&role="+role+(reminder?"&reminder=1":"")+(recovery?"&recovery=1":""));
  await p.getByLabel("Rola panelu").waitFor();return {p,errors,external};
 }
 const managementState=async p=>JSON.parse(await p.getByTestId("identity-management-state").textContent());
@@ -187,4 +187,28 @@ test("NEW GANGSTER REMINDER: failed addition and deputy do not show reminder; re
   assert.equal(await reminderRegion(p).count(),0);assert.equal(await managementWrites(p),0);
   assert.deepEqual(x.errors,[]);assert.deepEqual(x.external,[]);
  }finally{await p.close();}
+}));
+
+test("IDENTITIES RESTORE: review and confirm matching portraits together, no automatic restore, admin only",async()=>isolated(async(browser,base)=>{
+ for(const width of [320,430]){
+  const x=await openManagement(browser,base,width,"admin",false,true),p=x.p;
+  try{
+   const confirm=p.getByRole("button",{name:/Potwierdź przypisania/});
+   assert.equal(await confirm.isDisabled(),true);assert.equal(await managementWrites(p),0);
+   assert.equal((await managementState(p)).czlonkowie[0].familyIdentityV1,undefined);
+   await p.getByRole("button",{name:"Zaznacz wszystkie",exact:true}).click();
+   assert.equal(await confirm.textContent(),"Potwierdź przypisania (2)");
+   assert.ok(await p.evaluate(()=>document.documentElement.scrollWidth<=innerWidth+1));
+   await p.getByRole("button",{name:"Awaria panelu"}).click();await confirm.click();
+   await panel(p).getByRole("status").filter({hasText:"Nie zapisano przypisań"}).waitFor();
+   assert.equal(await managementWrites(p),0);
+   await p.getByRole("button",{name:"Awaria panelu"}).click();await confirm.click();await waitManagementWrites(p,1);
+   const d=await managementState(p);
+   assert.equal(d.czlonkowie[0].familyIdentityV1.assetKey,"arczi");assert.equal(d.czlonkowie[1].familyIdentityV1.assetKey,"b4stek");
+   assert.equal(d.czlonkowie[0].familyIdentityV1.restoreRevision,"restored_fixture");
+   assert.equal(d.warIdentityV1,undefined);assert.equal(await confirm.count(),0);
+   await p.getByLabel("Rola panelu").selectOption("zastepca");assert.equal(await panel(p).count(),0);
+   assert.deepEqual(x.errors,[]);assert.deepEqual(x.external,[]);
+  }finally{await p.close();}
+ }
 }));

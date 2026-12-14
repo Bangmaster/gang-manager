@@ -51,3 +51,32 @@ export function planIdentityAssignment(data,request,{role,ready}={}){
  }
  return {status:"ok",data:next};
 }
+
+// A backup is only a list of suggestions, never an authorization or a proof source.
+// Only an explicit owner selection can re-approve a matching, currently unassigned ID.
+export function prepareIdentityRestoreReview(data,backup,ready,role){
+ const current=prepareIdentityAssignment(data,ready,role);
+ const source=backup?.main??backup?.dane;
+ const prior=prepareIdentityAssignment(source,true,role);
+ if(!current||!prior||typeof epoch(data)!=="string"||epoch(data)===epoch(source))return null;
+ const candidates=current.members.flatMap(m=>{
+  if(m.hasBinding)return [];
+  const old=prior.members.find(p=>p.id===m.id&&p.name===m.name&&p.currentKey);
+  if(!old||current.members.some(p=>p.claimedKey===old.currentKey))return [];
+  return [{memberId:m.id,nickname:m.name,assetKey:old.currentKey}];
+ });
+ const key=warIdentityVersion([current.key,prior.key,candidates]);
+ return key===null?null:{key,candidates};
+}
+export function planIdentityRestoreReview(data,backup,request,context={}){
+ const review=prepareIdentityRestoreReview(data,backup,context.ready,context.role);
+ const ids=request?.memberIds;
+ if(!review||request?.key!==review.key||request.confirmed!==true||!Array.isArray(ids)||!ids.length||!unique(ids)||
+ !ids.every(id=>typeof id==="string"&&review.candidates.some(c=>c.memberId===id)))throw Error("Lista odzyskiwania zmieniła się. Sprawdź przypisania ponownie.");
+ let next=data;
+ for(const c of review.candidates.filter(c=>ids.includes(c.memberId))){
+  const current=prepareIdentityAssignment(next,context.ready,context.role);
+  next=planIdentityAssignment(next,{key:current.key,memberId:c.memberId,assetKey:c.assetKey,confirmed:true},context).data;
+ }
+ return {status:"ok",data:next};
+}
