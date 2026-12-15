@@ -25,6 +25,7 @@ test("SAFEHOUSE layout, separate accessible inputs, catalogue and preserved inst
     const box=await input.boundingBox();assert.ok(box.height>=44&&box.width<180);
    }
    const downloadPromise=page.waitForEvent("download");await page.getByRole("button",{name:"↓ Pobierz katalog",exact:true}).click();const download=await downloadPromise;assert.equal(download.suggestedFilename(),"katalog.json");
+   const catalogue=JSON.parse(await readFile(await download.path(),"utf8"));assert.equal(catalogue.czlonkowie.length,f.main.czlonkowie.length);assert.equal(catalogue.talieEvent.length,f.event.talieEvent.length);assert.ok(catalogue.eventEpoch);
    await page.getByText("Instrukcje i zawartość backupu",{exact:true}).click();await page.getByText("Co zawiera backup:",{exact:true}).waitFor();await page.getByText("Instrukcje i zawartość backupu",{exact:true}).click();
    assert.ok(await page.evaluate(()=>document.documentElement.scrollWidth<=innerWidth+1),width+"px overflow");
    await page.screenshot({path:"test-results/safehouse-"+width+".png",fullPage:true});
