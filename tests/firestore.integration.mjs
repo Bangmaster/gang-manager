@@ -1649,3 +1649,291 @@ test("IDENTITIES 1.0.2 auto import uses transaction snapshot, preserves results 
  const n=await read(mainRef);assert.deepEqual(n.walki,[w]);assert.equal(n.fixturePadding,d.fixturePadding);assert.equal(n[WAR_IDENTITY_FIELD].entries[0].rows.length,2);
  assert.ok((await readLabIdentityVisual(n,true,true)).battle(w,n.walki).winner);
 });
+
+
+// READBACK LAB: actual Web SDK, active listeners and independent Lite RPC.
+// Never inject stale snapshots or write real player data. A race not observed
+// is reported as such, not counted as reproduction.
+function incidentReadbackFixture(){
+ const f=guardLabFixture(),transitions=[
+  ...Array.from({length:50},()=>["BRAK","POSIADA"]),
+  ...Array.from({length:48},()=>["POSIADA","DUPLIKAT"]),
+  ...Array.from({length:26},()=>["DUPLIKAT","BRAK"]),
+  ...Array.from({length:15},()=>["DUPLIKAT","POSIADA"]),
+  ...Array.from({length:12},()=>["POSIADA","BRAK"]),
+  ...Array.from({length:2},()=>["BRAK","DUPLIKAT"])
+ ];
+ f.event.posiadaneEvent={};f.event.duplikatyEvent={};
+ const confirmedLosses=[];let n=0;
+ // Spread transitions across 19 members, avoid an impossible full album.
+ for(let j=0;j<63;j++)for(const p of f.scan.gracze){
+  const d=p.talie[Math.floor(j/9)],k=d.karty[j%9];
+  const [before,after]=transitions[n++]||["BRAK","BRAK"];
+  const key=p.id+"_"+d.talia_id+"_"+k.nazwa;
+  if(before!=="BRAK")f.event.posiadaneEvent[key]=true;
+  if(before==="DUPLIKAT")f.event.duplikatyEvent[key]=true;
+  if(p.runEvent===1&&((before!=="BRAK"&&after==="BRAK")||(before==="DUPLIKAT"&&after!=="DUPLIKAT")))confirmedLosses.push(key);
+  k.status=after;
+ }
+ for(const p of f.scan.gracze){
+  for(const d of p.talie){const values=d.karty.map(k=>k.status);for(const fr of d.precision.klatki)for(const prop of ["glowny","glowny_surowy","kontrolny","statusy"])fr[prop]=[...values];}
+  const count=p.talie.flatMap(d=>d.karty).filter(k=>k.status!=="BRAK").length;
+  p.licznikEvent=p.licznikEvent_po=p.odczytane=count;
+  for(const a of [p.album_przed,p.album_po])for(const fr of a.klatki)fr.odczyt=[p.runEvent,count];
+ }
+ Object.assign(f.scan.katalog_przed,structuredClone({posiadaneEvent:f.event.posiadaneEvent,duplikatyEvent:f.event.duplikatyEvent}));
+ return {...f,selection:{ids:f.ids,confirmedLosses}};
+}
+test("READBACK LAB cold cache without existing listeners", {timeout:30000}, async()=>{
+ const {initializeApp,deleteApp}=await import("firebase/app");
+ const {getFirestore,connectFirestoreEmulator,getDocFromCache,runTransaction}=await import("firebase/firestore");
+ const coldApp=initializeApp({projectId:project,apiKey:"fake-key",appId:"1:123:web:test"},"readback-lab-cold-cache");
+ const coldDb=getFirestore(coldApp);
+ connectFirestoreEmulator(coldDb,"127.0.0.1",8080);
+ try{
+  // Exercise the previous verifier's exact read sequence on a fresh SDK
+  // client without an ongoing snapshot subscription. Record the real error.
+  const ref=doc(coldDb,"gang","main");
+  const gate=await getDocFromServer(ref);
+  assert.equal(gate.metadata.fromCache,false);
+  assert.equal(gate.metadata.hasPendingWrites,false);
+  const fresh=await runTransaction(coldDb,tx=>tx.get(ref),{maxAttempts:1});
+  assert.equal(fresh.exists(),true);
+  await assert.rejects(getDocFromCache(ref),error=>{
+   console.log("READBACK LAB old cold-cache error",JSON.stringify({code:error.code,message:error.message}));
+   return error.code==="unavailable";
+  });
+ }finally{await deleteApp(coldApp);}
+ // Exercise real application imports without installing any external listener.
+ for(const kind of ["event","main"]){
+  const f=kind==="event"?incidentReadbackFixture():mainGuardFixture(Date.now(),19);
+  const approval=kind==="event"?eventImportManifest(f.scan,f.selection):mainApproval(f);
+  const manifest=kind==="event"?approval:approval.manifest;
+  if(kind==="event")await seedEventImport(f);
+  else{await setDoc(mainRef,f.current);await setDoc(eventRef,event);}
+  const result=kind==="event"?await api.zapiszSmartImportEvent(f.scan,f.selection,manifest):await guardedMainImport(f,approval);
+  assert.equal(result.verification.status,"verified");
+  assert.equal(result.verification.mismatches.length,0);
+  assert.equal(result.repair,undefined);
+  const check=kind==="event"?await api.sprawdzSmartImportEvent(manifest):await api.sprawdzSmartImport(manifest);
+  assert.equal(check.status,"verified");
+  console.log("READBACK LAB cold import verified",kind);
+ }
+});
+
+test("READBACK LAB actual import with active listeners and direct server RPC", {timeout:90000}, async()=>{
+ const {onSnapshot}=await import("firebase/firestore");
+ const {initializeApp,deleteApp,SDK_VERSION}=await import("firebase/app");
+ const lite=await import("firebase/firestore/lite");
+ const {compareEventImportReadback}=await import("../src/smartImportEvent.mjs");
+ const {compareMainImportReadback}=await import("../src/smartImport.mjs");
+ const directApp=initializeApp({projectId:project,apiKey:"fake-key",appId:"1:123:web:test"},"readback-lab-direct");
+ const directDb=lite.getFirestore(directApp);
+ lite.connectFirestoreEmulator(directDb,"127.0.0.1",8080);
+ const direct=async path=>(await lite.getDoc(lite.doc(directDb,"gang",path))).data();
+ console.log("READBACK LAB SDK",SDK_VERSION);
+ const findings=[];
+ try{
+  for(const kind of ["event","main"])for(let i=0;i<5;i++){
+   // Each attempt is independent and uses only emulator documents.
+   const f=kind==="event"?incidentReadbackFixture():mainGuardFixture(Date.now(),19);
+   const approval=kind==="event"?eventImportManifest(f.scan,f.selection):mainApproval(f);
+   const manifest=kind==="event"?approval:approval.manifest;
+   if(kind==="event"){assert.equal(manifest.total,182);assert.equal(manifest.slots.length,1197);assert.equal(compareEventImportReadback(manifest,f.main,f.event).mismatches.length,154);await seedEventImport(f);}
+   else{await setDoc(mainRef,f.current);await setDoc(eventRef,event);}
+   const unsub=[];
+   const waitInitial=ref=>new Promise((resolve,reject)=>{
+    const timer=setTimeout(()=>reject(new Error("listener initial timeout")),10000);
+    unsub.push(onSnapshot(ref,{includeMetadataChanges:true},snap=>{if(!snap.metadata.fromCache&&!snap.metadata.hasPendingWrites){clearTimeout(timer);resolve(snap);}},err=>{clearTimeout(timer);reject(err);}));
+   });
+   try{
+    await Promise.all([waitInitial(mainRef),waitInitial(eventRef)]);
+    // No mock, hook, sleep or intervening write between commit and GUARD read.
+    const r=kind==="event"?await api.zapiszSmartImportEvent(f.scan,f.selection,manifest):await guardedMainImport(f,approval);
+    const m=await direct("main"),e=kind==="event"?await direct("event"):null;
+    const authoritative=kind==="event"?compareEventImportReadback(manifest,m,e):compareMainImportReadback(manifest,m);
+    assert.equal(authoritative.status,"verified");
+    // Active listeners may still be catching up. Do not retry until green.
+    const recheck=kind==="event"?await api.sprawdzSmartImportEvent(manifest):await api.sprawdzSmartImport(manifest);
+    const finding={kind,attempt:i+1,first:r.verification.status,firstDifferences:r.verification.mismatches.length,direct:authoritative.status,recheck:recheck.status,repairOffered:!!r.repair};
+    console.log("READBACK LAB",JSON.stringify(finding));findings.push(finding);
+   }finally{for(const stop of unsub)stop();}
+  }
+  console.log("READBACK LAB stale observations",findings.filter(x=>x.first==="mismatch"&&x.direct==="verified").length,"/",findings.length);
+  assert.ok(findings.every(x=>x.first==="verified"&&x.firstDifferences===0&&x.recheck==="verified"&&!x.repairOffered));
+ }finally{await deleteApp(directApp);}
+});
+
+
+// READBACK LAB: transport-level fault isolation. Hold only incoming Listen
+// bytes from the real emulator after initial server snapshots; Commit and
+// BatchGetDocuments go straight through. No fabricated snapshots or writes.
+test("READBACK LAB controlled Listen transport delay", {timeout:90000}, async()=>{
+ const http2=await import("node:http2");
+ const {onSnapshot}=await import("firebase/firestore");
+ const {initializeApp,deleteApp}=await import("firebase/app");
+ const lite=await import("firebase/firestore/lite");
+ const {compareEventImportReadback}=await import("../src/smartImportEvent.mjs");
+ const {compareMainImportReadback}=await import("../src/smartImport.mjs");
+ let hold=false,held=[],heldBytes=0,releaseTimer=null,commitRequests=0,listenRequests=0;
+ let holdWrite=false,writeBytes=0;
+ const release=()=>{hold=false;holdWrite=false;clearTimeout(releaseTimer);for(const send of held.splice(0))send();};
+ const sessions=new Set();
+ const proxy=http2.createServer();
+ proxy.on("session",session=>{sessions.add(session);session.on("error",()=>{});session.on("close",()=>sessions.delete(session));});
+ const upstream=http2.connect("http://127.0.0.1:8080");
+ upstream.on("error",err=>console.error("READBACK LAB proxy upstream",err.message));
+ proxy.on("stream",(down,headers)=>{
+  const path=String(headers[":path"]||"");
+  const isListen=/\/Listen(?:\/|$)/.test(path);
+  const isWrite=/\/Write(?:\/|$)/.test(path);
+  if(isListen)listenRequests++;
+  if(/\/Commit(?:\/|$)/.test(path))commitRequests++;
+  const up=upstream.request({...headers,":authority":"127.0.0.1:8080"});
+  let trailers={};
+  const forward=(fn,bytes=0)=>{if((isListen&&hold)||(isWrite&&holdWrite)){if(isListen)heldBytes+=bytes;else writeBytes+=bytes;held.push(fn);}else fn();};
+  const alive=()=>!down.destroyed&&!down.closed&&!down.writableEnded;
+  down.on("error",()=>up.destroy());
+  up.on("error",()=>{if(!down.destroyed)down.destroy();});
+  down.on("close",()=>{if(!up.destroyed)up.destroy();});
+  down.on("data",chunk=>{if(!up.destroyed&&!up.writableEnded)up.write(chunk);});
+  down.on("end",()=>{if(!up.destroyed&&!up.writableEnded)up.end();});
+  up.on("response",response=>{
+   if(alive())down.respond(response,{waitForTrailers:true});
+  });
+  down.on("wantTrailers",()=>{if(!down.destroyed&&!down.closed)down.sendTrailers(trailers);});
+  up.on("trailers",t=>{trailers=t;});
+  up.on("data",chunk=>forward(()=>{if(alive())down.write(chunk);},chunk.length));
+  up.on("end",()=>forward(()=>{if(alive())down.end();}));
+ });
+ await new Promise((resolve,reject)=>{proxy.once("error",reject);proxy.listen(0,"127.0.0.1",resolve);});
+ let proxyApi,directApp;
+ try{
+  const needle=':firebaseConfig);',portNeedle='connectFirestoreEmulator(db, "127.0.0.1", 8080);';
+  assert.equal(isolated.split(needle).length,2);
+  assert.equal(isolated.split(portNeedle).length,2);
+  const local=isolated.replace(needle,':firebaseConfig,"readback-proxy-lab");')
+   .replace(portNeedle,'connectFirestoreEmulator(db, "127.0.0.1", '+proxy.address().port+');');
+  assert.ok(!local.includes("gang-wymiana"));
+  const file=new URL("./firebase-proxy-isolated.generated.mjs",import.meta.url);
+  await writeFile(file,'import { connectFirestoreEmulator } from "firebase/firestore";\n'+local);
+  try{proxyApi=await import(file.href);}finally{await unlink(file);}
+  directApp=initializeApp({projectId:project,apiKey:"fake-key",appId:"1:123:web:test"},"readback-proxy-direct");
+  const directDb=lite.getFirestore(directApp);
+  lite.connectFirestoreEmulator(directDb,"127.0.0.1",8080);
+  const direct=async path=>(await lite.getDoc(lite.doc(directDb,"gang",path))).data();
+  for(const kind of ["event","main"]){
+   const f=kind==="event"?incidentReadbackFixture():mainGuardFixture(Date.now(),19);
+   const approval=kind==="event"?eventImportManifest(f.scan,f.selection):mainApproval(f);
+   const manifest=kind==="event"?approval:approval.manifest;
+   if(kind==="event")await seedEventImport(f);
+   else{await setDoc(mainRef,f.current);await setDoc(eventRef,event);}
+   const compare=(m,e)=>kind==="event"?compareEventImportReadback(manifest,m,e):compareMainImportReadback(manifest,m);
+   const stops=[],latest={};let notify=()=>{};
+   const listen=path=>new Promise((resolve,reject)=>{
+    const timer=setTimeout(()=>reject(Error("initial listener timeout")),10000);
+    stops.push(onSnapshot(doc(proxyApi.db,"gang",path),{includeMetadataChanges:true},snap=>{
+     if(!snap.metadata.fromCache&&!snap.metadata.hasPendingWrites){latest[path]=snap.data();clearTimeout(timer);resolve();notify();}
+    },err=>{clearTimeout(timer);reject(err);}));
+   });
+   try{
+    await Promise.all([listen("main"),listen("event")]);
+    const baseline=compare(latest.main,latest.event);
+    assert.equal(baseline.status,"mismatch");
+    if(kind==="event")assert.equal(baseline.mismatches.length,154);
+    assert.ok(listenRequests>0,"SDK traffic must pass through the Listen proxy");
+    heldBytes=0;const commitsBefore=commitRequests;
+    // Safety ceiling only, not a freshness proof. Release as soon as the
+    // initial verifier and independent server read return.
+    hold=true;releaseTimer=setTimeout(release,8000);
+    const result=kind==="event"?await proxyApi.zapiszSmartImportEvent(f.scan,f.selection,manifest):await proxyApi.zapiszSmartImport(f.scan,approval.manifest.changes,approval.manifest.runs,approval);
+    const firstHeld=hold;
+    const authoritative=compare(await direct("main"),kind==="event"?await direct("event"):null);
+    assert.equal(authoritative.status,"verified");
+    assert.ok(commitRequests>commitsBefore,"actual commit must cross proxy");
+    const stillHeld=hold,bytes=heldBytes;
+    const exactOld=JSON.stringify(result.verification.mismatches)===JSON.stringify(baseline.mismatches);
+    console.log("READBACK LAB controlled",JSON.stringify({kind,first:result.verification.status,firstDifferences:result.verification.mismatches.length,oldDifferences:baseline.mismatches.length,exactOld,direct:authoritative.status,firstHeld,stillHeld,heldBytes:bytes,repairOffered:!!result.repair}));
+    assert.equal(firstHeld&&stillHeld,true,"verification must finish before listener release");
+    assert.ok(bytes>0,"real Listen update bytes must be held");
+    assert.equal(compare(latest.main,latest.event).status,"mismatch","listener still holds old state");
+    assert.equal(result.verification.status,"verified");assert.equal(result.verification.mismatches.length,0);assert.equal(result.repair,undefined);
+    release();
+    // Require the real listener to observe the new state, not just a timeout.
+    await new Promise((resolve,reject)=>{
+     const timer=setTimeout(()=>reject(Error("listener did not converge")),10000);
+     notify=()=>{if(compare(latest.main,latest.event).status==="verified"){clearTimeout(timer);resolve();}};
+     notify();
+    });
+    const check=kind==="event"?await proxyApi.sprawdzSmartImportEvent(manifest):await proxyApi.sprawdzSmartImport(manifest);
+    assert.equal(check.status,"verified");
+    console.log("READBACK LAB FIXED stale red",JSON.stringify({kind,status:check.status,heldBytes:bytes,first:result.verification.status}));
+    // Reverse race: the listener is still green but another client removes
+    // an expected card. An authoritative verifier must NOT hide this error.
+    const ref=kind==="event"?eventRef:mainRef;
+    const good=await direct(kind),bad=structuredClone(good);
+    const slot=manifest.slots.find(c=>c.expected&&bad[kind==="event"?"posiadaneEvent":"posiadane"][c.key]);
+    assert.ok(slot);
+    delete bad[kind==="event"?"posiadaneEvent":"posiadane"][slot.key];
+    delete bad[kind==="event"?"duplikatyEvent":"duplikaty"][slot.key];
+    const verify=()=>kind==="event"?proxyApi.sprawdzSmartImportEvent(manifest):proxyApi.sprawdzSmartImport(manifest);
+    heldBytes=0;hold=true;releaseTimer=setTimeout(release,8000);
+    await setDoc(ref,bad);
+    const mismatch=await verify();
+    assert.equal(hold,true);assert.ok(heldBytes>0);
+    assert.equal(compare(latest.main,latest.event).status,"verified","listener still green");
+    assert.equal(mismatch.status,"mismatch");assert.equal(mismatch.mismatches.length,1);assert.equal(mismatch.mismatches[0].key,slot.key);
+    console.log("READBACK LAB FIXED stale green",JSON.stringify({kind,status:mismatch.status,differences:mismatch.mismatches.length,heldBytes}));
+    release();
+    await setDoc(ref,good);
+    assert.equal((await verify()).status,"verified");
+    // A real local write remains pending while the Write stream is held.
+    const pendingRef=doc(proxyApi.db,"gang",kind);
+    let resolvePending;
+    const pendingSeen=new Promise(r=>{resolvePending=r;});
+    const stopPending=onSnapshot(pendingRef,{includeMetadataChanges:true},snap=>{if(snap.metadata.hasPendingWrites)resolvePending();});
+    let pendingWrite,timer;
+    try{
+     writeBytes=0;holdWrite=true;releaseTimer=setTimeout(release,8000);
+     pendingWrite=setDoc(pendingRef,{readbackLabPending:true},{merge:true});
+     await Promise.race([pendingSeen,new Promise((_,reject)=>{timer=setTimeout(()=>reject(Error("pending overlay not observed")),5000);})]);
+     const pendingReport=await verify();
+     assert.equal(holdWrite,true);assert.equal(pendingReport.status,"unavailable");
+     console.log("READBACK LAB FIXED pending",JSON.stringify({kind,status:pendingReport.status,writeBytes}));
+    }finally{clearTimeout(timer);release();stopPending();if(pendingWrite)await pendingWrite;}
+    await setDoc(ref,good);
+    assert.equal((await verify()).status,"verified");
+    await disableNetwork(proxyApi.db);
+    try{assert.equal((await verify()).status,"unavailable");}
+    finally{
+     // Only EVENT needs another online iteration. Leave MAIN offline for
+     // deterministic teardown rather than restarting streams just to close.
+     if(kind==="event")await enableNetwork(proxyApi.db);
+    }
+    console.log("READBACK LAB FIXED offline",kind);
+   }finally{release();for(const stop of stops)stop();}
+  }
+ }finally{
+  release();
+  // Close the lab-only transport before awaiting SDK shutdown. The proxy
+  // owns both HTTP/2 legs; a hanging stream must not keep the server alive.
+  console.log("READBACK LAB teardown transport");
+  upstream.destroy();
+  for(const session of sessions)session.destroy();
+  const closed=new Promise((resolve,reject)=>proxy.close(err=>err?reject(err):resolve()));
+  async function boundedCleanup(name,fn){
+   let timer;
+   try{
+    await Promise.race([Promise.resolve().then(fn),new Promise((_,reject)=>{timer=setTimeout(()=>reject(Error("READBACK LAB cleanup timeout: "+name)),10000);})]);
+    console.log("READBACK LAB teardown complete",name);
+   }finally{clearTimeout(timer);}
+  }
+  const cleanups=await Promise.allSettled([
+   boundedCleanup("proxy",()=>closed),
+   ...(proxyApi?[boundedCleanup("full SDK",()=>terminate(proxyApi.db))]:[]),
+   ...(directApp?[boundedCleanup("Lite app",()=>deleteApp(directApp))]:[])
+  ]);
+  const errors=cleanups.filter(x=>x.status==="rejected").map(x=>x.reason);
+  if(errors.length)throw new AggregateError(errors,"READBACK LAB cleanup failed");
+ }
+});

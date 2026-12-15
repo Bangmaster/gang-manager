@@ -54,7 +54,9 @@
       "fix/family-identities-1-0-2": false,
       "feature/smart-import-guard-1-1-smart-report": false,
       "feature/family-backup-safehouse-2-0": false,
-      "feature/family-backup-safehouse-2-1": false
+      "feature/family-backup-safehouse-2-1": false,
+      "fix/smart-import-guard-readback-freshness": false,
+      "release/guard-1.2-readback": false
     }
   }
 }
