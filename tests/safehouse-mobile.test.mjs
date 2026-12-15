@@ -22,7 +22,9 @@ test("SAFEHOUSE layout, separate accessible inputs, catalogue and preserved inst
    assert.deepEqual(sections,["Pełny backup danych gangu","Pobierz katalog","Import kart zwykłych","SMART IMPORT EVENT","Przywróć dane z backupu"]);
    for(const [panel,label,theme] of [[main,"Wczytaj wynik skanu","safehouse-gold"],[event,"Wczytaj wynik eventowy","safehouse-green"]]){
     assert.ok((await panel.getAttribute("class")).includes(theme));const input=panel.getByLabel(label,{exact:true});assert.equal(await input.isEnabled(),true);
-    const box=await input.boundingBox();assert.ok(box.height>=44&&box.width<180);
+    const box=await input.boundingBox();assert.ok(box&&box.height>=44&&box.width>=100&&box.width<180,width+" "+label+" target "+JSON.stringify(box));
+    await input.scrollIntoViewIfNeeded();
+    assert.equal(await input.evaluate(e=>{const r=e.getBoundingClientRect();return document.elementFromPoint(r.left+r.width/2,r.top+r.height/2)===e;}),true,width+" "+label+" touch target");
    }
    const downloadPromise=page.waitForEvent("download");await page.getByRole("button",{name:"↓ Pobierz katalog",exact:true}).click();const download=await downloadPromise;assert.equal(download.suggestedFilename(),"katalog.json");
    const catalogue=JSON.parse(await readFile(await download.path(),"utf8"));assert.equal(catalogue.czlonkowie.length,f.main.czlonkowie.length);assert.equal(catalogue.talieEvent.length,f.event.talieEvent.length);assert.ok(catalogue.eventEpoch);

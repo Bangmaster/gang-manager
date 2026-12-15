@@ -14,7 +14,11 @@ test("CLEAN INTERFACE: production wiring removes only CHAT and OCR TALII, opens 
  assert.ok(src.includes('if(!isAdmin) return;\n    setTestMode("backup");\n    setZakładka("testy");'));
  assert.ok(src.includes('tryb={testMode} setTryb={setTestMode}'));
  assert.ok(src.includes('zakładka==="testy"&&isAdmin&&<TestyView'));
- assert.ok(src.includes('tryb==="backup"&&<><BackupDanych'));
+ assert.ok(src.includes('tryb==="backup"&&<BackupDanych dane={dane}>'));
+ const backup=src.slice(src.indexOf('tryb==="backup"&&<BackupDanych'),src.indexOf('tryb==="push"'));
+ assert.match(backup,/<ImportSkanu dane=\{dane\} daneEvent=\{daneEvent\}/);
+ assert.match(backup,/<SmartImportEventPanel main=\{dane\} event=\{daneEvent\}/);
+ assert.match(backup,/<\/BackupDanych>/);
  assert.ok(src.includes('<FamilySessionActions isAdmin={isAdmin} onBackup={openBackup}'));
  assert.equal((src.match(/<FamilyHeader metadata=\{/g)||[]).length,1,"one common production header");
  const header=src.slice(src.indexOf("<FamilyHeader metadata={"),src.indexOf("{isAdmin&&<AttendanceStatus"));
@@ -27,7 +31,7 @@ test("CLEAN INTERFACE: production wiring removes only CHAT and OCR TALII, opens 
 });
 
 test("CLEAN INTERFACE: real header buttons and existing backup view, isolated browser, all roles",async()=>{
- const root=resolve("build"),mime={".html":"text/html",".js":"application/javascript",".css":"text/css",".json":"application/json",".webp":"image/webp"};
+ const root=resolve("build"),mime={".html":"text/html",".js":"application/javascript",".css":"text/css",".json":"application/json",".webp":"image/webp",".svg":"image/svg+xml"};
  const server=createServer(async(req,res)=>{try{
   const path=new URL(req.url,"http://localhost").pathname;
   const file=resolve(root,"."+(path==="/"?"/index.html":path));
@@ -78,21 +82,21 @@ test("CLEAN INTERFACE: real header buttons and existing backup view, isolated br
     for(const id of tabIds){await page.getByTestId("header-tab-"+id).click();assert.equal(await page.getByTestId("tab").textContent(),id);await checkHeader();}
     if(role==="czlonek"){
      assert.equal(await shortcut.count(),0);
-     assert.equal(await page.getByText("Backup danych gangu").count(),0);
+     assert.equal(await page.getByRole("heading",{name:"FAMILY SAFEHOUSE",exact:true}).count(),0);
     }else{
      await shortcut.waitFor();
      const a=await shortcut.boundingBox(),b=await logout.boundingBox();
      assert.ok(Math.abs(a.y-b.y)<3&&a.x+a.width<=b.x+1&&b.x+b.width<=width,width+" adjacent controls");
      await shortcut.click();
      await checkHeader();
-     await page.getByRole("button",{name:"📥 Pobierz pełny backup (JSON)",exact:true}).waitFor();
+     await page.getByRole("button",{name:"↓ Pobierz backup",exact:true}).waitFor();
      assert.equal(await page.getByText("Auto-backupy Firebase",{exact:false}).count()>=1,true);
-     assert.ok(await page.getByText("Backup danych gangu",{exact:false}).count());
+     assert.ok(await page.getByRole("heading",{name:"FAMILY SAFEHOUSE",exact:true}).count());
      await page.getByRole("button",{name:"⚡ Szybkie",exact:true}).click();
-     assert.equal(await page.getByRole("button",{name:"📥 Pobierz pełny backup (JSON)",exact:true}).count(),0);
+     assert.equal(await page.getByRole("button",{name:"↓ Pobierz backup",exact:true}).count(),0);
      await shortcut.click();
      await checkHeader();
-     await page.getByRole("button",{name:"📥 Pobierz pełny backup (JSON)",exact:true}).waitFor();
+     await page.getByRole("button",{name:"↓ Pobierz backup",exact:true}).waitFor();
     }
     await logout.click();
     assert.equal(await page.getByTestId("tab").textContent(),"logged-out");

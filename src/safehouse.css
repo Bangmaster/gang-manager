@@ -27,7 +27,8 @@
 .safehouse-actions{display:flex;justify-content:center;align-items:center;margin-top:7px}
 .safehouse-button{font:inherit;font-weight:700;font-size:13px;line-height:1.2;position:relative;display:inline-flex;align-items:center;justify-content:center;box-sizing:border-box;min-height:44px;min-width:112px;max-width:100%;padding:5px 13px;border:1px solid rgba(var(--sh-rgb),.5);border-radius:8px;background:rgba(var(--sh-rgb),.075);color:var(--sh-color);cursor:pointer;text-align:center}
 .safehouse-button:focus-visible,.safehouse-file:focus-within{outline:2px solid #f4e3b1;outline-offset:2px}
-.safehouse-file input{position:absolute;inset:0;width:100%;height:100%;margin:0;padding:0;opacity:0;cursor:pointer}
+.safehouse-button.safehouse-file{height:48px;min-height:48px;width:124px;max-width:100%;overflow:hidden;flex:none}
+.safehouse-file input[type="file"]{position:absolute;inset:0;display:block;box-sizing:border-box;width:100%;height:100%;min-height:44px;min-width:0;max-width:none;margin:0;padding:0;border:0;opacity:0;cursor:pointer}
 .safehouse-button:disabled,.safehouse-file[data-disabled="true"]{opacity:.5;cursor:not-allowed}
 .safehouse-file input:disabled{cursor:not-allowed}
 .safehouse-help{font-size:11px;color:#b9b9bd;line-height:1.5;margin-top:6px}
