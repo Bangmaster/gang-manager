@@ -4846,7 +4846,7 @@ To NADPISZE wszystkie obecne dane gangu!`
 
   return (
     <div className="safehouse">
-      <header className="safehouse-hero">
+      <header className="safehouse-hero" style={{backgroundImage:"url(/static/safehouse/vault-v1.svg)"}}>
         <div className="safehouse-hero-copy"><span aria-hidden="true" className="safehouse-crown">♛</span><h2>FAMILY SAFEHOUSE</h2><p>CENTRUM BEZPIECZEŃSTWA DANYCH</p></div>
         <div className={"safehouse-status"+(ostatniBackup?"":" safehouse-status-empty")}>{ostatniBackup ? "✓ Ostatni backup: "+ostatniBackup : "⚠ Nie masz jeszcze lokalnego backupu!"}</div>
       </header>

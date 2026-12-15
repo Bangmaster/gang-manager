@@ -1,6 +1,6 @@
 /* FAMILY SAFEHOUSE 2.0 — presentation only; no data or network logic. */
 .safehouse,.safehouse-scanner{min-width:0;display:grid;gap:10px;color:#e8e4da}
-.safehouse-hero{position:relative;isolation:isolate;border:1px solid #806431;border-radius:12px;padding:14px 10px 12px;min-width:0;background:#100e0b url('/static/safehouse/vault-v1.svg') center left/cover no-repeat;overflow:hidden;text-align:right}
+.safehouse-hero{position:relative;isolation:isolate;border:1px solid #806431;border-radius:12px;padding:14px 10px 12px;min-width:0;background:#100e0b center left/cover no-repeat;overflow:hidden;text-align:right}
 .safehouse-hero-copy{margin-left:27%;text-shadow:0 2px 6px #000;position:relative}
 .safehouse-crown{font-size:24px;color:#d9b96c;line-height:1}
 .safehouse-hero h2{margin:3px 0;color:#e5bd68;font-size:clamp(19px,5.3vw,30px);line-height:1.12;letter-spacing:.025em}
@@ -12,7 +12,7 @@
 .safehouse-stats strong{display:block;font-size:clamp(17px,5vw,25px);line-height:1.2;font-variant-numeric:tabular-nums}
 .safehouse-stats strong span{font-size:.75em}
 .safehouse-stats>div>span{display:block;color:#c3bdaf;font-size:11px;overflow-wrap:anywhere}
-.safehouse-panel{--sh-rgb:220,180,90;--sh-color:#e5bd68;min-width:0;box-sizing:border-box;overflow-wrap:anywhere;padding:11px;border:1px solid rgba(var(--sh-rgb),.48);border-radius:11px;background:radial-gradient(ellipse at 94% 8%,rgba(var(--sh-rgb),.14),transparent 58%),linear-gradient(135deg,rgba(var(--sh-rgb),.065),#101116 76%);color:#e8e4da}
+.safehouse-panel{--sh-rgb:220,180,90;--sh-color:#e5bd68;min-width:0;box-sizing:border-box;overflow-wrap:anywhere;padding:11px;border:1px solid rgba(var(--sh-rgb),.48);border-radius:11px;background:radial-gradient(ellipse at 94% 8%,rgba(var(--sh-rgb),.14),transparent 58%),linear-gradient(135deg,rgba(var(--sh-rgb),.065),#101116 76%);color:#e8e4da;--text:#e8e4da;--muted:#b9b9bd}
 .safehouse-blue{--sh-rgb:77,184,255;--sh-color:#9bd6ff}
 .safehouse-gold{--sh-rgb:222,179,73;--sh-color:#f0d18a}
 .safehouse-green{--sh-rgb:58,205,136;--sh-color:#8ce4b5}
