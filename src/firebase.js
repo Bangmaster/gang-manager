@@ -13,7 +13,7 @@ import {planEventPublication,isGuardedEventPlan} from "./eventV4Publication.mjs"
 import {planEventLifecycle,guardEventRestore} from "./eventV4Lifecycle.mjs";
 import {checkedReplacement} from "./activeReplacement.mjs";
 import { getMessaging, getToken, onMessage } from "firebase/messaging";
-import { connectFirestoreEmulator as connectIdentityEmulator, getFirestore, doc, setDoc, onSnapshot, getDoc, updateDoc, deleteField, arrayUnion, collection, addDoc, getDocs, query, orderBy, limit as firestoreLimit, deleteDoc, FieldPath, writeBatch, runTransaction, getDocFromServer, serverTimestamp } from "firebase/firestore";
+import { connectFirestoreEmulator as connectIdentityEmulator, getFirestore, doc, setDoc, onSnapshot, getDoc, updateDoc, deleteField, arrayUnion, collection, addDoc, getDocs, query, orderBy, limit as firestoreLimit, deleteDoc, FieldPath, writeBatch, runTransaction, getDocFromServer, getDocFromCache, serverTimestamp } from "firebase/firestore";
 
 const firebaseConfig = {
   apiKey: "AIzaSyBFkrpSF7BX4VNbbNRPYg5I30T0OZmODbs",
@@ -1172,9 +1172,25 @@ export async function zapiszSmartImport(skan, zmiany, kregi = [], approval) {
   return {total:zmiany.length+kregi.length,skipped:approval.manifest.skipped.length,verification,...(repair?{repair}:{})};
 }
 
+// GUARD 1.2: a full SDK server listener may reuse an older synchronized
+// snapshot even after a transaction has been acknowledged. Its metadata is
+// useful as a connectivity/pending-write gate, not proof of freshness.
+// Read the actual documents via a separate transaction RPC; the SDK verifies
+// read versions at commit. No document is set, updated or deleted here.
+// One attempt only: a concurrent modification or failed gate is unavailable,
+// never a retry-to-green. Cache inspection afterwards is metadata-only.
+async function readGuardServerFresh(refs){
+  const gate=await Promise.all(refs.map(ref=>getDocFromServer(ref)));
+  if(gate.some(s=>s.metadata.fromCache!==false||s.metadata.hasPendingWrites!==false))throw Error("Niepotwierdzony odczyt GUARD.");
+  const fresh=await runTransaction(db,tx=>Promise.all(refs.map(ref=>tx.get(ref))),{maxAttempts:1});
+  const local=await Promise.all(refs.map(ref=>getDocFromCache(ref)));
+  if(local.some(s=>s.metadata.hasPendingWrites!==false))throw Error("Oczekujące zapisy GUARD.");
+  return fresh;
+}
+
 export async function sprawdzSmartImport(manifest){
   const session=importRepairSessions.peek("main"),approved=structuredClone(manifest);
-  const verification=await verifyMainImportServer(approved,()=>getDocFromServer(GANG_DOC));
+  const verification=await verifyMainImportServer(approved,async()=>(await readGuardServerFresh([GANG_DOC]))[0]);
   importRepairSessions.observe("main",session,approved,verification);
   return verification;
 }
@@ -1311,10 +1327,9 @@ export async function zapiszSmartImportEvent(skan, selection, approvedManifest) 
 // Read-only, including explicit rechecks. Never calls the importer again.
 export async function sprawdzSmartImportEvent(manifest){
   const session=importRepairSessions.peek("event"),approved=structuredClone(manifest);
-  // Explicit server reads respect the SDK's offline setting and pending-write
-  // metadata. These are separate observations, not one atomic snapshot.
+  // Both document versions are checked in one read-only transaction.
   // The actual repair still revalidates both documents in its write transaction.
-  const verification=await verifyEventImportServer(approved,()=>Promise.all([getDocFromServer(GANG_DOC),getDocFromServer(EVENT_DOC)]));
+  const verification=await verifyEventImportServer(approved,()=>readGuardServerFresh([GANG_DOC,EVENT_DOC]));
   importRepairSessions.observe("event",session,approved,verification);
   return verification;
 }
