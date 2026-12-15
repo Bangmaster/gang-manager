@@ -927,8 +927,17 @@ export function subscribeOnline(callback) {
 // === LOGI LOGOWAŃ ===
 const LOGI_DOC = doc(db, "gang", "logi");
 
+// A transaction can use direct RPCs even when SDK listeners/writes are disabled.
+// Require a server read through the normal client first; transaction data,
+// not this preflight snapshot, remains authoritative for concurrent updates.
+async function requireLoginLogConnection() {
+  const snapshot = await getDocFromServer(LOGI_DOC);
+  if (snapshot.metadata.fromCache) throw new Error("Brak połączenia z serwerem logów.");
+}
+
 export async function zapiszLog(wpis) {
   try {
+    await requireLoginLogConnection();
     await runTransaction(db, async tx => {
       const snap = await tx.get(LOGI_DOC);
       const stare = snap.exists() && Array.isArray(snap.data().logi) ? snap.data().logi : [];
@@ -987,6 +996,7 @@ export async function zapiszFingerprint(nick, fp) {
 // Czarna lista urządzeń - zablokowane fingerprinty
 export async function zablokujUrządzenie(fp, nick, powod="") {
   try {
+    await requireLoginLogConnection();
     const wpis = { fp, nick, czas: Date.now(), powod };
     await runTransaction(db, async tx => {
       const snap = await tx.get(LOGI_DOC);
@@ -1000,6 +1010,7 @@ export async function zablokujUrządzenie(fp, nick, powod="") {
 
 export async function odblokujUrządzenie(fp) {
   try {
+    await requireLoginLogConnection();
     await runTransaction(db, async tx => {
       const snap = await tx.get(LOGI_DOC);
       if (!snap.exists()) return;

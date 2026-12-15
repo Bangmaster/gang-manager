@@ -15,7 +15,7 @@ import {solveEventV4} from "../src/eventV4Priority.mjs";
 import {demoFixture} from "../src/eventV4Demo.mjs";
 import { test, after, beforeEach } from "node:test";
 import { readFile, writeFile, unlink } from "node:fs/promises";
-import { setDoc, getDocFromServer, doc, getDocs, collection, terminate, disableNetwork, enableNetwork } from "firebase/firestore";
+import { setDoc, getDocFromServer, doc, getDocs, collection, terminate, disableNetwork, enableNetwork, runTransaction } from "firebase/firestore";
 
 const project = "demo-family-scanner";
 if (process.env.FIRESTORE_EMULATOR_HOST !== "127.0.0.1:8080") throw new Error("Local Firestore emulator required.");
@@ -1705,6 +1705,28 @@ test("Concurrent device unblock and new block preserve the new block",async()=>{
  await setDoc(ref,{logi:[],zablokowane:[block]});
  assert.deepEqual(await Promise.all([api.odblokujUrządzenie("fixture-old"),api.zablokujUrządzenie("fixture-new","Fixture","test")]),[true,true]);
  assert.deepEqual((await read(ref)).zablokowane.map(z=>z.fp),["fixture-new"]);
+});
+
+test("Login log diagnostic: direct transaction with SDK network disabled has independently checked outcome",async()=>{
+ const ref=doc(db,"gang","logi");
+ const seed={logi:[],fingerprinty:{Fixture:["fixture-fp"]}};
+ const entry={nick:"Fixture",typ:"login",czas:1};
+ await setDoc(ref,seed);
+ let committed=false;
+ await disableNetwork(db);
+ try {
+   // Reproduce the original transaction without the connection preflight.
+   await runTransaction(db,async tx=>{
+     const snap=await tx.get(ref);
+     tx.set(ref,{logi:[entry,...snap.data().logi]},{merge:true});
+   },{maxAttempts:1});
+   committed=true;
+ } catch(error) {
+   assert.ok(["unavailable","failed-precondition","deadline-exceeded"].includes(error.code),String(error));
+ } finally { await enableNetwork(db); }
+ const actual=await read(ref);
+ assert.deepEqual(actual,committed?{...seed,logi:[entry]}:seed);
+ console.log("LOGIN LOG DIAGNOSTIC direct transaction with SDK network disabled:",committed?"server commit confirmed":"rejected; state unchanged");
 });
 
 test("Offline login history and block operations report failure without silently changing state",async()=>{
