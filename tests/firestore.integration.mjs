@@ -1725,3 +1725,106 @@ test("READBACK LAB actual import with active listeners and direct server RPC", {
   console.log("READBACK LAB stale observations",findings.filter(x=>x.first==="mismatch"&&x.direct==="verified").length,"/",findings.length);
  }finally{await deleteApp(directApp);}
 });
+
+
+// READBACK LAB: transport-level fault isolation. Hold only incoming Listen
+// bytes from the real emulator after initial server snapshots; Commit and
+// BatchGetDocuments go straight through. No fabricated snapshots or writes.
+test("READBACK LAB controlled Listen transport delay", {timeout:90000}, async()=>{
+ const http=await import("node:http");
+ const {onSnapshot}=await import("firebase/firestore");
+ const {initializeApp,deleteApp}=await import("firebase/app");
+ const lite=await import("firebase/firestore/lite");
+ const {compareEventImportReadback}=await import("../src/smartImportEvent.mjs");
+ const {compareMainImportReadback}=await import("../src/smartImport.mjs");
+ let hold=false,held=[],heldBytes=0,releaseTimer=null,commitRequests=0,listenRequests=0;
+ const release=()=>{hold=false;clearTimeout(releaseTimer);for(const send of held.splice(0))send();};
+ const proxy=http.createServer((req,res)=>{
+  const isListen=/\/Listen(?:\/|$)/.test(new URL(req.url,"http://127.0.0.1").pathname);
+  if(isListen)listenRequests++;
+  if(/\/Commit(?:\/|$)/.test(new URL(req.url,"http://127.0.0.1").pathname))commitRequests++;
+  const upstream=http.request({hostname:"127.0.0.1",port:8080,path:req.url,method:req.method,headers:{...req.headers,host:"127.0.0.1:8080"}},incoming=>{
+   res.writeHead(incoming.statusCode,incoming.headers);
+   incoming.on("data",chunk=>{
+    const send=()=>{if(!res.destroyed&&!res.writableEnded)res.write(chunk);};
+    if(isListen&&hold){heldBytes+=chunk.length;held.push(send);}else send();
+   });
+   incoming.on("end",()=>{
+    const send=()=>{if(!res.destroyed&&!res.writableEnded)res.end();};
+    if(isListen&&hold)held.push(send);else send();
+   });
+   incoming.on("error",()=>res.destroy());
+   res.on("close",()=>incoming.destroy());
+  });
+  upstream.on("error",()=>{if(!res.headersSent)res.writeHead(502);res.end();});
+  req.on("aborted",()=>upstream.destroy());
+  req.pipe(upstream);
+ });
+ await new Promise((resolve,reject)=>{proxy.once("error",reject);proxy.listen(0,"127.0.0.1",resolve);});
+ let proxyApi,directApp;
+ try{
+  const needle=':firebaseConfig);',portNeedle='connectFirestoreEmulator(db, "127.0.0.1", 8080);';
+  assert.equal(isolated.split(needle).length,2);
+  assert.equal(isolated.split(portNeedle).length,2);
+  const local=isolated.replace(needle,':firebaseConfig,"readback-proxy-lab");')
+   .replace(portNeedle,'connectFirestoreEmulator(db, "127.0.0.1", '+proxy.address().port+');');
+  assert.ok(!local.includes("gang-wymiana"));
+  const file=new URL("./firebase-proxy-isolated.generated.mjs",import.meta.url);
+  await writeFile(file,'import { connectFirestoreEmulator } from "firebase/firestore";\n'+local);
+  try{proxyApi=await import(file.href);}finally{await unlink(file);}
+  directApp=initializeApp({projectId:project,apiKey:"fake-key",appId:"1:123:web:test"},"readback-proxy-direct");
+  const directDb=lite.getFirestore(directApp);
+  lite.connectFirestoreEmulator(directDb,"127.0.0.1",8080);
+  const direct=async path=>(await lite.getDoc(lite.doc(directDb,"gang",path))).data();
+  for(const kind of ["event","main"]){
+   const f=kind==="event"?incidentReadbackFixture():mainGuardFixture(Date.now(),19);
+   const approval=kind==="event"?eventImportManifest(f.scan,f.selection):mainApproval(f);
+   const manifest=kind==="event"?approval:approval.manifest;
+   if(kind==="event")await seedEventImport(f);
+   else{await setDoc(mainRef,f.current);await setDoc(eventRef,event);}
+   const compare=(m,e)=>kind==="event"?compareEventImportReadback(manifest,m,e):compareMainImportReadback(manifest,m);
+   const stops=[],latest={};let notify=()=>{};
+   const listen=path=>new Promise((resolve,reject)=>{
+    const timer=setTimeout(()=>reject(Error("initial listener timeout")),10000);
+    stops.push(onSnapshot(doc(proxyApi.db,"gang",path),{includeMetadataChanges:true},snap=>{
+     if(!snap.metadata.fromCache&&!snap.metadata.hasPendingWrites){latest[path]=snap.data();clearTimeout(timer);resolve();notify();}
+    },err=>{clearTimeout(timer);reject(err);}));
+   });
+   try{
+    await Promise.all([listen("main"),listen("event")]);
+    const baseline=compare(latest.main,latest.event);
+    assert.equal(baseline.status,"mismatch");
+    if(kind==="event")assert.equal(baseline.mismatches.length,154);
+    assert.ok(listenRequests>0,"SDK traffic must pass through the Listen proxy");
+    heldBytes=0;const commitsBefore=commitRequests;
+    // Safety ceiling only, not a freshness proof. Release as soon as the
+    // initial verifier and independent server read return.
+    hold=true;releaseTimer=setTimeout(release,8000);
+    const result=kind==="event"?await proxyApi.zapiszSmartImportEvent(f.scan,f.selection,manifest):await proxyApi.zapiszSmartImport(f.scan,approval.manifest.changes,approval.manifest.runs,approval);
+    const firstHeld=hold;
+    const authoritative=compare(await direct("main"),kind==="event"?await direct("event"):null);
+    assert.equal(authoritative.status,"verified");
+    assert.ok(commitRequests>commitsBefore,"actual commit must cross proxy");
+    const stillHeld=hold,bytes=heldBytes;
+    const exactOld=JSON.stringify(result.verification.mismatches)===JSON.stringify(baseline.mismatches);
+    console.log("READBACK LAB controlled",JSON.stringify({kind,first:result.verification.status,firstDifferences:result.verification.mismatches.length,oldDifferences:baseline.mismatches.length,exactOld,direct:authoritative.status,firstHeld,stillHeld,heldBytes:bytes,repairOffered:!!result.repair}));
+    release();
+    // Require the real listener to observe the new state, not just a timeout.
+    await new Promise((resolve,reject)=>{
+     const timer=setTimeout(()=>reject(Error("listener did not converge")),10000);
+     notify=()=>{if(compare(latest.main,latest.event).status==="verified"){clearTimeout(timer);resolve();}};
+     notify();
+    });
+    const check=kind==="event"?await proxyApi.sprawdzSmartImportEvent(manifest):await proxyApi.sprawdzSmartImport(manifest);
+    assert.equal(check.status,"verified");
+    console.log("READBACK LAB controlled recheck",JSON.stringify({kind,status:check.status,reproduced:firstHeld&&stillHeld&&exactOld&&result.verification.status==="mismatch"}));
+   }finally{release();for(const stop of stops)stop();}
+  }
+ }finally{
+  release();
+  if(proxyApi)await terminate(proxyApi.db);
+  if(directApp)await deleteApp(directApp);
+  proxy.closeAllConnections();
+  await new Promise(resolve=>proxy.close(resolve));
+ }
+});
