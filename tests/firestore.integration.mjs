@@ -1697,3 +1697,25 @@ test("Login log first entry creates only its own field",async()=>{
  assert.equal(await api.zapiszLog(entry),true);
  assert.deepEqual(await read(ref),{logi:[entry]});
 });
+
+
+test("Concurrent device unblock and new block preserve the new block",async()=>{
+ const ref=doc(db,"gang","logi");
+ const block={fp:"fixture-old",nick:"Fixture",czas:1,powod:"test"};
+ await setDoc(ref,{logi:[],zablokowane:[block]});
+ assert.deepEqual(await Promise.all([api.odblokujUrządzenie("fixture-old"),api.zablokujUrządzenie("fixture-new","Fixture","test")]),[true,true]);
+ assert.deepEqual((await read(ref)).zablokowane.map(z=>z.fp),["fixture-new"]);
+});
+
+test("Offline login history and block operations report failure without silently changing state",async()=>{
+ const ref=doc(db,"gang","logi");
+ const seed={logi:[],zablokowane:[{fp:"fixture-old",nick:"Fixture",czas:1,powod:"test"}]};
+ await setDoc(ref,seed);
+ await disableNetwork(db);
+ try {
+   assert.equal(await api.zapiszLog({nick:"Fixture",typ:"login",czas:2}),false);
+   assert.equal(await api.zablokujUrządzenie("fixture-new","Fixture","test"),false);
+   assert.equal(await api.odblokujUrządzenie("fixture-old"),false);
+ } finally { await enableNetwork(db); }
+ assert.deepEqual(await read(ref),seed);
+});
