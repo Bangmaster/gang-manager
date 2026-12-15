@@ -1,5 +1,6 @@
 import React,{useState,useRef} from "react";
 import SmartImportGuardReport from "./SmartImportGuardReport";
+import "./safehouse.css";
 import {planEventImport,selectEventImport,eventImportBlocked,eventImportManifest,assertEventImportManifest} from "./smartImportEvent.mjs";
 
 const button={padding:"9px 14px",border:"1px solid #a68b49",background:"#302515",color:"#f1cb75",borderRadius:8,fontWeight:"bold",fontSize:13,maxWidth:"100%",whiteSpace:"normal",cursor:"pointer"};
@@ -76,14 +77,14 @@ export default function SmartImportEventPanel({main,event,onSave,onVerify,onRepa
   }catch(e){setError((e.importOutcome==="unknown"?"Niepotwierdzony wynik naprawy. Sprawdź ponownie bez zapisu. ":"")+(e.message||"Naprawa nie powiodła się."));}
   finally{lock.current=false;setBusy(false);}
  };
- return <section aria-label="SMART IMPORT EVENT" style={{marginTop:14,padding:14,border:"1px solid #94713a",background:"rgba(170,125,40,.07)",borderRadius:10,minWidth:0,overflowWrap:"anywhere"}}>
-  <div style={{fontWeight:700,fontSize:14,color:"#e5bd68"}}>💎 SMART IMPORT EVENT 1.0</div>
-  <p style={{fontSize:12,color:"var(--muted)",lineHeight:1.55}}>Pobierz świeży katalog przyciskiem powyżej, uruchom FAMILY EVENT v101 i wczytaj wynik_skanu_event.json. 7 talii · 63 karty na gracza. Raport diagnostyczny nie jest importem.</p>
+ return <section aria-label="SMART IMPORT EVENT" className="safehouse-panel safehouse-green safehouse-event">
+  <div className="safehouse-intro"><span className="safehouse-emblem safehouse-cards" aria-hidden="true">★</span><div className="safehouse-copy"><h3>IMPORT KART EVENTOWYCH</h3><p>Wgraj plik wynik_skanu_event.json.</p></div></div>
   {eventRound&&<p role="status" style={{color:"#fa0",fontSize:12}}>Najpierw zakończ aktywną wymianę eventową.</p>}
   {!event&&<p role="status" style={{color:"#fa0",fontSize:12}}>Brak zsynchronizowanych danych eventu.</p>}
-  <label style={{...button,display:"inline-block",boxSizing:"border-box",opacity:busy||eventRound||!event?.talieEvent?.length?0.6:1}}>⬆ Wczytaj wynik eventowy
-   <input aria-label="Wczytaj wynik eventowy" type="file" accept=".json,application/json" disabled={busy||eventRound||!event?.talieEvent?.length} onChange={load} style={{display:"block",width:"100%",maxWidth:"100%",marginTop:6,color:"#ddd",fontSize:12}}/>
-  </label>
+  <div className="safehouse-actions"><label className="safehouse-button safehouse-file" data-disabled={busy||eventRound||!event?.talieEvent?.length}>↑ Importuj
+   <input aria-label="Wczytaj wynik eventowy" type="file" accept=".json,application/json" disabled={busy||eventRound||!event?.talieEvent?.length} onChange={load}/>
+  </label></div>
+  <details className="safehouse-help"><summary>Instrukcja importu eventowego</summary><p>Pobierz świeży katalog przyciskiem powyżej, uruchom FAMILY EVENT v101 i wczytaj wynik_skanu_event.json. 7 talii · 63 karty na gracza. Raport diagnostyczny nie jest importem.</p></details>
   {notice&&<p role="status" style={{color:review&&!review.committed?"#fa0":"#00e676",fontSize:13}}>{notice}</p>}
   <SmartImportGuardReport kind="event" verification={verification} review={review} busy={busy} onRecheck={onVerify?recheck:null} onRepair={onRepair?repair:null}/>
   {(error||problem)&&<p role="alert" style={{color:"#ff9366",fontSize:12}}>{error||problem}</p>}
@@ -111,6 +112,6 @@ export default function SmartImportEventPanel({main,event,onSave,onVerify,onRepa
 
 
   </div>}
-  <p style={{fontSize:11,color:"var(--muted)",marginBottom:0}}>Backup i zapis w jednej transakcji. Kolekcje główne pozostają bez zmian.</p>
+  <p className="safehouse-note">Backup i zapis w jednej transakcji. Kolekcje główne pozostają bez zmian.</p>
  </section>;
 }

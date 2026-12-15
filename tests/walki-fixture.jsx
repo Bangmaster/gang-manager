@@ -12,7 +12,7 @@ import {profileMember} from "./playerProfile.mjs";
 import GangiView from "./GangiView";
 import GangiDualView from "./GangiDualView";
 import {zmienDecyzjeNickow} from "./gangiLogika";
-import {EdycjaTalii,EdycjaTaliiEvent,DaneView,EdycjaCzlonkow,FamilySessionActions,TestyView,AdminDashboard,AktywnaWymiana,ImportSkanu} from "./App";
+import {EdycjaTalii,EdycjaTaliiEvent,DaneView,EdycjaCzlonkow,FamilySessionActions,TestyView,AdminDashboard,AktywnaWymiana,ImportSkanu,BackupDanych} from "./App";
 import {activeCollection,activeCardWriter,checkedReplacement} from "./activeReplacement.mjs";
 import FamilyHeader from "./FamilyHeader";
 import {ASSET_KEYS,IDENTITY_FIELD,createFamilyIdentitySnapshotResolver} from "./familyIdentities.mjs";
@@ -388,6 +388,10 @@ function SmartMainImportFixture(){
  }}/>
  </main>;
 }
+function SafehouseFixture(){
+ const seed=window.__testSafehouse;
+ return <main style={{padding:8,boxSizing:"border-box",color:"#ddd","--text":"#ddd","--muted":"#aaa"}}><BackupDanych dane={seed.main}><ImportSkanu dane={seed.main} daneEvent={seed.event}/><SmartImportEventPanel main={seed.main} event={seed.event}/></BackupDanych></main>;
+}
 const view=new URLSearchParams(window.location.search).get("view");
 function EventV4LiveFixture(){
  const [initial]=useState(demoFixture);
@@ -510,4 +514,4 @@ function ReplacementFixture(){
  {data&&<AktywnaWymiana key={data.aktywnaWymiana.idRozpiski} aktywnaWymiana={data.aktywnaWymiana} zalogowany={{login:'admin',rola:'admin'}} czlonkowie={ctx.czlonkowie} talie={ctx.talie} posiadane={ctx.posiadane} duplikaty={ctx.duplikaty} typWymiany={ctx.kind} collectionReady={ctx.valid} isAdmin loadHistory={emptyReplacementHistory} zapiszWymianyAkt={async(rows,nick,expected,request)=>{const checked=checkedReplacement(data,event,data.aktywnaWymiana,request);setData(d=>({...d,aktywnaWymiana:{...d.aktywnaWymiana,wymiany:checked.rows,wersjaRozpiski:d.aktywnaWymiana.wersjaRozpiski+1}}));setResult('podmieniono');return true;}} zapiszPotwierdzenie={async(nick,value)=>{setData(d=>({...d,aktywnaWymiana:{...d.aktywnaWymiana,potwierdzone:{[nick]:value}}}));return true;}} zapiszKarte={activeCardWriter(ctx,async(pole,k,value)=>{setData(d=>({...d,posiadane:{...d.posiadane,[k]:value}}));setResult("ordinary:"+k);},async(pole,k,value)=>{setEvent(d=>({...d,posiadaneEvent:{...d.posiadaneEvent,[k]:value}}));setResult("event:"+k);})}/>}
  </main>;
 }
-ReactDOM.createRoot(document.getElementById("root")).render(view==="replacement"?<ReplacementFixture/>:view==="smart-event-import"?<SmartEventImportFixture/>:view==="smart-main-import"?<SmartMainImportFixture/>:view==="eventv4history"?<EventV4HistoryFixture/>:view==="eventv4e2e"?<EventV4EndToEndFixture/>:view==="eventv4memory"?<EventV4MemoryFixture/>:view==="eventv4live"?<EventV4LiveFixture/>:view==="eventv4"?<EventV4Demo/>:view==="command"?<CommandFixture/>:view==="intelligence"?<IntelligenceFixture/>:view==="profile"?<PlayerProfileDemo/>:view==="clean"?<CleanFixture/>:view==="identity-management"?<IdentityManagementFixture/>:view==="members"?<MembersFixture/>:view==="identity-lab"?<IdentityLabFixture/>:view==="identities-war"?<IdentitiesWarFixture/>:view==="identities-profile"?<IdentitiesProfileFixture/>:view==="identities-dane"?<IdentitiesDaneFixture/>:view==="mirror"?<MirrorFixture/>:view==="gangi"?<GangiFixture/>:view==="talie"?<TalieFixture/>:view==="event"?<EventFixture/>:<Fixture/>);
+ReactDOM.createRoot(document.getElementById("root")).render(view==="safehouse"?<SafehouseFixture/>:view==="replacement"?<ReplacementFixture/>:view==="smart-event-import"?<SmartEventImportFixture/>:view==="smart-main-import"?<SmartMainImportFixture/>:view==="eventv4history"?<EventV4HistoryFixture/>:view==="eventv4e2e"?<EventV4EndToEndFixture/>:view==="eventv4memory"?<EventV4MemoryFixture/>:view==="eventv4live"?<EventV4LiveFixture/>:view==="eventv4"?<EventV4Demo/>:view==="command"?<CommandFixture/>:view==="intelligence"?<IntelligenceFixture/>:view==="profile"?<PlayerProfileDemo/>:view==="clean"?<CleanFixture/>:view==="identity-management"?<IdentityManagementFixture/>:view==="members"?<MembersFixture/>:view==="identity-lab"?<IdentityLabFixture/>:view==="identities-war"?<IdentitiesWarFixture/>:view==="identities-profile"?<IdentitiesProfileFixture/>:view==="identities-dane"?<IdentitiesDaneFixture/>:view==="mirror"?<MirrorFixture/>:view==="gangi"?<GangiFixture/>:view==="talie"?<TalieFixture/>:view==="event"?<EventFixture/>:<Fixture/>);

@@ -18,6 +18,7 @@ import {validCircle,rewardFields,unknownReward,unknownRewards,seasonReward} from
 import {CircleSelect,ExtraRewardFields} from "./CircleControls";
 import "./gangStyles.css";
 import "./gameMirror.css";
+import "./safehouse.css";
 import {createFamilyIdentitySnapshotResolver} from "./familyIdentities.mjs";
 import FamilyIdentityImage from "./FamilyIdentityImage";
 import IdentityAssignmentPanel from "./IdentityAssignmentPanel";
@@ -3913,7 +3914,7 @@ export function TestyView({tryb,setTryb,daneEvent=null,talie,czlonkowie,posiadan
       {tryb==="postep"&&<PostepSezonu talie={talie} czlonkowie={czlonkowie} posiadane={posiadane}/>}
       {tryb==="historia"&&<HistoriaWymian pokazLogi={zalogowany.rola==="admin"} zapiszStrukture={zapiszStrukture} aktywnaWymiana={aktywnaWymiana} czlonkowie={czlonkowie}/>}
       {tryb==="reset"&&<ResetSezonu talie={talie} czlonkowie={czlonkowie} kto={zalogowany?.login}/>}
-      {tryb==="backup"&&<><BackupDanych dane={dane} zapiszStrukture={zapiszStrukture}/><ImportSkanu dane={dane} daneEvent={daneEvent}/><SmartImportEventPanel main={dane} event={daneEvent} onSave={(scan,selection,manifest)=>withProtectedOperation(()=>zapiszSmartImportEvent(scan,selection,manifest))} onVerify={manifest=>withProtectedOperation(()=>sprawdzSmartImportEvent(manifest))} onRepair={(token,request)=>withProtectedOperation(()=>naprawSmartImport("event",token,request))}/></>}
+      {tryb==="backup"&&<BackupDanych dane={dane}><ImportSkanu dane={dane} daneEvent={daneEvent}/><SmartImportEventPanel main={dane} event={daneEvent} onSave={(scan,selection,manifest)=>withProtectedOperation(()=>zapiszSmartImportEvent(scan,selection,manifest))} onVerify={manifest=>withProtectedOperation(()=>sprawdzSmartImportEvent(manifest))} onRepair={(token,request)=>withProtectedOperation(()=>naprawSmartImport("event",token,request))}/></BackupDanych>}
       {tryb==="push"&&<PowiadomieniaPush zalogowany={zalogowany} isAdmin={isAdmin} historiaPush={historiaPush}/>}
       {tryb==="duple"&&<DupleView czlonkowie={czlonkowie} talie={talie} duplikaty={duplikaty}/>}
       {tryb==="logi"&&<>
@@ -4458,11 +4459,11 @@ function AutoBackupPanel() {
   };
 
   return (
-    <div style={{background:"rgba(100,150,255,0.06)",border:"1px solid #6496ff33",borderRadius:8,padding:10,marginBottom:12}}>
+    <div className="safehouse-panel safehouse-blue safehouse-auto">
       <div style={{display:"flex",justifyContent:"space-between",alignItems:"center"}}>
         <div style={{fontSize:12,fontWeight:"bold",color:"#6496ff"}}>
           🔒 Auto-backupy Firebase
-          <span style={{fontSize:10,color:"#555",marginLeft:6,fontWeight:"normal"}}>— tworzone automatycznie</span>
+          <span style={{fontSize:11,color:"#b9c5d6",marginLeft:6,fontWeight:"normal"}}>— tworzone automatycznie</span>
         </div>
         <button onClick={()=>{setRozwiniety(p=>!p);if(!rozwiniety)zaladuj();}} style={{
           fontSize:10,padding:"3px 8px",background:"rgba(100,150,255,0.1)",
@@ -4685,19 +4686,23 @@ export function ImportSkanu({dane, daneEvent, onSave=zapiszSmartImport, onVerify
   const btn = (kolor) => ({padding:"9px 14px",background:`rgba(${kolor},0.14)`,border:`1px solid rgba(${kolor},0.6)`,borderRadius:8,color:`rgb(${kolor})`,fontWeight:"bold",cursor:"pointer",fontSize:13});
 
   return (
-    <div style={{marginTop:18,padding:14,background:"rgba(0,150,255,0.05)",border:"1px solid rgba(0,150,255,0.25)",borderRadius:10}}>
-      <div style={{fontSize:14,fontWeight:"bold",color:"#4db8ff",marginBottom:4}}>🤖 Skaner kart (automatyczne wczytywanie z gry)</div>
-      <div style={{fontSize:11,color:"var(--muted)",lineHeight:1.6,marginBottom:10}}>
-        1) Pobierz dane dla skanera i zapisz jako <b>katalog.json</b> obok programu skanera.<br/>
-        2) Przejdź w grze po profilach i taliach — skaner zapisze <b>wynik_skanu.json</b>.<br/>
-        3) Wczytaj ten plik tutaj, sprawdź podgląd zmian i zatwierdź.
-      </div>
-      <div style={{display:"flex",gap:8,flexWrap:"wrap",marginBottom:10}}>
-        <button onClick={pobierzKatalog} style={btn("77,184,255")}>⬇️ Pobierz dane dla skanera</button>
-        <label style={{...btn("0,200,100"),display:"inline-block"}}>⬆️ Wczytaj wynik skanu
-          <input aria-label="Wczytaj wynik skanu" type="file" accept=".json" disabled={stosuje} onChange={wczytaj} style={{display:"none"}}/>
-        </label>
-      </div>
+    <div className="safehouse-scanner">
+      <section className="safehouse-panel safehouse-blue" aria-label="Pobierz katalog">
+        <div className="safehouse-intro">
+          <span className="safehouse-emblem" aria-hidden="true">↓</span>
+          <div className="safehouse-copy"><h3>POBIERZ KATALOG</h3><p>Pobierz dane dla skanera i zapisz jako katalog.json.</p></div>
+        </div>
+        <div className="safehouse-actions"><button type="button" className="safehouse-button" onClick={pobierzKatalog}>↓ Pobierz katalog</button></div>
+      </section>
+      <section className="safehouse-panel safehouse-gold" aria-label="Import kart zwykłych">
+        <div className="safehouse-intro">
+          <span className="safehouse-emblem safehouse-cards" aria-hidden="true">♠</span>
+          <div className="safehouse-copy"><h3>IMPORT KART ZWYKŁYCH</h3><p>Wgraj plik wynik_skanu.json.</p></div>
+        </div>
+        <div className="safehouse-actions"><label className="safehouse-button safehouse-file" data-disabled={stosuje}>↑ Importuj
+          <input aria-label="Wczytaj wynik skanu" type="file" accept=".json" disabled={stosuje} onChange={wczytaj}/>
+        </label></div>
+        <details className="safehouse-help"><summary>Instrukcja skanowania</summary><p>Zapisz katalog.json obok programu skanera. Przejdź w grze po profilach i taliach — skaner zapisze wynik_skanu.json. Wczytaj plik, sprawdź podgląd zmian i zatwierdź.</p></details>
       <SmartImportGuardReport kind="main" verification={guardResult} review={guardReview} busy={stosuje} onRecheck={recheck} onRepair={repair}/>
       {guardError&&<p role="alert" style={{color:"#fa0",fontSize:12,overflowWrap:"anywhere"}}>{guardError}</p>}
       {plan && (
@@ -4759,11 +4764,12 @@ export function ImportSkanu({dane, daneEvent, onSave=zapiszSmartImport, onVerify
 
         </div>
       )}
+      </section>
     </div>
   );
 }
 
-function BackupDanych({dane}) {
+export function BackupDanych({dane,children}) {
   const [ostatniBackup, setOstatniBackup] = useState(() => {
     return localStorage.getItem("gang_ostatni_backup") || null;
   });
@@ -4839,70 +4845,32 @@ To NADPISZE wszystkie obecne dane gangu!`
   const dupCount = dane.duplikaty ? Object.keys(dane.duplikaty).length : 0;
 
   return (
-    <div>
-      <div style={{background:"rgba(0,200,100,0.06)",border:"1px solid #0c633",borderRadius:10,padding:14,marginBottom:14}}>
-        <div style={{fontSize:14,fontWeight:"bold",color:"#0c6",marginBottom:4}}>💾 Backup danych gangu</div>
-        <div style={{fontSize:11,color:"#555",lineHeight:1.6}}>
-          Eksportuj dane do pliku JSON na dysk. Rób backup regularnie — szczególnie po każdej wymianie kart.
-        </div>
-      </div>
-
-      {/* Stan danych */}
-      <div style={{display:"grid",gridTemplateColumns:"repeat(3,1fr)",gap:8,marginBottom:14}}>
+    <div className="safehouse">
+      <header className="safehouse-hero">
+        <div className="safehouse-hero-copy"><span aria-hidden="true" className="safehouse-crown">♛</span><h2>FAMILY SAFEHOUSE</h2><p>CENTRUM BEZPIECZEŃSTWA DANYCH</p></div>
+        <div className={"safehouse-status"+(ostatniBackup?"":" safehouse-status-empty")}>{ostatniBackup ? "✓ Ostatni backup: "+ostatniBackup : "⚠ Nie masz jeszcze lokalnego backupu!"}</div>
+      </header>
+      <div className="safehouse-stats">
         {[
-          {label:"Członków",val:dane.czlonkowie?.length||0,color:"var(--accent)"},
-          {label:"Kart posiadanych",val:kartyCount,color:"#0c6"},
-          {label:"Duplikatów",val:dupCount,color:"#87CEEB"},
-        ].map(s=>(
-          <div key={s.label} style={{background:"rgba(0,0,0,0.3)",borderRadius:8,padding:"10px",textAlign:"center"}}>
-            <div style={{fontSize:20,fontWeight:"bold",color:s.color}}>{s.val}</div>
-            <div style={{fontSize:10,color:"#555"}}>{s.label}</div>
-          </div>
-        ))}
+          {label:"Członków",val:dane.czlonkowie?.length||0,color:"#e5bd68",icon:"♟"},
+          {label:"Kart posiadanych",val:kartyCount,color:"#57db9b",icon:"▱"},
+          {label:"Duplikatów",val:dupCount,color:"#8bcfff",icon:"▣"},
+        ].map(s=>(<div key={s.label}><strong style={{color:s.color}}><span aria-hidden="true">{s.icon} </span>{s.val}</strong><span>{s.label}</span></div>))}
       </div>
-
-      {ostatniBackup && (
-        <div style={{fontSize:11,color:"#0c6",marginBottom:10,padding:"6px 10px",background:"rgba(0,200,100,0.08)",borderRadius:6,border:"1px solid #0c633"}}>
-          ✅ Ostatni backup: {ostatniBackup}
-        </div>
-      )}
-
-      {!ostatniBackup && (
-        <div style={{fontSize:11,color:"#f55",marginBottom:10,padding:"6px 10px",background:"rgba(255,50,50,0.08)",borderRadius:6,border:"1px solid #f5544433"}}>
-          ⚠️ Nie masz jeszcze żadnego backupu! Zrób go teraz.
-        </div>
-      )}
-
-      <button onClick={eksportuj} disabled={eksportuje} style={{
-        width:"100%",padding:14,
-        background:eksportuje?"rgba(0,200,100,0.3)":"linear-gradient(135deg,#0c6,#0fa)",
-        border:"none",borderRadius:10,color:"#000",fontSize:15,fontWeight:"bold",
-        cursor:eksportuje?"wait":"pointer",marginBottom:10,
-      }}>
-        {eksportuje ? "⏳ Pobieranie danych..." : "📥 Pobierz pełny backup (JSON)"}
-      </button>
-
-      {/* Auto-backupy Firebase */}
+      <section className="safehouse-panel safehouse-green" aria-label="Pełny backup danych gangu">
+        <div className="safehouse-intro"><span className="safehouse-emblem" aria-hidden="true">▤</span><div className="safehouse-copy"><h3>Pełny backup danych gangu</h3><p>Zabezpiecz wszystkie dane FAMILY (JSON).</p></div></div>
+        <div className="safehouse-actions"><button type="button" className="safehouse-button" onClick={eksportuj} disabled={eksportuje}>{eksportuje ? "Pobieranie danych..." : "↓ Pobierz backup"}</button></div>
+      </section>
       <AutoBackupPanel/>
-
-      {/* Przywróć z backupu */}
-      <div style={{marginBottom:10}}>
-        <div style={{fontSize:11,color:"#aaa",marginBottom:6,fontWeight:"bold"}}>🔄 Przywróć z pliku</div>
-        <label style={{
-          display:"block",width:"100%",padding:12,
-          background:przywracanie?"rgba(255,165,0,0.1)":"var(--card)",
-          border:"2px dashed #333",borderRadius:10,
-          color:przywracanie?"#fa0":"var(--muted)",fontSize:13,
-          cursor:"pointer",textAlign:"center",boxSizing:"border-box",
-        }}>
-          {przywracanie ? "⏳ Przywracam dane..." : "📂 Kliknij i wybierz plik backup (.json)"}
-          <input type="file" accept=".json" onChange={importuj} disabled={przywracanie}
-            style={{display:"none"}}/>
-        </label>
-      </div>
-
-      <div style={{padding:12,background:"rgba(0,0,0,0.2)",border:"1px solid var(--border)",borderRadius:8,fontSize:11,color:"#555",lineHeight:1.7}}>
-        <strong style={{color:"#aaa"}}>Co zawiera backup:</strong><br/>
+      {children}
+      <section className="safehouse-panel safehouse-red" aria-label="Przywróć dane z backupu">
+        <div className="safehouse-intro"><span className="safehouse-emblem" aria-hidden="true">↶</span><div className="safehouse-copy"><h3>Przywróć dane z backupu</h3><p>Odzyskiwanie danych z pliku JSON.</p></div></div>
+        <div className="safehouse-actions"><label className="safehouse-button safehouse-file" data-disabled={przywracanie}>{przywracanie ? "Przywracam dane..." : "Wybierz plik"}
+          <input aria-label="Wybierz plik backup" type="file" accept=".json" onChange={importuj} disabled={przywracanie}/>
+        </label></div>
+      </section>
+      <details className="safehouse-help safehouse-help-footer"><summary>Instrukcje i zawartość backupu</summary>
+        <strong>Co zawiera backup:</strong><br/>
         • Talie z nagrodami wszystkich zapisanych kręgów ✓<br/>
         • Członkowie i kręgi ✓<br/>
         • Posiadane karty i duplikaty ✓<br/>
@@ -4916,7 +4884,7 @@ To NADPISZE wszystkie obecne dane gangu!`
         Po każdej wymianie · Po OCR · Przed resetem<br/><br/>
         <strong style={{color:"#aaa"}}>Gdzie trzymać?</strong><br/>
         Google Drive, e-mail, pendrive — poza telefonem.
-      </div>
+      </details>
     </div>
   );
 }

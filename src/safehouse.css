@@ -1,0 +1,42 @@
+/* FAMILY SAFEHOUSE 2.0 — presentation only; no data or network logic. */
+.safehouse,.safehouse-scanner{min-width:0;display:grid;gap:10px;color:#e8e4da}
+.safehouse-hero{position:relative;isolation:isolate;border:1px solid #806431;border-radius:12px;padding:14px 10px 12px;min-width:0;background:#100e0b url('/static/safehouse/vault-v1.svg') center left/cover no-repeat;overflow:hidden;text-align:right}
+.safehouse-hero-copy{margin-left:27%;text-shadow:0 2px 6px #000;position:relative}
+.safehouse-crown{font-size:24px;color:#d9b96c;line-height:1}
+.safehouse-hero h2{margin:3px 0;color:#e5bd68;font-size:clamp(19px,5.3vw,30px);line-height:1.12;letter-spacing:.025em}
+.safehouse-hero p{margin:4px 0 12px;color:#e1d7bc;font-size:10px;letter-spacing:.045em}
+.safehouse-status{position:relative;font-size:11px;color:#a6eec9;background:#071911e8;border:1px solid #356c4f;border-radius:7px;padding:6px 8px;text-align:center;overflow-wrap:anywhere}
+.safehouse-status-empty{color:#ffd2a1;background:#24150c;border-color:#80512f}
+.safehouse-stats{display:grid;grid-template-columns:repeat(3,minmax(0,1fr));gap:6px}
+.safehouse-stats>div{background:linear-gradient(145deg,#191714,#101116);border:1px solid #5b492d;border-radius:8px;min-width:0;text-align:center;padding:9px 3px}
+.safehouse-stats strong{display:block;font-size:clamp(17px,5vw,25px);line-height:1.2;font-variant-numeric:tabular-nums}
+.safehouse-stats strong span{font-size:.75em}
+.safehouse-stats>div>span{display:block;color:#c3bdaf;font-size:11px;overflow-wrap:anywhere}
+.safehouse-panel{--sh-rgb:220,180,90;--sh-color:#e5bd68;min-width:0;box-sizing:border-box;overflow-wrap:anywhere;padding:11px;border:1px solid rgba(var(--sh-rgb),.48);border-radius:11px;background:radial-gradient(ellipse at 94% 8%,rgba(var(--sh-rgb),.14),transparent 58%),linear-gradient(135deg,rgba(var(--sh-rgb),.065),#101116 76%);color:#e8e4da}
+.safehouse-blue{--sh-rgb:77,184,255;--sh-color:#9bd6ff}
+.safehouse-gold{--sh-rgb:222,179,73;--sh-color:#f0d18a}
+.safehouse-green{--sh-rgb:58,205,136;--sh-color:#8ce4b5}
+.safehouse-red{--sh-rgb:231,104,104;--sh-color:#f7a4a4}
+.safehouse-intro{display:flex;align-items:center;gap:10px;min-width:0}
+.safehouse-emblem{width:37px;height:40px;flex:0 0 37px;display:grid;place-items:center;font-size:26px;line-height:1;color:var(--sh-color);text-shadow:0 0 10px rgba(var(--sh-rgb),.3);border:1px solid rgba(var(--sh-rgb),.4);border-radius:8px;background:rgba(var(--sh-rgb),.06)}
+.safehouse-cards{transform:rotate(-8deg);box-shadow:3px 2px 0 #111,4px 3px 0 rgba(var(--sh-rgb),.6);font-size:23px}
+.safehouse-copy{min-width:0}
+.safehouse-copy h3{margin:0 0 3px;font-size:clamp(14px,4.1vw,19px);font-weight:700;color:var(--sh-color);line-height:1.2}
+.safehouse-copy p,.safehouse-note{margin:0;color:#c7c7c9;font-size:12px;line-height:1.4;overflow-wrap:anywhere}
+.safehouse-note{font-size:11px;margin-top:8px}
+.safehouse-actions{display:flex;justify-content:center;align-items:center;margin-top:7px}
+.safehouse-button{font:inherit;font-weight:700;font-size:13px;line-height:1.2;position:relative;display:inline-flex;align-items:center;justify-content:center;box-sizing:border-box;min-height:44px;min-width:112px;max-width:100%;padding:5px 13px;border:1px solid rgba(var(--sh-rgb),.5);border-radius:8px;background:rgba(var(--sh-rgb),.075);color:var(--sh-color);cursor:pointer;text-align:center}
+.safehouse-button:focus-visible,.safehouse-file:focus-within{outline:2px solid #f4e3b1;outline-offset:2px}
+.safehouse-file input{position:absolute;inset:0;width:100%;height:100%;margin:0;padding:0;opacity:0;cursor:pointer}
+.safehouse-button:disabled,.safehouse-file[data-disabled="true"]{opacity:.5;cursor:not-allowed}
+.safehouse-file input:disabled{cursor:not-allowed}
+.safehouse-help{font-size:11px;color:#b9b9bd;line-height:1.5;margin-top:6px}
+.safehouse-help summary{cursor:pointer;min-height:30px;display:list-item;padding-top:5px;color:#c6c3b9}
+.safehouse-help p{margin:4px 0}
+.safehouse-help-footer{border:1px solid #55462d;border-radius:8px;padding:8px 11px;background:#141218}
+.safehouse-auto{margin:0}
+.safehouse-auto>div:first-child{gap:8px}
+.safehouse-auto>div:first-child>div{min-width:0;color:#9bd6ff!important}
+.safehouse-auto>div:first-child>button{flex-shrink:0;min-height:36px;color:#a5d6ff!important}
+.safehouse-auto>div:not(:first-child){color:#c7c7c9}
+@media(min-width:650px){.safehouse-hero{padding:18px 22px}.safehouse-panel{padding:14px}.safehouse-hero-copy{margin-left:30%}.safehouse-hero p{font-size:12px}}
