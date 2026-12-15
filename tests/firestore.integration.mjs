@@ -1684,6 +1684,43 @@ function incidentReadbackFixture(){
  Object.assign(f.scan.katalog_przed,structuredClone({posiadaneEvent:f.event.posiadaneEvent,duplikatyEvent:f.event.duplikatyEvent}));
  return {...f,selection:{ids:f.ids,confirmedLosses}};
 }
+test("READBACK LAB cold cache without existing listeners", {timeout:30000}, async()=>{
+ const {initializeApp,deleteApp}=await import("firebase/app");
+ const {getFirestore,connectFirestoreEmulator,getDocFromCache,runTransaction}=await import("firebase/firestore");
+ const coldApp=initializeApp({projectId:project,apiKey:"fake-key",appId:"1:123:web:test"},"readback-lab-cold-cache");
+ const coldDb=getFirestore(coldApp);
+ connectFirestoreEmulator(coldDb,"127.0.0.1",8080);
+ try{
+  // Exercise the previous verifier's exact read sequence on a fresh SDK
+  // client without an ongoing snapshot subscription. Record the real error.
+  const ref=doc(coldDb,"gang","main");
+  const gate=await getDocFromServer(ref);
+  assert.equal(gate.metadata.fromCache,false);
+  assert.equal(gate.metadata.hasPendingWrites,false);
+  const fresh=await runTransaction(coldDb,tx=>tx.get(ref),{maxAttempts:1});
+  assert.equal(fresh.exists(),true);
+  await assert.rejects(getDocFromCache(ref),error=>{
+   console.log("READBACK LAB old cold-cache error",JSON.stringify({code:error.code,message:error.message}));
+   return error.code==="unavailable";
+  });
+ }finally{await deleteApp(coldApp);}
+ // Exercise real application imports without installing any external listener.
+ for(const kind of ["event","main"]){
+  const f=kind==="event"?incidentReadbackFixture():mainGuardFixture(Date.now(),19);
+  const approval=kind==="event"?eventImportManifest(f.scan,f.selection):mainApproval(f);
+  const manifest=kind==="event"?approval:approval.manifest;
+  if(kind==="event")await seedEventImport(f);
+  else{await setDoc(mainRef,f.current);await setDoc(eventRef,event);}
+  const result=kind==="event"?await api.zapiszSmartImportEvent(f.scan,f.selection,manifest):await guardedMainImport(f,approval);
+  assert.equal(result.verification.status,"verified");
+  assert.equal(result.verification.mismatches.length,0);
+  assert.equal(result.repair,undefined);
+  const check=kind==="event"?await api.sprawdzSmartImportEvent(manifest):await api.sprawdzSmartImport(manifest);
+  assert.equal(check.status,"verified");
+  console.log("READBACK LAB cold import verified",kind);
+ }
+});
+
 test("READBACK LAB actual import with active listeners and direct server RPC", {timeout:90000}, async()=>{
  const {onSnapshot}=await import("firebase/firestore");
  const {initializeApp,deleteApp,SDK_VERSION}=await import("firebase/app");

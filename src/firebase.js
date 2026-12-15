@@ -1180,12 +1180,20 @@ export async function zapiszSmartImport(skan, zmiany, kregi = [], approval) {
 // One attempt only: a concurrent modification or failed gate is unavailable,
 // never a retry-to-green. Cache inspection afterwards is metadata-only.
 async function readGuardServerFresh(refs){
-  const gate=await Promise.all(refs.map(ref=>getDocFromServer(ref)));
-  if(gate.some(s=>s.metadata.fromCache!==false||s.metadata.hasPendingWrites!==false))throw Error("Niepotwierdzony odczyt GUARD.");
-  const fresh=await runTransaction(db,tx=>Promise.all(refs.map(ref=>tx.get(ref))),{maxAttempts:1});
-  const local=await Promise.all(refs.map(ref=>getDocFromCache(ref)));
-  if(local.some(s=>s.metadata.hasPendingWrites!==false))throw Error("Oczekujące zapisy GUARD.");
-  return fresh;
+  // Pin the local documents only while checking. The full SDK may discard
+  // an unobserved document as soon as its one-shot server listener closes.
+  // Never use the pinned values as the authoritative verification result.
+  const stops=[];
+  let listenerError=null;
+  try{
+    for(const ref of refs)stops.push(onSnapshot(ref,()=>{},error=>{listenerError=error;}));
+    const gate=await Promise.all(refs.map(ref=>getDocFromServer(ref)));
+    if(listenerError||gate.some(s=>s.metadata.fromCache!==false||s.metadata.hasPendingWrites!==false))throw Error("Niepotwierdzony odczyt GUARD.");
+    const fresh=await runTransaction(db,tx=>Promise.all(refs.map(ref=>tx.get(ref))),{maxAttempts:1});
+    const local=await Promise.all(refs.map(ref=>getDocFromCache(ref)));
+    if(listenerError||local.some(s=>s.metadata.hasPendingWrites!==false))throw Error("Oczekujące zapisy lub błąd odczytu GUARD.");
+    return fresh;
+  }finally{for(const stop of stops)stop();}
 }
 
 export async function sprawdzSmartImport(manifest){
