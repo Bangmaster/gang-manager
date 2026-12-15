@@ -1649,3 +1649,79 @@ test("IDENTITIES 1.0.2 auto import uses transaction snapshot, preserves results 
  const n=await read(mainRef);assert.deepEqual(n.walki,[w]);assert.equal(n.fixturePadding,d.fixturePadding);assert.equal(n[WAR_IDENTITY_FIELD].entries[0].rows.length,2);
  assert.ok((await readLabIdentityVisual(n,true,true)).battle(w,n.walki).winner);
 });
+
+
+// READBACK LAB: actual Web SDK, active listeners and independent Lite RPC.
+// Never inject stale snapshots or write real player data. A race not observed
+// is reported as such, not counted as reproduction.
+function incidentReadbackFixture(){
+ const f=guardLabFixture(),transitions=[
+  ...Array.from({length:50},()=>["BRAK","POSIADA"]),
+  ...Array.from({length:48},()=>["POSIADA","DUPLIKAT"]),
+  ...Array.from({length:26},()=>["DUPLIKAT","BRAK"]),
+  ...Array.from({length:15},()=>["DUPLIKAT","POSIADA"]),
+  ...Array.from({length:12},()=>["POSIADA","BRAK"]),
+  ...Array.from({length:2},()=>["BRAK","DUPLIKAT"])
+ ];
+ f.event.posiadaneEvent={};f.event.duplikatyEvent={};
+ const confirmedLosses=[];let n=0;
+ // Spread transitions across 19 members, avoid an impossible full album.
+ for(let j=0;j<63;j++)for(const p of f.scan.gracze){
+  const d=p.talie[Math.floor(j/9)],k=d.karty[j%9];
+  const [before,after]=transitions[n++]||["BRAK","BRAK"];
+  const key=p.id+"_"+d.talia_id+"_"+k.nazwa;
+  if(before!=="BRAK")f.event.posiadaneEvent[key]=true;
+  if(before==="DUPLIKAT")f.event.duplikatyEvent[key]=true;
+  if(p.runEvent===1&&((before!=="BRAK"&&after==="BRAK")||(before==="DUPLIKAT"&&after!=="DUPLIKAT")))confirmedLosses.push(key);
+  k.status=after;
+ }
+ for(const p of f.scan.gracze){
+  for(const d of p.talie){const values=d.karty.map(k=>k.status);for(const fr of d.precision.klatki)for(const prop of ["glowny","glowny_surowy","kontrolny","statusy"])fr[prop]=[...values];}
+  const count=p.talie.flatMap(d=>d.karty).filter(k=>k.status!=="BRAK").length;
+  p.licznikEvent=p.licznikEvent_po=p.odczytane=count;
+  for(const a of [p.album_przed,p.album_po])for(const fr of a.klatki)fr.odczyt=[p.runEvent,count];
+ }
+ Object.assign(f.scan.katalog_przed,structuredClone({posiadaneEvent:f.event.posiadaneEvent,duplikatyEvent:f.event.duplikatyEvent}));
+ return {...f,selection:{ids:f.ids,confirmedLosses}};
+}
+test("READBACK LAB actual import with active listeners and direct server RPC", {timeout:90000}, async()=>{
+ const {onSnapshot}=await import("firebase/firestore");
+ const {initializeApp,deleteApp,SDK_VERSION}=await import("firebase/app");
+ const lite=await import("firebase/firestore/lite");
+ const {compareEventImportReadback}=await import("../src/smartImportEvent.mjs");
+ const {compareMainImportReadback}=await import("../src/smartImport.mjs");
+ const directApp=initializeApp({projectId:project,apiKey:"fake-key",appId:"1:123:web:test"},"readback-lab-direct");
+ const directDb=lite.getFirestore(directApp);
+ lite.connectFirestoreEmulator(directDb,"127.0.0.1",8080);
+ const direct=async path=>(await lite.getDoc(lite.doc(directDb,"gang",path))).data();
+ console.log("READBACK LAB SDK",SDK_VERSION);
+ const findings=[];
+ try{
+  for(const kind of ["event","main"])for(let i=0;i<5;i++){
+   // Each attempt is independent and uses only emulator documents.
+   const f=kind==="event"?incidentReadbackFixture():mainGuardFixture(Date.now(),19);
+   const approval=kind==="event"?eventImportManifest(f.scan,f.selection):mainApproval(f);
+   const manifest=kind==="event"?approval:approval.manifest;
+   if(kind==="event"){assert.equal(manifest.total,182);assert.equal(manifest.slots.length,1197);assert.equal(compareEventImportReadback(manifest,f.main,f.event).mismatches.length,154);await seedEventImport(f);}
+   else{await setDoc(mainRef,f.current);await setDoc(eventRef,event);}
+   const unsub=[];
+   const waitInitial=ref=>new Promise((resolve,reject)=>{
+    const timer=setTimeout(()=>reject(new Error("listener initial timeout")),10000);
+    unsub.push(onSnapshot(ref,{includeMetadataChanges:true},snap=>{if(!snap.metadata.fromCache&&!snap.metadata.hasPendingWrites){clearTimeout(timer);resolve(snap);}},err=>{clearTimeout(timer);reject(err);}));
+   });
+   try{
+    await Promise.all([waitInitial(mainRef),waitInitial(eventRef)]);
+    // No mock, hook, sleep or intervening write between commit and GUARD read.
+    const r=kind==="event"?await api.zapiszSmartImportEvent(f.scan,f.selection,manifest):await guardedMainImport(f,approval);
+    const m=await direct("main"),e=kind==="event"?await direct("event"):null;
+    const authoritative=kind==="event"?compareEventImportReadback(manifest,m,e):compareMainImportReadback(manifest,m);
+    assert.equal(authoritative.status,"verified");
+    // Active listeners may still be catching up. Do not retry until green.
+    const recheck=kind==="event"?await api.sprawdzSmartImportEvent(manifest):await api.sprawdzSmartImport(manifest);
+    const finding={kind,attempt:i+1,first:r.verification.status,firstDifferences:r.verification.mismatches.length,direct:authoritative.status,recheck:recheck.status,repairOffered:!!r.repair};
+    console.log("READBACK LAB",JSON.stringify(finding));findings.push(finding);
+   }finally{for(const stop of unsub)stop();}
+  }
+  console.log("READBACK LAB stale observations",findings.filter(x=>x.first==="mismatch"&&x.direct==="verified").length,"/",findings.length);
+ }finally{await deleteApp(directApp);}
+});

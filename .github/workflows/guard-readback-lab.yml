@@ -1,0 +1,20 @@
+name: GUARD readback diagnostic (emulator only)
+on:
+  push:
+    branches: ['fix/smart-import-guard-readback-freshness']
+permissions:
+  contents: read
+jobs:
+  diagnostic:
+    runs-on: ubuntu-24.04
+    timeout-minutes: 12
+    steps:
+      - uses: actions/checkout@11bd71901bbe5b1630ceea73d27597364c9af683
+        with:
+          persist-credentials: false
+      - uses: actions/setup-node@v4
+        with:
+          node-version: '24'
+      - run: npm install --ignore-scripts --no-package-lock --no-audit --no-fund
+      - run: npm ls firebase @firebase/firestore
+      - run: npx --yes firebase-tools@13.35.1 emulators:exec --project demo-family-scanner --only firestore --config tests/firebase-emulator.json "node --test --test-concurrency=1 --test-name-pattern='READBACK LAB' tests/firestore.integration.mjs"
