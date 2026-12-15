@@ -62,7 +62,7 @@
 .safehouse-pane .safehouse-button.safehouse-file{width:112px}
 @media(min-width:360px){
  .safehouse-pane .safehouse-panel:has(>.safehouse-intro):has(>.safehouse-actions){display:grid;grid-template-columns:minmax(0,1fr) auto;gap:5px 8px;align-items:center}
- .safehouse-pane .safehouse-panel:has(>.safehouse-intro):has(>.safehouse-actions)>*{grid-column:1/-1;min-width:0}
+ .safehouse-pane .safehouse-panel:has(>.safehouse-intro):has(>.safehouse-actions)>:not(.safehouse-intro):not(.safehouse-actions){grid-column:1/-1;min-width:0}
  .safehouse-pane .safehouse-panel>.safehouse-intro{grid-column:1;grid-row:1}
- .safehouse-pane .safehouse-panel>.safehouse-actions{grid-column:2;grid-row:1;margin:0}
+ .safehouse-pane .safehouse-panel>.safehouse-actions{grid-column:2;grid-row:1;margin:0;min-width:0}
 }

@@ -26,6 +26,20 @@ test("SAFEHOUSE layout, separate accessible inputs, catalogue and preserved inst
    assert.deepEqual(await sections(),["Pobierz katalog","Import kart zwykłych","SMART IMPORT EVENT"]);
    assert.equal(await page.getByRole("button",{name:"↓ Pobierz backup",exact:true}).count(),0);
    for(const toggle of [backupSwitch,importSwitch]){const r=await toggle.boundingBox();assert.ok(r.height>=44&&r.width>100,width+" switch");}
+   const checkActionLayout=async()=>{
+    const panels=page.locator(".safehouse-pane .safehouse-panel:visible");
+    for(const panel of await panels.all()){
+     const intro=panel.locator(":scope > .safehouse-intro"),action=panel.locator(":scope > .safehouse-actions");
+     if(!await intro.count()||!await action.count())continue;
+     const a=await intro.boundingBox(),b=await action.boundingBox();
+     assert.ok(a&&b,width+" visible action geometry");
+     const overlap=Math.min(a.x+a.width,b.x+b.width)-Math.max(a.x,b.x)>0.5&&Math.min(a.y+a.height,b.y+b.height)-Math.max(a.y,b.y)>0.5;
+     assert.equal(overlap,false,width+" overlapping intro and actions: "+await panel.getAttribute("aria-label")+" "+JSON.stringify({a,b}));
+     const copy=await intro.locator(".safehouse-copy").evaluate(e=>({width:e.clientWidth,scrollWidth:e.scrollWidth}));
+     assert.ok(copy.scrollWidth<=copy.width+1,width+" text overflow");
+    }
+   };
+   await checkActionLayout();
    await page.screenshot({path:"test-results/safehouse-import-"+width+".png",fullPage:true});
    for(const [panel,label,theme] of [[main,"Wczytaj wynik skanu","safehouse-gold"],[event,"Wczytaj wynik eventowy","safehouse-green"]]){
     assert.ok((await panel.getAttribute("class")).includes(theme));const input=panel.getByLabel(label,{exact:true});assert.equal(await input.isEnabled(),true);
@@ -46,6 +60,7 @@ test("SAFEHOUSE layout, separate accessible inputs, catalogue and preserved inst
    assert.ok(await page.locator(".safehouse-stats").isVisible());
    assert.ok(await page.getByText("Auto-backupy Firebase",{exact:false}).isVisible());
    assert.ok(await page.getByLabel("Wybierz plik backup",{exact:true}).isEnabled());
+   await checkActionLayout();
    await page.screenshot({path:"test-results/safehouse-backup-"+width+".png",fullPage:true});
    await page.getByText("Instrukcje i zawartość backupu",{exact:true}).click();await page.getByText("Co zawiera backup:",{exact:true}).waitFor();await page.getByText("Instrukcje i zawartość backupu",{exact:true}).click();
    assert.ok(await page.evaluate(()=>document.documentElement.scrollWidth<=innerWidth+1),width+"px overflow");
