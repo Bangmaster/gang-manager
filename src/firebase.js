@@ -929,11 +929,12 @@ const LOGI_DOC = doc(db, "gang", "logi");
 
 export async function zapiszLog(wpis) {
   try {
-    const snap = await getDoc(LOGI_DOC);
-    const stare = snap.exists() ? (snap.data().logi || []) : [];
-    // Max 200 wpisów
-    const nowe = [wpis, ...stare].slice(0, 200);
-    await setDoc(LOGI_DOC, { logi: nowe });
+    await runTransaction(db, async tx => {
+      const snap = await tx.get(LOGI_DOC);
+      const stare = snap.exists() && Array.isArray(snap.data().logi) ? snap.data().logi : [];
+      // Preserve other fields and concurrent log entries.
+      tx.set(LOGI_DOC, { logi: [wpis, ...stare].slice(0, 200) }, { merge: true });
+    });
     return true;
   } catch(e) { console.error("Błąd zapisu logu:", e); return false; }
 }
@@ -986,19 +987,25 @@ export async function zapiszFingerprint(nick, fp) {
 // Czarna lista urządzeń - zablokowane fingerprinty
 export async function zablokujUrządzenie(fp, nick, powod="") {
   try {
-    await setDoc(LOGI_DOC, {
-      zablokowane: arrayUnion({ fp, nick, czas: Date.now(), powod })
-    }, { merge: true });
+    const wpis = { fp, nick, czas: Date.now(), powod };
+    await runTransaction(db, async tx => {
+      const snap = await tx.get(LOGI_DOC);
+      const stare = snap.exists() ? (snap.data().zablokowane || []) : [];
+      if (stare.some(z => z.fp === fp)) return;
+      tx.set(LOGI_DOC, { zablokowane: [...stare, wpis] }, { merge: true });
+    });
     return true;
   } catch(e) { console.error(e); return false; }
 }
 
 export async function odblokujUrządzenie(fp) {
   try {
-    const snap = await getDoc(LOGI_DOC);
-    const zablokowane = snap.exists() ? (snap.data().zablokowane || []) : [];
-    const nowe = zablokowane.filter(z => z.fp !== fp);
-    await setDoc(LOGI_DOC, { zablokowane: nowe }, { merge: true });
+    await runTransaction(db, async tx => {
+      const snap = await tx.get(LOGI_DOC);
+      if (!snap.exists()) return;
+      const zablokowane = snap.data().zablokowane || [];
+      tx.set(LOGI_DOC, { zablokowane: zablokowane.filter(z => z.fp !== fp) }, { merge: true });
+    });
     return true;
   } catch(e) { console.error(e); return false; }
 }

@@ -797,6 +797,7 @@ function App() {
 
     // Admin: subskrybuj logi żeby wykrywać nowe urządzenia w czasie rzeczywistym
     let unsubLogi = null;
+    let unsubBlokady = null;
     if (zalogowany.rola === "admin") {
       const { subscribeLogi: subLogi } = require("./firebase");
       let poprzednieLogi = null;
@@ -813,7 +814,7 @@ function App() {
         poprzednieLogi = logi;
       });
       // Subskrybuj czarną listę
-      subscribeZablokowane(d => startTransition(() => setZablokowane(d)));
+      unsubBlokady = subscribeZablokowane(d => startTransition(() => setZablokowane(d)));
     }
 
     return () => {
@@ -821,6 +822,7 @@ function App() {
       unsub();
       unsubArchiwum();
       if (unsubLogi) unsubLogi();
+      if (unsubBlokady) unsubBlokady();
       window.removeEventListener("beforeunload", handleUnload);
       setOffline(login);
     };
@@ -1077,9 +1079,10 @@ function App() {
 
   const handleZablokuj = async (fp, nick) => {
     if (!window.confirm(`Zablokować urządzenie (${fp}) użytkownika ${nick}?\n\nOsoba nie będzie mogła się zalogować z tego urządzenia.`)) return;
-    await zablokujUrządzenie(fp, nick, "Zablokowane przez admina");
+    const ok = await zablokujUrządzenie(fp, nick, "Zablokowane przez admina");
+    if (!ok) { alert("Nie zapisano blokady. Sprawdź połączenie i spróbuj ponownie."); return; }
     setAlertNoweUrzadzenie(null);
-    alert("✅ Urządzenie zablokowane.");
+    alert("✅ Zapisano blokadę urządzenia.");
   };
 
   return (
@@ -1320,8 +1323,8 @@ function App() {
           dane={dane}
           isAdmin={isAdmin}
           zablokowane={zablokowane}
-          onZablokuj={async(fp,nick)=>{if(!window.confirm(`Zablokować urządzenie ${fp} (${nick})?`)) return; await zablokujUrządzenie(fp,nick,"Zablokowane z logów"); alert("✅ Zablokowano");}}
-          onOdblokuj={async(fp)=>{if(!window.confirm(`Odblokować urządzenie ${fp}?`)) return; await odblokujUrządzenie(fp); alert("✅ Odblokowano");}}
+          onZablokuj={async(fp,nick)=>{if(!window.confirm(`Zablokować urządzenie ${fp} (${nick})?`)) return; const ok=await zablokujUrządzenie(fp,nick,"Zablokowane z logów"); alert(ok?"✅ Zapisano blokadę":"Nie zapisano blokady. Spróbuj ponownie.");}}
+          onOdblokuj={async(fp)=>{if(!window.confirm(`Odblokować urządzenie ${fp}?`)) return; const ok=await odblokujUrządzenie(fp); alert(ok?"✅ Zapisano odblokowanie":"Nie zapisano odblokowania. Spróbuj ponownie.");}}
           historiaPush={historiaPush}
           archiwumWalk={archiwumWalk}
         />}
@@ -5591,15 +5594,17 @@ function LogiLogowan({isAdmin=false, zablokowane=[], onZablokuj, onOdblokuj}) {
   // Statystyki
   const noweUrzadzenia = logi.filter(l => l.noweUrzadzenie);
   const unikalne = [...new Set(logi.map(l=>l.nick))];
+  const logowania = logi.filter(l=>["login","login_nowe_urzadzenie"].includes(l.typ)).length;
 
   return (
     <div>
       <div style={{background:"rgba(255,50,50,0.06)",border:"1px solid #f5544433",borderRadius:10,padding:14,marginBottom:14}}>
         <div style={{fontSize:14,fontWeight:"bold",color:"#f55",marginBottom:8}}>🔒 Logi logowań</div>
+        <div style={{fontSize:11,color:"var(--muted)",marginBottom:8}}>Historia aplikacji (do 200 wpisów). Zdarzenia i blokady urządzeń nie są weryfikowane przez serwer logowania.</div>
         <div style={{display:"flex",gap:10,flexWrap:"wrap"}}>
           <div style={{background:"rgba(0,0,0,0.3)",borderRadius:8,padding:"8px 14px",flex:1}}>
-            <div style={{fontSize:22,fontWeight:"bold",color:"var(--accent)"}}>{logi.length}</div>
-            <div style={{fontSize:11,color:"var(--muted)"}}>logowań łącznie</div>
+            <div style={{fontSize:22,fontWeight:"bold",color:"var(--accent)"}}>{logowania}</div>
+            <div style={{fontSize:11,color:"var(--muted)"}}>logowań w historii</div>
           </div>
           <div style={{background:"rgba(255,50,50,0.1)",border:"1px solid #f5544433",borderRadius:8,padding:"8px 14px",flex:1}}>
             <div style={{fontSize:22,fontWeight:"bold",color:"#f55"}}>{noweUrzadzenia.length}</div>

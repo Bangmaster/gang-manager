@@ -1649,3 +1649,51 @@ test("IDENTITIES 1.0.2 auto import uses transaction snapshot, preserves results 
  const n=await read(mainRef);assert.deepEqual(n.walki,[w]);assert.equal(n.fixturePadding,d.fixturePadding);assert.equal(n[WAR_IDENTITY_FIELD].entries[0].rows.length,2);
  assert.ok((await readLabIdentityVisual(n,true,true)).battle(w,n.walki).winner);
 });
+
+
+test("Login history append preserves existing device records and unrelated fields",async()=>{
+ const ref=doc(db,"gang","logi");
+ const block={fp:"fixture-block",nick:"Fixture",czas:1,powod:"test"};
+ const seed={logi:[{nick:"Fixture",typ:"wejscie",czas:1}],fingerprinty:{Fixture:["fixture-fp"]},zablokowane:[block],other:"preserve"};
+ await setDoc(ref,seed);
+ const entry={nick:"Fixture",typ:"login",czas:2};
+ assert.equal(await api.zapiszLog(entry),true);
+ assert.deepEqual(await read(ref),{...seed,logi:[entry,...seed.logi]});
+});
+
+test("Concurrent login entries and device block persist without overwriting each other",async()=>{
+ const ref=doc(db,"gang","logi");
+ await setDoc(ref,{logi:[],fingerprinty:{Fixture:["fixture-fp"]}});
+ const entries=[{nick:"FixtureA",typ:"login",czas:1},{nick:"FixtureB",typ:"wejscie",czas:2}];
+ assert.deepEqual(await Promise.all([api.zapiszLog(entries[0]),api.zapiszLog(entries[1]),api.zablokujUrządzenie("fixture-block","Fixture","test")]),[true,true,true]);
+ const actual=await read(ref);
+ assert.deepEqual(actual.logi.slice().sort((a,b)=>a.czas-b.czas),entries);
+ assert.equal(actual.zablokowane.length,1);
+ assert.equal(actual.zablokowane[0].fp,"fixture-block");
+ assert.deepEqual(actual.fingerprinty,{Fixture:["fixture-fp"]});
+});
+
+test("Login log cap and idempotent device moderation preserve other fields",async()=>{
+ const ref=doc(db,"gang","logi");
+ const old=Array.from({length:200},(_,i)=>({nick:"Fixture",czas:i,typ:"wejscie"}));
+ await setDoc(ref,{logi:old,fingerprinty:{Fixture:["fixture-fp"]}});
+ const entry={nick:"Fixture",typ:"login",czas:201};
+ assert.equal(await api.zapiszLog(entry),true);
+ assert.deepEqual((await read(ref)).logi,[entry,...old.slice(0,199)]);
+ assert.equal(await api.zablokujUrządzenie("fixture-a","Fixture","test"),true);
+ assert.equal(await api.zablokujUrządzenie("fixture-a","Fixture","test"),true);
+ assert.equal(await api.zablokujUrządzenie("fixture-b","Fixture","test"),true);
+ assert.equal((await read(ref)).zablokowane.length,2);
+ assert.equal(await api.odblokujUrządzenie("fixture-a"),true);
+ const actual=await read(ref);
+ assert.deepEqual(actual.zablokowane.map(z=>z.fp),["fixture-b"]);
+ assert.deepEqual(actual.logi,[entry,...old.slice(0,199)]);
+ assert.deepEqual(actual.fingerprinty,{Fixture:["fixture-fp"]});
+});
+
+test("Login log first entry creates only its own field",async()=>{
+ const ref=doc(db,"gang","logi");
+ const entry={nick:"Fixture",typ:"login",czas:1};
+ assert.equal(await api.zapiszLog(entry),true);
+ assert.deepEqual(await read(ref),{logi:[entry]});
+});
