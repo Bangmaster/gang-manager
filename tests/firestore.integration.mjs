@@ -1868,16 +1868,35 @@ test("READBACK LAB controlled Listen transport delay", {timeout:90000}, async()=
     assert.equal((await verify()).status,"verified");
     await disableNetwork(proxyApi.db);
     try{assert.equal((await verify()).status,"unavailable");}
-    finally{await enableNetwork(proxyApi.db);}
+    finally{
+     // Only EVENT needs another online iteration. Leave MAIN offline for
+     // deterministic teardown rather than restarting streams just to close.
+     if(kind==="event")await enableNetwork(proxyApi.db);
+    }
     console.log("READBACK LAB FIXED offline",kind);
    }finally{release();for(const stop of stops)stop();}
   }
  }finally{
   release();
-  if(proxyApi)await terminate(proxyApi.db);
-  if(directApp)await deleteApp(directApp);
+  // Close the lab-only transport before awaiting SDK shutdown. The proxy
+  // owns both HTTP/2 legs; a hanging stream must not keep the server alive.
+  console.log("READBACK LAB teardown transport");
   upstream.destroy();
   for(const session of sessions)session.destroy();
-  await new Promise(resolve=>proxy.close(resolve));
+  const closed=new Promise((resolve,reject)=>proxy.close(err=>err?reject(err):resolve()));
+  async function boundedCleanup(name,fn){
+   let timer;
+   try{
+    await Promise.race([Promise.resolve().then(fn),new Promise((_,reject)=>{timer=setTimeout(()=>reject(Error("READBACK LAB cleanup timeout: "+name)),10000);})]);
+    console.log("READBACK LAB teardown complete",name);
+   }finally{clearTimeout(timer);}
+  }
+  const cleanups=await Promise.allSettled([
+   boundedCleanup("proxy",()=>closed),
+   ...(proxyApi?[boundedCleanup("full SDK",()=>terminate(proxyApi.db))]:[]),
+   ...(directApp?[boundedCleanup("Lite app",()=>deleteApp(directApp))]:[])
+  ]);
+  const errors=cleanups.filter(x=>x.status==="rejected").map(x=>x.reason);
+  if(errors.length)throw new AggregateError(errors,"READBACK LAB cleanup failed");
  }
 });
