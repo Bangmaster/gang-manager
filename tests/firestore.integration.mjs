@@ -1731,7 +1731,7 @@ test("READBACK LAB actual import with active listeners and direct server RPC", {
 // bytes from the real emulator after initial server snapshots; Commit and
 // BatchGetDocuments go straight through. No fabricated snapshots or writes.
 test("READBACK LAB controlled Listen transport delay", {timeout:90000}, async()=>{
- const http=await import("node:http");
+ const http2=await import("node:http2");
  const {onSnapshot}=await import("firebase/firestore");
  const {initializeApp,deleteApp}=await import("firebase/app");
  const lite=await import("firebase/firestore/lite");
@@ -1739,26 +1739,32 @@ test("READBACK LAB controlled Listen transport delay", {timeout:90000}, async()=
  const {compareMainImportReadback}=await import("../src/smartImport.mjs");
  let hold=false,held=[],heldBytes=0,releaseTimer=null,commitRequests=0,listenRequests=0;
  const release=()=>{hold=false;clearTimeout(releaseTimer);for(const send of held.splice(0))send();};
- const proxy=http.createServer((req,res)=>{
-  const isListen=/\/Listen(?:\/|$)/.test(new URL(req.url,"http://127.0.0.1").pathname);
+ const sessions=new Set();
+ const proxy=http2.createServer();
+ proxy.on("session",session=>{sessions.add(session);session.on("error",()=>{});session.on("close",()=>sessions.delete(session));});
+ const upstream=http2.connect("http://127.0.0.1:8080");
+ upstream.on("error",err=>console.error("READBACK LAB proxy upstream",err.message));
+ proxy.on("stream",(down,headers)=>{
+  const path=String(headers[":path"]||"");
+  const isListen=/\/Listen(?:\/|$)/.test(path);
   if(isListen)listenRequests++;
-  if(/\/Commit(?:\/|$)/.test(new URL(req.url,"http://127.0.0.1").pathname))commitRequests++;
-  const upstream=http.request({hostname:"127.0.0.1",port:8080,path:req.url,method:req.method,headers:{...req.headers,host:"127.0.0.1:8080"}},incoming=>{
-   res.writeHead(incoming.statusCode,incoming.headers);
-   incoming.on("data",chunk=>{
-    const send=()=>{if(!res.destroyed&&!res.writableEnded)res.write(chunk);};
-    if(isListen&&hold){heldBytes+=chunk.length;held.push(send);}else send();
-   });
-   incoming.on("end",()=>{
-    const send=()=>{if(!res.destroyed&&!res.writableEnded)res.end();};
-    if(isListen&&hold)held.push(send);else send();
-   });
-   incoming.on("error",()=>res.destroy());
-   res.on("close",()=>incoming.destroy());
+  if(/\/Commit(?:\/|$)/.test(path))commitRequests++;
+  const up=upstream.request({...headers,":authority":"127.0.0.1:8080"});
+  let trailers={};
+  const forward=(fn,bytes=0)=>{if(isListen&&hold){heldBytes+=bytes;held.push(fn);}else fn();};
+  const alive=()=>!down.destroyed&&!down.closed&&!down.writableEnded;
+  down.on("error",()=>up.destroy());
+  up.on("error",()=>{if(!down.destroyed)down.destroy();});
+  down.on("close",()=>{if(!up.destroyed)up.destroy();});
+  down.on("data",chunk=>{if(!up.destroyed&&!up.writableEnded)up.write(chunk);});
+  down.on("end",()=>{if(!up.destroyed&&!up.writableEnded)up.end();});
+  up.on("response",response=>{
+   if(alive())down.respond(response,{waitForTrailers:true});
   });
-  upstream.on("error",()=>{if(!res.headersSent)res.writeHead(502);res.end();});
-  req.on("aborted",()=>upstream.destroy());
-  req.pipe(upstream);
+  down.on("wantTrailers",()=>{if(!down.destroyed&&!down.closed)down.sendTrailers(trailers);});
+  up.on("trailers",t=>{trailers=t;});
+  up.on("data",chunk=>forward(()=>{if(alive())down.write(chunk);},chunk.length));
+  up.on("end",()=>forward(()=>{if(alive())down.end();}));
  });
  await new Promise((resolve,reject)=>{proxy.once("error",reject);proxy.listen(0,"127.0.0.1",resolve);});
  let proxyApi,directApp;
@@ -1824,7 +1830,8 @@ test("READBACK LAB controlled Listen transport delay", {timeout:90000}, async()=
   release();
   if(proxyApi)await terminate(proxyApi.db);
   if(directApp)await deleteApp(directApp);
-  proxy.closeAllConnections();
+  upstream.destroy();
+  for(const session of sessions)session.destroy();
   await new Promise(resolve=>proxy.close(resolve));
  }
 });
