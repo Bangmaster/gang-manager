@@ -1185,8 +1185,10 @@ async function readGuardServerFresh(refs){
   // Never use the pinned values as the authoritative verification result.
   const stops=[];
   let listenerError=null;
+  const onListenerError=error=>{listenerError=error;};
+  const onListenerSnapshot=()=>{};
   try{
-    for(const ref of refs)stops.push(onSnapshot(ref,()=>{},error=>{listenerError=error;}));
+    for(const ref of refs)stops.push(onSnapshot(ref,onListenerSnapshot,onListenerError));
     const gate=await Promise.all(refs.map(ref=>getDocFromServer(ref)));
     if(listenerError||gate.some(s=>s.metadata.fromCache!==false||s.metadata.hasPendingWrites!==false))throw Error("Niepotwierdzony odczyt GUARD.");
     const fresh=await runTransaction(db,tx=>Promise.all(refs.map(ref=>tx.get(ref))),{maxAttempts:1});
