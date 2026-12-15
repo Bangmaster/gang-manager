@@ -89,6 +89,10 @@ test("CLEAN INTERFACE: real header buttons and existing backup view, isolated br
      assert.ok(Math.abs(a.y-b.y)<3&&a.x+a.width<=b.x+1&&b.x+b.width<=width,width+" adjacent controls");
      await shortcut.click();
      await checkHeader();
+     await page.getByRole("button",{name:"↓ Pobierz katalog",exact:true}).waitFor();
+     assert.equal(await page.getByRole("button",{name:"IMPORT KART",exact:true}).getAttribute("aria-pressed"),"true");
+     assert.equal(await page.getByRole("button",{name:"↓ Pobierz backup",exact:true}).count(),0);
+     await page.getByRole("button",{name:"BACKUP",exact:true}).click();
      await page.getByRole("button",{name:"↓ Pobierz backup",exact:true}).waitFor();
      assert.equal(await page.getByText("Auto-backupy Firebase",{exact:false}).count()>=1,true);
      assert.ok(await page.getByRole("heading",{name:"FAMILY SAFEHOUSE",exact:true}).count());
@@ -96,6 +100,9 @@ test("CLEAN INTERFACE: real header buttons and existing backup view, isolated br
      assert.equal(await page.getByRole("button",{name:"↓ Pobierz backup",exact:true}).count(),0);
      await shortcut.click();
      await checkHeader();
+     await page.getByRole("button",{name:"↓ Pobierz katalog",exact:true}).waitFor();
+     assert.equal(await page.getByRole("button",{name:"IMPORT KART",exact:true}).getAttribute("aria-pressed"),"true");
+     await page.getByRole("button",{name:"BACKUP",exact:true}).click();
      await page.getByRole("button",{name:"↓ Pobierz backup",exact:true}).waitFor();
     }
     await logout.click();

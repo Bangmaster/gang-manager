@@ -4770,6 +4770,7 @@ export function ImportSkanu({dane, daneEvent, onSave=zapiszSmartImport, onVerify
 }
 
 export function BackupDanych({dane,children}) {
+  const [safehouseTab,setSafehouseTab]=useState("import");
   const [ostatniBackup, setOstatniBackup] = useState(() => {
     return localStorage.getItem("gang_ostatni_backup") || null;
   });
@@ -4850,6 +4851,16 @@ To NADPISZE wszystkie obecne dane gangu!`
         <div className="safehouse-hero-copy"><span aria-hidden="true" className="safehouse-crown">♛</span><h2>FAMILY SAFEHOUSE</h2><p>CENTRUM BEZPIECZEŃSTWA DANYCH</p></div>
         <div className={"safehouse-status"+(ostatniBackup?"":" safehouse-status-empty")}>{ostatniBackup ? "✓ Ostatni backup: "+ostatniBackup : "⚠ Nie masz jeszcze lokalnego backupu!"}</div>
       </header>
+      <div className="safehouse-switch" role="group" aria-label="Sekcje FAMILY SAFEHOUSE">
+        <button type="button" aria-pressed={safehouseTab==="backup"} aria-controls="safehouse-backup" onClick={()=>setSafehouseTab("backup")}><span aria-hidden="true">▣</span> BACKUP</button>
+        <button type="button" aria-pressed={safehouseTab==="import"} aria-controls="safehouse-import" onClick={()=>setSafehouseTab("import")}><span aria-hidden="true">↑</span> IMPORT KART</button>
+      </div>
+      <section id="safehouse-import" className="safehouse-pane" aria-label="Skaner i aktualizacja kart" hidden={safehouseTab!=="import"}>
+        <h3 className="safehouse-section-heading">SKANER I AKTUALIZACJA KART</h3>
+        {children}
+      </section>
+      <section id="safehouse-backup" className="safehouse-pane" aria-label="Bezpieczeństwo danych FAMILY" hidden={safehouseTab!=="backup"}>
+        <h3 className="safehouse-section-heading">BEZPIECZEŃSTWO DANYCH FAMILY</h3>
       <div className="safehouse-stats">
         {[
           {label:"Członków",val:dane.czlonkowie?.length||0,color:"#e5bd68",icon:"♟"},
@@ -4862,7 +4873,6 @@ To NADPISZE wszystkie obecne dane gangu!`
         <div className="safehouse-actions"><button type="button" className="safehouse-button" onClick={eksportuj} disabled={eksportuje}>{eksportuje ? "Pobieranie danych..." : "↓ Pobierz backup"}</button></div>
       </section>
       <AutoBackupPanel/>
-      {children}
       <section className="safehouse-panel safehouse-red" aria-label="Przywróć dane z backupu">
         <div className="safehouse-intro"><span className="safehouse-emblem" aria-hidden="true">↶</span><div className="safehouse-copy"><h3>Przywróć dane z backupu</h3><p>Odzyskiwanie danych z pliku JSON.</p></div></div>
         <div className="safehouse-actions"><label className="safehouse-button safehouse-file" data-disabled={przywracanie}>{przywracanie ? "Przywracam dane..." : "Wybierz plik"}
@@ -4885,6 +4895,7 @@ To NADPISZE wszystkie obecne dane gangu!`
         <strong style={{color:"#aaa"}}>Gdzie trzymać?</strong><br/>
         Google Drive, e-mail, pendrive — poza telefonem.
       </details>
+      </section>
     </div>
   );
 }

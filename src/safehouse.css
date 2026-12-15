@@ -41,3 +41,28 @@
 .safehouse-auto>div:first-child>button{flex-shrink:0;min-height:36px;color:#a5d6ff!important}
 .safehouse-auto>div:not(:first-child){color:#c7c7c9}
 @media(min-width:650px){.safehouse-hero{padding:18px 22px}.safehouse-panel{padding:14px}.safehouse-hero-copy{margin-left:30%}.safehouse-hero p{font-size:12px}}
+
+/* SAFEHOUSE 2.1 DUAL — local view state, no remount, no I/O on switch. */
+.safehouse-pane{display:grid;gap:8px;min-width:0}
+.safehouse-pane[hidden]{display:none!important}
+.safehouse-switch{display:grid;grid-template-columns:repeat(2,minmax(0,1fr));gap:7px;min-width:0}
+.safehouse-switch>button{display:flex;align-items:center;justify-content:center;gap:6px;min-height:48px;min-width:0;padding:7px 4px;box-sizing:border-box;font:inherit;font-size:13px;font-weight:bold;color:#b9b9bd;background:#171920;border:1px solid #494950;border-radius:9px;cursor:pointer;line-height:1.15}
+.safehouse-switch>button>span{font-size:20px;line-height:1}
+.safehouse-switch>button[aria-pressed="true"]{color:#f0d18a!important;background:linear-gradient(145deg,#392d19,#1b1813)!important;border-color:#c49b53!important;box-shadow:inset 0 -3px 0 #c49b53}
+.safehouse-switch>button:focus-visible{outline:2px solid #f4e3b1;outline-offset:2px}
+.safehouse-section-heading{font-size:11px;letter-spacing:.045em;font-weight:700;color:#c3bdaf;margin:2px 0 0;padding:0 2px}
+.safehouse-pane .safehouse-panel{padding:9px}
+.safehouse-pane .safehouse-intro{gap:7px}
+.safehouse-pane .safehouse-emblem{width:29px;height:34px;flex-basis:29px;font-size:20px}
+.safehouse-pane .safehouse-copy h3{font-size:clamp(13px,3.8vw,17px)}
+.safehouse-pane .safehouse-copy p{font-size:11px}
+.safehouse-pane .safehouse-actions{margin-top:5px}
+.safehouse-pane .safehouse-help{margin-top:3px}
+.safehouse-pane .safehouse-button{min-width:100px;padding:5px 8px}
+.safehouse-pane .safehouse-button.safehouse-file{width:112px}
+@media(min-width:360px){
+ .safehouse-pane .safehouse-panel:has(>.safehouse-intro):has(>.safehouse-actions){display:grid;grid-template-columns:minmax(0,1fr) auto;gap:5px 8px;align-items:center}
+ .safehouse-pane .safehouse-panel:has(>.safehouse-intro):has(>.safehouse-actions)>*{grid-column:1/-1;min-width:0}
+ .safehouse-pane .safehouse-panel>.safehouse-intro{grid-column:1;grid-row:1}
+ .safehouse-pane .safehouse-panel>.safehouse-actions{grid-column:2;grid-row:1;margin:0}
+}
