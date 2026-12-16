@@ -45,7 +45,7 @@ test('unified standalone V4.1: actual workers, both summary types and EVENT acti
   assert.equal(await page.getByTestId('ev4-fixture-owned').textContent(),'1');
   assert.ok(await page.evaluate(()=>document.documentElement.scrollWidth<=innerWidth+1),width+' active overflow');
   await page.screenshot({path:'test-results/v4-unified-active-'+width+'.png',fullPage:true});
-  await click('Zamknij wymianę');await page.getByText('Historia wymian (symulacja)',{exact:true}).waitFor();
+  await click('Zakończ i archiwizuj');await page.getByRole('button',{name:'Generuj podgląd',exact:true}).waitFor();assert.equal(await page.getByTestId('ev4-fixture-history').textContent(),'1');assert.equal(await page.getByTestId('ev4-fixture-writes').textContent(),'5');await page.getByText('Historia wymian (symulacja)',{exact:true}).waitFor();
   await click('Zwykłe V4');
   assert.equal(await page.getByRole('button',{name:'BALANCED',exact:true}).getAttribute('aria-pressed'),'true');
   await page.getByText(/Filtry wymiany/).click();
