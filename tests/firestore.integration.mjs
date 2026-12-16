@@ -15,7 +15,7 @@ import {solveEventV4} from "../src/eventV4Priority.mjs";
 import {demoFixture} from "../src/eventV4Demo.mjs";
 import { test, after, beforeEach } from "node:test";
 import { readFile, writeFile, unlink } from "node:fs/promises";
-import { setDoc, getDocFromServer, doc, getDocs, collection, terminate, disableNetwork, enableNetwork } from "firebase/firestore";
+import { setDoc, getDocFromServer, doc, getDocs, collection, terminate, disableNetwork, enableNetwork, runTransaction } from "firebase/firestore";
 
 const project = "demo-family-scanner";
 if (process.env.FIRESTORE_EMULATOR_HOST !== "127.0.0.1:8080") throw new Error("Local Firestore emulator required.");
@@ -1936,4 +1936,96 @@ test("READBACK LAB controlled Listen transport delay", {timeout:90000}, async()=
   const errors=cleanups.filter(x=>x.status==="rejected").map(x=>x.reason);
   if(errors.length)throw new AggregateError(errors,"READBACK LAB cleanup failed");
  }
+});
+
+
+test("Login history append preserves existing device records and unrelated fields",async()=>{
+ const ref=doc(db,"gang","logi");
+ const block={fp:"fixture-block",nick:"Fixture",czas:1,powod:"test"};
+ const seed={logi:[{nick:"Fixture",typ:"wejscie",czas:1}],fingerprinty:{Fixture:["fixture-fp"]},zablokowane:[block],other:"preserve"};
+ await setDoc(ref,seed);
+ const entry={nick:"Fixture",typ:"login",czas:2};
+ assert.equal(await api.zapiszLog(entry),true);
+ assert.deepEqual(await read(ref),{...seed,logi:[entry,...seed.logi]});
+});
+
+test("Concurrent login entries and device block persist without overwriting each other",async()=>{
+ const ref=doc(db,"gang","logi");
+ await setDoc(ref,{logi:[],fingerprinty:{Fixture:["fixture-fp"]}});
+ const entries=[{nick:"FixtureA",typ:"login",czas:1},{nick:"FixtureB",typ:"wejscie",czas:2}];
+ assert.deepEqual(await Promise.all([api.zapiszLog(entries[0]),api.zapiszLog(entries[1]),api.zablokujUrządzenie("fixture-block","Fixture","test")]),[true,true,true]);
+ const actual=await read(ref);
+ assert.deepEqual(actual.logi.slice().sort((a,b)=>a.czas-b.czas),entries);
+ assert.equal(actual.zablokowane.length,1);
+ assert.equal(actual.zablokowane[0].fp,"fixture-block");
+ assert.deepEqual(actual.fingerprinty,{Fixture:["fixture-fp"]});
+});
+
+test("Login log cap and idempotent device moderation preserve other fields",async()=>{
+ const ref=doc(db,"gang","logi");
+ const old=Array.from({length:200},(_,i)=>({nick:"Fixture",czas:i,typ:"wejscie"}));
+ await setDoc(ref,{logi:old,fingerprinty:{Fixture:["fixture-fp"]}});
+ const entry={nick:"Fixture",typ:"login",czas:201};
+ assert.equal(await api.zapiszLog(entry),true);
+ assert.deepEqual((await read(ref)).logi,[entry,...old.slice(0,199)]);
+ assert.equal(await api.zablokujUrządzenie("fixture-a","Fixture","test"),true);
+ assert.equal(await api.zablokujUrządzenie("fixture-a","Fixture","test"),true);
+ assert.equal(await api.zablokujUrządzenie("fixture-b","Fixture","test"),true);
+ assert.equal((await read(ref)).zablokowane.length,2);
+ assert.equal(await api.odblokujUrządzenie("fixture-a"),true);
+ const actual=await read(ref);
+ assert.deepEqual(actual.zablokowane.map(z=>z.fp),["fixture-b"]);
+ assert.deepEqual(actual.logi,[entry,...old.slice(0,199)]);
+ assert.deepEqual(actual.fingerprinty,{Fixture:["fixture-fp"]});
+});
+
+test("Login log first entry creates only its own field",async()=>{
+ const ref=doc(db,"gang","logi");
+ const entry={nick:"Fixture",typ:"login",czas:1};
+ assert.equal(await api.zapiszLog(entry),true);
+ assert.deepEqual(await read(ref),{logi:[entry]});
+});
+
+
+test("Concurrent device unblock and new block preserve the new block",async()=>{
+ const ref=doc(db,"gang","logi");
+ const block={fp:"fixture-old",nick:"Fixture",czas:1,powod:"test"};
+ await setDoc(ref,{logi:[],zablokowane:[block]});
+ assert.deepEqual(await Promise.all([api.odblokujUrządzenie("fixture-old"),api.zablokujUrządzenie("fixture-new","Fixture","test")]),[true,true]);
+ assert.deepEqual((await read(ref)).zablokowane.map(z=>z.fp),["fixture-new"]);
+});
+
+test("Login log diagnostic: direct transaction with SDK network disabled has independently checked outcome",async()=>{
+ const ref=doc(db,"gang","logi");
+ const seed={logi:[],fingerprinty:{Fixture:["fixture-fp"]}};
+ const entry={nick:"Fixture",typ:"login",czas:1};
+ await setDoc(ref,seed);
+ let committed=false;
+ await disableNetwork(db);
+ try {
+   // Reproduce the original transaction without the connection preflight.
+   await runTransaction(db,async tx=>{
+     const snap=await tx.get(ref);
+     tx.set(ref,{logi:[entry,...snap.data().logi]},{merge:true});
+   },{maxAttempts:1});
+   committed=true;
+ } catch(error) {
+   assert.ok(["unavailable","failed-precondition","deadline-exceeded"].includes(error.code),String(error));
+ } finally { await enableNetwork(db); }
+ const actual=await read(ref);
+ assert.deepEqual(actual,committed?{...seed,logi:[entry]}:seed);
+ console.log("LOGIN LOG DIAGNOSTIC direct transaction with SDK network disabled:",committed?"server commit confirmed":"rejected; state unchanged");
+});
+
+test("Offline login history and block operations report failure without silently changing state",async()=>{
+ const ref=doc(db,"gang","logi");
+ const seed={logi:[],zablokowane:[{fp:"fixture-old",nick:"Fixture",czas:1,powod:"test"}]};
+ await setDoc(ref,seed);
+ await disableNetwork(db);
+ try {
+   assert.equal(await api.zapiszLog({nick:"Fixture",typ:"login",czas:2}),false);
+   assert.equal(await api.zablokujUrządzenie("fixture-new","Fixture","test"),false);
+   assert.equal(await api.odblokujUrządzenie("fixture-old"),false);
+ } finally { await enableNetwork(db); }
+ assert.deepEqual(await read(ref),seed);
 });

@@ -56,7 +56,8 @@
       "feature/family-backup-safehouse-2-0": false,
       "feature/family-backup-safehouse-2-1": false,
       "fix/smart-import-guard-readback-freshness": false,
-      "release/guard-1.2-readback": false
+      "release/guard-1.2-readback": false,
+      "feature/family-security-alert-1-0": false
     }
   }
 }
