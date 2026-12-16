@@ -32,6 +32,15 @@
           "value": "public, max-age=31536000, immutable"
         }
       ]
+    },
+    {
+      "source": "/static/family-identities/v2/:path*",
+      "headers": [
+        {
+          "key": "Cache-Control",
+          "value": "public, max-age=31536000, immutable"
+        }
+      ]
     }
   ],
   "git": {
@@ -57,7 +66,8 @@
       "feature/family-backup-safehouse-2-1": false,
       "fix/smart-import-guard-readback-freshness": false,
       "release/guard-1.2-readback": false,
-      "feature/family-security-alert-1-0": false
+      "feature/family-security-alert-1-0": false,
+      "fix/family-identities-1-0-3": false
     }
   }
 }

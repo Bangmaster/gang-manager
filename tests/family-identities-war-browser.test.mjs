@@ -4,8 +4,8 @@ import {createServer} from "node:http";
 import {readFile,mkdir} from "node:fs/promises";
 import {resolve,extname} from "node:path";
 import {chromium} from "playwright";
-import {ASSET_ROOT,ASSET_KEYS} from "../src/familyIdentities.mjs";
-const art=(folder,key)=>ASSET_ROOT+"/"+folder+"/"+key+".webp";
+import {ASSET_ROOT,EMBLEM_ROOT,ASSET_KEYS} from "../src/familyIdentities.mjs";
+const art=(folder,key)=>(folder==="emblematy"?EMBLEM_ROOT:ASSET_ROOT)+"/"+folder+"/"+key+".webp";
 async function isolated(run){
  const root=resolve("build"),mime={".html":"text/html",".js":"application/javascript",".css":"text/css",".json":"application/json",".webp":"image/webp"};
  const server=createServer(async(req,res)=>{try{const p=new URL(req.url,"http://localhost").pathname,f=resolve(root,"."+(p==="/"?"/index.html":p));if(!f.startsWith(root+"/"))throw Error("path");const bytes=await readFile(f);res.writeHead(200,{"Content-Type":mime[extname(f)]||"application/octet-stream"});res.end(bytes);}catch{if(!res.headersSent)res.writeHead(404);res.end();}});
@@ -14,7 +14,7 @@ async function isolated(run){
 }
 async function open(browser,base,width,scenario="verified",role="member",broken=false,blockCss=false){
  const page=await browser.newPage({viewport:{width,height:800},deviceScaleFactor:1,isMobile:true,hasTouch:true,serviceWorkers:"block"}),requests=[],external=[],errors=[];
- page.on("pageerror",e=>errors.push(e.message));page.on("request",r=>{if(r.url().includes(ASSET_ROOT+"/"))requests.push(new URL(r.url()).pathname);});
+ page.on("pageerror",e=>errors.push(e.message));page.on("request",r=>{if([ASSET_ROOT,EMBLEM_ROOT].some(root=>r.url().includes(root+"/")))requests.push(new URL(r.url()).pathname);});
  await page.route("**/*",route=>{const url=route.request().url();if(!url.startsWith(base+"/")){external.push(url);return route.abort();}if(blockCss&&new URL(url).pathname.endsWith(".css"))return route.abort();if(broken&&new URL(url).pathname===art("mvp",ASSET_KEYS[0]))return route.fulfill({status:404,body:"missing"});return route.continue();});
  await page.goto(base+"/?view=identities-war&role="+role+"&scenario="+scenario);
  await page.getByRole("button",{name:/Historia \(2\)/}).click();await page.locator(".family-battle").first().waitFor();
@@ -25,8 +25,16 @@ const scene=p=>p.locator(".war-identity-mvp");
 const openBattle=p=>first(p).getByRole("button",{name:"Pokaż szczegóły walki",exact:true}).click();
 const season=p=>p.getByRole("button",{name:/Podsumowanie sezonu/}).click();
 async function decoded(img,src){await img.scrollIntoViewIfNeeded();assert.equal(await img.getAttribute("src"),src);await img.evaluate(e=>{if(e.complete&&e.naturalWidth)return;return new Promise((ok,fail)=>{e.addEventListener("load",ok,{once:true});e.addEventListener("error",fail,{once:true});});});await img.evaluate(e=>e.decode());}
+async function verifyEmblems(locator){
+ for(const img of await locator.all()){
+  const src=await img.getAttribute("src");
+  assert.ok(src.startsWith(EMBLEM_ROOT+"/emblematy/"),src);
+  await decoded(img,src);
+  assert.deepEqual(await img.evaluate(e=>{const c=document.createElement("canvas");c.width=c.height=128;const ctx=c.getContext("2d");ctx.drawImage(e,0,0);return [[0,0],[127,0],[0,127],[127,127],[64,64]].map(([x,y])=>ctx.getImageData(x,y,1,1).data[3]);}),[0,0,0,0,255]);
+ }
+}
 async function fit(p,width){assert.ok(await p.evaluate(()=>document.documentElement.scrollWidth<=innerWidth+1),width+" page overflow");for(const e of await p.locator(".war-identity-mvp,.family-battle-podium,.family-battle-ranking-row,.war-podium").all())assert.ok(await e.evaluate(n=>n.scrollWidth<=n.clientWidth+1),"Identity area overflow");}
-async function noBackend(x){assert.deepEqual(x.errors,[]);assert.ok(!x.external.some(u=>/firestore|firebase|googleapis\.com|\/api\//i.test(u)));assert.equal(await x.page.getByTestId("war-identity-writes").textContent(),"0");assert.ok(!x.requests.some(r=>r.includes("/portrety/")));}
+async function noBackend(x){assert.deepEqual(x.errors,[]);assert.ok(!x.external.some(u=>/firestore|firebase|googleapis\.com|\/api\//i.test(u)));assert.equal(await x.page.getByTestId("war-identity-writes").textContent(),"0");assert.ok(!x.requests.some(r=>r.includes("/portrety/")||r.startsWith(ASSET_ROOT+"/emblematy/")));}
 test("MVP VISUAL: mobile expanded scene, verified emblems, unchanged rank and no preload",async()=>isolated(async(browser,base)=>{
  await mkdir("test-results",{recursive:true});
  for(const [width,role,block] of [[320,"admin",false],[360,"member",true],[393,"member",false],[430,"admin",false]]){
@@ -38,11 +46,11 @@ test("MVP VISUAL: mobile expanded scene, verified emblems, unchanged rank and no
    assert.match(await scene(p).innerText(),/Testowy 01/);assert.match((await scene(p).innerText()).replace(/\s/g,""),/8450000DMG/);
    assert.deepEqual(await card.locator(".family-battle-podium-name").allTextContents(),before);
    assert.equal(await card.locator(".family-battle-podium .war-identity-emblem img").count(),3);assert.equal(await card.locator(".family-battle-ranking-row .war-identity-emblem").count(),0);
-   assert.equal(await card.locator(".family-battle-ranking-row").count(),4);await fit(p,width);
+   assert.equal(await card.locator(".family-battle-ranking-row").count(),4);await verifyEmblems(card.locator(".family-battle-podium .war-identity-emblem img"));await fit(p,width);
    await scene(p).scrollIntoViewIfNeeded();await p.screenshot({path:"test-results/family-identities-war-"+width+".png"});
    assert.deepEqual([...new Set(x.requests.filter(a=>a.includes("/mvp/")))],[art("mvp",ASSET_KEYS[0])]);
    await card.getByRole("button",{name:"Zwiń szczegóły walki",exact:true}).click();assert.equal(await scene(p).count(),0);assert.equal(await card.locator(".family-battle-art-medal img").count(),3);
-   await season(p);await p.locator(".war-podium").waitFor();assert.equal(await p.locator(".war-podium .war-identity-emblem img").count(),3);assert.equal(await p.locator(".war-summary-damage .war-identity-emblem img").count(),4);await fit(p,width);
+   await season(p);await p.locator(".war-podium").waitFor();assert.equal(await p.locator(".war-podium .war-identity-emblem img").count(),3);assert.equal(await p.locator(".war-summary-damage .war-identity-emblem img").count(),4);await verifyEmblems(p.locator(".war-podium .war-identity-emblem img,.war-summary-damage .war-identity-emblem img"));await fit(p,width);
    await p.getByRole("button",{name:/Poprzednie sezony/}).click();await p.locator(".war-podium").waitFor();assert.equal(await p.locator(".war-identity-emblem").count(),0);await noBackend(x);
   }catch(e){await p.screenshot({path:"test-results/family-identities-war-failure-"+width+".png"}).catch(()=>{});throw e;}finally{await p.close();}
  }

@@ -4,8 +4,8 @@ import {createServer} from "node:http";
 import {readFile,mkdir} from "node:fs/promises";
 import {resolve,extname} from "node:path";
 import {chromium} from "playwright";
-import {ASSET_KEYS,ASSET_ROOT} from "../src/familyIdentities.mjs";
-const src=key=>ASSET_ROOT+"/emblematy/"+key+".webp";
+import {ASSET_KEYS,ASSET_ROOT,EMBLEM_ROOT} from "../src/familyIdentities.mjs";
+const src=key=>EMBLEM_ROOT+"/emblematy/"+key+".webp";
 async function isolated(run){
  const root=resolve("build"),mime={".html":"text/html",".js":"application/javascript",".css":"text/css",".json":"application/json",".webp":"image/webp"};
  const server=createServer(async(req,res)=>{try{const p=new URL(req.url,"http://localhost").pathname,f=resolve(root,"."+(p==="/"?"/index.html":p));if(!f.startsWith(root+"/"))throw Error("path");const bytes=await readFile(f);res.writeHead(200,{"Content-Type":mime[extname(f)]||"application/octet-stream"});res.end(bytes);}catch{if(!res.headersSent)res.writeHead(404);res.end();}});
@@ -14,7 +14,7 @@ async function isolated(run){
 }
 async function open(browser,base,width,role="admin",broken=false){
  const page=await browser.newPage({viewport:{width,height:900},deviceScaleFactor:1,serviceWorkers:"block"});
- const errors=[],external=[],art=[];page.on("pageerror",e=>errors.push(e.message));page.on("request",r=>{if(r.url().includes(ASSET_ROOT+"/"))art.push(new URL(r.url()).pathname);});
+ const errors=[],external=[],art=[];page.on("pageerror",e=>errors.push(e.message));page.on("request",r=>{if([ASSET_ROOT,EMBLEM_ROOT].some(root=>r.url().includes(root+"/")))art.push(new URL(r.url()).pathname);});
  await page.route("**/*",route=>{const url=route.request().url();if(!url.startsWith(base+"/")){external.push(url);return route.abort();}if(broken&&new URL(url).pathname===src(ASSET_KEYS[0]))return route.fulfill({status:404,body:"missing"});return route.continue();});
  await page.goto(base+"/?view=identities-dane&role="+role);
  await page.locator(".gm-members button").first().waitFor();return {page,errors,external,art};
@@ -22,9 +22,9 @@ async function open(browser,base,width,role="admin",broken=false){
 const list=p=>p.locator(".gm-members button");
 const selected=p=>p.locator(".gm-person-name .gm-identity-art");
 const writes=async p=>JSON.parse(await p.getByTestId("identity-writes").textContent());
-async function verifyImage(locator,key){const img=locator.locator("img");assert.equal(await img.getAttribute("src"),src(key));assert.equal(await img.getAttribute("alt"),"");assert.equal(await img.getAttribute("loading"),"lazy");assert.equal(await img.getAttribute("decoding"),"async");assert.equal(await img.getAttribute("width"),"128");assert.equal(await img.getAttribute("height"),"128");await img.scrollIntoViewIfNeeded();await img.evaluate(e=>e.decode());assert.equal(await img.evaluate(e=>e.naturalWidth),128);assert.ok(await img.evaluate(e=>{const a=e.getBoundingClientRect(),b=e.parentElement.getBoundingClientRect();return Math.abs(a.width-b.width)<=1&&Math.abs(a.height-b.height)<=1&&a.left>=b.left-1&&a.top>=b.top-1;}),"Emblem fits fixed slot without cropping");}
+async function verifyImage(locator,key){const img=locator.locator("img");assert.equal(await img.getAttribute("src"),src(key));assert.equal(await img.getAttribute("alt"),"");assert.equal(await img.getAttribute("loading"),"lazy");assert.equal(await img.getAttribute("decoding"),"async");assert.equal(await img.getAttribute("width"),"128");assert.equal(await img.getAttribute("height"),"128");await img.scrollIntoViewIfNeeded();await img.evaluate(e=>e.decode());assert.deepEqual(await img.evaluate(e=>[e.naturalWidth,e.naturalHeight]),[128,128]);assert.deepEqual(await img.evaluate(e=>{const c=document.createElement("canvas");c.width=c.height=128;const ctx=c.getContext("2d");ctx.drawImage(e,0,0);return [[0,0],[127,0],[0,127],[127,127],[64,64]].map(([x,y])=>ctx.getImageData(x,y,1,1).data[3]);}),[0,0,0,0,255],"All four corners transparent, center of shield opaque");assert.ok(await img.evaluate(e=>{const a=e.getBoundingClientRect(),b=e.parentElement.getBoundingClientRect();return Math.abs(a.width-b.width)<=1&&Math.abs(a.height-b.height)<=1&&a.left>=b.left-1&&a.top>=b.top-1;}),"Emblem fits fixed slot without cropping");}
 async function fit(p,width){assert.ok(await p.evaluate(()=>document.documentElement.scrollWidth<=innerWidth+1),width+"px document overflow");const sizes=await list(p).evaluateAll(bs=>bs.map(b=>{const r=b.getBoundingClientRect(),a=b.querySelector(".gm-identity-art").getBoundingClientRect();return {w:r.width,h:r.height,left:r.left,right:r.right,art:a.width,inside:a.left>=r.left&&a.right<=r.right};}));assert.equal(sizes.length,20);for(const b of sizes){assert.ok(b.w>=44&&b.h>=44&&b.left>=0&&b.right<=width+1&&b.inside&&b.art===26,JSON.stringify(b));}}
-function noBackend(x){assert.deepEqual(x.errors,[]);assert.ok(!x.external.some(u=>/firestore|firebase|googleapis\.com|\/api\//i.test(u)),x.external.join("\n"));assert.ok(x.art.length>0);assert.ok(x.art.every(p=>p.startsWith(ASSET_ROOT+"/emblematy/")),"No portraits or MVP requested");}
+function noBackend(x){assert.deepEqual(x.errors,[]);assert.ok(!x.external.some(u=>/firestore|firebase|googleapis\.com|\/api\//i.test(u)),x.external.join("\n"));assert.ok(x.art.length>0);assert.ok(x.art.every(p=>p.startsWith(EMBLEM_ROOT+"/emblematy/")),"No portraits or MVP requested");}
 
 test("DANE IDENTITIES: 19 emblems, mobile fit, keyboard, MAIN/EVENT and role regression",async()=>isolated(async(browser,base)=>{
  await mkdir("test-results",{recursive:true});

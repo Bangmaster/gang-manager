@@ -4,7 +4,7 @@ import {createServer} from "node:http";
 import {readFile,mkdir} from "node:fs/promises";
 import {resolve,extname} from "node:path";
 import {chromium} from "playwright";
-import {ASSET_KEYS,ASSET_ROOT} from "../src/familyIdentities.mjs";
+import {ASSET_KEYS,ASSET_ROOT,EMBLEM_ROOT} from "../src/familyIdentities.mjs";
 const portrait=key=>ASSET_ROOT+"/portrety/"+key+".webp";
 async function isolated(run){
  const root=resolve("build"),mime={".html":"text/html",".js":"application/javascript",".css":"text/css",".json":"application/json",".webp":"image/webp"};
@@ -14,7 +14,7 @@ async function isolated(run){
 }
 async function open(browser,base,width,role="admin",broken=false){
  const page=await browser.newPage({viewport:{width,height:800},deviceScaleFactor:1,isMobile:width<500,hasTouch:width<500,serviceWorkers:"block"});
- const errors=[],external=[],art=[];page.on("pageerror",e=>errors.push(e.message));page.on("request",r=>{if(r.url().includes(ASSET_ROOT+"/"))art.push(new URL(r.url()).pathname);});
+ const errors=[],external=[],art=[];page.on("pageerror",e=>errors.push(e.message));page.on("request",r=>{if([ASSET_ROOT,EMBLEM_ROOT].some(root=>r.url().includes(root+"/")))art.push(new URL(r.url()).pathname);});
  await page.route("**/*",route=>{const url=route.request().url();if(!url.startsWith(base+"/")){external.push(url);return route.abort();}if(broken&&new URL(url).pathname===portrait(ASSET_KEYS[0]))return route.fulfill({status:404,body:"missing"});return route.continue();});
  await page.goto(base+"/?view=identities-profile&role="+role);await page.locator(".gm-members button").first().waitFor();
  return {page,errors,external,art};
@@ -46,7 +46,7 @@ async function neutral(d){
 async function fit(d,width){
  assert.ok(await d.evaluate(e=>{const r=e.getBoundingClientRect(),h=e.querySelector(".pp-hero"),a=h.querySelector(".pp-avatar"),b=h.querySelector(".pp-identity"),menu=h.querySelector(".pp-menu"),hr=h.getBoundingClientRect(),ar=a.getBoundingClientRect(),br=b.getBoundingClientRect();return r.left>=0&&r.right<=innerWidth+1&&r.top>=0&&r.bottom<=innerHeight+1&&e.scrollWidth<=e.clientWidth+1&&h.scrollWidth<=h.clientWidth+1&&ar.left>=hr.left&&ar.right<=br.left+1&&br.right<=hr.right+1&&(!menu||menu.getBoundingClientRect().right<=hr.right+1&&menu.getBoundingClientRect().left>=br.right-1)&&br.width>0;}),width+"px profile overflow or overlap");
 }
-function noBackend(x){assert.deepEqual(x.errors,[]);assert.ok(!x.external.some(u=>/firestore|firebase|googleapis\.com|\/api\//i.test(u)),x.external.join("\n"));assert.ok(x.art.every(p=>!p.includes("/mvp/")));}
+function noBackend(x){assert.deepEqual(x.errors,[]);assert.ok(!x.external.some(u=>/firestore|firebase|googleapis\.com|\/api\//i.test(u)),x.external.join("\n"));assert.ok(x.art.every(p=>!p.includes("/mvp/")&&!p.startsWith(ASSET_ROOT+"/emblematy/")));}
 const emit=(p,detail)=>p.evaluate(v=>window.dispatchEvent(new CustomEvent("fixture-profile-snapshot",{detail:v})),detail);
 async function diagnostic(p,name){await mkdir("test-results",{recursive:true});await p.screenshot({path:"test-results/family-identities-profile-failure-"+name+".png"}).catch(()=>{});}
 

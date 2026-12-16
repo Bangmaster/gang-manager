@@ -27,3 +27,22 @@ for(const folder of folders){
 }
 assert(count===57&&total===6845510&&digest(lines)===expected,"Approved asset digest mismatch");
 console.log("FAMILY IDENTITIES assets: "+count+"/57 PASS; "+total+" bytes; digest "+expected);
+
+// The v1 audit above remains unchanged; only the 19 new transparent emblems live in v2.
+const v2=resolve(base,"../v2"),emblems=join(v2,"emblematy");
+const expectedV2="73910d554539fbdaf002bc93803855db34dbf4b4d3feff35216534184b32dc8b";
+assert(lstatSync(v2).isDirectory()&&!lstatSync(v2).isSymbolicLink(),"Invalid v2 root");
+assert(JSON.stringify(list(v2))===JSON.stringify(["emblematy"]),"Unexpected v2 folders");
+assert(lstatSync(emblems).isDirectory()&&!lstatSync(emblems).isSymbolicLink(),"Invalid v2 emblem directory");
+const v2Files=ASSET_KEYS.map(k=>k+".webp").sort();
+assert(JSON.stringify(list(emblems))===JSON.stringify(v2Files),"Missing or extra v2 emblems");
+let v2Lines="",v2Total=0;
+for(const file of v2Files){
+ const path=join(emblems,file);
+ assert(lstatSync(path).isFile()&&!lstatSync(path).isSymbolicLink(),"Invalid v2 file "+file);
+ const b=readFileSync(path);v2Total+=b.length;
+ assert(b.toString("ascii",0,4)==="RIFF"&&b.toString("ascii",8,12)==="WEBP","Not WebP: "+file);
+ v2Lines+="emblematy/"+file+"\t"+b.length+"\t"+digest(b)+"\n";
+}
+assert(v2Files.length===19&&v2Total===423980&&digest(v2Lines)===expectedV2,"Transparent emblem digest mismatch");
+console.log("FAMILY IDENTITIES transparent emblems: 19/19 PASS; "+v2Total+" bytes; digest "+expectedV2);

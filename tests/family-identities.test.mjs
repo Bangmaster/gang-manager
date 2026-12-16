@@ -2,7 +2,7 @@ import test from "node:test";
 import assert from "node:assert/strict";
 import {identityFeatureMode,identityWriterTarget} from "../src/identityWriteAdapter.mjs";
 import {prepareIdentityAssignment,planIdentityAssignment,prepareIdentityRestoreReview,planIdentityRestoreReview} from "../src/identityManagement.mjs";
-import {ASSET_KEYS,ASSET_ROOT,IDENTITY_FIELD,createFamilyIdentityResolver,createFamilyIdentitySnapshotResolver} from "../src/familyIdentities.mjs";
+import {ASSET_KEYS,ASSET_ROOT,EMBLEM_ROOT,IDENTITY_FIELD,createFamilyIdentityResolver,createFamilyIdentitySnapshotResolver} from "../src/familyIdentities.mjs";
 const binding=(id,key,rev=null)=>({version:1,memberId:String(id),assetKey:key,restoreRevision:rev,approved:true});
 const person=(id,name,key,rev=null)=>({id,nazwa:name,...(key?{[IDENTITY_FIELD]:binding(id,key,rev)}:{})});
 const resolver=(members,extra={})=>createFamilyIdentityResolver({members,ready:true,restoreRevision:null,...extra});
@@ -10,13 +10,15 @@ const a=()=>person(100001,"Test A","arczi");
 const b=()=>person(100002,"Test B","bubu");
 test("19 complete catalogs, unique versioned paths and dimensions",()=>{
   assert.equal(ASSET_KEYS.length,19);
+  assert.equal(ASSET_ROOT,"/static/family-identities/v1");
+  assert.equal(EMBLEM_ROOT,"/static/family-identities/v2");
   const roster=ASSET_KEYS.map((key,i)=>person(100000+i,"Fixture "+i,key));
   const resolve=resolver(roster),paths=new Set();
   for (const member of roster) {
     const art=resolve(member.id),key=member[IDENTITY_FIELD].assetKey;
     assert.ok(art);
     for(const [kind,folder,w,h] of [["emblem","emblematy",128,128],["portrait","portrety",768,1024],["mvp","mvp",1280,720]]) {
-      assert.deepEqual(art[kind],{src:ASSET_ROOT+"/"+folder+"/"+key+".webp",width:w,height:h});
+      assert.deepEqual(art[kind],{src:(kind==="emblem"?EMBLEM_ROOT:ASSET_ROOT)+"/"+folder+"/"+key+".webp",width:w,height:h});
       paths.add(art[kind].src);
     }
   }
@@ -40,7 +42,7 @@ test("restoring invalidates old binding even with same ID/name",()=>{assert.equa
 test("missing or malformed restore revision fails closed",()=>{for(const rev of [undefined,"",0,"bad epoch",{}])assert.equal(resolver([a()],{restoreRevision:rev})(100001),null);});
 test("unverified roster and placeholder roster fail closed",()=>{assert.equal(resolver([a()],{ready:false})(100001),null);assert.equal(resolver([a(),person(2,"Osoba 2")])(100001),null);assert.equal(createFamilyIdentityResolver({members:[a()],restoreRevision:null})(100001),null);});
 test("invalid roster IDs, oversized and missing roster fail closed",()=>{for(const bad of [null,undefined,{},[],[a(),person(0,"Test")],[a(),person(" 4","Test")],[a(),person(NaN,"Test")],Array.from({length:21},(_,i)=>person(i+1,"Fixture "+i))])assert.equal(resolver(bad)(100001),null);});
-test("immutable output, no mutation of the roster, snapshot resolver",()=>{const m=a(),before=JSON.stringify(m),r=resolver([m]),art=r(100001);assert.ok(Object.isFrozen(art)&&Object.isFrozen(art.emblem));assert.equal(JSON.stringify(m),before);m[IDENTITY_FIELD].assetKey="bubu";assert.equal(r(100001).emblem.src,ASSET_ROOT+"/emblematy/arczi.webp");});
+test("immutable output, no mutation of the roster, snapshot resolver",()=>{const m=a(),before=JSON.stringify(m),r=resolver([m]),art=r(100001);assert.ok(Object.isFrozen(art)&&Object.isFrozen(art.emblem));assert.equal(JSON.stringify(m),before);m[IDENTITY_FIELD].assetKey="bubu";assert.equal(r(100001).emblem.src,EMBLEM_ROOT+"/emblematy/arczi.webp");});
 
 test("snapshot adapter accepts only a verified roster and explicit pre-restore absence",()=>{
  const data={czlonkowie:[a()]};assert.ok(createFamilyIdentitySnapshotResolver(data,true)(100001));
