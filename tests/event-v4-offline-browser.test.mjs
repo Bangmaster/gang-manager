@@ -29,7 +29,7 @@ test('single-file EVENT backup tester works on file URL offline, no network or p
   assert.equal(await page.getByText(/Ostatnie migawki gangu i eventu potwierdzone/).count(),0);
   assert.equal(await page.getByText('NEVER DISPLAY').count(),0);
   await run();assert.equal(await page.getByText('👑 Wyjątek — pełny krąg',{exact:true}).count(),1);
-  await page.locator('.ev4-filters summary').click();const limit=page.getByRole('combobox',{name:'Limit TEST 1',exact:true});
+  await page.locator('.ev4-filters summary').click();const limit=page.getByRole('combobox',{name:'Dokładnie TEST 1',exact:true});
   assert.deepEqual(await limit.locator('option').evaluateAll(options=>options.map(o=>o.value)),['auto','0','1','2','3','4']);
   await limit.selectOption('4');assert.equal(await result.count(),0);await run();assert.equal(await page.getByText('👑 Wyjątek — pełny krąg',{exact:true}).count(),1);
   await limit.selectOption('3');assert.equal(await result.count(),0);await run();
