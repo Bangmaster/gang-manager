@@ -25,7 +25,7 @@ function findRow(ctx,r){
 export function replacementAlternatives(ctx,round,index){
  if(!ctx.valid||!Number.isInteger(index)||!Array.isArray(round?.wymiany)||!round.wymiany[index]||(round.replacementPolicy?.kind&&round.replacementPolicy.kind!==ctx.kind))return [];
  const old=round.wymiany[index],donor=unique(ctx.czlonkowie,old.od);
- if(!donor)return [];
+ if(!donor||(Array.isArray(round.replacementPolicy?.donorIds)&&!round.replacementPolicy.donorIds.includes(String(donor.id))))return [];
  const {posiadane:owned,duplikaty:dup,talie:decks,czlonkowie:members}=ctx;
  const simulated={...owned},scheduled=new Set(),counts=new Map();
  for(let i=0;i<round.wymiany.length;i++){

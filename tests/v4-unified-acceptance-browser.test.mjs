@@ -46,7 +46,17 @@ test('unified standalone V4.1: actual workers, both summary types and EVENT acti
   assert.ok(await page.evaluate(()=>document.documentElement.scrollWidth<=innerWidth+1),width+' active overflow');
   await page.screenshot({path:'test-results/v4-unified-active-'+width+'.png',fullPage:true});
   await click('Zamknij wymianę');await page.getByText('Historia wymian (symulacja)',{exact:true}).waitFor();
-  await click('Zwykłe V4');await click('Porównaj V1 i V4');await page.getByText('Obliczenia zakończone',{exact:true}).waitFor({timeout:60000});
+  await click('Zwykłe V4');
+  assert.equal(await page.getByRole('button',{name:'BALANCED',exact:true}).getAttribute('aria-pressed'),'true');
+  await page.getByText(/Filtry wymiany/).click();
+  const exact=page.getByRole('combobox',{name:'Dokładnie TEST 1',exact:true});
+  await exact.selectOption('1');
+  await page.getByLabel('Nadawca TEST 3',{exact:true}).uncheck();
+  assert.equal(await page.getByText('Zablokowana wysyłka',{exact:true}).count(),1);
+  await click('Porównaj V1 i V4');await page.getByText('Obliczenia zakończone',{exact:true}).waitFor({timeout:60000});
+  await page.getByText('TEST 1: 1 / 1',{exact:true}).waitFor();
+  await click('Wyczyść filtry');
+  await click('Porównaj V1 i V4');await page.getByText('Obliczenia zakończone',{exact:true}).waitFor({timeout:60000});
   await page.getByText('🏆 Po tej wymianie gang zamknie — V4',{exact:true}).waitFor();
   assert.ok(await summary.getByText(/KOMPLET/).count()>0);assert.ok(await summary.getByText(/AMMO/).count()>0);
   await page.getByText('Podsumowanie V1',{exact:true}).click();await page.getByText('👥 Podsumowanie odbiorców — V1',{exact:true}).waitFor();

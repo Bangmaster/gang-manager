@@ -2,3 +2,14 @@
 .fgm-v4{box-sizing:border-box;min-width:0}.fgm-v4 table{table-layout:auto}.fgm-v4 td{white-space:nowrap;overflow-wrap:normal;word-break:normal;font-size:clamp(10px,2.9vw,13px)}.fgm-v4 th:first-child{min-width:95px;overflow-wrap:normal}.fgm-v4 .fgm-v4-up{color:#65df91;font-weight:700}.fgm-v4 .fgm-v4-down{color:#ff8585;font-weight:700}.fgm-v4-choice{border-top:1px solid #80662f;margin-top:16px;padding-top:8px}.fgm-v4-choice h3{margin:4px 0;color:#d4a64a}.fgm-v4-isolated{margin:0;background:#101117;color:#eee}.fgm-v4-isolated #root{min-height:100vh;background:#101117}
 
 .fgm-v4-analysis[hidden]{display:none}.fgm-v4-summary,.fgm-v4-analysis details{border:1px solid #80662f;border-radius:9px;padding:10px;margin:12px 0}.fgm-v4-analysis summary{cursor:pointer;color:#d4a64a;font-weight:700;font-size:14px;padding:7px 0}.fgm-v4-analysis article{border-top:1px solid var(--border,#444);margin-top:8px;padding:9px 0}.fgm-v4-analysis article strong{color:#e5c27c}.fgm-v4-analysis ul{padding-left:20px;font-size:12px;line-height:1.55}.fgm-v4-analysis h3{margin:0 0 8px;font-size:15px}.fgm-v4-targets{display:grid;grid-template-columns:repeat(auto-fit,minmax(130px,1fr));gap:7px}.fgm-v4-targets label{display:flex;align-items:center;justify-content:space-between;gap:6px;font-size:12px}.fgm-v4-targets select{min-height:44px;background:var(--card,#222);color:#e5c27c;border:1px solid #80662f;border-radius:6px;padding:5px}
+
+/* Shared strategy control, scoped to both exchange screens. */
+.trade-strategy{margin:12px 0}.trade-strategy h3,.trade-requested h3{margin:8px 0}
+.trade-strategy-buttons{display:flex;flex-wrap:wrap;gap:6px}
+.trade-strategy-buttons button{flex:1 1 92px;min-height:44px;padding:8px;font-weight:700;white-space:normal}
+.trade-strategy-buttons button[aria-pressed=true]{border:2px solid #e6c477;background:#4b3b20;color:#fff4d0}
+.trade-directives{display:grid;gap:8px}.trade-directive{border:1px solid #615440;border-radius:8px;padding:10px;overflow-wrap:anywhere}
+.trade-directive-checks{display:flex;flex-wrap:wrap;gap:4px 12px}.trade-directive-checks label{display:flex;align-items:center;min-height:44px;gap:6px}
+.trade-directive-checks input{width:20px;height:20px;flex-shrink:0}.trade-directive-count{display:flex;align-items:center;gap:8px;min-height:44px}
+.trade-directive-count select{min-height:44px;min-width:100px;max-width:100%;background:#27231c;color:#fff;border:1px solid #aa8740;border-radius:6px}
+.trade-block{color:#ff8989;margin:4px 0;font-weight:600}.trade-requested{border:1px solid #615440;border-radius:8px;padding:10px;margin:12px 0}

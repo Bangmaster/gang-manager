@@ -67,7 +67,8 @@
       "fix/smart-import-guard-readback-freshness": false,
       "release/guard-1.2-readback": false,
       "feature/family-security-alert-1-0": false,
-      "fix/family-identities-1-0-3": false
+      "fix/family-identities-1-0-3": false,
+      "feature/v4-2-strategy-edition": false
     }
   }
 }

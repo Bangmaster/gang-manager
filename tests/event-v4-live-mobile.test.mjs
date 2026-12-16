@@ -20,15 +20,15 @@ test('EVENT V4 live preview: readiness, filters, names, stale epoch, no write UI
   assert.equal(await page.getByText('👑 Wyjątek — pełny krąg',{exact:true}).count(),1);
   assert.ok(await page.getByText(/Zaangażowanie neutralne/).count());
   await page.locator('.ev4-filters summary').click();
-  const limit=page.getByRole('combobox',{name:'Limit TEST 1',exact:true});
+  const limit=page.getByRole('combobox',{name:'Dokładnie TEST 1',exact:true});
   assert.equal(await limit.count(),1);assert.equal(await limit.inputValue(),'auto');
   assert.deepEqual(await limit.locator('option').evaluateAll(options=>options.map(o=>o.value)),['auto','0','1','2','3','4']);
   await limit.selectOption('4');assert.equal(await limit.inputValue(),'4');assert.equal(await result.count(),0);await run();
   assert.equal(await page.getByText('👑 Wyjątek — pełny krąg',{exact:true}).count(),1);
   await limit.selectOption('3');assert.equal(await limit.inputValue(),'3');assert.equal(await result.count(),0);await run();
   assert.equal(await page.getByText('👑 Wyjątek — pełny krąg',{exact:true}).count(),0);
-  await page.getByLabel('Nadawca TEST 5',{exact:true}).uncheck();assert.equal(await result.count(),0);await run();
-  await page.getByLabel('Odbiorca TEST 1',{exact:true}).uncheck();assert.equal(await result.count(),0);await run();
+  await page.getByLabel('Nadawca TEST 5',{exact:true}).uncheck();assert.equal(await page.getByText('Zablokowana wysyłka',{exact:true}).count(),1);assert.equal(await result.count(),0);await run();
+  await page.getByLabel('Odbiorca TEST 1',{exact:true}).uncheck();assert.equal(await page.getByText('Bez odbioru',{exact:true}).count(),1);assert.equal(await limit.isDisabled(),true);assert.equal(await result.count(),0);await run();
   await click('Wyczyść filtry');assert.equal(await limit.inputValue(),'auto');await run();
   assert.equal(await page.getByText('👑 Wyjątek — pełny krąg',{exact:true}).count(),1);
   assert.ok(await page.evaluate(()=>document.documentElement.scrollWidth<=innerWidth+1),width+'px overflow');

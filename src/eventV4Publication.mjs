@@ -1,3 +1,4 @@
+import {STRATEGIES,exactTargets} from './tradeStrategyCore.mjs';
 // Client consistency guard, not a server authorization boundary.
 import {prepareLiveEventData} from './eventV4LiveData.mjs';
 import {prepareEventPreview} from './eventV4PreviewInput.mjs';
@@ -19,7 +20,7 @@ export const eventRoundBinding=data=>key({
  decks:data.eventData.talieEvent.slice().sort((a,b)=>a.numer-b.numer)
 });
 const text=v=>typeof v==='string'&&v.trim()&&v.length<=200;
-const filterKeys=['receiverIds','donorIds','activeDeckIds','receiveLimits','lastRound'];
+const filterKeys=['receiverIds','donorIds','activeDeckIds','receiveLimits','lastRound','strategy','requestedCounts'];
 function policy(filters){
  if(!obj(filters)||Object.keys(filters).some(k=>!filterKeys.includes(k))||typeof filters.lastRound!=='boolean')fail('Nieprawidłowe filtry EVENT V4.');
  const out={lastRound:filters.lastRound};
@@ -28,7 +29,14 @@ function policy(filters){
   out[k]=filters[k].slice();
  }
  if(!obj(filters.receiveLimits)||Object.keys(filters.receiveLimits).length>20||Object.values(filters.receiveLimits).some(v=>!Number.isSafeInteger(v)||v<0||v>4))fail('Nieprawidłowy limit EVENT V4.');
- out.receiveLimits=copy(filters.receiveLimits);return out;
+ out.receiveLimits=copy(filters.receiveLimits);
+ if(filters.strategy!==undefined){
+  if(!STRATEGIES.includes(filters.strategy))fail('Nieprawidłowa strategia.');
+  const requested=exactTargets(filters.requestedCounts??{},out.receiverIds,4);
+  if(Object.entries(requested).some(([id,n])=>out.receiveLimits[id]!==n))fail('Niespójna wymagana liczba kart.');
+  out.strategy=filters.strategy;out.requestedCounts={...requested};
+ }else if(filters.requestedCounts!==undefined)fail('Brak strategii.');
+ return out;
 }
 function state({main,event,season,at,filters,ready}){
  if(ready!==true||!obj(main)||!own(main,'czlonkowie')||!Array.isArray(main.walki))fail('Brak aktualnych danych gangu.');

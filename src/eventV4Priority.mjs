@@ -1,3 +1,4 @@
+import {STRATEGIES,exactTargets,slotKey,chooseStrategy} from './tradeStrategyCore.mjs';
 // FAMILY EVENT V4 — isolated priority-engine core; no production wiring.
 function engineFactory(){
  const fail=m=>{throw Error(m)};
@@ -29,7 +30,12 @@ function engineFactory(){
   if(new Set(people.map(p=>p.id)).size!==people.length)fail("Duplicate member");
   const restrict=(items,all)=>{if(items===undefined)return new Set(all);if(!Array.isArray(items))fail("Invalid restriction");const a=items.map(id);if(new Set(a).size!==a.length||a.some(x=>!all.includes(x)))fail("Unknown or duplicate restriction ID");return new Set(a)};
   const receivers=restrict(input.receiverIds,people.map(p=>p.id)),donors=restrict(input.donorIds,people.map(p=>p.id)),active=restrict(input.activeDeckIds,decks.map(t=>t.id));
-  const explicit=input.receiveLimits??{},engagement=input.engagement??{};
+  if(input.receiveLimits!==undefined&&!object(input.receiveLimits))fail("Invalid limits or engagement");
+  const requested=exactTargets(input.requestedCounts??{},people.map(p=>p.id),4);
+  if(input.strategy!==undefined&&!STRATEGIES.includes(input.strategy))fail("Invalid strategy");
+  if(Object.entries(requested).some(([p,n])=>n>0&&!receivers.has(p)))fail("Blocked receiver with requested cards");
+  const explicit=Object.assign(Object.create(null),input.receiveLimits??{}),engagement=input.engagement??{};
+  for(const [p,n] of Object.entries(requested))explicit[p]=Math.min(explicit[p]??n,n);
   if(!object(explicit)||!object(engagement))fail("Invalid limits or engagement");
   for(const k of Object.keys(explicit))if(!people.some(p=>p.id===k)||!Number.isSafeInteger(explicit[k])||explicit[k]<0||explicit[k]>20)fail("Invalid individual limit");
   for(const k of Object.keys(engagement))if(!people.some(p=>p.id===k)||!Number.isFinite(engagement[k])||engagement[k]<0||engagement[k]>1)fail("Invalid engagement");
@@ -189,7 +195,7 @@ function engineFactory(){
  // A bounded engagement-dependent traversal must not lose to its neutral baseline.
  // Both passes use the same search budget and legal input; re-score baseline rows
  // under the actual engagement, never compare vectors evaluated under different weights.
- function solve(input,{maxStates=2500}={}){
+ function solveLegacy(input,{maxStates=2500}={}){
   const engaged=solveSingle(input,{maxStates});
   if(engaged.search.globalOptimalityProven||Object.values(input.engagement??{}).every(v=>Math.round(v*1000)===500))return engaged;
   const neutral=solveSingle({...input,engagement:{}},{maxStates});
@@ -200,6 +206,31 @@ function engineFactory(){
    ...engaged.search,globalOptimalityProven:false,truncated:engaged.search.truncated||neutral.search.truncated,
    strategyGuard:{selected:useBaseline?"neutral-baseline":"engaged",baselineStates:neutral.search.states,engagedStates:engaged.search.states,totalStates:neutral.search.states+engaged.search.states,baselineVector:baselineScore.vector}
   }};
+ }
+ function solve(input,{maxStates=2500}={}){
+  if(input.strategy===undefined||(input.strategy==="max-profit"&&!Object.keys(input.requestedCounts??{}).length))return solveLegacy(input,{maxStates});
+  const m=model(input),targets=exactTargets(input.requestedCounts??{},m.groups.map(g=>g.id),4);
+  const old=solveLegacy(input,{maxStates}),edges=[],priority=new Map(),bundles=[],caps=Object.create(null);
+  const triples=r=>r.map(x=>[x.donorId,x.receiverId,key(x.receiverId,x.deckId,x.card)]);
+  const rows=r=>r.map(([donorId,,k])=>{const s=m.slots.get(k);return {donorId,receiverId:s.receiver,deckId:s.deck,card:s.card};});
+  const add=(g,keys,value,circle=false)=>{if(keys.length&&keys.every(k=>m.slots.get(k).donors.length))bundles.push({p:g.id,keys:keys.map(k=>slotKey(g.id,k)),value,circle});};
+  for(const g of m.groups){
+   caps[g.id]=g.exception&&g.missing.length===4?g.explicit:g.limit;
+   if(g.missing.length<=4)add(g,g.missing,0,true);
+   for(const d of g.decks){if(d.weight===null)continue;add(g,d.missing,d.weight);
+    const tier=Math.max(0,m.weights.indexOf(d.weight));for(const k of d.missing)priority.set(slotKey(g.id,k),Math.max(1,Math.min(99,80-tier*5+Math.round(15/Math.max(1,d.missing.length)))));
+   }
+  }
+  bundles.sort((a,b)=>Number(b.circle)-Number(a.circle)||b.value-a.value||a.keys.length-b.keys.length||cmp(a.p,b.p));
+  for(const s of m.slots.values())for(const d of s.donors)edges.push([d,s.receiver,s.key]);
+  let baseEconomic=[];
+  if(input.strategy==="balanced"){
+   const receiveLimits=Object.fromEntries(m.groups.map(g=>[g.id,own(targets,g.id)?caps[g.id]:Math.min(2,caps[g.id])]));
+   baseEconomic=[triples(solveLegacy({...input,receiveLimits},{maxStates}).rows)];
+  }
+  const plan=chooseStrategy({strategy:input.strategy,edges,caps,targets,priority,bundles,economic:[triples(old.rows)],baseEconomic,rank:r=>score(m,new Set(r.map(x=>x[2]))).vector,valid:r=>{try{validateModel(m,rows(r));return true;}catch{return false;}}});
+  const selected=rows(plan),verified=validateModel(m,selected);
+  return {rows:selected,score:verified,search:{states:old.search.states,maxStates,truncated:true,globalOptimalityProven:false,method:"strategy-matching",strategyApplied:input.strategy}};
  }
  return {solveEventV4:solve,validateEventV4:validate,compareEventScores:compare,prepareEventV4Validator:prepareValidator};
 }

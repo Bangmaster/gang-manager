@@ -1,3 +1,4 @@
+import {STRATEGIES,exactTargets} from './tradeStrategyCore.mjs';
 // Dedicated client-side EVENT V4 lifecycle. No Firebase dependency.
 import {prepareEventCollections} from './eventV4LiveData.mjs';
 import {eventRoundBinding,isGuardedEventPlan} from './eventV4Publication.mjs';
@@ -28,8 +29,13 @@ function current(main,event,season,w){
  return data;
 }
 function checkedPolicy(p){
- const fields=['lastRound','receiverIds','donorIds','activeDeckIds','receiveLimits'];
+ const legacy=['lastRound','receiverIds','donorIds','activeDeckIds','receiveLimits'],fields=p.strategy===undefined?legacy:[...legacy,'strategy','requestedCounts'];
  if(Object.keys(p).length!==fields.length||!fields.every(k=>own(p,k))||typeof p.lastRound!=='boolean'||!obj(p.receiveLimits)||Object.values(p.receiveLimits).some(v=>!Number.isSafeInteger(v)||v<0||v>4)||fields.slice(1,4).some(k=>!Array.isArray(p[k])||p[k].some(v=>!text(v))))fail('Nieprawidłowa polityka rozpiski.');
+ if(p.strategy!==undefined){
+  if(!STRATEGIES.includes(p.strategy))fail('Nieprawidłowa strategia rozpiski.');
+  const targets=exactTargets(p.requestedCounts,p.receiverIds,4);
+  if(Object.entries(targets).some(([id,n])=>p.receiveLimits[id]!==n))fail('Niespójna wymagana liczba kart.');
+ }
  return p;
 }
 function displayRow(data,rowId,replacement){

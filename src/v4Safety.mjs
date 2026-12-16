@@ -1,3 +1,4 @@
+import {STRATEGIES,exactTargets} from './tradeStrategyCore.mjs';
 import {engagementIndex} from './v4Engagement.mjs';
 import {validCircle,rewardFields,unknownRewards} from './circleRewards.mjs';
 const fail=m=>{throw Error(m)};
@@ -28,16 +29,30 @@ export function signals(members,walki,seasonStart,now){
  const index=engagementIndex({ids,seasonStart:start,now:end,levels,wars});const coverage=ids.reduce((sum,p)=>sum+(index.periods.season.coverage[p]+index.periods.recent.coverage[p])/2,0)/ids.length;
  return {engagement:index.values,coverage,observations:groups.size};
 }
-export function comparisonInput(data,kind,signal){if(!['złote','diamentowe'].includes(kind))fail('V4 nie obsługuje eventu.');const s=snapshot(data);return {allDecks:s.talie,allMembers:s.czlonkowie,params:{...s,wszyscyCzlonkowie:s.czlonkowie,typWymiany:kind,tryb:'priorytet',sprawiedliwe:false,maxKartNaOsobe:0,limitKartOsoby:{},ignorujTrudne:false},engagement:signal?.engagement??{},streak:{}};}
+export function ordinaryPolicy(settings,members,kind){
+ const ids=members.map(p=>String(p.id)),known=new Set(ids);
+ if(!settings||!STRATEGIES.includes(settings.strategy))fail('Nieprawidłowa strategia.');
+ const list=a=>{if(!Array.isArray(a)||new Set(a).size!==a.length||a.some(id=>!known.has(id)))fail('Nieprawidłowe filtry wymiany.');return a.slice();};
+ const receiverIds=list(settings.receiverIds),donorIds=list(settings.donorIds),requestedCounts=exactTargets(settings.requestedCounts??{},ids);
+ if(Object.entries(requestedCounts).some(([p,n])=>n>0&&!receiverIds.includes(p)))fail('Zablokowany odbiorca nie może mieć wymaganego przydziału.');
+ return {kind,strategy:settings.strategy,receiverIds,donorIds,requestedCounts:{...requestedCounts},receiveLimits:{...requestedCounts}};
+}
+export function comparisonInput(data,kind,signal,settings){
+ if(!['złote','diamentowe'].includes(kind))fail('V4 nie obsługuje eventu.');const s=snapshot(data),policy=settings?ordinaryPolicy(settings,s.czlonkowie,kind):null;
+ const members=ids=>s.czlonkowie.filter(p=>ids.includes(String(p.id)));
+ return {allDecks:s.talie,allMembers:s.czlonkowie,params:{...s,czlonkowie:policy?members(policy.receiverIds):s.czlonkowie,wszyscyCzlonkowie:policy?members(policy.donorIds):s.czlonkowie,typWymiany:kind,tryb:'priorytet',sprawiedliwe:false,maxKartNaOsobe:0,limitKartOsoby:policy?.receiveLimits??{},ignorujTrudne:false},engagement:signal?.engagement??{},streak:{},...(policy?{strategy:policy.strategy,requestedCounts:policy.requestedCounts,policy}:{})};
+}
 export const snapshotKey=d=>JSON.stringify(snapshot(d));
 // Independent publication gate. No existing active round may be overwritten.
-export function publicationPayload({data,expected,kind,rows,algorithm,now=new Date().toISOString()}){
+export function publicationPayload({data,expected,kind,rows,algorithm,policy,now=new Date().toISOString()}){
  if(data.aktywnaWymiana)fail('Aktywna rozpiska — najpierw zakończ ją w dotychczasowym module.');
  if(!['v1','v4'].includes(algorithm)||!['złote','diamentowe'].includes(kind))fail('Nieprawidłowy wybór rozpiski.');
  const s=snapshot(data);if(JSON.stringify(s)!==expected)fail('Dane kolekcji zmieniły się — przelicz rozpiski.');
  if(!Array.isArray(rows)||!rows.length||rows.length>20)fail('Pusta lub błędna rozpiska.');
  if(unknownRewards(s.talie,s.czlonkowie,s.posiadane).length)fail('Brak nagród K6+ — publikacja zablokowana do uzupełnienia.');
+ const rules=policy?ordinaryPolicy(policy,s.czlonkowie,kind):null,counts=new Map();
+ if(policy&&policy.kind!==kind)fail('Typ polityki wymiany zmienił się.');
  const names=new Map(s.czlonkowie.map(p=>[p.nazwa,p])),decks=new Map(s.talie.map(t=>[t.nazwa,t])),donors=new Set(),received=new Set();
- const wymiany=rows.map(w=>{const d=names.get(w.od),p=names.get(w.do),t=decks.get(w.talia),c=t?.karty.find(x=>x.nazwa===w.karta);if(!d||!p||!t||!c||d===p||donors.has(d.id)||c.typ!==(kind==='złote'?'złota':'diamentowa')||!s.duplikaty[k(d,t,c)]||s.posiadane[k(p,t,c)]||received.has(k(p,t,c)))fail('Nieprawidłowy przydział karty.');donors.add(d.id);received.add(k(p,t,c));return {od:d.nazwa,do:p.nazwa,talia:t.nazwa,karta:c.nazwa};});
- return {wymiany,typWymiany:kind,data:now,potwierdzone:{},algorytm:algorithm};
+ const wymiany=rows.map(w=>{const d=names.get(w.od),p=names.get(w.do),t=decks.get(w.talia),c=t?.karty.find(x=>x.nazwa===w.karta);if(!d||!p||!t||!c||d===p||donors.has(d.id)||c.typ!==(kind==='złote'?'złota':'diamentowa')||!s.duplikaty[k(d,t,c)]||s.posiadane[k(p,t,c)]||received.has(k(p,t,c)))fail('Nieprawidłowy przydział karty.');const id=String(p.id),n=(counts.get(id)??0)+1;if(rules&&(!rules.donorIds.includes(String(d.id))||!rules.receiverIds.includes(id)||n>(own(rules.receiveLimits,id)?rules.receiveLimits[id]:20)))fail('Naruszenie dyspozycji wymiany.');counts.set(id,n);donors.add(d.id);received.add(k(p,t,c));return {od:d.nazwa,do:p.nazwa,talia:t.nazwa,karta:c.nazwa};});
+ return {wymiany,typWymiany:kind,data:now,potwierdzone:{},algorytm:algorithm,...(rules?{replacementPolicy:rules}:{})};
 }

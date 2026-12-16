@@ -4,6 +4,7 @@ import {prepareEventPreview} from './eventV4PreviewInput.mjs';
 import {startEventPreview} from './eventV4PreviewController.mjs';
 import {demoFixture} from './eventV4Demo.mjs';
 import './eventV4Preview.css';
+import {RequestedCards,strategyNames} from './TradeStrategySettings';
 import ExchangeSummary from './ExchangeSummary';
 import EventV1Comparison from './EventV1Comparison';
 import {eventReport} from './exchangeSummary.mjs';
@@ -42,7 +43,7 @@ function Result({data,prepared,live=false,workerFactory=makeWorker,baselineWorke
   j.promise.then(out=>{
    if(job.current!==j)return;job.current=null;setStatus(out.status);setResult(out.result);setError(out.error||'');
    if(frozen&&out.status==='done'&&out.result?.rows.length){
-    try{setRequest(makeEventPublicationRequest({...frozen,filters:{receiverIds:frozenInput.receiverIds,donorIds:frozenInput.donorIds,activeDeckIds:frozenInput.activeDeckIds,receiveLimits:frozenInput.receiveLimits,lastRound:frozenInput.lastRound},previewInput:frozenInput,rows:out.result.rows}));}
+    try{setRequest(makeEventPublicationRequest({...frozen,filters:{receiverIds:frozenInput.receiverIds,donorIds:frozenInput.donorIds,activeDeckIds:frozenInput.activeDeckIds,receiveLimits:frozenInput.receiveLimits,lastRound:frozenInput.lastRound,...(frozenInput.strategy?{strategy:frozenInput.strategy,requestedCounts:frozenInput.requestedCounts??{}}:{})},previewInput:frozenInput,rows:out.result.rows}));}
     catch(e){setPublishError(e.message);}
    }
   });
@@ -58,6 +59,8 @@ function Result({data,prepared,live=false,workerFactory=makeWorker,baselineWorke
   <p role="status" aria-live="polite">{{idle:'Gotowy do obliczeń',running:'Obliczam w workerze…',done:'Podgląd gotowy',cancelled:'Anulowano',timeout:'Limit czasu',error:'Błąd obliczeń'}[status]}</p>
   {error&&<p role="alert">{error}</p>}
   {s&&<div data-testid="ev4-result">
+   {prepared.input.strategy&&<p>Strategia: {strategyNames[prepared.input.strategy]}</p>}
+   <RequestedCards members={data.members} targets={prepared.input.requestedCounts??{}} received={Object.fromEntries(s.received.map(x=>[x.memberId,x.count]))}/>
    <div className="ev4-stats"><div><strong>{s.circles}</strong><span>Kręgi</span></div><div><strong>{s.closures.length}</strong><span>Talie</span></div><div><strong>{s.sends}</strong><span>Wysyłki</span></div></div>
    <p>{result.search.globalOptimalityProven?'Optimum dla tego modelu potwierdzone.':'Najlepszy znaleziony wynik; bez gwarancji optimum.'}</p>
    {result.search.strategyGuard&&<p className="ev4-gold">Ochrona priorytetów: porównano wariant neutralny i z zaangażowaniem.{result.search.strategyGuard.selected==='neutral-baseline'?' Zachowano lepszy wariant neutralny.':''}</p>}

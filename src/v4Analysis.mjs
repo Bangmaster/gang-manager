@@ -7,19 +7,21 @@ const cardKey=(t,k)=>JSON.stringify([t.nazwa,k.nazwa]);
 const assert=(ok,msg)=>{if(!ok)throw Error(msg);};
 export function analyze(input,rows){
  const {allMembers:members,allDecks:decks,params:{posiadane,duplikaty,typWymiany}}=input;
+ const policy=input.policy,allowedReceivers=new Set(policy?.receiverIds??members.map(p=>String(p.id))),allowedDonors=new Set(policy?.donorIds??members.map(p=>String(p.id)));
+ const canReceive=p=>allowedReceivers.has(String(p.id))&&(policy?.receiveLimits?.[String(p.id)]??20)>0;
  const type=typWymiany==='złote'?'złota':'diamentowa';
  assert(['złote','diamentowe'].includes(typWymiany)&&Array.isArray(rows),'Nieprawidłowa analiza');
  const names=new Map(members.map(p=>[p.nazwa,p])),catalog=new Map(),used=new Set(),received=new Map(members.map(p=>[p.id,new Map()]));
  for(const t of decks)for(const k of t.karty)catalog.set(cardKey(t,k),{t,k});
  for(const w of rows){
   const d=names.get(w.od),p=names.get(w.do),c=catalog.get(JSON.stringify([w.talia,w.karta]));
-  assert(d&&p&&c&&d!==p&&!used.has(d.id)&&c.k.typ===type&&posiadane[key(d,c.t,c.k)]===true&&duplikaty[key(d,c.t,c.k)]===true&&!posiadane[key(p,c.t,c.k)]&&!received.get(p.id).has(cardKey(c.t,c.k)),'Nieprawidłowy przydział');
+  assert(d&&p&&c&&d!==p&&allowedDonors.has(String(d.id))&&canReceive(p)&&(!policy||received.get(p.id).size<(policy.receiveLimits[String(p.id)]??20))&&!used.has(d.id)&&c.k.typ===type&&posiadane[key(d,c.t,c.k)]===true&&duplikaty[key(d,c.t,c.k)]===true&&!posiadane[key(p,c.t,c.k)]&&!received.get(p.id).has(cardKey(c.t,c.k)),'Nieprawidłowy przydział');
   used.add(d.id);received.get(p.id).set(cardKey(c.t,c.k),w.od);
  }
  const players=members.map(p=>{
   const got=received.get(p.id),missing=[],closedDecks=[];
   for(const t of decks){const b=t.karty.filter(k=>!posiadane[key(p,t,k)]);
-   for(const k of b){const d=members.filter(q=>q!==p&&k.typ===type&&posiadane[key(q,t,k)]===true&&duplikaty[key(q,t,k)]===true).map(q=>q.nazwa);missing.push({talia:t.nazwa,karta:k.nazwa,typ:k.typ,donors:d,assigned:got.get(cardKey(t,k))??null});}
+   for(const k of b){const d=members.filter(q=>canReceive(p)&&allowedDonors.has(String(q.id))&&q!==p&&k.typ===type&&posiadane[key(q,t,k)]===true&&duplikaty[key(q,t,k)]===true).map(q=>q.nazwa);missing.push({talia:t.nazwa,karta:k.nazwa,typ:k.typ,donors:d,assigned:got.get(cardKey(t,k))??null});}
    if(b.length&&b.every(k=>got.has(cardKey(t,k))))closedDecks.push({talia:t.nazwa,ammo:prize(t,p.krag??1)});
   }
   const after=missing.filter(k=>!k.assigned),beforeCount=135-missing.length,afterCount=135-after.length;
