@@ -38,6 +38,7 @@ import {commandLeader,commandStartTab} from "./commandCenter.mjs";
 import { analyzeDeckStructure } from "./gemini";
 
 import FamilyHeader from "./FamilyHeader";
+import FamilySecurityPanel from "./FamilySecurityPanel";
 
 // Page Visibility API — zapobiega lagowi przy powrocie do karty
 if (typeof document !== "undefined") {
@@ -757,7 +758,7 @@ function App() {
   const [statusZapisu, setStatusZapisu] = useState("");
 
   const [statusOnline, setStatusOnline] = useState({});
-  const [zablokowane, setZablokowane] = useState([]);
+  const [zablokowane, setZablokowane] = useState(null);
   const [archiwumWalk, setArchiwumWalk] = useState([]);
   const [alertNoweUrzadzenie, setAlertNoweUrzadzenie] = useState(null); // {nick, fp, czas}
 
@@ -798,6 +799,7 @@ function App() {
     // Admin: subskrybuj logi żeby wykrywać nowe urządzenia w czasie rzeczywistym
     let unsubLogi = null;
     let unsubBlokady = null;
+    setZablokowane(null);
     if (zalogowany.rola === "admin") {
       const { subscribeLogi: subLogi } = require("./firebase");
       let poprzednieLogi = null;
@@ -1323,8 +1325,8 @@ function App() {
           dane={dane}
           isAdmin={isAdmin}
           zablokowane={zablokowane}
-          onZablokuj={async(fp,nick)=>{if(!window.confirm(`Zablokować urządzenie ${fp} (${nick})?`)) return; const ok=await zablokujUrządzenie(fp,nick,"Zablokowane z logów"); alert(ok?"✅ Zapisano blokadę":"Nie zapisano blokady. Spróbuj ponownie.");}}
-          onOdblokuj={async(fp)=>{if(!window.confirm(`Odblokować urządzenie ${fp}?`)) return; const ok=await odblokujUrządzenie(fp); alert(ok?"✅ Zapisano odblokowanie":"Nie zapisano odblokowania. Spróbuj ponownie.");}}
+          onZablokuj={async(fp,nick)=>{if(!window.confirm(`Zablokować urządzenie ${fp} (${nick})?`)) return null; return zablokujUrządzenie(fp,nick,"Zablokowane z logów");}}
+          onOdblokuj={async(fp)=>{if(!window.confirm(`Odblokować urządzenie ${fp}?`)) return null; return odblokujUrządzenie(fp);}}
           historiaPush={historiaPush}
           archiwumWalk={archiwumWalk}
         />}
@@ -3875,7 +3877,7 @@ function LogiRozpiskiPanel({logi=[],brakujace=[],eventV4=false}) {
 
 // TESTY — wszystkie eksperymenty
 // ============================================================
-export function TestyView({tryb,setTryb,daneEvent=null,talie,czlonkowie,posiadane,duplikaty,zapiszKarte,zapiszStrukture,aktywnaWymiana,walki,typWymiany,dane,isAdmin=false,zablokowane=[],onZablokuj,onOdblokuj,zalogowany={},historiaWymian=[],statusOnline={},historiaPush=[],archiwumWalk=[]}) {
+export function TestyView({tryb,setTryb,daneEvent=null,talie,czlonkowie,posiadane,duplikaty,zapiszKarte,zapiszStrukture,aktywnaWymiana,walki,typWymiany,dane,isAdmin=false,zablokowane=null,onZablokuj,onOdblokuj,zalogowany={},historiaWymian=[],statusOnline={},historiaPush=[],archiwumWalk=[]}) {
   const [wybranaOsoba,setWybranaOsoba]=useState(0);
   const [wybranaTalia,setWybranaTalia]=useState(0);
 
@@ -3887,7 +3889,7 @@ export function TestyView({tryb,setTryb,daneEvent=null,talie,czlonkowie,posiadan
     {id:"backup",label:"💾 Backup"},
     {id:"push",label:"🔔 Powiadomienia"},
     {id:"duple",label:"🃏 Duple"},
-    {id:"logi",label:"🔒 Logi logowań"},
+    {id:"logi",label:"🛡️ FAMILY SECURITY"},
     {id:"kalendarz",label:"📅 Kalendarz"},
     {id:"dashboard",label:"📊 Dashboard"},
     {id:"kalkulator_event",label:"🧮 Kalkulator eventu"},
@@ -3922,7 +3924,7 @@ export function TestyView({tryb,setTryb,daneEvent=null,talie,czlonkowie,posiadan
       {tryb==="duple"&&<DupleView czlonkowie={czlonkowie} talie={talie} duplikaty={duplikaty}/>}
       {tryb==="logi"&&<>
         <ZarzadzajiePinami czlonkowie={czlonkowie}/>
-        <LogiLogowan isAdmin={isAdmin} zablokowane={zablokowane} onZablokuj={onZablokuj} onOdblokuj={onOdblokuj}/>
+        <LogiLogowan isAdmin={isAdmin} canSeeBlocks={zalogowany.rola==="admin"} zablokowane={zablokowane} onZablokuj={onZablokuj} onOdblokuj={onOdblokuj}/>
       </>}
       {tryb==="kalendarz"&&<KalendarzEventow/>}
       {tryb==="dashboard"&&<AdminDashboard
@@ -5570,139 +5572,13 @@ function KalendarzEventow() {
 // ============================================================
 // LOGI LOGOWAŃ
 // ============================================================
-function LogiLogowan({isAdmin=false, zablokowane=[], onZablokuj, onOdblokuj}) {
-  const [logi, setLogi] = useState([]);
-  const [filtrNick, setFiltrNick] = useState("");
-  const [pokazTylkoNowe, setPokazTylkoNowe] = useState(false);
-
-  useEffect(() => {
-    const unsub = subscribeLogi(d => startTransition(() => setLogi(d)));
-    return () => unsub();
-  }, []);
-
-  const filtered = logi
-    .filter(l => !filtrNick || normalizuj(l.nick||"").includes(normalizuj(filtrNick)))
-    .filter(l => !pokazTylkoNowe || l.noweUrzadzenie);
-
-  const formatCzas = (iso) => {
-    try {
-      const d = new Date(iso);
-      return d.toLocaleString("pl-PL");
-    } catch { return iso; }
-  };
-
-  // Statystyki
-  const noweUrzadzenia = logi.filter(l => l.noweUrzadzenie);
-  const unikalne = [...new Set(logi.map(l=>l.nick))];
-  const logowania = logi.filter(l=>["login","login_nowe_urzadzenie"].includes(l.typ)).length;
-
-  return (
-    <div>
-      <div style={{background:"rgba(255,50,50,0.06)",border:"1px solid #f5544433",borderRadius:10,padding:14,marginBottom:14}}>
-        <div style={{fontSize:14,fontWeight:"bold",color:"#f55",marginBottom:8}}>🔒 Logi logowań</div>
-        <div style={{fontSize:11,color:"var(--muted)",marginBottom:8}}>Historia aplikacji (do 200 wpisów). Zdarzenia i blokady urządzeń nie są weryfikowane przez serwer logowania.</div>
-        <div style={{display:"flex",gap:10,flexWrap:"wrap"}}>
-          <div style={{background:"rgba(0,0,0,0.3)",borderRadius:8,padding:"8px 14px",flex:1}}>
-            <div style={{fontSize:22,fontWeight:"bold",color:"var(--accent)"}}>{logowania}</div>
-            <div style={{fontSize:11,color:"var(--muted)"}}>logowań w historii</div>
-          </div>
-          <div style={{background:"rgba(255,50,50,0.1)",border:"1px solid #f5544433",borderRadius:8,padding:"8px 14px",flex:1}}>
-            <div style={{fontSize:22,fontWeight:"bold",color:"#f55"}}>{noweUrzadzenia.length}</div>
-            <div style={{fontSize:11,color:"var(--muted)"}}>nowych urządzeń</div>
-          </div>
-          <div style={{background:"rgba(0,0,0,0.3)",borderRadius:8,padding:"8px 14px",flex:1}}>
-            <div style={{fontSize:22,fontWeight:"bold",color:"#0c6"}}>{unikalne.length}</div>
-            <div style={{fontSize:11,color:"var(--muted)"}}>unikalnych nicków</div>
-          </div>
-        </div>
-      </div>
-
-      {noweUrzadzenia.length>0&&(
-        <div style={{background:"rgba(255,50,50,0.1)",border:"2px solid #f55",borderRadius:10,padding:12,marginBottom:14}}>
-          <div style={{fontSize:13,fontWeight:"bold",color:"#f55",marginBottom:8}}>⚠️ Wykryto logowania z nowych urządzeń!</div>
-          {noweUrzadzenia.slice(0,5).map((l,i)=>(
-            <div key={i} style={{fontSize:12,color:"#fa0",padding:"3px 0",borderBottom:"1px solid #f5544422"}}>
-              🔴 <strong>{l.nick}</strong> — nowe urządzenie [{l.fp}] — {formatCzas(l.czas)}
-            </div>
-          ))}
-        </div>
-      )}
-
-      {/* Filtry */}
-      <div style={{display:"flex",gap:8,marginBottom:10,flexWrap:"wrap"}}>
-        <input value={filtrNick} onChange={e=>setFiltrNick(e.target.value)}
-          placeholder="Szukaj nicku..."
-          style={{flex:1,padding:"7px 10px",background:"var(--card-solid)",border:"1px solid #333",borderRadius:6,color:"#fff",fontSize:12}}/>
-        <button onClick={()=>setPokazTylkoNowe(p=>!p)} style={{
-          padding:"7px 12px",borderRadius:6,fontSize:12,cursor:"pointer",
-          background:pokazTylkoNowe?"rgba(255,50,50,0.2)":"var(--card)",
-          border:pokazTylkoNowe?"1px solid #f55":"1px solid #333",
-          color:pokazTylkoNowe?"#f55":"var(--muted)",
-        }}>⚠️ Tylko nowe urządzenia</button>
-      </div>
-
-      {/* Lista logów */}
-      <div style={{maxHeight:400,overflowY:"auto"}}>
-        {filtered.length===0?(
-          <div style={{textAlign:"center",padding:20,color:"#555",fontSize:12}}>Brak logów</div>
-        ):filtered.map((l,i)=>(
-          <div key={i} style={{
-            display:"flex",alignItems:"center",gap:8,padding:"8px 10px",marginBottom:3,
-            background:l.noweUrzadzenie?"rgba(255,50,50,0.08)":"var(--card)",
-            border:`1px solid ${l.noweUrzadzenie?"#f5544433":"#1a1a2e"}`,
-            borderRadius:6,
-          }}>
-            <span style={{fontSize:14}}>
-              {l.noweUrzadzenie?"🔴":l.typ==="wejscie"?"🟢":l.rola==="admin"?"👑":l.rola==="zastepca"?"⚔️":"👤"}
-            </span>
-            <div style={{flex:1}}>
-              <div style={{fontSize:12,fontWeight:"bold",color:l.noweUrzadzenie?"#f55":"var(--text)"}}>
-                {l.nick}
-                {l.noweUrzadzenie&&<span style={{fontSize:10,color:"#f55",marginLeft:6,background:"rgba(255,50,50,0.15)",padding:"1px 5px",borderRadius:4}}>NOWE URZĄDZENIE!</span>}
-                {l.typ==="wejscie"&&<span style={{fontSize:10,color:"#0c6",marginLeft:6,background:"rgba(0,200,100,0.1)",padding:"1px 5px",borderRadius:4}}>wejście</span>}
-                {l.typ==="login"&&<span style={{fontSize:10,color:"var(--muted)",marginLeft:6,background:"var(--card)",padding:"1px 5px",borderRadius:4}}>logowanie</span>}
-                {l.typ==="login_nowe_urzadzenie"&&<span style={{fontSize:10,color:"#f55",marginLeft:6,background:"rgba(255,50,50,0.1)",padding:"1px 5px",borderRadius:4}}>nowe urządzenie</span>}
-                <span style={{fontSize:10,color:"#555",marginLeft:6}}>{l.rola}</span>
-                {l.noweUrzadzenie&&isAdmin&&(
-                  <button
-                    onClick={()=>onZablokuj(l.fp, l.nick)}
-                    style={{fontSize:9,padding:"1px 6px",background:"rgba(255,50,50,0.15)",border:"1px solid #f5544455",borderRadius:3,color:"#f55",cursor:"pointer",marginLeft:4}}>
-                    🚫 Zablokuj
-                  </button>
-                )}
-              </div>
-              <div style={{fontSize:10,color:"#555",display:"flex",gap:8}}>
-                <span>🕐 {formatCzas(l.czas)}</span>
-                <span>🔑 {l.fp}</span>
-              </div>
-            </div>
-          </div>
-        ))}
-      </div>
-
-      {/* Zablokowane urządzenia */}
-      {isAdmin && zablokowane.length > 0 && (
-        <div style={{marginTop:16,background:"rgba(255,50,50,0.06)",border:"1px solid #f5544433",borderRadius:10,padding:14}}>
-          <div style={{fontSize:13,fontWeight:"bold",color:"#f55",marginBottom:10}}>
-            🚫 Zablokowane urządzenia ({zablokowane.length})
-          </div>
-          {zablokowane.map((z,i)=>(
-            <div key={i} style={{display:"flex",alignItems:"center",gap:8,padding:"6px 10px",background:"rgba(0,0,0,0.2)",borderRadius:6,marginBottom:4}}>
-              <div style={{flex:1}}>
-                <span style={{fontSize:12,color:"#f88",fontWeight:"bold"}}>{z.nick}</span>
-                <span style={{fontSize:10,color:"#555",marginLeft:8}}>fp: {z.fp}</span>
-                {z.czas&&<span style={{fontSize:10,color:"#444",marginLeft:8}}>{new Date(z.czas).toLocaleDateString("pl-PL")}</span>}
-              </div>
-              <button onClick={()=>onOdblokuj(z.fp)}
-                style={{fontSize:10,padding:"3px 8px",background:"rgba(0,200,100,0.1)",border:"1px solid #0c633",borderRadius:4,color:"#0c6",cursor:"pointer"}}>
-                ✓ Odblokuj
-              </button>
-            </div>
-          ))}
-        </div>
-      )}
-    </div>
-  );
+function LogiLogowan({isAdmin=false, canSeeBlocks=false, zablokowane=null, onZablokuj, onOdblokuj}) {
+  const [logi,setLogi]=useState(null);
+  useEffect(()=>{
+    const unsub=subscribeLogi(d=>startTransition(()=>setLogi(d)));
+    return ()=>unsub();
+  },[]);
+  return <FamilySecurityPanel logs={logi} blocks={zablokowane} isAdmin={isAdmin} canSeeBlocks={canSeeBlocks} onBlock={onZablokuj} onUnblock={onOdblokuj}/>;
 }
 
 

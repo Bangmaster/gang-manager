@@ -15,6 +15,7 @@ import {zmienDecyzjeNickow} from "./gangiLogika";
 import {EdycjaTalii,EdycjaTaliiEvent,DaneView,EdycjaCzlonkow,FamilySessionActions,TestyView,AdminDashboard,AktywnaWymiana,ImportSkanu,BackupDanych} from "./App";
 import {activeCollection,activeCardWriter,checkedReplacement} from "./activeReplacement.mjs";
 import FamilyHeader from "./FamilyHeader";
+import FamilySecurityPanel from "./FamilySecurityPanel";
 import {ASSET_KEYS,IDENTITY_FIELD,createFamilyIdentitySnapshotResolver} from "./familyIdentities.mjs";
 import {createIdentityWriteAdapter,applyIdentityWritePatch} from "./identityWriteAdapter.mjs";
 import {createWarIdentityVisualResolver,warIdentityVersion} from "./warIdentityVisual.mjs";
@@ -514,4 +515,28 @@ function ReplacementFixture(){
  {data&&<AktywnaWymiana key={data.aktywnaWymiana.idRozpiski} aktywnaWymiana={data.aktywnaWymiana} zalogowany={{login:'admin',rola:'admin'}} czlonkowie={ctx.czlonkowie} talie={ctx.talie} posiadane={ctx.posiadane} duplikaty={ctx.duplikaty} typWymiany={ctx.kind} collectionReady={ctx.valid} isAdmin loadHistory={emptyReplacementHistory} zapiszWymianyAkt={async(rows,nick,expected,request)=>{const checked=checkedReplacement(data,event,data.aktywnaWymiana,request);setData(d=>({...d,aktywnaWymiana:{...d.aktywnaWymiana,wymiany:checked.rows,wersjaRozpiski:d.aktywnaWymiana.wersjaRozpiski+1}}));setResult('podmieniono');return true;}} zapiszPotwierdzenie={async(nick,value)=>{setData(d=>({...d,aktywnaWymiana:{...d.aktywnaWymiana,potwierdzone:{[nick]:value}}}));return true;}} zapiszKarte={activeCardWriter(ctx,async(pole,k,value)=>{setData(d=>({...d,posiadane:{...d.posiadane,[k]:value}}));setResult("ordinary:"+k);},async(pole,k,value)=>{setEvent(d=>({...d,posiadaneEvent:{...d.posiadaneEvent,[k]:value}}));setResult("event:"+k);})}/>}
  </main>;
 }
-ReactDOM.createRoot(document.getElementById("root")).render(view==="safehouse"?<SafehouseFixture/>:view==="replacement"?<ReplacementFixture/>:view==="smart-event-import"?<SmartEventImportFixture/>:view==="smart-main-import"?<SmartMainImportFixture/>:view==="eventv4history"?<EventV4HistoryFixture/>:view==="eventv4e2e"?<EventV4EndToEndFixture/>:view==="eventv4memory"?<EventV4MemoryFixture/>:view==="eventv4live"?<EventV4LiveFixture/>:view==="eventv4"?<EventV4Demo/>:view==="command"?<CommandFixture/>:view==="intelligence"?<IntelligenceFixture/>:view==="profile"?<PlayerProfileDemo/>:view==="clean"?<CleanFixture/>:view==="identity-management"?<IdentityManagementFixture/>:view==="members"?<MembersFixture/>:view==="identity-lab"?<IdentityLabFixture/>:view==="identities-war"?<IdentitiesWarFixture/>:view==="identities-profile"?<IdentitiesProfileFixture/>:view==="identities-dane"?<IdentitiesDaneFixture/>:view==="mirror"?<MirrorFixture/>:view==="gangi"?<GangiFixture/>:view==="talie"?<TalieFixture/>:view==="event"?<EventFixture/>:<Fixture/>);
+function SecurityFixture(){
+ const rows=[
+  {nick:"Fixture Admin",rola:"admin",typ:"login",czas:1796083200000,fp:"fixture-admin"},
+  {nick:"Fixture Long Nick "+ "X".repeat(90),rola:"czlonek",typ:"login_nowe_urzadzenie",noweUrzadzenie:true,czas:"2026-12-01T10:00:00Z",fp:"fixture-new"},
+  {nick:"Fixture Admin",rola:"admin",typ:"wejscie",czas:1796083200001,fp:"fixture-admin"},
+  {nick:"Fixture Member",rola:"czlonek",typ:"pin_ustawiony",czas:1796083200002,fp:"fixture-member"}
+ ];
+ const [blocks,setBlocks]=useState([{nick:"Fixture Old",fp:"fixture-old",czas:1796083200000,powod:"Test"}]),[mode,setMode]=useState("ok"),[role,setRole]=useState("admin"),[loading,setLoading]=useState(false),[calls,setCalls]=useState(0);
+ const change=async(kind,fp,nick)=>{
+  setCalls(n=>n+1);
+  if(mode==="fail")return false;
+  if(mode==="cancel")return null;
+  if(mode==="throw")throw Error("Synthetic failure");
+  if(kind==="block")setBlocks(old=>[...old,{nick,fp,czas:1796083200000}]);
+  else setBlocks(old=>old.filter(row=>row.fp!==fp));
+  return true;
+ };
+ return <main style={{padding:12,background:"#0e1012",maxWidth:1000,margin:"auto",boxSizing:"border-box",color:"#ddd"}}>
+ <label>Wynik testowy <select aria-label="Wynik testowy" value={mode} onChange={e=>setMode(e.target.value)}>{["ok","fail","cancel","throw"].map(v=><option key={v}>{v}</option>)}</select></label>
+ <label>Rola testowa <select aria-label="Rola testowa" value={role} onChange={e=>setRole(e.target.value)}>{["admin","zastepca","czlonek"].map(v=><option key={v}>{v}</option>)}</select></label>
+ <button onClick={()=>setLoading(v=>!v)}>Zmień gotowość historii</button><output data-testid="security-calls">{calls}</output>
+ <FamilySecurityPanel logs={loading?null:rows} blocks={loading?null:blocks} isAdmin={role!=="czlonek"} canSeeBlocks={role==="admin"} onBlock={(fp,nick)=>change("block",fp,nick)} onUnblock={fp=>change("unblock",fp)}/>
+ </main>;
+}
+ReactDOM.createRoot(document.getElementById("root")).render(view==="security"?<SecurityFixture/>:view==="safehouse"?<SafehouseFixture/>:view==="replacement"?<ReplacementFixture/>:view==="smart-event-import"?<SmartEventImportFixture/>:view==="smart-main-import"?<SmartMainImportFixture/>:view==="eventv4history"?<EventV4HistoryFixture/>:view==="eventv4e2e"?<EventV4EndToEndFixture/>:view==="eventv4memory"?<EventV4MemoryFixture/>:view==="eventv4live"?<EventV4LiveFixture/>:view==="eventv4"?<EventV4Demo/>:view==="command"?<CommandFixture/>:view==="intelligence"?<IntelligenceFixture/>:view==="profile"?<PlayerProfileDemo/>:view==="clean"?<CleanFixture/>:view==="identity-management"?<IdentityManagementFixture/>:view==="members"?<MembersFixture/>:view==="identity-lab"?<IdentityLabFixture/>:view==="identities-war"?<IdentitiesWarFixture/>:view==="identities-profile"?<IdentitiesProfileFixture/>:view==="identities-dane"?<IdentitiesDaneFixture/>:view==="mirror"?<MirrorFixture/>:view==="gangi"?<GangiFixture/>:view==="talie"?<TalieFixture/>:view==="event"?<EventFixture/>:<Fixture/>);
