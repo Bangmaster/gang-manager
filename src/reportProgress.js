@@ -7,6 +7,33 @@ const damage = n => typeof n === "number" && Number.isFinite(n) && n >= 0;
 const time = d => ((typeof d === "string" && d.trim()) || typeof d === "number" || d instanceof Date) ? new Date(d).getTime() : NaN;
 const average = points => points.reduce((sum,p) => sum + p.v, 0) / points.length;
 
+// Only rolling progress uses the archive. Keep the current season as the anchor,
+// prefer its records on ID collisions, never treat an archived battle as current.
+export function rollingProgressWalks(walki = [], archiwumWalk = []) {
+  const current = Array.isArray(walki) ? walki : [];
+  const dated = current.map(w => time(w?.data)).filter(Number.isFinite);
+  if (!dated.length || !Array.isArray(archiwumWalk)) return current;
+  const first = Math.min(...dated);
+  const hasId = w => (typeof w?.id === "string" && w.id.trim() !== "") ||
+    (typeof w?.id === "number" && Number.isFinite(w.id));
+  const seen = new Set(current.filter(hasId).map(w => String(w.id)));
+  const older = [];
+  // Archives are appended in season order. Prefer the newer archived copy.
+  for (const season of [...archiwumWalk].reverse()) {
+    if (!Array.isArray(season?.walki)) continue;
+    for (const w of season.walki) {
+      const t = time(w?.data);
+      // Without a stable ID an archived record cannot safely be deduplicated.
+      if (!Number.isFinite(t) || t >= first || !hasId(w)) continue;
+      const id = String(w.id);
+      if (seen.has(id)) continue;
+      seen.add(id);
+      older.push(w);
+    }
+  }
+  return [...current, ...older];
+}
+
 export function progressHistory(walki = [], czlonkowie = []) {
   const names = new Set(czlonkowie.map(c => c.nazwa).filter(n => typeof n === "string" && n));
   const keys = [...names].map(n => [n,norm(n)]).filter(([,k]) => k.length >= 3);
@@ -34,7 +61,7 @@ export function progressHistory(walki = [], czlonkowie = []) {
     const idx = battles.length;
     battles.push(t);
     const lv = new Map(), dm = new Map();
-    for (const g of w.gracze || []) {
+    for (const g of Array.isArray(w.gracze) ? w.gracze : []) {
       if (!g || typeof g.nazwa !== "string" || !g.nazwa) continue;
       const n = matchLevel(g.nazwa);
       const v = !g.poziomAktNiepewny && positive(g.poziomAkt) ? g.poziomAkt :

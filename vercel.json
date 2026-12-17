@@ -70,7 +70,8 @@
       "fix/family-identities-1-0-3": false,
       "feature/v4-2-strategy-edition": false,
       "feature/report-2-0-visual-edition": false,
-      "feature/report-2-1-progress-edition": false
+      "feature/report-2-1-progress-edition": false,
+      "fix/report-2-1-1-history": false
     }
   }
 }

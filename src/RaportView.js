@@ -2,7 +2,7 @@ import { useState, useMemo } from "react";
 import { obliczPodsumowanieSezonu, obliczDaneKartowe } from "./WalkiView";
 import * as R from "./raportLogika";
 import IntelligenceView from "./IntelligenceView";
-import { progressHistory, progressSeries, biggestProgress } from "./reportProgress";
+import { progressHistory, rollingProgressWalks, progressSeries, biggestProgress } from "./reportProgress";
 import { ProgressAward, PlayerTrend, ReportGraphic } from "./ReportProgressView";
 import "./family-report.css";
 
@@ -38,7 +38,7 @@ function zbierzKarty(czlonkowie, talie, posiadane, duplikaty) {
   return { karty, zlote };
 }
 
-export default function RaportView({ czlonkowie = [], walki = [], talie = [], posiadane = {}, duplikaty = {}, initialIntelligenceOpen=false, intelligenceEnabled=false, intelligenceReady=false, historiaWymian=[], aktywnaWymiana=null, onOpenProfile }) {
+export default function RaportView({ czlonkowie = [], walki = [], archiwumWalk = [], talie = [], posiadane = {}, duplikaty = {}, initialIntelligenceOpen=false, intelligenceEnabled=false, intelligenceReady=false, historiaWymian=[], aktywnaWymiana=null, onOpenProfile }) {
   const [intelOpen,setIntelOpen]=useState(()=>intelligenceEnabled&&initialIntelligenceOpen);
   const [tryb, setTryb] = useState(() => odczyt("raport_tryb", "azja"));
   const [dni, setDni] = useState(() => Number(odczyt("raport_dni", "14")));
@@ -82,7 +82,8 @@ export default function RaportView({ czlonkowie = [], walki = [], talie = [], po
     return { profile, opisyInd: R.opisyIndywidualne(profile, rA, rE) };
   }, [czlonkowie, talie, posiadane, duplikaty, walki, dni, heist]);
 
-  const history = useMemo(() => progressHistory(walki, czlonkowie), [walki, czlonkowie]);
+  const rolling = Boolean(dni);
+  const history = useMemo(() => progressHistory(rolling ? rollingProgressWalks(walki, archiwumWalk) : walki, czlonkowie), [walki, archiwumWalk, czlonkowie, rolling]);
   const progress = useMemo(() => biggestProgress(history, tryb, dni), [history, tryb, dni]);
   const { raport, okres, brak } = dane;
   const szczegoly = dane.szczegoly || {};
@@ -135,7 +136,7 @@ export default function RaportView({ czlonkowie = [], walki = [], talie = [], po
       <div className="family-report">
         <header className="fr-hero">
           <span className="fr-crest" aria-hidden="true">♛</span>
-          <h2>FAMILY REPORT 2.1</h2>
+          <h2>FAMILY REPORT 2.1.1</h2>
           <p>PROGRESS EDITION · Raport: jak komu idzie</p>
           {opis && <small>{opis}</small>}
         </header>

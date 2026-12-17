@@ -1258,7 +1258,7 @@ function App() {
         />)}
 
         {zakładka==="gangi"&&isAdmin&&<GangiDualView isAdmin={isAdmin}/>}
-        {zakładka==="raport"&&isAdmin&&<RaportView initialIntelligenceOpen={commandEntry?.tab==="raport"&&commandEntry?.sub==="intelligence"} czlonkowie={dane.czlonkowie} walki={dane.walki||[]} talie={dane.talie} posiadane={dane.posiadane} duplikaty={dane.duplikaty} intelligenceEnabled={isAdmin} intelligenceReady={intelGangReady&&intelHistoryReady} historiaWymian={historiaWymian} aktywnaWymiana={dane.aktywnaWymiana} onOpenProfile={openWarProfile}/>}
+        {zakładka==="raport"&&isAdmin&&<RaportView initialIntelligenceOpen={commandEntry?.tab==="raport"&&commandEntry?.sub==="intelligence"} czlonkowie={dane.czlonkowie} walki={dane.walki||[]} archiwumWalk={archiwumWalk} talie={dane.talie} posiadane={dane.posiadane} duplikaty={dane.duplikaty} intelligenceEnabled={isAdmin} intelligenceReady={intelGangReady&&intelHistoryReady} historiaWymian={historiaWymian} aktywnaWymiana={dane.aktywnaWymiana} onOpenProfile={openWarProfile}/>}
         {zakładka==="walki"&&<WalkiView
           initialHistory={isAdmin&&commandEntry?.tab==="walki"&&commandEntry?.sub==="history"} initialBattleId={isAdmin&&commandEntry?.tab==="walki"?commandEntry?.battleId:undefined}
           czlonkowie={dane.czlonkowie} walki={dane.walki||[]}

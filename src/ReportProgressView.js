@@ -14,6 +14,7 @@ export function ProgressAward({ result, mode, days }) {
   const w=result.winner, val=(n,rate)=>mode==="azja"?"+"+fmt(n)+" LVL · "+rate.toLocaleString("pl-PL",{maximumFractionDigits:1})+"/dzień":fmt(n)+" obr./walkę";
   return <section className="fr-panel fr-progress">
     <h3 className="fr-good">↗ Największy progres</h3>
+    {!!days && <p className="fr-note">Porównanie uwzględnia dostępne archiwum walk.</p>}
     {!w ? <p className="fr-note">{reasonText[result.reason]}</p> : <>
       <div className="fr-progress-lead"><strong>{w.name}</strong><b className="fr-good">+{fmt(w.change)}%</b></div>
       <p className="fr-note">{mode==="azja"?"Poprawa średniego tempa LVL":"Poprawa średnich obrażeń"} względem poprzednich {days} dni</p>
@@ -48,7 +49,7 @@ export function PlayerTrend({ points, mode, days }) {
       {points.length<=80&&points.map((p,i)=><circle key={p.idx} cx={x(p,i)} cy={y(p.v)} r="2.3" fill={color}><title>{date(p.t)}: {fmt(p.v)}</title></circle>)}
       <text x="48" y="142" fill="#aaa59a" fontSize="10">{date(first.t)}</text><text x="317" y="142" textAnchor="end" fill="#aaa59a" fontSize="10">{date(last.t)}</text>
     </svg>
-    <p className="fr-note">{az?"Pewne poziomy zapisane przy walkach.":"Zapisane obrażenia na walkę. Brak zapisu nie jest zerem."} · {periodText(first.t,last.t)}</p>
+    <p className="fr-note">{az?"Pewne poziomy zapisane przy walkach.":"Zapisane obrażenia na walkę. Brak zapisu nie jest zerem."} · {periodText(first.t,last.t)}{days ? " · także dostępne archiwum" : ""}</p>
   </section>;
 }
 

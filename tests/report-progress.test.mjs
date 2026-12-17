@@ -1,6 +1,6 @@
 import test from "node:test";
 import assert from "node:assert/strict";
-import {DAY,progressHistory,progressSeries,biggestProgress} from "../src/reportProgress.js";
+import {DAY,progressHistory,rollingProgressWalks,progressSeries,biggestProgress} from "../src/reportProgress.js";
 import {drawReportGraphic,GRAPHIC_W,GRAPHIC_H} from "../src/reportGraphic.js";
 const members=[{nazwa:"ALFA"},{nazwa:"BRAVO"}];
 const start=Date.UTC(2026,10,5,12);
@@ -87,4 +87,44 @@ test("REPORT graphic contains exactly existing positive medalists and no fake pr
   assert.ok(texts.includes("Brak wyróżnienia"));assert.equal(texts.includes("Brak wyróżnionych w tym okresie"),count===0);
  }
  assert.equal(GRAPHIC_W,1080);assert.equal(GRAPHIC_H,1350);
+});
+
+const longer = Array.from({length:64},(_,d)=>battle(d,[{nazwa:"ALFA",poziom:1000+3*d,obrazenia:1000},{nazwa:"BRAVO",poziom:1000+3*d+Math.max(0,d-33)*6+Math.max(0,d-56)*9,obrazenia:1000+d*100}]));
+test("REPORT history fix restores both modes for 7/14/30 days across archived seasons",()=>{
+ const current=longer.slice(-14), archive=[{walki:longer.slice(0,20)},{walki:longer.slice(20,-14)}];
+ const snapshot=JSON.stringify({current,archive});
+ const live=progressHistory(current,members), merged=progressHistory(rollingProgressWalks(current,archive),members);
+ for (const mode of ["azja","europa"]) for (const days of [7,14,30]) {
+  assert.equal(biggestProgress(live,mode,days).reason,"history");
+  assert.equal(biggestProgress(merged,mode,days).winner.name,"BRAVO");
+ }
+ assert.equal(merged.end,live.end);
+ assert.equal(merged.battles.length,64);
+ assert.equal(progressSeries(merged,"BRAVO","azja",30).length,31);
+ assert.equal(progressSeries(merged,"BRAVO","europa",30).length,31);
+ assert.equal(JSON.stringify({current,archive}),snapshot);
+});
+test("REPORT archive cannot duplicate current battles, overlap current season or move its end",()=>{
+ const current=longer.slice(-14);
+ const archive=[{walki:[longer[0],{...longer[1],id:current[0].id},longer[2],{...longer[51],id:"overlap"},battle(70,rows(70)),{...longer[3],data:"invalid"},{...longer[4],id:null}]},{walki:[longer[0],longer[5]]}];
+ const merged=rollingProgressWalks(current,archive);
+ assert.deepEqual(merged.map(w=>w.id),[...current.map(w=>w.id),longer[0].id,longer[5].id,longer[2].id]);
+ assert.equal(progressHistory(merged,members).end,progressHistory(current,members).end);
+});
+test("REPORT archive cannot create a report when current season is empty or dates are invalid",()=>{
+ const archive=[{walki:longer}];
+ for(const current of [[],[{id:"bad",data:"invalid",gracze:[]}],null]){
+  const h=progressHistory(rollingProgressWalks(current,archive),members);
+  assert.equal(h.end,null);
+  assert.equal(biggestProgress(h,"azja",7).reason,"history");
+  assert.equal(progressSeries(h,"BRAVO","europa",7).length,0);
+ }
+});
+test("REPORT old walk formats and incomplete archive remain safe and cannot invent progress",()=>{
+ const current=longer.slice(-14);
+ const archive=[null,{walki:"broken"},{walki:[null,{id:"old",data:longer[30].data,gracze:{bad:true}}]}];
+ const h=progressHistory(rollingProgressWalks(current,archive),members);
+ assert.equal(biggestProgress(h,"azja",14).reason,"history");
+ assert.deepEqual(rollingProgressWalks(current,null),current);
+ assert.equal(biggestProgress(h,"europa",30).reason,"history");
 });

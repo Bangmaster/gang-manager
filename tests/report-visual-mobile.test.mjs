@@ -88,6 +88,30 @@ test("REPORT visual uses existing results and controls on compact screens withou
    await report.getByRole("button",{name:"cały sezon",exact:true}).click();
    assert.match(await report.locator(".fr-progress").innerText(),/Wybierz 7, 14 lub 30 dni/);
    await checkWidth("progress Europa");
+   if(width===393){
+    const select=page.getByRole("combobox",{name:"Scenariusz demo"});
+    for(const mode of ["AZJA","EUROPA"]){
+     await report.getByRole("button",{name:new RegExp(mode)}).click();
+     for(const days of [7,14,30]){
+      await report.getByRole("button",{name:days+" dni",exact:true}).click();
+      await select.selectOption("history-current");
+      assert.match(await report.locator(".fr-progress").innerText(),/Za mało historii/);
+      const ranking=await ranks.allTextContents();
+      const podium=await report.locator(".fr-pod").allTextContents();
+      await select.selectOption("history");
+      assert.match(await report.locator(".fr-progress-lead").innerText(),/TEST 02/);
+      assert.deepEqual(await ranks.allTextContents(),ranking);
+      assert.deepEqual(await report.locator(".fr-pod").allTextContents(),podium);
+     }
+     assert.match(await report.locator(".fr-trend svg").getAttribute("aria-label"),/17.11/);
+     await report.getByRole("button",{name:"cały sezon",exact:true}).click();
+     assert.match(await report.locator(".fr-trend svg").getAttribute("aria-label"),/04.12/);
+     assert.match(await report.locator(".fr-progress").innerText(),/Wybierz 7, 14 lub 30 dni/);
+    }
+    await checkWidth("history fix");
+    await report.getByRole("button",{name:"30 dni",exact:true}).click();
+    await report.locator(".fr-progress").screenshot({path:"test-results/report-visual-history-393.png"});
+   }
    assert.deepEqual(errors,[]);assert.ok(!external.some(u=>/firestore|firebase|googleapis\.com\/.*generative/i.test(u)),"No live backend requests");
    await page.close();
   }

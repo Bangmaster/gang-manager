@@ -307,11 +307,12 @@ function ReportVisualFixture(){
   const posiadane={"R1_demo_Diament A":true,"R1_demo_Diament B":true,"R1_demo_Złota":true};
   const makeWalks=(flat)=>[0,1,2].map(j=>({id:"rv"+j,nazwa:"Walka test "+j,data:new Date(Date.UTC(2026,11,1+j*8,12)).toISOString(),wygrana:true,wazna:j===1,gracze:values.map((v,i)=>({nazwa:czlonkowie[i].nazwa,poziom:1000+Math.round((flat?100:v)*j/2),obrazenia:(flat?100:v)*10000,bylNaWalce:i!==18||j===2,tarcze:0}))}));
   const progress=Array.from({length:43},(_,d)=>({id:"progress-"+d,nazwa:"Walka progres "+d,data:new Date(Date.UTC(2026,10,5+d,12)).toISOString(),wygrana:true,gracze:values.map((v,i)=>({nazwa:czlonkowie[i].nazwa,poziom:1000+3*d+(i===1?Math.max(0,d-28)*9:0),obrazenia:v*10000*(i===1&&d>=28?2:1),tarcze:0,bylNaWalce:true}))}));
-  return {czlonkowie,talie,posiadane,walki:makeWalks(false),flat:makeWalks(true),progress};
+  const history=Array.from({length:64},(_,d)=>({id:"history-"+d,nazwa:"Walka historia "+d,data:new Date(Date.UTC(2026,9,15+d,12)).toISOString(),wygrana:true,gracze:values.map((v,i)=>({nazwa:czlonkowie[i].nazwa,poziom:1000+3*d+(i===1?Math.max(0,d-33)*6+Math.max(0,d-56)*9:0),obrazenia:v*10000*(i===1?1+d/10:1),tarcze:0,bylNaWalce:true}))}));
+  return {czlonkowie,talie,posiadane,walki:makeWalks(false),flat:makeWalks(true),progress,history};
  },[]);
  return <main style={{padding:8,background:"#0e0d11",color:"#ddd",minHeight:"100vh",boxSizing:"border-box","--text":"#ddd","--accent":"#e6c27b","--muted":"#aaa","--border":"#57451c"}}>
-  <label>Scenariusz demo <select aria-label="Scenariusz demo" value={scenario} onChange={e=>setScenario(e.target.value)}><option value="normal">Dane testowe</option><option value="flat">Bez pochwał</option><option value="progress">Progres 42 dni</option><option value="empty">Brak walk</option></select></label>
-  <RaportView czlonkowie={seed.czlonkowie} talie={seed.talie} posiadane={seed.posiadane} walki={scenario==="empty"?[]:scenario==="flat"?seed.flat:scenario==="progress"?seed.progress:seed.walki}/>
+  <label>Scenariusz demo <select aria-label="Scenariusz demo" value={scenario} onChange={e=>setScenario(e.target.value)}><option value="normal">Dane testowe</option><option value="flat">Bez pochwał</option><option value="progress">Progres 42 dni</option><option value="empty">Brak walk</option><option value="history-current">13 dni bez archiwum</option><option value="history">13 dni + archiwum</option></select></label>
+  <RaportView czlonkowie={seed.czlonkowie} talie={seed.talie} posiadane={seed.posiadane} walki={scenario==="empty"?[]:scenario==="flat"?seed.flat:scenario==="progress"?seed.progress:scenario.startsWith("history")?seed.history.slice(-14):seed.walki} archiwumWalk={scenario==="history"?[{sezon:"Testowe archiwum",walki:seed.history.slice(0,-14)}]:[]}/>
  </main>;
 }
 function IntelligenceFixture(){
