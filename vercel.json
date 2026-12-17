@@ -39,7 +39,8 @@
       "fix/backup-gangi-json": false,
       "feature/player-profile-1-0": false,
       "feature/intelligence-1-0": false,
-      "preview/intelligence-1-0": false
+      "preview/intelligence-1-0": false,
+      "preview/report-2-0-visual-edition": false
     }
   }
 }
