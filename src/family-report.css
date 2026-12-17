@@ -102,3 +102,28 @@
  .family-report .fr-podium {gap:4px}
  .family-report .fr-facts {grid-template-columns:minmax(0,1fr)}
 }
+
+/* REPORT 2.1 — keep the existing REPORT palette and mobile layout. */
+.family-report .fr-progress {border-color:#49654a;background:linear-gradient(130deg,#1d2b20,#17171a 70%)}
+.family-report .fr-progress-lead {display:flex;align-items:center;justify-content:space-between;gap:8px;margin:12px 0;flex-wrap:wrap}
+.family-report .fr-progress-lead strong {font:bold 25px Georgia,serif;color:var(--fr-gold);min-width:0;overflow-wrap:anywhere;flex:1}
+.family-report .fr-progress-lead b {font-size:clamp(22px,6vw,30px);overflow-wrap:anywhere;max-width:100%}
+.family-report .fr-compare {display:flex;justify-content:space-between;gap:8px;align-items:flex-start;flex-wrap:wrap;margin:9px 0 3px;font-size:12px;overflow-wrap:anywhere}
+.family-report .fr-progress-bar {height:8px;background:#343139;border-radius:20px;overflow:hidden}
+.family-report .fr-progress-bar i {display:block;height:100%;background:#a49d90;border-radius:20px}
+.family-report .fr-progress-bar i.fr-good {background:#73d39c}
+.family-report .fr-trend {border-top:1px solid #514331;margin-top:12px;padding-top:12px;min-width:0}
+.family-report .fr-trend h4 {margin:0 0 6px;font:bold 16px Georgia,serif;color:var(--fr-gold)}
+.family-report .fr-trend svg {display:block;width:100%;height:auto;margin:8px 0}
+.family-report .fr-trend-facts {display:grid;grid-template-columns:repeat(3,minmax(0,1fr));gap:5px}
+.family-report .fr-trend-facts>div {background:#252228;border:1px solid #373038;border-radius:6px;min-width:0;text-align:center;padding:6px 3px;overflow-wrap:anywhere}
+.family-report .fr-trend-facts b {display:block;font-size:clamp(12px,3.8vw,18px)}
+.family-report .fr-trend-facts small {display:block;font-size:11px;color:var(--fr-muted)}
+.family-report button.fr-graphic-button {width:100%;background:#30271b;border-color:#967344;color:#f8dca0;margin:8px 0 0}
+.family-report .fr-graphic-dialog {box-sizing:border-box;max-width:min(440px,calc(100vw - 24px));width:100%;max-height:92vh;max-height:92dvh;overflow:auto;background:#201c18;color:var(--fr-ink);border:1px solid #a68b58;border-radius:12px;padding:12px}
+.family-report .fr-graphic-dialog::backdrop {background:#000b}
+.family-report .fr-graphic-dialog h3 {min-width:0;flex:1;overflow-wrap:anywhere}
+.family-report .fr-graphic-dialog canvas {width:100%;height:auto;max-height:57vh;max-height:57dvh;object-fit:contain;display:block;margin:10px 0;background:#151317}
+.family-report .fr-graphic-actions {display:flex;gap:7px;flex-wrap:wrap}
+.family-report .fr-graphic-actions button {flex:1;min-width:0;margin:0}
+.family-report .fr-graphic-actions button:disabled {opacity:.55;cursor:default}
