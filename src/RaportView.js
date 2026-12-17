@@ -2,13 +2,12 @@ import { useState, useMemo } from "react";
 import { obliczPodsumowanieSezonu, obliczDaneKartowe } from "./WalkiView";
 import * as R from "./raportLogika";
 import IntelligenceView from "./IntelligenceView";
+import "./family-report.css";
 
 // Raport „jak komu idzie”: pochwały dla najlepszych i upomnienia dla tych, którzy odstają.
 // Wszystkie dane pochodzą z zakładki Walki (poziomy i obrażenia graczy zapisane przy walkach).
 // Tryb azja (lvlowanie): przyrost poziomów w okresie. Tryb europa (liga): obrażenia i obecność w walkach. Karty — w obu trybach, z uwzględnieniem kręgu.
 
-const karta = { background: "rgba(0,0,0,0.25)", border: "1px solid var(--border)", borderRadius: 10, padding: 14, marginBottom: 14 };
-const przycisk = (kolor) => ({ padding: "6px 12px", background: `rgba(${kolor},0.14)`, border: `1px solid rgba(${kolor},0.6)`, borderRadius: 8, color: `rgb(${kolor})`, fontWeight: "bold", cursor: "pointer", fontSize: 12 });
 const fmt = (n) => (n == null || Number.isNaN(n) ? "—" : Math.round(n).toLocaleString("pl-PL"));
 
 function odczyt(klucz, domyslna) {
@@ -100,121 +99,139 @@ export default function RaportView({ czlonkowie = [], walki = [], talie = [], po
   const profileLista = [...indyw.profile].sort((a, b) => (b.score ?? -1) - (a.score ?? -1));
   const wybraneProfile = wybranyCzlonek === "__wszyscy" ? profileLista : profileLista.filter((p) => p.nazwa === wybranyCzlonek);
   const kartaOsoby = (p) => (
-    <div key={p.nazwa} style={{ background: "rgba(0,0,0,0.2)", border: "1px solid #ffffff14", borderRadius: 8, padding: 12, marginTop: 10 }}>
-      <div style={{ display: "flex", justifyContent: "space-between", alignItems: "center", gap: 8, flexWrap: "wrap" }}>
-        <div style={{ fontSize: 14, fontWeight: "bold" }}>{R.ikonaTier(p.tier)} {p.nazwa} <span style={{ fontSize: 11, color: "#888", fontWeight: "normal" }}>({R.etykietaTier(p.tier)})</span></div>
-        <button onClick={() => kopiujInd(p.nazwa, tekstOsoby(p))} style={przycisk("0,200,100")}>{skopiowanoInd === p.nazwa ? "✅ Skopiowano" : "📋 Kopiuj"}</button>
+    <article key={p.nazwa} className="fr-profile">
+      <div className="fr-profile-head">
+        <h3>{R.ikonaTier(p.tier)} {p.nazwa}<small>{R.etykietaTier(p.tier)}</small></h3>
+        <button type="button" className="fr-copy fr-copy-small" onClick={() => kopiujInd(p.nazwa, tekstOsoby(p))}>{skopiowanoInd === p.nazwa ? "✅ Skopiowano" : "📋 Kopiuj"}</button>
       </div>
-      <div style={{ marginTop: 8 }}>
-        {R.faktyProfilu(p).map((f, i) => <div key={i} style={{ fontSize: 12, padding: "2px 0" }}>{f.ikona} {f.tekst}</div>)}
+      <div className="fr-facts">
+        {R.faktyProfilu(p).map((f, i) => <div key={i}>{f.ikona} {f.tekst}</div>)}
       </div>
       {humor && (indyw.opisyInd[p.nazwa] || []).length > 0 && (
-        <div style={{ marginTop: 8, paddingTop: 8, borderTop: "1px solid #ffffff10" }}>
-          {indyw.opisyInd[p.nazwa].map((l, i) => <div key={i} style={{ fontSize: 12, lineHeight: 1.55, padding: "2px 0", color: i === indyw.opisyInd[p.nazwa].length - 1 ? "#c792ea" : "var(--text)" }}>{l}</div>)}
+        <div className="fr-comments">
+          {indyw.opisyInd[p.nazwa].map((l, i) => <p key={i}>{l}</p>)}
         </div>
       )}
-    </div>
+    </article>
   );
 
   const wartosc = (w) => (w.glowna == null ? "—" : tryb === "azja" ? `+${fmt(w.glowna)}` : fmt(w.glowna));
+  const procent = (w) => w.ratio == null ? "—" : `${Math.round(w.ratio * 100)}%`;
   const wiersze = [...raport.wiersze].sort((a, b) => (b.glowna ?? -1) - (a.glowna ?? -1));
-  const kolorRatio = (r) => (r == null ? "#666" : r >= 1.15 ? "#0c6" : r < 0.35 ? "#f55" : r < 0.6 ? "#fa0" : "var(--text)");
+  const kolorRatio = (r) => r == null ? "fr-neutral" : r >= 1.15 ? "fr-good" : r < 0.35 ? "fr-bad" : r < 0.6 ? "fr-warn" : "fr-neutral";
+  const kartyTekst = (w) => w.karty ? `K${w.karty.krag} · ${w.karty.diamRazem ? `💎 ${w.karty.diamPos}/${w.karty.diamRazem}` : w.karty.procent + "%"}` : "—";
+  const jednostka = tryb === "azja" ? "LVL" : "obr./walkę";
+  const najlepszy = wiersze.find(w => w.glowna != null);
+  const podium = raport.pochwaly.length === 3 ? [1, 0, 2] : raport.pochwaly.map((_, i) => i);
 
   return (
     <div>
       {intelligenceEnabled&&<section className="fi-launch"><button type="button" className="fi-open" aria-expanded={intelOpen} onClick={()=>setIntelOpen(x=>!x)}><span>♛ FAMILY INTELLIGENCE 1.0<small>Briefing lidera · ostatnie 14 dni</small></span><b aria-hidden="true">{intelOpen?"−":"+"}</b></button>{intelOpen&&<IntelligenceView roster={czlonkowie} walki={walki} history={historiaWymian} active={aktywnaWymiana} ready={intelligenceReady} onOpenProfile={onOpenProfile}/>}</section>}
-      <div style={{ ...karta, background: "rgba(255,215,0,0.05)", border: "1px solid #b8860b55" }}>
-        <div style={{ fontSize: 15, fontWeight: "bold", color: "var(--accent)", marginBottom: 4 }}>📋 Raport: jak komu idzie</div>
-        <div style={{ fontSize: 11, color: "var(--muted)", lineHeight: 1.6, marginBottom: 10 }}>
-          Dane z zakładki Walki. Chwali najlepszych i wskazuje tych, którzy odstają od mediany gangu. Karty są oceniane z uwzględnieniem kręgu (osoba z 4. kręgu i z 1. kręgu nie są porównywane „na oko”).
-        </div>
-        <div style={{ display: "flex", gap: 6, flexWrap: "wrap", marginBottom: 8 }}>
-          <button onClick={() => ustawTryb("azja")} style={{ ...przycisk("255,215,0"), opacity: tryb === "azja" ? 1 : 0.45 }}>🌏 Lvlujemy (serwer azjatycki)</button>
-          <button onClick={() => ustawTryb("europa")} style={{ ...przycisk("77,184,255"), opacity: tryb === "europa" ? 1 : 0.45 }}>🇪🇺 Liga (serwer europejski)</button>
-        </div>
-        <div style={{ display: "flex", gap: 14, flexWrap: "wrap", marginBottom: 8 }}>
-          <span style={{ fontSize: 12, color: "#ff8a3d", display: "inline-flex", alignItems: "center", gap: 6 }}>
-            🔥 Card Heistów w okresie:
-            <button onClick={() => { const n = Math.max(0, heist - 1); setHeist(n); zapis("raport_heist_n", String(n)); }} style={{ ...przycisk("255,138,61"), padding: "2px 10px" }}>−</button>
-            <b style={{ minWidth: 16, textAlign: "center" }}>{heist}</b>
-            <button onClick={() => { const n = Math.min(20, heist + 1); setHeist(n); zapis("raport_heist_n", String(n)); }} style={{ ...przycisk("255,138,61"), padding: "2px 10px" }}>+</button>
-          </span>
-          <label style={{ fontSize: 12, color: "#c792ea", cursor: "pointer" }}><input type="checkbox" checked={humor} onChange={(e) => { setHumor(e.target.checked); zapis("raport_humor", e.target.checked ? "1" : "0"); }} /> 😈 Opisy z humorem</label>
-        </div>
-        <div style={{ display: "flex", gap: 6, alignItems: "center", flexWrap: "wrap" }}>
-          <span style={{ fontSize: 11, color: "var(--muted)" }}>Okres (od ostatniej walki wstecz):</span>
-          {[[7, "7 dni"], [14, "14 dni"], [30, "30 dni"], [0, "cały sezon"]].map(([d, t]) => (
-            <button key={d} onClick={() => { setDni(d); zapis("raport_dni", String(d)); }} style={{ ...przycisk("150,150,150"), opacity: dni === d ? 1 : 0.45 }}>{t}</button>
-          ))}
-        </div>
-      </div>
-
-      {brak ? (
-        <div style={{ textAlign: "center", padding: 24, color: "#888", fontSize: 13 }}>{brak}</div>
-      ) : (
-        <>
-          <div style={karta}>
-            {raport.pochwaly.length > 0 && (
-              <div style={{ marginBottom: 12 }}>
-                <div style={{ fontSize: 13, fontWeight: "bold", color: "#0c6", marginBottom: 4 }}>🏆 Najlepsi</div>
-                {raport.pochwaly.map((w, i) => (
-                  <div key={w.nazwa} style={{ fontSize: 13, padding: "2px 0" }}>{["🥇", "🥈", "🥉"][i]} {humor ? opisy.poch[w.nazwa] : <><b>{w.nazwa}</b> — {tryb === "azja" ? `+${fmt(w.glowna)} lvl` : `śr. ${fmt(w.glowna)} obr.`} <span style={{ color: "#888", fontSize: 11 }}>({Math.round(w.ratio * 100)}% mediany)</span></>}</div>
-                ))}
-              </div>
-            )}
-            {raport.kartyTop.length > 0 && (
-              <div style={{ marginBottom: 12 }}>
-                <div style={{ fontSize: 13, fontWeight: "bold", color: "#0c6", marginBottom: 4 }}>🃏 Karty — brawo</div>
-                {raport.kartyTop.map((w) => <div key={w.nazwa} style={{ fontSize: 13 }}>• {humor ? opisy.karty[w.nazwa] : <><b>{w.nazwa}</b> <span style={{ color: "#888", fontSize: 11 }}>(K{w.karty.krag}, {w.karty.diamRazem ? `💎 ${w.karty.diamPos}/${w.karty.diamRazem}` : `${w.karty.procent}%`})</span></>}</div>)}
-              </div>
-            )}
-            <div style={{ fontSize: 13, fontWeight: "bold", color: raport.upomnienia.length ? "#fa0" : "#0c6", marginBottom: 4 }}>{raport.upomnienia.length ? "⚠️ Do poprawy" : "✅ Nikt nie odstaje"}</div>
-            {raport.upomnienia.map((w) => (
-              <div key={w.nazwa} style={{ fontSize: 12, padding: "3px 0", lineHeight: 1.5 }}>• {humor ? opisy.upom[w.nazwa] : <><b>{w.nazwa}</b>: {w.flagi.map((f) => f.tekst).join("; ")}</>}</div>
+      <div className="family-report">
+        <header className="fr-hero">
+          <span className="fr-crest" aria-hidden="true">♛</span>
+          <h2>FAMILY REPORT</h2>
+          <p>Raport: jak komu idzie</p>
+          {opis && <small>{opis}</small>}
+        </header>
+        <section className="fr-panel fr-config" aria-label="Ustawienia raportu">
+          <h3>Ustawienia raportu</h3>
+          <div className="fr-mode" role="group" aria-label="Tryb raportu">
+            <button type="button" className="fr-choice" aria-pressed={tryb === "azja"} onClick={() => ustawTryb("azja")}>🌏 AZJA · LVL</button>
+            <button type="button" className="fr-choice fr-europe" aria-pressed={tryb === "europa"} onClick={() => ustawTryb("europa")}>🇪🇺 EUROPA · LIGA</button>
+          </div>
+          <span className="fr-label">Okres od ostatniej walki wstecz</span>
+          <div className="fr-period" role="group" aria-label="Okres">
+            {[[7, "7 dni"], [14, "14 dni"], [30, "30 dni"], [0, "cały sezon"]].map(([d, t]) => (
+              <button type="button" key={d} className="fr-choice" aria-pressed={dni === d} onClick={() => { setDni(d); zapis("raport_dni", String(d)); }}>{t}</button>
             ))}
-            <div style={{ display: "flex", gap: 8, alignItems: "center", marginTop: 12, flexWrap: "wrap" }}>
-              <button onClick={kopiuj} style={przycisk("0,200,100")}>{skopiowano ? "✅ Skopiowano" : "📋 Kopiuj raport (tekst do czatu)"}</button>
-              <span style={{ fontSize: 10, color: "#666" }}>Mediana gangu: {tryb === "azja" ? `+${fmt(raport.medGlowna)} lvl` : `${fmt(raport.medGlowna)} obr. / walkę`}</span>
-            </div>
           </div>
-
-          <div style={karta}>
-            <div style={{ fontSize: 13, fontWeight: "bold", color: "var(--accent)", marginBottom: 6 }}>Wszyscy po kolei</div>
-            <div style={{ overflowX: "auto" }}>
-              <table style={{ width: "100%", borderCollapse: "collapse", fontSize: 12 }}>
-                <thead><tr style={{ color: "var(--muted)", textAlign: "left", fontSize: 11 }}><th>Gracz</th><th>{tryb === "azja" ? "Lvl" : "Obr./walkę"}</th><th>% med.</th>{tryb === "europa" && <th>Walki</th>}<th>Karty</th></tr></thead>
-                <tbody>
-                  {wiersze.map((w) => (
-                    <tr key={w.nazwa} style={{ borderTop: "1px solid #12122a" }}>
-                      <td style={{ padding: "5px 0" }}>{w.nazwa}</td>
-                      <td>{wartosc(w)}{tryb === "azja" && szczegoly[w.nazwa] && <div style={{ fontSize: 10, color: "#777" }}>{szczegoly[w.nazwa].od} → {szczegoly[w.nazwa].do} <span title="data ostatniego poziomu zapisanego przy walce">({new Date(szczegoly[w.nazwa].tDo).toLocaleDateString("pl-PL", { day: "2-digit", month: "2-digit" })})</span></div>}</td>
-                      <td style={{ color: kolorRatio(w.ratio), fontWeight: "bold" }}>{w.ratio == null ? "—" : `${Math.round(w.ratio * 100)}%`}</td>
-                      {tryb === "europa" && <td>{w.udzial == null ? "—" : `${Math.round(w.udzial * raport.lacznaWalka)}/${raport.lacznaWalka}`}</td>}
-                      <td style={{ color: w.karty && w.karty.odchylenie <= -0.75 ? "#fa0" : "var(--text)" }}>{w.karty ? `K${w.karty.krag} · ${w.karty.diamRazem ? `💎 ${w.karty.diamPos}/${w.karty.diamRazem}` : w.karty.procent + "%"}` : "—"}</td>
-                    </tr>
-                  ))}
-                </tbody>
-              </table>
+          <div className="fr-options">
+            <div className="fr-stepper">
+              <span>🔥 Card Heistów</span>
+              <button type="button" aria-label="Zmniejsz liczbę Card Heistów" onClick={() => { const n = Math.max(0, heist - 1); setHeist(n); zapis("raport_heist_n", String(n)); }}>−</button>
+              <output aria-label="Liczba Card Heistów">{heist}</output>
+              <button type="button" aria-label="Zwiększ liczbę Card Heistów" onClick={() => { const n = Math.min(20, heist + 1); setHeist(n); zapis("raport_heist_n", String(n)); }}>+</button>
             </div>
-            <div style={{ fontSize: 10, color: "#555", marginTop: 8, lineHeight: 1.6 }}>
-              „% med.” to wynik względem mediany gangu. Poniżej 60% = odstaje, poniżej 35% = mocno odstaje. Karty: ocena liczy zamknięte kręgi plus diamentowe karty w obecnym kręgu (złote zbierają się same), więc ktoś tuż po zamknięciu kręgu nie jest karany. Osoby bez danych (np. nowe) nie są oceniane.
-            </div>
+            <label className="fr-humor"><input type="checkbox" checked={humor} onChange={(e) => { setHumor(e.target.checked); zapis("raport_humor", e.target.checked ? "1" : "0"); }} /> 😈 Opisy z humorem</label>
           </div>
-        </>
-      )}
+        </section>
 
-      <div style={karta}>
-        <div style={{ fontSize: 13, fontWeight: "bold", color: "var(--accent)", marginBottom: 6 }}>👤 Raporty indywidualne</div>
-        <div style={{ fontSize: 11, color: "var(--muted)", marginBottom: 8, lineHeight: 1.6 }}>Wszystkie dane jednej osoby naraz (poziomy, obrażenia, obecność, karty, miejsca w gangu) z opisem w naszym stylu. Okres i liczba Card Heistów jak w raporcie wyżej.</div>
-        <select value={wybranyCzlonek} onChange={(e) => setWybranyCzlonek(e.target.value)} style={{ padding: "6px 8px", background: "var(--card-solid)", border: "1px solid #333", borderRadius: 6, color: "var(--text)", fontSize: 12, width: "100%", boxSizing: "border-box" }}>
-          <option value="">— wybierz osobę —</option>
-          <option value="__wszyscy">👥 Wszyscy (od najlepszych)</option>
-          {[...indyw.profile].sort((a, b) => a.nazwa.localeCompare(b.nazwa, "pl")).map((p) => <option key={p.nazwa} value={p.nazwa}>{p.nazwa}</option>)}
-        </select>
-        {wybranyCzlonek === "__wszyscy" && (
-          <button onClick={() => kopiujInd("__wszyscy", profileLista.map(tekstOsoby).join("\n\n"))} style={{ ...przycisk("0,200,100"), marginTop: 8 }}>{skopiowanoInd === "__wszyscy" ? "✅ Skopiowano" : "📋 Kopiuj wszystkie raporty"}</button>
+        {brak ? <p className="fr-panel fr-empty" role="status">{brak}</p> : (
+          <>
+            <div className="fr-stats" aria-label="Podsumowanie raportu">
+              <div><strong>{tryb === "azja" ? `+${fmt(raport.medGlowna)}` : fmt(raport.medGlowna)}</strong><small>Mediana · {jednostka}</small></div>
+              <div><strong className="fr-good">{najlepszy ? wartosc(najlepszy) : "—"}</strong><small>Najlepszy wynik</small></div>
+              <div><strong className={raport.upomnienia.length ? "fr-warn" : "fr-good"}>{raport.upomnienia.length}</strong><small>Do poprawy</small></div>
+            </div>
+            {raport.pochwaly.length > 0 && <section className="fr-panel fr-elite">
+              <div className="fr-heading"><h3>🏆 Elita FAMILY</h3><span>{jednostka}</span></div>
+              <div className="fr-podium" style={{gridTemplateColumns: raport.pochwaly.length === 3 ? "1fr 1.12fr 1fr" : `repeat(${raport.pochwaly.length}, minmax(0,1fr))`}}>
+                {podium.map(i => {
+                  const w = raport.pochwaly[i];
+                  return <div key={w.nazwa} className={`fr-pod fr-pod-${i+1}`}>
+                    <span className="fr-medal" aria-hidden="true">{["♛", "Ⅱ", "Ⅲ"][i]}</span>
+                    <b>{w.nazwa}</b><strong>{wartosc(w)}</strong><small>{procent(w)} mediany</small>
+                    <div className="fr-pedestal" aria-label={`Miejsce ${i+1}`}>{i+1}</div>
+                  </div>;
+                })}
+              </div>
+              {humor && <div className="fr-comments">{raport.pochwaly.map(w => <p key={w.nazwa}>{opisy.poch[w.nazwa]}</p>)}</div>}
+            </section>}
+            {raport.kartyTop.length > 0 && <section className="fr-panel">
+              <h3 className="fr-good">🃏 Karty — brawo</h3>
+              {raport.kartyTop.map(w => <div className="fr-evaluation" key={w.nazwa}>
+                <div><b>{w.nazwa}</b>{humor && <p className="fr-comment">{opisy.karty[w.nazwa]}</p>}</div>
+                <span className="fr-card-count">{kartyTekst(w)}</span>
+              </div>)}
+            </section>}
+            <section className={`fr-panel ${raport.upomnienia.length ? "fr-alert" : ""}`}>
+              <div className="fr-heading">
+                <h3 className={raport.upomnienia.length ? "fr-warn" : "fr-good"}>{raport.upomnienia.length ? "⚠️ Do poprawy" : "✅ Nikt nie odstaje"}</h3>
+              </div>
+              {raport.upomnienia.map(w => <div className="fr-evaluation" key={w.nazwa}>
+                <div><b>{w.nazwa}</b><small>{w.flagi.map(f => f.tekst).join("; ")}</small>{humor && <p className="fr-comment">{opisy.upom[w.nazwa]}</p>}</div>
+                <div className="fr-eval-value"><strong>{wartosc(w)}</strong><small className={kolorRatio(w.ratio)}>{procent(w)}</small></div>
+              </div>)}
+            </section>
+            <button type="button" onClick={kopiuj} className="fr-copy fr-copy-report">{skopiowano ? "✅ Skopiowano" : "📋 Kopiuj raport (tekst do czatu)"}</button>
+
+            <section className="fr-panel fr-ranking">
+              <div className="fr-heading"><h3>⚔ Ranking FAMILY</h3><span>{wiersze.length} graczy</span></div>
+              <div className="fr-legend"><span>{jednostka} · {dane.ileWalk} walk</span><span>│ 100% mediany</span></div>
+              <ol className="fr-rows" aria-label="Wszyscy po kolei">
+                {wiersze.map((w, i) => (
+                  <li key={w.nazwa} className="fr-rank-row">
+                    <span className="fr-rank-no">{i+1}</span><b className="fr-name">{w.nazwa}</b>
+                    <strong className={`fr-value ${kolorRatio(w.ratio)}`}>{wartosc(w)}</strong>
+                    <span className="fr-detail">
+                      {tryb === "azja" && szczegoly[w.nazwa] && <>{szczegoly[w.nazwa].od} → {szczegoly[w.nazwa].do} <span title="data ostatniego poziomu zapisanego przy walce">({new Date(szczegoly[w.nazwa].tDo).toLocaleDateString("pl-PL", { day: "2-digit", month: "2-digit" })})</span></>}
+                      {tryb === "europa" && <>{w.udzial == null ? "—" : `${Math.round(w.udzial * raport.lacznaWalka)}/${raport.lacznaWalka}`} walk</>}
+                    </span>
+                    <span className={`fr-card-count ${w.karty && w.karty.odchylenie <= -0.75 ? "fr-warn" : ""}`}>{kartyTekst(w)}</span>
+                    <span className="fr-meter" aria-hidden="true">{w.ratio != null && <i className={kolorRatio(w.ratio)} style={{width: `${Math.max(0, Math.min(100, w.ratio * 50))}%`}} />}</span>
+                    <strong className={`fr-percent ${kolorRatio(w.ratio)}`}>{procent(w)}</strong>
+                  </li>
+                ))}
+              </ol>
+              <p className="fr-note">Złota kreska = 100% mediany gangu. Poniżej 60% = odstaje, poniżej 35% = mocno odstaje. Brak danych nie jest oceną. Paski kończą się na 200%; liczby pokazują pełny wynik.</p>
+              <p className="fr-note">Karty: ocena liczy zamknięte kręgi plus diamentowe karty w obecnym kręgu (złote zbierają się same), więc ktoś tuż po zamknięciu kręgu nie jest karany. Osoby bez danych (np. nowe) nie są oceniane.</p>
+            </section>
+          </>
         )}
-        {wybraneProfile.map(kartaOsoby)}
+
+        <section className="fr-panel fr-individual">
+          <h3>👤 Raporty indywidualne</h3>
+          <p className="fr-note">Poziomy, obrażenia, obecność, karty i miejsca w gangu. Okres i liczba Card Heistów jak w raporcie wyżej.</p>
+          <label className="fr-label" htmlFor="fr-player-select">Wybierz gracza</label>
+          <select id="fr-player-select" value={wybranyCzlonek} onChange={(e) => setWybranyCzlonek(e.target.value)}>
+            <option value="">— wybierz osobę —</option>
+            <option value="__wszyscy">👥 Wszyscy (od najlepszych)</option>
+            {[...indyw.profile].sort((a, b) => a.nazwa.localeCompare(b.nazwa, "pl")).map((p) => <option key={p.nazwa} value={p.nazwa}>{p.nazwa}</option>)}
+          </select>
+          {wybranyCzlonek === "__wszyscy" && <button type="button" className="fr-copy fr-copy-all" onClick={() => kopiujInd("__wszyscy", profileLista.map(tekstOsoby).join("\n\n"))}>{skopiowanoInd === "__wszyscy" ? "✅ Skopiowano" : "📋 Kopiuj wszystkie raporty"}</button>}
+          {wybraneProfile.map(kartaOsoby)}
+        </section>
       </div>
     </div>
   );

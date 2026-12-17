@@ -298,6 +298,21 @@ function CleanFixture(){
  {tab==="testy"&&isAdmin&&<TestyView tryb={mode} setTryb={setMode} dane={data} talie={mirrorDecks} czlonkowie={roster} posiadane={{}} duplikaty={{}} isAdmin={isAdmin} zalogowany={{rola:role,login:"Tester"}}/>}
  </main>;
 }
+function ReportVisualFixture(){
+ const [scenario,setScenario]=useState("normal");
+ const seed=useMemo(()=>{
+  const values=[300,240,220,200,180,170,160,150,140,130,120,110,100,90,80,70,60,30,10];
+  const czlonkowie=[...values.map((_,i)=>({id:"R"+i,nazwa:i===0?"BardzoDługiNickTestowyBezSpacjiDoWeryfikacji":"TEST "+String(i+1).padStart(2,"0"),krag:i===1?3:2})),{id:"R19",nazwa:"NOWY TEST",krag:1}];
+  const talie=[{id:"demo",nazwa:"Demo",karty:[{nazwa:"Diament A",typ:"diamentowa"},{nazwa:"Diament B",typ:"diamentowa"},{nazwa:"Złota",typ:"złota"}]}];
+  const posiadane={"R1_demo_Diament A":true,"R1_demo_Diament B":true,"R1_demo_Złota":true};
+  const makeWalks=(flat)=>[0,1,2].map(j=>({id:"rv"+j,nazwa:"Walka test "+j,data:new Date(Date.UTC(2026,11,1+j*8,12)).toISOString(),wygrana:true,wazna:j===1,gracze:values.map((v,i)=>({nazwa:czlonkowie[i].nazwa,poziom:1000+Math.round((flat?100:v)*j/2),obrazenia:(flat?100:v)*10000,bylNaWalce:i!==18||j===2,tarcze:0}))}));
+  return {czlonkowie,talie,posiadane,walki:makeWalks(false),flat:makeWalks(true)};
+ },[]);
+ return <main style={{padding:8,background:"#0e0d11",color:"#ddd",minHeight:"100vh",boxSizing:"border-box","--text":"#ddd","--accent":"#e6c27b","--muted":"#aaa","--border":"#57451c"}}>
+  <label>Scenariusz demo <select aria-label="Scenariusz demo" value={scenario} onChange={e=>setScenario(e.target.value)}><option value="normal">Dane testowe</option><option value="flat">Bez pochwał</option><option value="empty">Brak walk</option></select></label>
+  <RaportView czlonkowie={seed.czlonkowie} talie={seed.talie} posiadane={seed.posiadane} walki={scenario==="empty"?[]:scenario==="flat"?seed.flat:seed.walki}/>
+ </main>;
+}
 function IntelligenceFixture(){
  const [role,setRole]=useState("admin"),[ready,setReady]=useState(true),[profile,setProfile]=useState(null);
  const isAdmin=role==="admin"||role==="zastepca";
@@ -539,4 +554,4 @@ function SecurityFixture(){
  <FamilySecurityPanel logs={loading?null:rows} blocks={loading?null:blocks} isAdmin={role!=="czlonek"} canSeeBlocks={role==="admin"} onBlock={(fp,nick)=>change("block",fp,nick)} onUnblock={fp=>change("unblock",fp)}/>
  </main>;
 }
-ReactDOM.createRoot(document.getElementById("root")).render(view==="security"?<SecurityFixture/>:view==="safehouse"?<SafehouseFixture/>:view==="replacement"?<ReplacementFixture/>:view==="smart-event-import"?<SmartEventImportFixture/>:view==="smart-main-import"?<SmartMainImportFixture/>:view==="eventv4history"?<EventV4HistoryFixture/>:view==="eventv4e2e"?<EventV4EndToEndFixture/>:view==="eventv4memory"?<EventV4MemoryFixture/>:view==="eventv4live"?<EventV4LiveFixture/>:view==="eventv4"?<EventV4Demo/>:view==="command"?<CommandFixture/>:view==="intelligence"?<IntelligenceFixture/>:view==="profile"?<PlayerProfileDemo/>:view==="clean"?<CleanFixture/>:view==="identity-management"?<IdentityManagementFixture/>:view==="members"?<MembersFixture/>:view==="identity-lab"?<IdentityLabFixture/>:view==="identities-war"?<IdentitiesWarFixture/>:view==="identities-profile"?<IdentitiesProfileFixture/>:view==="identities-dane"?<IdentitiesDaneFixture/>:view==="mirror"?<MirrorFixture/>:view==="gangi"?<GangiFixture/>:view==="talie"?<TalieFixture/>:view==="event"?<EventFixture/>:<Fixture/>);
+ReactDOM.createRoot(document.getElementById("root")).render(view==="report-visual"?<ReportVisualFixture/>:view==="security"?<SecurityFixture/>:view==="safehouse"?<SafehouseFixture/>:view==="replacement"?<ReplacementFixture/>:view==="smart-event-import"?<SmartEventImportFixture/>:view==="smart-main-import"?<SmartMainImportFixture/>:view==="eventv4history"?<EventV4HistoryFixture/>:view==="eventv4e2e"?<EventV4EndToEndFixture/>:view==="eventv4memory"?<EventV4MemoryFixture/>:view==="eventv4live"?<EventV4LiveFixture/>:view==="eventv4"?<EventV4Demo/>:view==="command"?<CommandFixture/>:view==="intelligence"?<IntelligenceFixture/>:view==="profile"?<PlayerProfileDemo/>:view==="clean"?<CleanFixture/>:view==="identity-management"?<IdentityManagementFixture/>:view==="members"?<MembersFixture/>:view==="identity-lab"?<IdentityLabFixture/>:view==="identities-war"?<IdentitiesWarFixture/>:view==="identities-profile"?<IdentitiesProfileFixture/>:view==="identities-dane"?<IdentitiesDaneFixture/>:view==="mirror"?<MirrorFixture/>:view==="gangi"?<GangiFixture/>:view==="talie"?<TalieFixture/>:view==="event"?<EventFixture/>:<Fixture/>);
