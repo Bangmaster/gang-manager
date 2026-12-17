@@ -68,7 +68,8 @@
       "release/guard-1.2-readback": false,
       "feature/family-security-alert-1-0": false,
       "fix/family-identities-1-0-3": false,
-      "feature/v4-2-strategy-edition": false
+      "feature/v4-2-strategy-edition": false,
+      "feature/report-2-0-visual-edition": false
     }
   }
 }
