@@ -2,6 +2,8 @@ import { useState, useMemo } from "react";
 import { obliczPodsumowanieSezonu, obliczDaneKartowe } from "./WalkiView";
 import * as R from "./raportLogika";
 import IntelligenceView from "./IntelligenceView";
+import { progressHistory, progressSeries, biggestProgress } from "./reportProgress";
+import { ProgressAward, PlayerTrend, ReportGraphic } from "./ReportProgressView";
 import "./family-report.css";
 
 // Raport „jak komu idzie”: pochwały dla najlepszych i upomnienia dla tych, którzy odstają.
@@ -80,6 +82,8 @@ export default function RaportView({ czlonkowie = [], walki = [], talie = [], po
     return { profile, opisyInd: R.opisyIndywidualne(profile, rA, rE) };
   }, [czlonkowie, talie, posiadane, duplikaty, walki, dni, heist]);
 
+  const history = useMemo(() => progressHistory(walki, czlonkowie), [walki, czlonkowie]);
+  const progress = useMemo(() => biggestProgress(history, tryb, dni), [history, tryb, dni]);
   const { raport, okres, brak } = dane;
   const szczegoly = dane.szczegoly || {};
   const opis = okres ? `${new Date(okres.od).toLocaleDateString("pl-PL")} – ${new Date(okres.do).toLocaleDateString("pl-PL")}, ${dane.ileWalk} walk` : "";
@@ -107,6 +111,7 @@ export default function RaportView({ czlonkowie = [], walki = [], talie = [], po
       <div className="fr-facts">
         {R.faktyProfilu(p).map((f, i) => <div key={i}>{f.ikona} {f.tekst}</div>)}
       </div>
+      <PlayerTrend points={progressSeries(history, p.nazwa, tryb, dni)} mode={tryb} days={dni} />
       {humor && (indyw.opisyInd[p.nazwa] || []).length > 0 && (
         <div className="fr-comments">
           {indyw.opisyInd[p.nazwa].map((l, i) => <p key={i}>{l}</p>)}
@@ -130,8 +135,8 @@ export default function RaportView({ czlonkowie = [], walki = [], talie = [], po
       <div className="family-report">
         <header className="fr-hero">
           <span className="fr-crest" aria-hidden="true">♛</span>
-          <h2>FAMILY REPORT</h2>
-          <p>Raport: jak komu idzie</p>
+          <h2>FAMILY REPORT 2.1</h2>
+          <p>PROGRESS EDITION · Raport: jak komu idzie</p>
           {opis && <small>{opis}</small>}
         </header>
         <section className="fr-panel fr-config" aria-label="Ustawienia raportu">
@@ -178,6 +183,7 @@ export default function RaportView({ czlonkowie = [], walki = [], talie = [], po
               </div>
               {humor && <div className="fr-comments">{raport.pochwaly.map(w => <p key={w.nazwa}>{opisy.poch[w.nazwa]}</p>)}</div>}
             </section>}
+            <ProgressAward result={progress} mode={tryb} days={dni} />
             {raport.kartyTop.length > 0 && <section className="fr-panel">
               <h3 className="fr-good">🃏 Karty — brawo</h3>
               {raport.kartyTop.map(w => <div className="fr-evaluation" key={w.nazwa}>
@@ -196,6 +202,7 @@ export default function RaportView({ czlonkowie = [], walki = [], talie = [], po
             </section>
             <button type="button" onClick={kopiuj} className="fr-copy fr-copy-report">{skopiowano ? "✅ Skopiowano" : "📋 Kopiuj raport (tekst do czatu)"}</button>
 
+            <ReportGraphic mode={tryb} period={okres ? new Date(okres.od).toLocaleDateString("pl-PL") + " – " + new Date(okres.do).toLocaleDateString("pl-PL") : "cały sezon"} medalists={raport.pochwaly} median={raport.medGlowna} winner={progress.winner} />
             <section className="fr-panel fr-ranking">
               <div className="fr-heading"><h3>⚔ Ranking FAMILY</h3><span>{wiersze.length} graczy</span></div>
               <div className="fr-legend"><span>{jednostka} · {dane.ileWalk} walk</span><span>│ 100% mediany</span></div>
