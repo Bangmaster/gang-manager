@@ -16,6 +16,7 @@ import {membershipExpectation,readMembership} from "./eventV4Membership.mjs";
 import HistoryExport from "./HistoryExport";
 import {historyPeriods,inHistoryPeriod,prepareHistory,historyStats,historyTime,historyConfirmation} from "./historySeason.mjs";
 import "./historySeason.css";
+import "./dashboardElite.css";
 import {validCircle,rewardFields,unknownReward,unknownRewards,seasonReward} from "./circleRewards.mjs";
 import {CircleSelect,ExtraRewardFields} from "./CircleControls";
 import "./gangStyles.css";
@@ -5429,6 +5430,17 @@ function ZarzadzajiePinami({czlonkowie}) {
   );
 }
 
+function DashboardBar({pct,tone="gold"}) {
+  const width=Number.isFinite(pct)?Math.max(0,Math.min(100,pct)):0;
+  return <div className={"fd-bar fd-bar-"+tone} aria-hidden="true"><span style={{width:width+"%"}}/></div>;
+}
+function DashboardDot({online}) {
+  return <span className={"fd-dot"+(online?" fd-online":"")} role="img" aria-label={online?"Online w aplikacji":"Brak aktualnego sygnału"}/>;
+}
+function DashboardDetails({title,count,children}) {
+  return <details className="fd-details"><summary><span>{title}</span>{count!==undefined&&<span className="fd-count">{count}</span>}<span className="fd-chevron" aria-hidden="true">⌄</span></summary><div className="fd-details-body">{children}</div></details>;
+}
+
 export function AdminDashboard({dane, talie, historiaWymian, statusOnline, zapiszStrukture, walki=[], archiwumWalk=[]}) {
   const czlonkowie = dane?.czlonkowie || [];
   const posiadane = dane?.posiadane || {};
@@ -5528,223 +5540,129 @@ export function AdminDashboard({dane, talie, historiaWymian, statusOnline, zapis
   }).sort((a,b) => b.pct - a.pct);
 
   return (
-    <div style={{animation:"fadeIn 0.3s ease"}}>
-      <div style={{fontSize:16,fontWeight:"bold",color:"var(--accent)",marginBottom:14,display:"flex",alignItems:"center",gap:8}}>
-        📊 Dashboard admina
-        <span style={{fontSize:11,color:"#555",fontWeight:"normal"}}>— statystyki szczegółowe</span>
-      </div>
+    <section className="family-dashboard" aria-label="Dashboard admina">
+      <header className="fd-hero">
+        <span className="fd-emblem" aria-hidden="true">♛</span>
+        <div><h2>FAMILY</h2><p>ELITE EDITION</p></div>
+        <h3 className="fd-heading">📊 Dashboard admina</h3>
+      </header>
 
-      {/* === ROW 1: Kafelki główne === */}
-      <div style={{display:"grid",gridTemplateColumns:"repeat(2,1fr)",gap:8,marginBottom:12}}>
-        {/* Online */}
-        <div style={{background:"rgba(0,200,100,0.08)",border:"1px solid #0c644",borderRadius:10,padding:12}}>
-          <div style={{fontSize:11,color:"#0c6",marginBottom:4}}>🟢 Online teraz</div>
-          <div style={{fontSize:28,fontWeight:"bold",color:"#0c6"}}>{onlineNicki.length}</div>
-          <div style={{fontSize:10,color:"#555"}}>z {czlonkowie.length} członków</div>
-          <div style={{marginTop:6,display:"flex",flexWrap:"wrap",gap:3}}>
-            {onlineNicki.map(n => (
-              <span key={n} style={{fontSize:9,padding:"1px 6px",background:"rgba(0,200,100,0.15)",borderRadius:8,color:"#0c6"}}>{n}</span>
-            ))}
-          </div>
+      <div className="fd-grid">
+        <div className="fd-metric">
+          <span className="fd-label">Członkowie</span>
+          <strong>{czlonkowie.length}</strong><small>Aktualny skład</small>
         </div>
-
-        {/* Aktywna wymiana */}
-        <div style={{
-          background: aktywnaWymiana ? "rgba(255,215,0,0.08)" : "var(--card)",
-          border: aktywnaWymiana ? "1px solid #ffd70044" : "1px solid #1a1a2e",
-          borderRadius:10,padding:12,
-        }}>
-          <div style={{fontSize:11,color:"var(--accent)",marginBottom:4}}>📋 Aktywna wymiana</div>
-          {aktywnaWymiana ? (
-            <>
-              <div style={{fontSize:22,fontWeight:"bold",color:"var(--accent)"}}>
-                {Object.values(aktywnaWymiana.potwierdzone||{}).filter(Boolean).length}
-                <span style={{fontSize:13,color:"var(--muted)",fontWeight:"normal"}}>/{Object.keys(aktywnaWymiana.wymiany?.reduce((a,w)=>{a[w.od]=1;return a;},{}) || {}).length}</span>
-              </div>
-              <div style={{fontSize:10,color:"var(--muted)"}}>potwierdzeń</div>
-              {niepotwierdzonychCount > 0 && (
-                <div style={{marginTop:4,fontSize:10,color:"#f55",background:"rgba(255,50,50,0.1)",padding:"2px 6px",borderRadius:4,display:"inline-block"}}>
-                  ⚠️ {niepotwierdzonychCount} nie potwierdziło
-                </div>
-              )}
-            </>
-          ) : (
-            <div style={{fontSize:12,color:"#555",marginTop:6}}>Brak aktywnej wymiany</div>
-          )}
+        <div className="fd-metric">
+          <span className="fd-label">Online w aplikacji</span>
+          <strong className="fd-green">{onlineNicki.length}</strong><small>Widoczne sygnały &lt; 90 s</small>
+          {onlineNicki.length>0&&<div className="fd-chips">{onlineNicki.map(n=><span className="fd-chip" key={n}>{n}</span>)}</div>}
         </div>
-
-        {/* Ammo gangu */}
-        <div style={{background:"rgba(255,165,0,0.06)",border:"1px solid #fa033",borderRadius:10,padding:12}}>
-          <div style={{fontSize:11,color:"#fa0",marginBottom:4}}>💰 Ammo gangu (sezon)</div>
-          <div style={{fontSize:22,fontWeight:"bold",color:"#fa0"}}>{ammoGangu.toLocaleString()}</div>
-          <div style={{fontSize:10,color:"#555"}}>{statKarty.some(s=>s.ammoIncomplete)?"znana suma — brak części nagród":"łącznie zdobyte"}</div>
-          <div style={{marginTop:4,fontSize:10,color:"var(--muted)"}}>{historiaWymian.length} wymian w historii</div>
+        <div className="fd-metric">
+          <span className="fd-label">Aktywna wymiana</span>
+          {aktywnaWymiana?<><strong>{Object.values(aktywnaWymiana.potwierdzone||{}).filter(Boolean).length}<span className="fd-denom">/{Object.keys(aktywnaWymiana.wymiany?.reduce((a,w)=>{a[w.od]=1;return a;},{}) || {}).length}</span></strong>
+            <small>Potwierdzenia sesji</small>
+            {niepotwierdzonychCount>0&&<span className="fd-warning">{niepotwierdzonychCount} nie potwierdziło</span>}</>:<strong className="fd-empty-value">Brak aktywnej wymiany</strong>}
         </div>
-
-        {/* Postęp kart */}
-        <div style={{background:"rgba(135,206,235,0.06)",border:"1px solid #87CEEB33",borderRadius:10,padding:12}}>
-          <div style={{fontSize:11,color:"#87CEEB",marginBottom:4}}>🃏 Karty gangu</div>
-          <div style={{fontSize:22,fontWeight:"bold",color:"#87CEEB"}}>{totalKartyMax?Math.round(kartyGangu/totalKartyMax*100)+"%":"—"}</div>
-          <div style={{fontSize:10,color:"#555"}}>{kartyGangu.toLocaleString()} / {totalKartyMax.toLocaleString()} łącznie</div>
-          <div style={{height:4,background:"var(--card-solid)",borderRadius:2,marginTop:6,overflow:"hidden"}}>
-            <div style={{height:"100%",width:`${kartyGangu/Math.max(1,totalKartyMax)*100}%`,background:"linear-gradient(90deg,#4169E1,#87CEEB)",borderRadius:2}}/>
-          </div>
+        <div className="fd-metric">
+          <span className="fd-label">Kolekcja główna</span>
+          <strong>{totalKartyMax?Math.round(kartyGangu/totalKartyMax*100)+"%":"—"}</strong>
+          <small>{kartyGangu.toLocaleString()} / {totalKartyMax.toLocaleString()} kart</small>
+          <DashboardBar pct={kartyGangu/Math.max(1,totalKartyMax)*100}/>
         </div>
       </div>
 
-      {/* === NIEAKTYWNI ALERT === */}
-      {nieaktywni.length > 0 && (
-        <div style={{background:"rgba(255,50,50,0.08)",border:"1px solid #f5544433",borderRadius:10,padding:12,marginBottom:12}}>
-          <div style={{fontSize:12,fontWeight:"bold",color:"#f55",marginBottom:6}}>
-            ⚠️ Nie potwierdzili ostatnich wymian ({nieaktywni.length} osób)
-          </div>
-          <div style={{display:"flex",flexWrap:"wrap",gap:4}}>
-            {nieaktywni.map(c => (
-              <span key={c.id} style={{fontSize:11,padding:"2px 8px",background:"rgba(255,50,50,0.15)",border:"1px solid #f5544433",borderRadius:6,color:"#f88"}}>{c.nazwa}</span>
-            ))}
-          </div>
-        </div>
-      )}
-
-      {/* === RANKING KART === */}
-      <div style={{background:"rgba(0,0,0,0.2)",border:"1px solid var(--border)",borderRadius:10,padding:12,marginBottom:12}}>
-        <div style={{fontSize:13,fontWeight:"bold",color:"var(--accent)",marginBottom:10}}>🏆 Ranking — postęp kolekcji</div>
-        {statKarty.map((s,i) => {
-          const isOnline = onlineNicki.some(n => normalizuj(n) === normalizuj(s.c.nazwa));
-          return (
-            <div key={s.c.id} style={{
-              display:"flex",alignItems:"center",gap:8,padding:"6px 8px",marginBottom:3,
-              background:i===0?"rgba(255,215,0,0.06)":"rgba(255,255,255,0.02)",
-              borderRadius:6,border:i===0?"1px solid #ffd70022":"1px solid transparent",
-            }}>
-              <span style={{fontSize:11,color:"#555",width:18,textAlign:"right"}}>{i+1}.</span>
-              <div style={{width:6,height:6,borderRadius:"50%",background:isOnline?"#0c6":"#333",flexShrink:0,boxShadow:isOnline?"0 0 4px #0c6":"none"}}/>
-              <span style={{flex:1,fontSize:12,color:i===0?"var(--accent)":"var(--text)"}}>{s.c.nazwa}</span>
-              {s.c.krag > 1 && <span style={{fontSize:9,color:"#da70d6"}}>K{s.c.krag}</span>}
-              <span style={{fontSize:10,color:"#555"}}>{s.zamkniete}/{talie.length} talii</span>
-              <div style={{width:60,height:5,background:"var(--card-solid)",borderRadius:3,overflow:"hidden"}}>
-                <div style={{height:"100%",width:`${s.pct}%`,background:s.pct===100?"#0c6":"linear-gradient(90deg,#b8860b,#ffd700)",borderRadius:3}}/>
-              </div>
-              <span style={{fontSize:11,color:"var(--muted)",width:32,textAlign:"right"}}>{s.pct}%</span>
-              {s.dup > 0 && <span style={{fontSize:9,color:"#87CEEB88"}}>+{s.dup}dup</span>}
-            </div>
-          );
-        })}
+      <div className="fd-panel fd-collection">
+        <div className="fd-panel-top"><h3 className="fd-heading">Kolekcja FAMILY</h3><strong>{totalKartyMax?Math.round(kartyGangu/totalKartyMax*100)+"%":"—"}</strong></div>
+        <DashboardBar pct={kartyGangu/Math.max(1,totalKartyMax)*100}/>
+        <small>Postęp bieżącego kręgu · {kartyGangu.toLocaleString()} / {totalKartyMax.toLocaleString()} kart</small>
       </div>
 
-      {/* === RANKING WOJOWNIKÓW === */}
-      {walki.length > 0 && czlonkowie.length > 0 && (
-        <div style={{background:"rgba(0,0,0,0.2)",border:"1px solid var(--border)",borderRadius:10,padding:12,marginBottom:12}}>
-          <div style={{fontSize:13,fontWeight:"bold",color:"var(--accent)",marginBottom:10}}>
-            🏅 Ranking wojowników
-            <span style={{fontSize:10,color:"#555",fontWeight:"normal",marginLeft:6}}>zapisane wpisy legacy (nie potwierdzona obecność)</span>
-          </div>
-          {rankingWojownikow.map((r,i) => {
-            const pct = Math.round(r.udzial / maxUdzial * 100);
-            const pctWalk = walki.length > 0 ? Math.round(r.udzial / walki.length * 100) : 0;
-            const kolor = pct >= 80 ? "#0c6" : pct >= 40 ? "#fa0" : "#f55";
-            const medal = i===0?"🥇":i===1?"🥈":i===2?"🥉":`${i+1}.`;
-            return (
-              <div key={r.c.id} style={{display:"flex",alignItems:"center",gap:8,padding:"6px 8px",marginBottom:3,borderRadius:6,background:i<3?"rgba(255,255,255,0.03)":"transparent"}}>
-                <span style={{fontSize:i<3?14:11,width:22,textAlign:"center",flexShrink:0}}>{medal}</span>
-                <span style={{flex:1,fontSize:12,color:"var(--text)"}}>{r.c.nazwa}</span>
-                <div style={{width:70,height:5,background:"var(--card-solid)",borderRadius:3,overflow:"hidden"}}>
-                  <div style={{height:"100%",width:`${pct}%`,background:kolor,borderRadius:3}}/>
-                </div>
-                <span style={{fontSize:11,color:kolor,fontWeight:"bold",width:34,textAlign:"right"}}>{r.udzial}/{walki.length}</span>
-                {r.udzial === 0
-                  ? <span style={{fontSize:9,padding:"1px 6px",borderRadius:10,background:"rgba(255,50,50,0.1)",border:"1px solid #f5544433",color:"#f55"}}>brak wpisu</span>
-                  : pctWalk >= 80
-                  ? <span style={{fontSize:9,padding:"1px 6px",borderRadius:10,background:"rgba(0,200,100,0.12)",border:"1px solid #0c633",color:"#0c6"}}>dużo wpisów</span>
-                  : pctWalk < 40
-                  ? <span style={{fontSize:9,padding:"1px 6px",borderRadius:10,background:"rgba(255,165,0,0.1)",border:"1px solid #fa055",color:"#fa0"}}>mało wpisów</span>
-                  : null
-                }
-              </div>
-            );
+      {nieaktywni.length>0&&<aside className="fd-alert">
+        <h3 className="fd-heading">Nie potwierdzili ostatnich wymian ({nieaktywni.length} osób)</h3>
+        <small>Brak potwierdzenia w jednej z ostatnich dwóch zapisanych sesji.</small>
+        <div className="fd-chips">{nieaktywni.map(c=><span key={c.id} className="fd-chip">{c.nazwa}</span>)}</div>
+      </aside>}
+
+      <div className="fd-panel">
+        <h3 className="fd-heading">Elita kolekcjonerów</h3>
+        {statKarty.length>0?<div className="fd-podium">
+          {statKarty.slice(0,3).map((s,i)=><div key={s.c.id} className={"fd-podium-card fd-rank-"+(i+1)}>
+            <span className="fd-medal" aria-label={"Miejsce "+(i+1)}>{["🥇","🥈","🥉"][i]}</span>
+            <b>{s.c.nazwa}</b><strong>{s.pct}%</strong>
+            <small>{s.zamkniete}/{talie.length} talii</small>
+            <span className="fd-podium-place" aria-hidden="true">{i+1}</span>
+          </div>)}
+        </div>:<p className="fd-empty">Brak członków do wyświetlenia.</p>}
+        <DashboardDetails title="Pełny ranking kolekcji" count={statKarty.length}>
+          {statKarty.map((s,i)=>{
+            const isOnline=onlineNicki.some(n=>normalizuj(n)===normalizuj(s.c.nazwa));
+            return <div key={s.c.id} className="fd-rank-row">
+              <span className="fd-position">{i+1}.</span>
+              <div className="fd-rank-body"><div className="fd-name"><DashboardDot online={isOnline}/><b>{s.c.nazwa}</b>{s.c.krag>1&&<span className="fd-tag">K{s.c.krag}</span>}</div>
+                <DashboardBar pct={s.pct} tone={s.pct===100?"green":"gold"}/>
+                <small>{s.zamkniete}/{talie.length} talii{s.dup>0?" · +"+s.dup+" dup.":""}</small>
+              </div><strong className="fd-rank-value">{s.pct}%</strong>
+            </div>;
           })}
-        </div>
-      )}
+          {!statKarty.length&&<p className="fd-empty">Brak danych.</p>}
+        </DashboardDetails>
+      </div>
 
-      {/* === AKTYWNOŚĆ WYMIAN === */}
-      <div style={{background:"rgba(0,0,0,0.2)",border:"1px solid var(--border)",borderRadius:10,padding:12,marginBottom:12}}>
-        <div style={{fontSize:13,fontWeight:"bold",color:"var(--accent)",marginBottom:10}}>
-          📈 Aktywność — potwierdzenia wymian
-          <span style={{fontSize:10,color:"#555",fontWeight:"normal",marginLeft:6}}>({historiaWymian.length} wymian w historii)</span>
+      <DashboardDetails title="Statystyki wymian" count={historiaWymian.length}>
+        {historiaWymian.length>0?<div className="fd-grid fd-effect-grid">
+          {[
+            {label:"Śr. liczba potwierdzeń",val:Math.round(historiaWymian.reduce((s,w)=>s+Object.values(w.potwierdzone||{}).filter(Boolean).length,0)/historiaWymian.length)},
+            {label:"Śr. wymian/sesja",val:Math.round(historiaWymian.reduce((s,w)=>s+(w.lacznieWymian||0),0)/historiaWymian.length)},
+            {label:"Sesji łącznie",val:historiaWymian.length},
+          ].map(s=><div className="fd-metric" key={s.label}><strong>{s.val}</strong><small>{s.label}</small></div>)}
+        </div>:<p className="fd-empty">Brak zapisanych sesji w historii.</p>}
+      </DashboardDetails>
+
+      <DashboardDetails title="Ranking wojowników" count={walki.length}>
+        <p className="fd-note">Zapisane wpisy legacy, nie potwierdzona obecność. Paski względem lidera wpisów.</p>
+        {walki.length>0&&czlonkowie.length>0?rankingWojownikow.map((r,i)=>{
+          const pct=Math.round(r.udzial/maxUdzial*100);
+          const pctWalk=walki.length>0?Math.round(r.udzial/walki.length*100):0;
+          const tone=pct>=80?"green":pct>=40?"gold":"red";
+          return <div className="fd-rank-row" key={r.c.id}>
+            <span className="fd-position">{i<3?["🥇","🥈","🥉"][i]:i+1+"."}</span>
+            <div className="fd-rank-body"><div className="fd-name"><b>{r.c.nazwa}</b></div><DashboardBar pct={pct} tone={tone}/>
+              {r.udzial===0?<small>Brak wpisu</small>:pctWalk>=80?<small>Dużo wpisów</small>:pctWalk<40?<small>Mało wpisów</small>:null}
+            </div><strong className="fd-rank-value">{r.udzial}/{walki.length}</strong>
+          </div>;
+        }):<p className="fd-empty">Brak zapisanych walk lub członków.</p>}
+      </DashboardDetails>
+
+      <DashboardDetails title="Najmocniejsze i najsłabsze talie">
+        <div className="fd-decks">
+          {[{label:"Najlepiej opanowane talie",tone:"green",items:talieStats.slice(0,3)},{label:"Najtrudniejsze talie",tone:"red",items:talieStats.slice(-3).reverse()}].map(group=><div className="fd-deck-group" key={group.label}>
+            <h4 className={"fd-"+group.tone}>{group.label}</h4>
+            {group.items.map(s=><div className="fd-deck" key={s.t.id}><div><b>{s.t.nazwa}</b><strong>{s.pct}%</strong></div><DashboardBar pct={s.pct} tone={group.tone}/></div>)}
+            {!group.items.length&&<p className="fd-empty">Brak talii.</p>}
+          </div>)}
         </div>
-        {rankingAktywnosci.map((r,i) => {
-          const pct = Math.round(r.potwierdzone / maxPotw * 100);
-          const isOnline = onlineNicki.some(n => normalizuj(n) === normalizuj(r.c.nazwa));
-          const kolor = r.potwierdzone >= maxPotw * 0.8 ? "#0c6" : r.potwierdzone >= maxPotw * 0.4 ? "#fa0" : "#f55";
-          return (
-            <div key={r.c.id} style={{display:"flex",alignItems:"center",gap:8,padding:"5px 8px",marginBottom:2,borderRadius:5}}>
-              <div style={{width:6,height:6,borderRadius:"50%",background:isOnline?"#0c6":"#333",flexShrink:0}}/>
-              <span style={{flex:1,fontSize:12,color:"var(--text)"}}>{r.c.nazwa}</span>
-              <span style={{fontSize:10,color:"#555",width:60,textAlign:"right"}}>{r.ostatnia ? dataTemu(r.ostatnia) : "brak"}</span>
-              <div style={{width:80,height:5,background:"var(--card-solid)",borderRadius:3,overflow:"hidden"}}>
-                <div style={{height:"100%",width:`${pct}%`,background:kolor,borderRadius:3}}/>
-              </div>
-              <span style={{fontSize:11,fontWeight:"bold",color:kolor,width:28,textAlign:"right"}}>{r.potwierdzone}</span>
-            </div>
-          );
+      </DashboardDetails>
+
+      <DashboardDetails title="Szacowana amunicja">
+        <div className="fd-ammo"><strong>{ammoGangu.toLocaleString()}</strong><small>{statKarty.some(s=>s.ammoIncomplete)?"Znana suma — brak części nagród":"Suma nagród z ukończonych talii bieżącego kręgu"}</small>
+          <p className="fd-note">To nie jest aktualny stan amunicji graczy ani pełny bilans sezonu.</p><small>{historiaWymian.length} wymian w historii</small>
+        </div>
+      </DashboardDetails>
+
+      <DashboardDetails title="Aktywność członków" count={rankingAktywnosci.length}>
+        <p className="fd-note">Potwierdzenia wymian · {historiaWymian.length} zapisanych sesji. Paski względem lidera potwierdzeń.</p>
+        {rankingAktywnosci.map(r=>{
+          const pct=Math.round(r.potwierdzone/maxPotw*100);
+          const isOnline=onlineNicki.some(n=>normalizuj(n)===normalizuj(r.c.nazwa));
+          const tone=r.potwierdzone>=maxPotw*.8?"green":r.potwierdzone>=maxPotw*.4?"gold":"red";
+          return <div className="fd-rank-row" key={r.c.id}>
+            <div className="fd-rank-body"><div className="fd-name"><DashboardDot online={isOnline}/><b>{r.c.nazwa}</b></div><DashboardBar pct={pct} tone={tone}/><small>{r.ostatnia?dataTemu(r.ostatnia):"Brak potwierdzenia"}</small></div>
+            <strong className="fd-rank-value">{r.potwierdzone}</strong>
+          </div>;
         })}
-      </div>
-
-      {/* === TALIE GANGU === */}
-      <div style={{display:"grid",gridTemplateColumns:"1fr 1fr",gap:8,marginBottom:12}}>
-        <div style={{background:"rgba(0,200,100,0.06)",border:"1px solid #0c633",borderRadius:10,padding:12}}>
-          <div style={{fontSize:11,color:"#0c6",fontWeight:"bold",marginBottom:6}}>✅ Najlepiej opanowane talie</div>
-          {talieStats.slice(0,3).map(s => (
-            <div key={s.t.id} style={{display:"flex",justifyContent:"space-between",fontSize:11,padding:"3px 0",borderBottom:"1px solid #0c61122"}}>
-              <span style={{color:"#aaa",flex:1,overflow:"hidden",textOverflow:"ellipsis",whiteSpace:"nowrap"}}>{s.t.nazwa}</span>
-              <span style={{color:"#0c6",fontWeight:"bold",marginLeft:6}}>{s.pct}%</span>
-            </div>
-          ))}
-        </div>
-        <div style={{background:"rgba(255,50,50,0.06)",border:"1px solid #f5544433",borderRadius:10,padding:12}}>
-          <div style={{fontSize:11,color:"#f55",fontWeight:"bold",marginBottom:6}}>❌ Najtrudniejsze talie</div>
-          {talieStats.slice(-3).reverse().map(s => (
-            <div key={s.t.id} style={{display:"flex",justifyContent:"space-between",fontSize:11,padding:"3px 0",borderBottom:"1px solid #f5544411"}}>
-              <span style={{color:"#aaa",flex:1,overflow:"hidden",textOverflow:"ellipsis",whiteSpace:"nowrap"}}>{s.t.nazwa}</span>
-              <span style={{color:"#f55",fontWeight:"bold",marginLeft:6}}>{s.pct}%</span>
-            </div>
-          ))}
-        </div>
-      </div>
-
-      {/* === EFEKTYWNOŚĆ WYMIAN === */}
-      {historiaWymian.length > 0 && (
-        <div style={{background:"rgba(0,0,0,0.2)",border:"1px solid var(--border)",borderRadius:10,padding:12}}>
-          <div style={{fontSize:13,fontWeight:"bold",color:"var(--accent)",marginBottom:10}}>📊 Efektywność wymian</div>
-          <div style={{display:"grid",gridTemplateColumns:"repeat(3,1fr)",gap:8}}>
-            {[
-              {
-                label:"Śr. liczba potwierdzeń",
-                val: Math.round(historiaWymian.reduce((s,w) =>
-                  s + Object.values(w.potwierdzone||{}).filter(Boolean).length, 0
-                ) / historiaWymian.length),
-                color:"#0c6",
-              },
-              {
-                label:"Śr. wymian/sesja",
-                val: Math.round(historiaWymian.reduce((s,w) => s + (w.lacznieWymian||0), 0) / historiaWymian.length),
-                color:"var(--accent)",
-              },
-              {
-                label:"Sesji łącznie",
-                val: historiaWymian.length,
-                color:"#87CEEB",
-              },
-            ].map(s => (
-              <div key={s.label} style={{textAlign:"center",background:"rgba(0,0,0,0.2)",borderRadius:8,padding:"10px 6px"}}>
-                <div style={{fontSize:20,fontWeight:"bold",color:s.color}}>{s.val}</div>
-                <div style={{fontSize:9,color:"#555",marginTop:2}}>{s.label}</div>
-              </div>
-            ))}
-          </div>
-        </div>
-      )}
-    </div>
+        {!rankingAktywnosci.length&&<p className="fd-empty">Brak członków.</p>}
+      </DashboardDetails>
+    </section>
   );
 }
 
