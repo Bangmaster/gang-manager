@@ -71,7 +71,8 @@
       "feature/v4-2-strategy-edition": false,
       "feature/report-2-0-visual-edition": false,
       "feature/report-2-1-progress-edition": false,
-      "fix/report-2-1-1-history": false
+      "fix/report-2-1-1-history": false,
+      "feature/history-2-season": false
     }
   }
 }

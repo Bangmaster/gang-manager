@@ -492,7 +492,23 @@ function EventV4EndToEndFixture(){
   <output data-testid="ev4-fixture-writes">{writes}</output><output data-testid="ev4-fixture-history">{history.length}</output>
   <output data-testid="ev4-fixture-owned">{Object.values(event.posiadaneEvent).filter(v=>v===true).length-Object.values(initial.eventData.posiadaneEvent).filter(v=>v===true).length}</output>
   {gang.aktywnaWymiana?<EventV4Active key={gang.aktywnaWymiana.idRozpiski} round={gang.aktywnaWymiana} members={gang.czlonkowie} eventData={event} gangReady={ready} eventReady={ready} actor={actor} change={change}/>:role!=='czlonek'?<EventV4Live gangData={gang} eventData={event} gangReady={ready} eventReady={ready} historySource={source} onPublish={publish}/>:<p>Brak aktywnej wymiany</p>}
-  <HistoriaWymianContent historia={history} aktywnaWymiana={gang.aktywnaWymiana} czlonkowie={gang.czlonkowie} pokazLogi={role==='admin'} archiwizuj={()=>{throw Error('Legacy archive must not run for EVENT V4');}} usunWpis={()=>{}}/>
+  <HistoriaWymianContent seasonIndex={{aktywny:season.seasonId,rozpoczeto:season.seasonStart,historia:[]}} historia={history} aktywnaWymiana={gang.aktywnaWymiana} czlonkowie={gang.czlonkowie} pokazLogi={role==='admin'} archiwizuj={()=>{throw Error('Legacy archive must not run for EVENT V4');}} usunWpis={()=>{}}/>
+ </main>;
+}
+
+function HistorySeasonFixture(){
+ const date=s=>Date.parse(s),start=date('2026-02-01T12:00:00Z'),oldStart=date('2026-01-01T00:00:00Z');
+ const index={aktywny:'S2',rozpoczeto:start,historia:[{id:'S1',zakonczono:start},{id:'S0',zakonczono:oldStart}]};
+ const [ready,setReady]=useState(true),[seasonReady,setSeasonReady]=useState(true),[role,setRole]=useState('admin');
+ const members=[{id:'a',nazwa:'ALFA'},{id:'b',nazwa:'BETA'},{id:'c',nazwa:'BardzoDługiNickTestowyBezSpacjiDoWeryfikacji'}];
+ const row=(id,data,typWymiany,wymiany,potwierdzone,extra={})=>({id,idRozpiski:'p'+id,data,typWymiany,wymiany,potwierdzone,lacznieWymian:wymiany.length,potwierdzonychCount:Object.values(potwierdzone).filter(Boolean).length,...extra});
+ const history=[row(6,'2026-02-10T10:00:00Z','event',[{od:'ALFA',do:'BETA'}],{}, {idRozpiski:'event-copy'}),row(5,'2026-02-10T10:00:00Z','event',[{od:'ALFA',do:'BETA'}],{ALFA:true},{idRozpiski:'event-copy',seasonId:'S2',powodZamkniecia:'zamkniecie',algorytm:'event-v4',logiPotwierdzen:[{typ:'publikacja',kto:'Tester',nick:'',czas:start}]}),row(4,'2026-02-01T12:00:00Z','złote',[{od:'BETA',do:'ALFA'},{od:'ALFA',do:'BETA'}],{BETA:true}),row(3,'2026-01-10T10:00:00Z','diamentowe',[{od:'BETA',do:'ALFA'}],{BETA:true}),row(2,'2025-12-10T10:00:00Z','event',[{od:'BETA',do:'ALFA'}],{BETA:true},{seasonId:'S0'}),row(1,'unknown','event',[],{})];
+ const [records,setRecords]=useState(history),[action,setAction]=useState('');
+ const approvals=members.slice(0,2).map(p=>({memberId:p.id,nickname:p.nazwa,seasonId:'S2',seasonStart:start,since:start}));
+ return <main style={{padding:8,background:'#0b0c0e','--accent':'#e6c27b','--border':'#57451c','--muted':'#aaa','--text':'#eee','--card':'#17171e','--card-solid':'#25252a'}}>
+  <button onClick={()=>setReady(v=>!v)}>Stan historii</button><button onClick={()=>setSeasonReady(v=>!v)}>Stan sezonu</button><button onClick={()=>setRole(v=>v==='admin'?'member':'admin')}>Zmień rolę</button>
+  <output data-testid="history-action">{action}</output>
+  <HistoriaWymianContent historia={records} seasonIndex={seasonReady?index:null} historyReady={ready} czlonkowie={members} approvals={approvals} pokazLogi={role==='admin'} aktywnaWymiana={{typWymiany:'złote',idRozpiski:'active'}} archiwizuj={()=>setAction('archive')} usunWpis={id=>{setRecords(v=>v.filter(r=>r.id!==id));setAction('remove:'+id);}}/>
  </main>;
 }
 
@@ -507,7 +523,7 @@ function EventV4HistoryFixture(){
  return <main className="ev4-demo">
   <button onClick={()=>setActive({typWymiany:'event',algorytm:'event-v4',eventV4Schema:1,wymiany:{}})}>Uszkodzona rozpiska</button>
   <output data-testid="history-fixture-archives">{archives}</output>
-  <HistoriaWymianContent historia={examples} aktywnaWymiana={active} pokazLogi={true} archiwizuj={()=>setArchives(n=>n+1)} usunWpis={()=>{}}/>
+  <HistoriaWymianContent seasonIndex={{aktywny:"test-history",rozpoczeto:Date.parse("2025-12-01T00:00:00Z"),historia:[]}} historia={examples} aktywnaWymiana={active} pokazLogi={true} archiwizuj={()=>setArchives(n=>n+1)} usunWpis={()=>{}}/>
   {active.algorytm==='event-v4'&&<EventV4Active round={active} members={[]} eventData={{}} gangReady={true} eventReady={true} actor={{rola:'admin',login:'Admin'}} change={()=>{throw Error('Unexpected write');}}/>}
  </main>;
 }
@@ -556,4 +572,4 @@ function SecurityFixture(){
  <FamilySecurityPanel logs={loading?null:rows} blocks={loading?null:blocks} isAdmin={role!=="czlonek"} canSeeBlocks={role==="admin"} onBlock={(fp,nick)=>change("block",fp,nick)} onUnblock={fp=>change("unblock",fp)}/>
  </main>;
 }
-ReactDOM.createRoot(document.getElementById("root")).render(view==="report-visual"?<ReportVisualFixture/>:view==="security"?<SecurityFixture/>:view==="safehouse"?<SafehouseFixture/>:view==="replacement"?<ReplacementFixture/>:view==="smart-event-import"?<SmartEventImportFixture/>:view==="smart-main-import"?<SmartMainImportFixture/>:view==="eventv4history"?<EventV4HistoryFixture/>:view==="eventv4e2e"?<EventV4EndToEndFixture/>:view==="eventv4memory"?<EventV4MemoryFixture/>:view==="eventv4live"?<EventV4LiveFixture/>:view==="eventv4"?<EventV4Demo/>:view==="command"?<CommandFixture/>:view==="intelligence"?<IntelligenceFixture/>:view==="profile"?<PlayerProfileDemo/>:view==="clean"?<CleanFixture/>:view==="identity-management"?<IdentityManagementFixture/>:view==="members"?<MembersFixture/>:view==="identity-lab"?<IdentityLabFixture/>:view==="identities-war"?<IdentitiesWarFixture/>:view==="identities-profile"?<IdentitiesProfileFixture/>:view==="identities-dane"?<IdentitiesDaneFixture/>:view==="mirror"?<MirrorFixture/>:view==="gangi"?<GangiFixture/>:view==="talie"?<TalieFixture/>:view==="event"?<EventFixture/>:<Fixture/>);
+ReactDOM.createRoot(document.getElementById("root")).render(view==="history-season"?<HistorySeasonFixture/>:view==="report-visual"?<ReportVisualFixture/>:view==="security"?<SecurityFixture/>:view==="safehouse"?<SafehouseFixture/>:view==="replacement"?<ReplacementFixture/>:view==="smart-event-import"?<SmartEventImportFixture/>:view==="smart-main-import"?<SmartMainImportFixture/>:view==="eventv4history"?<EventV4HistoryFixture/>:view==="eventv4e2e"?<EventV4EndToEndFixture/>:view==="eventv4memory"?<EventV4MemoryFixture/>:view==="eventv4live"?<EventV4LiveFixture/>:view==="eventv4"?<EventV4Demo/>:view==="command"?<CommandFixture/>:view==="intelligence"?<IntelligenceFixture/>:view==="profile"?<PlayerProfileDemo/>:view==="clean"?<CleanFixture/>:view==="identity-management"?<IdentityManagementFixture/>:view==="members"?<MembersFixture/>:view==="identity-lab"?<IdentityLabFixture/>:view==="identities-war"?<IdentitiesWarFixture/>:view==="identities-profile"?<IdentitiesProfileFixture/>:view==="identities-dane"?<IdentitiesDaneFixture/>:view==="mirror"?<MirrorFixture/>:view==="gangi"?<GangiFixture/>:view==="talie"?<TalieFixture/>:view==="event"?<EventFixture/>:<Fixture/>);

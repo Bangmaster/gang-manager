@@ -14,6 +14,8 @@ import {activeCollection,activeCardWriter,replacementAlternatives,replacementPol
 import {isGuardedEventPlan} from "./eventV4Publication.mjs";
 import {membershipExpectation,readMembership} from "./eventV4Membership.mjs";
 import HistoryExport from "./HistoryExport";
+import {historyPeriods,inHistoryPeriod,prepareHistory,historyStats,historyTime,historyConfirmation} from "./historySeason.mjs";
+import "./historySeason.css";
 import {validCircle,rewardFields,unknownReward,unknownRewards,seasonReward} from "./circleRewards.mjs";
 import {CircleSelect,ExtraRewardFields} from "./CircleControls";
 import "./gangStyles.css";
@@ -27,7 +29,7 @@ import {WAR_IDENTITY_FIELD,readLabIdentityVisual} from "./warIdentityLab.mjs";
 import {createIdentityAppWriter,identityFeatureEnabled} from "./firebase";
 import { withConfirmationWrite, withProtectedOperation, measurePerformance, startProtectedBackup } from "./versionGuard";
 import {useEventSnapshot} from "./eventSync";
-import { resetEventAtomowo, epokaEventu, celTaliiSezonowej, polaNagrodTalii, zapiszTalieSezonowa, resetSezonAtomowo, subscribeSezonyGangow, zapiszCzlonkostwoEvent, zapiszRozpiskeEventV4, zmienRozpiskeEventV4, loadGangData, saveGangData, subscribeGangData, setCardField, setStructure, ustawPotwierdzenie, ustawWymianyAktywnej, zapiszRozpiske, logiRozpiski, brakujaceLogiRozpiski, dodajWalkeAtomowo, edytujWalkiAtomowo, zapiszObecnoscAtomowo, setOnline, setOffline, subscribeOnline, zapiszKalendarz, subscribeKalendarz, zapiszLog, subscribeLogi, getFingerprint, pobierzFingerprinty, zapiszFingerprint, zapiszHistorieWymian, pobierzHistorieWymian, subscribeHistoria, obliczLicznikOtrzymanych, zablokujUrządzenie, odblokujUrządzenie, pobierzZablokowane, subscribeZablokowane, zapiszArchiwumWalk, subscribeArchiwumWalk, zapiszWiadomosc, subscribeChat, pobierzPelnyBackup, przywrocPelnyBackup, zapiszAutoBackup, zapiszSmartImport, sprawdzSmartImport, naprawSmartImport, zapiszSmartImportEvent, sprawdzSmartImportEvent, pobierzListeBackupow, przywrocAutoBackup, zapiszPin, sprawdzPin, maPin, resetujPin, pobierzStatusyPinow, registerFCMToken, unregisterFCMToken, onForegroundMessage, loadEventData, setEventCardField, setEventStructure, subscribeEventData } from "./firebase"; // eslint-disable-line no-unused-vars
+import { resetEventAtomowo, epokaEventu, celTaliiSezonowej, polaNagrodTalii, zapiszTalieSezonowa, resetSezonAtomowo, subscribeSezonyGangow, zapiszCzlonkostwoEvent, zapiszRozpiskeEventV4, zmienRozpiskeEventV4, loadGangData, saveGangData, subscribeGangData, setCardField, setStructure, ustawPotwierdzenie, ustawWymianyAktywnej, zapiszRozpiske, logiRozpiski, brakujaceLogiRozpiski, dodajWalkeAtomowo, edytujWalkiAtomowo, zapiszObecnoscAtomowo, setOnline, setOffline, subscribeOnline, zapiszKalendarz, subscribeKalendarz, zapiszLog, subscribeLogi, getFingerprint, pobierzFingerprinty, zapiszFingerprint, zapiszHistorieWymian, pobierzHistorieWymian, subscribeHistoria, zablokujUrządzenie, odblokujUrządzenie, pobierzZablokowane, subscribeZablokowane, zapiszArchiwumWalk, subscribeArchiwumWalk, zapiszWiadomosc, subscribeChat, pobierzPelnyBackup, przywrocPelnyBackup, zapiszAutoBackup, zapiszSmartImport, sprawdzSmartImport, naprawSmartImport, zapiszSmartImportEvent, sprawdzSmartImportEvent, pobierzListeBackupow, przywrocAutoBackup, zapiszPin, sprawdzPin, maPin, resetujPin, pobierzStatusyPinow, registerFCMToken, unregisterFCMToken, onForegroundMessage, loadEventData, setEventCardField, setEventStructure, subscribeEventData } from "./firebase"; // eslint-disable-line no-unused-vars
 import WalkiView from "./WalkiView";
 import PlayerProfile from "./PlayerProfile";
 import {profileMember} from "./playerProfile.mjs";
@@ -1311,6 +1313,7 @@ function App() {
         />}
         {zakładka==="testy"&&isAdmin&&<TestyView
           tryb={testMode} setTryb={setTestMode}
+          historyReady={intelHistoryReady} gangReady={intelGangReady&&rosterReady}
           daneEvent={daneEvent}
           zalogowany={zalogowany}
           historiaWymian={historiaWymian}
@@ -3877,7 +3880,7 @@ function LogiRozpiskiPanel({logi=[],brakujace=[],eventV4=false}) {
 
 // TESTY — wszystkie eksperymenty
 // ============================================================
-export function TestyView({tryb,setTryb,daneEvent=null,talie,czlonkowie,posiadane,duplikaty,zapiszKarte,zapiszStrukture,aktywnaWymiana,walki,typWymiany,dane,isAdmin=false,zablokowane=null,onZablokuj,onOdblokuj,zalogowany={},historiaWymian=[],statusOnline={},historiaPush=[],archiwumWalk=[]}) {
+export function TestyView({tryb,setTryb,daneEvent=null,talie,czlonkowie,posiadane,duplikaty,zapiszKarte,zapiszStrukture,aktywnaWymiana,walki,typWymiany,dane,isAdmin=false,zablokowane=null,onZablokuj,onOdblokuj,zalogowany={},historiaWymian=[],statusOnline={},historiaPush=[],archiwumWalk=[],historyReady=false,gangReady=false}) {
   const [wybranaOsoba,setWybranaOsoba]=useState(0);
   const [wybranaTalia,setWybranaTalia]=useState(0);
 
@@ -3917,7 +3920,7 @@ export function TestyView({tryb,setTryb,daneEvent=null,talie,czlonkowie,posiadan
 
       {tryb==="szybkie"&&<SzybkieWprowadzanie talie={talie} czlonkowie={czlonkowie} posiadane={posiadane} duplikaty={duplikaty} zapiszKarte={zapiszKarte} wybranaOsoba={wybranaOsoba} setWybranaOsoba={setWybranaOsoba} wybranaTalia={wybranaTalia} setWybranaTalia={setWybranaTalia}/>}
       {tryb==="postep"&&<PostepSezonu talie={talie} czlonkowie={czlonkowie} posiadane={posiadane}/>}
-      {tryb==="historia"&&<HistoriaWymian pokazLogi={zalogowany.rola==="admin"} zapiszStrukture={zapiszStrukture} aktywnaWymiana={aktywnaWymiana} czlonkowie={czlonkowie}/>}
+      {tryb==="historia"&&<HistoriaWymian pokazLogi={zalogowany.rola==="admin"} aktywnaWymiana={aktywnaWymiana} czlonkowie={czlonkowie} historia={historiaWymian} historyReady={historyReady} gangReady={gangReady} dane={dane}/>}
       {tryb==="reset"&&<ResetSezonu talie={talie} czlonkowie={czlonkowie} kto={zalogowany?.login}/>}
       {tryb==="backup"&&<BackupDanych dane={dane}><ImportSkanu dane={dane} daneEvent={daneEvent}/><SmartImportEventPanel main={dane} event={daneEvent} onSave={(scan,selection,manifest)=>withProtectedOperation(()=>zapiszSmartImportEvent(scan,selection,manifest))} onVerify={manifest=>withProtectedOperation(()=>sprawdzSmartImportEvent(manifest))} onRepair={(token,request)=>withProtectedOperation(()=>naprawSmartImport("event",token,request))}/></BackupDanych>}
       {tryb==="push"&&<PowiadomieniaPush zalogowany={zalogowany} isAdmin={isAdmin} historiaPush={historiaPush}/>}
@@ -4278,8 +4281,9 @@ function PostepSezonu({talie,czlonkowie,posiadane}) {
 // ============================================================
 // HISTORIA WYMIAN
 // ============================================================
-function HistoriaWymian({zapiszStrukture,aktywnaWymiana,czlonkowie=[],pokazLogi=false}) {
-  const [historia,setHistoria]=useState([]);
+function HistoriaWymian({aktywnaWymiana,czlonkowie=[],pokazLogi=false,historia=[],historyReady,gangReady,dane}) {
+  const [seasonIndex,setSeasonIndex]=useState(null);
+  useEffect(()=>subscribeSezonyGangow((index,meta)=>setSeasonIndex(meta?.ready===true?index:null),()=>setSeasonIndex(null)),[]);
 
   useEffect(()=>{
     // Migruj z localStorage do Firebase — SCALAJ z istniejącą historią
@@ -4302,8 +4306,6 @@ function HistoriaWymian({zapiszStrukture,aktywnaWymiana,czlonkowie=[],pokazLogi=
         }
       } catch {}
     }
-    const unsub = subscribeHistoria(d => startTransition(() => setHistoria(d)));
-    return () => unsub();
   }, []);
 
   const archiwizuj=async()=>{
@@ -4329,113 +4331,80 @@ function HistoriaWymian({zapiszStrukture,aktywnaWymiana,czlonkowie=[],pokazLogi=
     await zapiszHistorieWymian(nowa);
   };
 
-  return <HistoriaWymianContent historia={historia} aktywnaWymiana={aktywnaWymiana} czlonkowie={czlonkowie} pokazLogi={pokazLogi} archiwizuj={archiwizuj} usunWpis={usunWpis}/>;
+  const seasonStart=historyTime(seasonIndex?.rozpoczeto);
+  const approvals=readMembership(dane,{seasonId:seasonIndex?.aktywny,seasonStart,now:Date.now(),walki:dane?.walki,ready:gangReady===true&&!!seasonIndex});
+  return <HistoriaWymianContent historia={historia} aktywnaWymiana={aktywnaWymiana} czlonkowie={czlonkowie} pokazLogi={pokazLogi} archiwizuj={archiwizuj} usunWpis={usunWpis} seasonIndex={seasonIndex} historyReady={historyReady} approvals={approvals} rosterReady={gangReady}/>;
 }
 
-export function HistoriaWymianContent({historia,aktywnaWymiana,czlonkowie=[],pokazLogi=false,archiwizuj,usunWpis}) {
-  return (
-    <div>
-      <div style={{background:"rgba(135,206,235,0.06)",border:"1px solid #87CEEB33",borderRadius:10,padding:14,marginBottom:14}}>
-        <div style={{fontSize:14,fontWeight:"bold",color:"#87CEEB",marginBottom:6}}>📜 Historia wymian</div>
-        <div style={{fontSize:11,color:"var(--muted)",marginBottom:10}}>Archiwum poprzednich wymian. Synchronizowane przez Firebase — widoczne na wszystkich urządzeniach.</div>
-        {isGuardedEventPlan(aktywnaWymiana)?(
-          <div style={{fontSize:12,color:"var(--muted)"}}>EVENT V4 zostanie zarchiwizowany po zakończeniu aktywnej wymiany.</div>
-        ):aktywnaWymiana?(
-          <button onClick={archiwizuj} style={{padding:"8px 16px",background:"linear-gradient(135deg,#87CEEB,#4169E1)",border:"none",borderRadius:6,color:"#fff",cursor:"pointer",fontSize:12,fontWeight:"bold"}}>
-            📥 Archiwizuj aktywną wymianę
-          </button>
-        ):(
-          <div style={{fontSize:11,color:"#555"}}>Brak aktywnej wymiany do archiwizacji</div>
-        )}
+const historyDate=(t)=>new Date(t).toLocaleDateString("pl-PL",{timeZone:"Europe/Warsaw"});
+const historyNumber=n=>n.toLocaleString("pl-PL",{minimumFractionDigits:1,maximumFractionDigits:1});
+const archiveStatus={duplicate:"Kopia — poza statystykami",active:"Rozpiska aktywna — poza statystykami",uncertain:"Niejednoznaczny wpis — poza statystykami"};
+export function HistoriaWymianContent({historia,aktywnaWymiana,czlonkowie=[],pokazLogi=false,archiwizuj,usunWpis,seasonIndex=null,historyReady=true,approvals=[],rosterReady=true}) {
+  const [selection,setSelection]=useState("current");
+  const periods=historyPeriods(seasonIndex,Date.now()),period=periods.find(p=>p.key===selection)||periods[0];
+  const past=periods.filter(p=>p.kind==="past");
+  const records=prepareHistory(historia,aktywnaWymiana),visible=records.filter(x=>inHistoryPeriod(x.row,period));
+  const stats=historyStats(visible,rosterReady?czlonkowie:[],approvals,period);
+  const unassigned=records.filter(x=>!periods.some(p=>p.kind!=="all"&&inHistoryPeriod(x.row,p))).length;
+  const maxCards=Math.max(1,...stats.ranking.map(r=>r.confirmed));
+  return <section className="history-season" aria-label="Historia wymian">
+    <header className="hs-panel hs-heading">
+      <h2>📜 Historia wymian</h2>
+      <p>Archiwum dostępnych rozpisek · maks. 50 wpisów</p>
+      <div className="hs-tabs" role="group" aria-label="Okres historii">
+        <button aria-pressed={period.kind==="current"} onClick={()=>setSelection("current")}>Aktualny sezon</button>
+        <button aria-pressed={period.kind==="all"} onClick={()=>setSelection("all")}>Cała historia</button>
       </div>
-
-      {/* Ranking długu */}
-      {historia.length>0&&(()=>{
-        const licznik = obliczLicznikOtrzymanych(historia);
-        const lacznieRozdano = Object.values(licznik).reduce((s,v)=>s+v,0);
-        const srednia = lacznieRozdano / Math.max(1, czlonkowie.length);
-        const ranking = czlonkowie.map(c=>({
-          nazwa: c.nazwa,
-          dostala: licznik[c.nazwa]||0,
-          dług: srednia - (licznik[c.nazwa]||0),
-        })).sort((a,b)=>b.dług-a.dług);
-        const maxDług = Math.max(...ranking.map(r=>Math.abs(r.dług)),0.1);
-        return (
-          <div style={{background:"rgba(0,0,0,0.25)",border:"1px solid var(--border)",borderRadius:10,padding:14,marginBottom:14}}>
-            <div style={{fontSize:13,fontWeight:"bold",color:"var(--accent)",marginBottom:4}}>
-              ⚖️ Sprawiedliwość wymian
-            </div>
-            <div style={{fontSize:11,color:"var(--muted)",marginBottom:10}}>
-              Średnia: <strong style={{color:"var(--text)"}}>{srednia.toFixed(1)}</strong> kart/osoba z {historia.length} wymian.
-              Dług = ile poniżej średniej — im wyższy tym bardziej pominięty.
-            </div>
-            <div style={{display:"flex",flexDirection:"column",gap:4}}>
-              {ranking.map((r,i)=>{
-                const kolor = r.dług>1?"#f55":r.dług>0?"#fa0":r.dług<-1?"#0c6":"#87CEEB";
-                const ikonka = r.dług>=1?"🔴":r.dług>0?"🟡":r.dług<=-1?"🟢":r.dług<0?"🟢":"⚪";
-                const szerokoscPaska = Math.min(100, Math.abs(r.dług)/maxDług*100);
-                return (
-                  <div key={r.nazwa} style={{display:"flex",alignItems:"center",gap:8}}>
-                    <span style={{fontSize:11,width:16,textAlign:"center"}}>{ikonka}</span>
-                    <span style={{fontSize:12,color:"var(--text)",width:90,flexShrink:0}}>{r.nazwa}</span>
-                    <span style={{fontSize:11,color:"var(--muted)",width:50,flexShrink:0,textAlign:"right"}}>{r.dostala} kart</span>
-                    {/* Pasek długu */}
-                    <div style={{flex:1,height:6,background:"var(--card-solid)",borderRadius:3,overflow:"hidden"}}>
-                      <div style={{
-                        height:"100%",
-                        width:`${szerokoscPaska}%`,
-                        background:kolor,
-                        marginLeft: r.dług>=0?"0":"auto",
-                        borderRadius:3,
-                        transition:"width 0.3s",
-                      }}/>
-                    </div>
-                    <span style={{
-                      fontSize:11,fontWeight:"bold",color:kolor,
-                      width:50,flexShrink:0,textAlign:"right",
-                    }}>
-                      {r.dług>0?"+":""}{r.dług.toFixed(1)}
-                    </span>
-                  </div>
-                );
-              })}
-            </div>
-            <div style={{fontSize:10,color:"#555",marginTop:8}}>
-              🔴 Pominięty (dostał mniej niż średnia) · 🟡 Lekko pominięty · 🟢 Uprzywilejowany (dostał więcej) · ⚪ W normie
-            </div>
-          </div>
-        );
-      })()}
-
-      {historia.length===0?(
-        <div style={{textAlign:"center",padding:30,color:"#555",fontSize:12}}>Brak zapisanych wymian</div>
-      ):historia.map(w=>(
-        <div key={w.id} style={{marginBottom:8,padding:"10px 12px",background:"rgba(0,0,0,0.2)",border:"1px solid var(--border)",borderRadius:8}}>
-          <div style={{display:"flex",justifyContent:"space-between",alignItems:"center",marginBottom:6}}>
-            <div>
-              <span style={{fontSize:12,fontWeight:"bold",color:"var(--text)"}}>{new Date(w.data).toLocaleString("pl-PL")}</span>
-              <span style={{fontSize:11,color:"var(--muted)",marginLeft:8}}>{w.typWymiany==="event"?(w.algorytm==="event-v4"?"🎉 EVENT V4":"🎉 EVENT"):w.typWymiany==="złote"?"⭐ Złote":w.typWymiany==="diamentowe"?"💎 Diamentowe":"Nieznany typ"}</span>
-            </div>
-            <button onClick={()=>usunWpis(w.id)} style={{background:"none",border:"none",color:"#f5544466",cursor:"pointer",fontSize:12}}>✕</button>
-          </div>
-          <div style={{fontSize:11,color:"#aaa",marginBottom:6}}>
-            📤 {w.lacznieWymian} wymian • ✅ {w.potwierdzonychCount}/{w.lacznieWymian} potwierdziło
-          </div>
-          <div style={{display:"flex",flexWrap:"wrap",gap:3}}>
-            {(w.wymiany||[]).map((x,i)=>(
-              <span key={i} style={{
-                fontSize:10,padding:"1px 6px",borderRadius:4,
-                background:w.potwierdzone?.[x.od]?"rgba(0,200,100,0.1)":"var(--card)",
-                border:w.potwierdzone?.[x.od]?"1px solid #0c633":"1px solid var(--border)",
-                color:w.potwierdzone?.[x.od]?"#0c6":"#555",
-              }}>{x.od}→{x.do}</span>
-            ))}
-          </div>
-          {pokazLogi&&Array.isArray(w.logiPotwierdzen)&&<LogiRozpiskiPanel logi={w.logiPotwierdzen} eventV4={w.typWymiany==="event"&&w.algorytm==="event-v4"}/>}
+      {past.length>0&&<select aria-label="Poprzednie sezony" value={period.kind==="past"?period.key:""} onChange={e=>setSelection(e.target.value||"current")}>
+        <option value="">Poprzednie sezony</option>
+        {past.map(p=><option key={p.key} value={p.key}>Do {historyDate(p.end)}</option>)}
+      </select>}
+      {period.kind==="current"&&period.available&&<p className="hs-period">Od {historyDate(period.start)} · według daty rozpiski</p>}
+      {period.kind==="past"&&<p className="hs-period">{period.start!==null?`${historyDate(period.start)} – ${historyDate(period.end)} · wg zachowanych granic (okres orientacyjny)`:`Do ${historyDate(period.end)} · tylko wpisy z identyfikatorem sezonu (brak daty początku)`}</p>}
+      {period.kind==="all"&&<p className="hs-period">Wszystkie zachowane wpisy, także bez przypisania do sezonu.</p>}
+    </header>
+    {!historyReady?<div className="hs-panel hs-notice" role="status">Historia nie jest jeszcze potwierdzona przez serwer. Statystyki wstrzymane.</div>:
+      period.kind==="current"&&!period.available?<div className="hs-panel hs-notice" role="status">Brak potwierdzonej daty rozpoczęcia aktualnego sezonu. Wybierz „Cała historia”, aby zobaczyć archiwum.</div>:<>
+      <div className="hs-panel hs-summary" aria-label="Podsumowanie wymian">
+        <div className="hs-kpis">
+          <div><span>Rozpiski</span><strong data-testid="history-rounds">{stats.rounds}</strong></div>
+          <div><span>Potwierdzone</span><strong data-testid="history-confirmed">{stats.confirmed}<small> / {stats.planned}</small></strong></div>
+          <div><span>Śr. / gracz</span><strong data-testid="history-average">{stats.average===null?"—":historyNumber(stats.average)}</strong></div>
         </div>
-      ))}
+        <p>Potwierdzenia wysyłek / przydziały. Średnia dla aktualnego składu, według zapisanych nicków.</p>
+        {!rosterReady&&<p className="hs-notice">Oczekiwanie na potwierdzony aktualny skład — ranking wstrzymany.</p>}
+        {(stats.excluded>0||stats.unknown>0||stats.invalid>0||stats.ambiguous>0||(rosterReady&&stats.outside>0))&&<p className="hs-notice">{[stats.excluded>0&&`Pominięte wpisy: ${stats.excluded}`,stats.unknown>0&&`Przydziały bez wiarygodnego statusu: ${stats.unknown}`,stats.invalid>0&&`Nieprawidłowe rekordy: ${stats.invalid}`,stats.ambiguous>0&&"niejednoznaczne nicki w składzie",rosterReady&&stats.outside>0&&`Potwierdzenia poza rozpoznanym aktualnym składem: ${stats.outside}`].filter(Boolean).join(" · ")}</p>}
+      </div>
+      {stats.rounds>0&&stats.ranking.length>0&&<div className="hs-panel hs-ranking">
+        <h3>⚖️ Sprawiedliwość wymian</h3>
+        <p>Ranking od najmniejszej liczby potwierdzonych wysyłek do gracza. Potwierdzenie nie dowodzi otrzymania karty.</p>
+        <div className="hs-rank-head"><span>Gracz</span><span>Karty</span><span>{period.kind==="current"?"Bilans*":"Od śr.*"}</span></div>
+        {stats.ranking.map(r=><div key={r.name} className="hs-rank-row" data-testid="history-rank-row">
+          <div className="hs-rank-name">{r.name}<div className="hs-meter" aria-hidden="true"><div style={{width:`${r.confirmed/maxCards*100}%`}}/></div></div>
+          <span className="hs-rank-count">{r.confirmed}<small> / {r.planned}</small></span>
+          <span className={"hs-gap "+(r.gap===null?"hs-neutral":r.gap>=1?"hs-below":r.gap<=-1?"hs-above":"hs-even")}>{period.kind!=="current"?`${stats.average-r.confirmed>0?"+":""}${historyNumber(stats.average-r.confirmed)}`:r.gap===null?"—":`${r.gap>0?"+":""}${historyNumber(r.gap)}`}{r.gap!==null&&<small>{r.compared} rozp.</small>}</span>
+        </div>)}
+        <p className="hs-note">{period.kind==="current"?"* Bilans = różnica względem średniej osób o potwierdzonym stażu od tej samej lub wcześniejszej daty, w porównywalnych rozpiskach. Plus: mniej, minus: więcej. „—” oznacza brak podstaw do oceny stażu lub okresu.":"* Różnica względem średniej aktualnego składu, bez korekty stażu. Plus: mniej, minus: więcej. To porównanie liczb, nie ocena sprawiedliwości."}</p>
+      </div>}
+      {unassigned>0&&period.kind!=="all"&&<p className="hs-note">Bez przypisania do dostępnych okresów: {unassigned}. Zobacz całą historię.</p>}
+    </>}
+    <div className="hs-panel hs-archive-action">
+      {isGuardedEventPlan(aktywnaWymiana)?<p>EVENT V4 zostanie zarchiwizowany po zakończeniu aktywnej wymiany.</p>:aktywnaWymiana?<button onClick={archiwizuj} disabled={!historyReady}>📥 Archiwizuj aktywną wymianę</button>:<p>Brak aktywnej wymiany do archiwizacji</p>}
     </div>
-  );
+    {historyReady&&(period.kind!=="current"||period.available)&&<div className="hs-archives">
+      <h3>Zapisane wymiany <small>({visible.length})</small></h3>
+      {visible.length===0?<div className="hs-panel hs-empty">Brak zapisanych wymian w wybranym okresie</div>:visible.map(({row:w,i,status})=><div key={`${w.id}-${i}`} className="hs-panel hs-archive" data-testid="history-archive">
+        <div className="hs-archive-top"><div>
+          <strong>{(typeof w.data==="string"||typeof w.data==="number")&&Number.isFinite(new Date(w.data).getTime())?new Date(w.data).toLocaleString("pl-PL",{timeZone:"Europe/Warsaw"}):"Nieznana data"}</strong>
+          <span className="hs-type">{w.typWymiany==="event"?(w.algorytm==="event-v4"?"🎉 EVENT V4":"🎉 EVENT"):w.typWymiany==="złote"?"⭐ Złote":w.typWymiany==="diamentowe"?"💎 Diamentowe":"Nieznany typ"}</span>
+        </div><button aria-label="Usuń wpis historii" onClick={()=>usunWpis(w.id)}>✕</button></div>
+        {archiveStatus[status]&&<p className="hs-notice">{archiveStatus[status]}</p>}
+        <p>📤 {w.lacznieWymian??(Array.isArray(w.wymiany)?w.wymiany.length:0)} wymian • ✅ {w.potwierdzonychCount??"—"} potwierdzeń nadawców</p>
+        <div className="hs-chips">{(Array.isArray(w.wymiany)?w.wymiany:[]).filter(x=>x&&typeof x.od==="string"&&typeof x.do==="string").map((x,i)=><span key={i} className={historyConfirmation(w,x.od)===true?"hs-sent":""}>{x.od} → {x.do}</span>)}</div>
+        {pokazLogi&&Array.isArray(w.logiPotwierdzen)&&<LogiRozpiskiPanel logi={w.logiPotwierdzen} eventV4={w.typWymiany==="event"&&w.algorytm==="event-v4"}/>}
+      </div>)}
+    </div>}
+  </section>;
 }
 
 // ============================================================
