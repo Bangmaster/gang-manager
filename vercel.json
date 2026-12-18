@@ -75,7 +75,8 @@
       "feature/history-2-season": false,
       "feature/family-calendar-2-0": false,
       "feature/dashboard-2-0-elite-edition": false,
-      "fix/v4-2-1-balanced": false
+      "fix/v4-2-1-balanced": false,
+      "feature/postep-2-0-collection-edition": false
     }
   }
 }
