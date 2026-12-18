@@ -80,3 +80,34 @@
 .family-dashboard .fd-ammo>strong{font-size:27px;color:var(--fd-gold);font-variant-numeric:tabular-nums}
 @media(min-width:650px){.family-dashboard .fd-decks{grid-template-columns:repeat(2,minmax(0,1fr))}}
 @media(max-width:360px){.family-dashboard{padding:8px;gap:9px}.family-dashboard .fd-metric,.family-dashboard .fd-panel{padding:9px}.family-dashboard .fd-podium{gap:4px}.family-dashboard .fd-details-body{padding:7px}}
+
+/* POSTĘP only: reuse the Elite palette and primitives without changing Dashboard. */
+.family-progress .fp-summary{background:radial-gradient(ellipse at 18% 0%,#3b2d16,#191a1e 70%);border-color:#765b34}
+.family-progress .fp-overview{display:grid;grid-template-columns:minmax(88px,116px) minmax(0,1fr);align-items:center;gap:12px}
+.family-progress .fp-ring{aspect-ratio:1;border-radius:50%;background:conic-gradient(#e7c479 var(--fp-progress),#3b342b 0);position:relative;display:grid;place-content:center;text-align:center;padding:9px;isolation:isolate}
+.family-progress .fp-ring:before{content:"";position:absolute;inset:7px;border-radius:50%;background:#211c17;z-index:-1}
+.family-progress .fp-ring strong{color:var(--fd-gold);font-size:clamp(21px,6vw,29px);line-height:1.15;font-variant-numeric:tabular-nums}
+.family-progress .fp-ring small{font-size:10px;line-height:1.2}
+.family-progress .fp-totals{display:grid;gap:3px}
+.family-progress .fp-totals strong{color:var(--fd-gold);font-size:clamp(15px,4vw,20px);line-height:1.25;font-variant-numeric:tabular-nums}
+.family-progress .fp-stats{display:grid;grid-template-columns:repeat(3,minmax(0,1fr));gap:5px}
+.family-progress .fp-stats>div{display:grid;align-content:start;gap:4px;text-align:center;padding:8px 4px;background:#141519;border:1px solid #494034;border-radius:8px}
+.family-progress .fp-stats strong{font-size:clamp(15px,4vw,21px);line-height:1.2;color:var(--fd-gold);font-variant-numeric:tabular-nums}
+.family-progress .fp-stats small{font-size:11px;line-height:1.3}
+.family-progress .fp-podium-1{grid-template-columns:minmax(0,1fr);max-width:180px;width:100%;margin:auto}
+.family-progress .fp-podium-2{grid-template-columns:repeat(2,minmax(0,1fr))}
+.family-progress .fp-podium .fd-podium-card>strong{font-size:clamp(14px,4vw,19px)}
+.family-progress .fp-podium .fd-podium-card>small{font-size:11px}
+.family-progress .fp-near{border-color:#66522f}
+.family-progress .fp-near-row,.family-progress .fp-rank-row{background:#151619;border:1px solid #39363a;border-radius:8px;padding:9px;display:grid;gap:6px}
+.family-progress .fp-near-row{grid-template-columns:minmax(0,1fr) minmax(0,auto);align-items:center}
+.family-progress .fp-near-row>div{display:grid;gap:3px}
+.family-progress .fp-near-row>div:last-child{text-align:right;max-width:130px}
+.family-progress .fp-near-row strong{color:var(--fd-green)}
+.family-progress .fp-rank-top{display:flex;flex-wrap:wrap;gap:5px;align-items:center}
+.family-progress .fp-rank-top b{flex:1;overflow-wrap:anywhere}
+.family-progress .fp-rank-top strong{color:var(--fd-gold);font-size:16px;margin-left:auto}
+.family-progress .fp-rank-row .fd-bar{height:9px}
+.family-progress .fp-rank-meta{display:flex;gap:5px 10px;justify-content:space-between;flex-wrap:wrap}
+.family-progress .fd-deck+ .fd-deck{border-top:1px solid #39363a;padding-top:8px}
+@media(max-width:360px){.family-progress .fp-overview{gap:7px;grid-template-columns:88px minmax(0,1fr)}.family-progress .fp-near-row{grid-template-columns:minmax(0,1fr) minmax(0,100px)}}

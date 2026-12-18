@@ -17,6 +17,7 @@ import HistoryExport from "./HistoryExport";
 import {historyPeriods,inHistoryPeriod,prepareHistory,historyStats,historyTime,historyConfirmation} from "./historySeason.mjs";
 import "./historySeason.css";
 import "./dashboardElite.css";
+import {collectionProgress} from "./collectionProgress.mjs";
 import {validCircle,rewardFields,unknownReward,unknownRewards,seasonReward} from "./circleRewards.mjs";
 import {CircleSelect,ExtraRewardFields} from "./CircleControls";
 import "./gangStyles.css";
@@ -3923,7 +3924,7 @@ export function TestyView({tryb,setTryb,daneEvent=null,talie,czlonkowie,posiadan
       </div>
 
       {tryb==="szybkie"&&<SzybkieWprowadzanie talie={talie} czlonkowie={czlonkowie} posiadane={posiadane} duplikaty={duplikaty} zapiszKarte={zapiszKarte} wybranaOsoba={wybranaOsoba} setWybranaOsoba={setWybranaOsoba} wybranaTalia={wybranaTalia} setWybranaTalia={setWybranaTalia}/>}
-      {tryb==="postep"&&<PostepSezonu talie={talie} czlonkowie={czlonkowie} posiadane={posiadane}/>}
+      {tryb==="postep"&&<PostepSezonu talie={talie} czlonkowie={czlonkowie} posiadane={posiadane} ready={gangReady}/>}
       {tryb==="historia"&&<HistoriaWymian pokazLogi={zalogowany.rola==="admin"} aktywnaWymiana={aktywnaWymiana} czlonkowie={czlonkowie} historia={historiaWymian} historyReady={historyReady} gangReady={gangReady} dane={dane}/>}
       {tryb==="reset"&&<ResetSezonu talie={talie} czlonkowie={czlonkowie} kto={zalogowany?.login}/>}
       {tryb==="backup"&&<BackupDanych dane={dane}><ImportSkanu dane={dane} daneEvent={daneEvent}/><SmartImportEventPanel main={dane} event={daneEvent} onSave={(scan,selection,manifest)=>withProtectedOperation(()=>zapiszSmartImportEvent(scan,selection,manifest))} onVerify={manifest=>withProtectedOperation(()=>sprawdzSmartImportEvent(manifest))} onRepair={(token,request)=>withProtectedOperation(()=>naprawSmartImport("event",token,request))}/></BackupDanych>}
@@ -4181,104 +4182,74 @@ To doda ${talie.reduce((s,t)=>s+t.karty.filter(k=>k.typ===typ).length,0)} kart �
 // ============================================================
 // POSTĘP SEZONU
 // ============================================================
-function PostepSezonu({talie,czlonkowie,posiadane}) {
-  const lacznaMozliwa=talie.reduce((s,t)=>s+(t.nagroda_amunicja||0),0);
-  const kartyTotal135=talie.reduce((s,t)=>s+t.karty.length,0); // łącznie 135
-
-  // Statystyki per osoba — z uwzględnieniem kręgu
-  const stats=czlonkowie.map(osoba=>{
-    const krag=osoba.krag||1;
-    let zamkniete=0,ammo=0,kartyPosiadane=0;
-    talie.forEach(talia=>{
-      const wszystkie=talia.karty.length;
-      const pos=talia.karty.filter(k=>posiadane[`${osoba.id}_${talia.id}_${k.nazwa}`]).length;
-      kartyPosiadane+=pos;
-      if(pos===wszystkie&&wszystkie>0){zamkniete++;ammo+=pobierzNagrode(talia,osoba.krag);}
-    });
-    // Łączny wynik z kręgami: każdy pełny krąg = 135 kart + pełna amunicja
-    const kartyLacznie = (krag-1)*kartyTotal135 + kartyPosiadane;
-    // Amunicja z ukończonych wcześniej kręgów: nagrody każdego kręgu osobno (K1, K2, ... K(krag-1))
-    let ammoUkonczone = 0;
-    for (let n = 1; n < krag; n++) ammoUkonczone += talie.reduce((s2,t)=>s2+pobierzNagrode(t,n),0);
-    const ammoLacznie = ammoUkonczone + ammo;
-    const pct=kartyTotal135?Math.round((kartyPosiadane/kartyTotal135)*100):0;
-    return {nazwa:osoba.nazwa,krag,zamkniete,ammo,ammoLacznie,kartyPosiadane,kartyLacznie,kartyTotal135,pct,ammoIncomplete:talie.some(t=>unknownReward(t,krag)&&t.karty.length>0&&t.karty.every(k=>posiadane[osoba.id+"_"+t.id+"_"+k.nazwa]))};
-  // Sortuj: wyższy krąg × 135 + karty posiadane
-  }).sort((a,b)=>b.kartyLacznie-a.kartyLacznie);
-
-  const talieStats=talie.map(talia=>{
-    const zamkniete=czlonkowie.filter(o=>talia.karty.length>0&&talia.karty.every(k=>posiadane[`${o.id}_${talia.id}_${k.nazwa}`])).length;
-    return {...talia,zamkniete,pct:Math.round((zamkniete/Math.max(1,czlonkowie.length))*100)};
-  }).sort((a,b)=>b.pct-a.pct);
-
+function PostepSezonu({talie,czlonkowie,posiadane,ready}) {
+  const format=n=>n.toLocaleString("pl-PL");
+  const percentage=n=>n===null?"—":n+"%";
+  const {total,maxAmmo,stats,owned,capacity,pct,nearest,deckStats}=collectionProgress(talie,czlonkowie,posiadane);
   return (
-    <div>
-      <div style={{background:"rgba(255,215,0,0.06)",border:"1px solid #b8860b33",borderRadius:10,padding:14,marginBottom:14}}>
-        <div style={{fontSize:14,fontWeight:"bold",color:"var(--accent)",marginBottom:10}}>📊 Postęp sezonu gangu</div>
-        <div style={{display:"flex",gap:12,flexWrap:"wrap"}}>
-          <div style={{background:"rgba(0,0,0,0.3)",borderRadius:8,padding:"10px 14px",flex:1,minWidth:120}}>
-            <div style={{fontSize:22,fontWeight:"bold",color:"var(--accent)"}}>{talie.length}</div>
-            <div style={{fontSize:11,color:"var(--muted)"}}>talii w sezonie</div>
-          </div>
-          <div style={{background:"rgba(0,0,0,0.3)",borderRadius:8,padding:"10px 14px",flex:1,minWidth:120}}>
-            <div style={{fontSize:22,fontWeight:"bold",color:"#0c6"}}>{lacznaMozliwa.toLocaleString()}</div>
-            <div style={{fontSize:11,color:"var(--muted)"}}>max amunicja</div>
-          </div>
-          <div style={{background:"rgba(0,0,0,0.3)",borderRadius:8,padding:"10px 14px",flex:1,minWidth:120}}>
-            <div style={{fontSize:22,fontWeight:"bold",color:"#87CEEB"}}>{czlonkowie.length}</div>
-            <div style={{fontSize:11,color:"var(--muted)"}}>członków</div>
-          </div>
-        </div>
-      </div>
-
-      {/* Ranking członków */}
-      <div style={{marginBottom:14}}>
-        <div style={{fontSize:13,fontWeight:"bold",color:"var(--accent)",marginBottom:8}}>🏆 Ranking postępu</div>
-        {stats.map((s,i)=>{
-          const kragKolor = s.krag>=3?"var(--accent)":s.krag===2?"#da70d6":"transparent";
-          const kragBorder = s.krag>1?`1px solid ${kragKolor}55`:"1px solid var(--border)";
-          return (
-          <div key={s.nazwa} style={{display:"flex",alignItems:"center",gap:8,padding:"8px 10px",marginBottom:4,background:s.krag>1?"rgba(138,43,226,0.06)":"rgba(0,0,0,0.2)",border:kragBorder,borderRadius:8}}>
-            <span style={{fontSize:12,color:"var(--muted)",width:20}}>{i+1}.</span>
-            <div style={{flex:1}}>
-              <div style={{display:"flex",alignItems:"center",gap:5}}>
-                <span style={{fontSize:12,color:"var(--text)"}}>{s.nazwa}</span>
-                {s.krag>1&&(
-                  <span style={{fontSize:10,padding:"1px 5px",background:"rgba(138,43,226,0.25)",border:`1px solid ${kragKolor}55`,borderRadius:10,color:kragKolor,fontWeight:"bold"}}>
-                    Krąg {s.krag}
-                  </span>
-                )}
-              </div>
-              <div style={{fontSize:10,color:"#555",marginTop:1}}>
-                {s.krag>1?`${(s.krag-1)*135}+${s.kartyPosiadane} kart łącznie`:`${s.kartyPosiadane}/${s.kartyTotal135} kart`}
-              </div>
+    <section className="family-dashboard family-progress" aria-label="Postęp sezonu gangu">
+      <div className="fd-panel fp-summary">
+        <h2 className="fd-heading">📊 Postęp sezonu gangu</h2>
+        {!ready?<p className="fd-empty" role="status">Oczekiwanie na aktualne dane kolekcji i skład gangu.</p>:<>
+          <div className="fp-overview">
+            <div className="fp-ring" style={{"--fp-progress":(pct??0)+"%"}}><strong>{percentage(pct)}</strong><small>Aktualne kręgi</small></div>
+            <div className="fp-totals">
+              <small>Zebrane karty</small><strong>{format(owned)} / {format(capacity)}</strong>
+              <small>Brakujące karty</small><strong>{capacity?format(capacity-owned):"—"}</strong>
             </div>
-            <span style={{fontSize:11,color:"var(--accent)"}}>{s.zamkniete}/{talie.length} talii</span>
-            <span style={{fontSize:11,color:"#0c6",marginLeft:4}}>{s.ammoIncomplete?"≥ ":""}{s.ammo.toLocaleString()} 💰{s.ammoIncomplete?" (niepełne)":""}</span>
-            <div style={{width:50,height:6,background:"var(--card-solid)",borderRadius:3,overflow:"hidden",marginLeft:4}}>
-              <div style={{height:"100%",width:`${s.pct}%`,background:s.krag>1?"linear-gradient(90deg,#8a2be2,#da70d6)":"linear-gradient(90deg,#b8860b,#ffd700)",borderRadius:3}}/>
-            </div>
-            <span style={{fontSize:10,color:"#555",width:30}}>{s.pct}%</span>
           </div>
-          );
-        })}
-      </div>
-
-      {/* Postęp talii */}
-      <div>
-        <div style={{fontSize:13,fontWeight:"bold",color:"var(--accent)",marginBottom:8}}>📋 Postęp talii (% gangu ma zamkniętą)</div>
-        {talieStats.map(t=>(
-          <div key={t.id} style={{display:"flex",alignItems:"center",gap:8,padding:"6px 10px",marginBottom:3,background:"rgba(0,0,0,0.15)",borderRadius:6}}>
-            <span style={{fontSize:11,flex:1,color:t.pct===100?"#0c6":t.pct>=50?"var(--accent)":"var(--muted)"}}>{t.nazwa}</span>
-            <span style={{fontSize:11,color:"var(--muted)"}}>{t.zamkniete}/{czlonkowie.length}</span>
-            <div style={{width:80,height:5,background:"var(--card-solid)",borderRadius:3,overflow:"hidden"}}>
-              <div style={{height:"100%",width:`${t.pct}%`,background:t.pct===100?"#0c6":"linear-gradient(90deg,#b8860b,#ffd700)",borderRadius:3}}/>
-            </div>
-            <span style={{fontSize:10,color:t.pct===100?"#0c6":"#555",width:35}}>{t.pct}%</span>
+          <div className="fp-stats">
+            <div><strong>{talie.length}</strong><small>Talie w sezonie</small></div>
+            <div><strong className="fd-green">{format(maxAmmo)}</strong><small>Max AMMO K1 / gracz (talie)</small></div>
+            <div><strong>{czlonkowie.length}</strong><small>Członkowie</small></div>
           </div>
-        ))}
+          <small>Postęp w bieżących kręgach; po rozpoczęciu kolejnego kręgu może spaść.</small>
+        </>}
       </div>
-    </div>
+      {ready&&<>
+      <div className="fd-panel">
+        <h3 className="fd-heading">🏆 Elita kolekcjonerów</h3>
+        <small>Ranking według kart łącznie z ukończonymi kręgami.</small>
+        {stats.length&&total?<div className={"fd-podium fp-podium fp-podium-"+Math.min(3,stats.length)}>
+          {stats.slice(0,3).map((s,i)=><div key={s.id} className={"fd-podium-card fd-rank-"+(i+1)}>
+            <span className="fd-medal" aria-label={"Miejsce "+(i+1)}>{["🥇","🥈","🥉"][i]}</span>
+            <b>{s.nazwa}</b><strong>{format(s.kartyLacznie)}</strong><small>kart łącznie</small>
+            <span className="fd-tag">Krąg {s.krag}</span><small>{percentage(s.pct)} w kręgu</small>
+            <span className="fd-podium-place" aria-hidden="true">{i+1}</span>
+          </div>)}
+        </div>:<p className="fd-empty">Brak danych do rankingu.</p>}
+      </div>
+      <div className="fd-panel fp-near">
+        <h3 className="fd-heading">🔥 Najbliżej nagrody</h3>
+        {nearest.length?<>
+          {nearest.map(s=><div key={s.id} className="fp-near-row">
+            <div><b>{s.nazwa}</b><small>Krąg {s.krag} · {s.nearest.deck}</small></div>
+            <div><strong>{s.nearest.missing===1?"1 karta":s.nearest.missing+" kart"+([2,3,4].includes(s.nearest.missing%10)&&![12,13,14].includes(s.nearest.missing%100)?"y":"")}</strong><small>{s.nearest.reward===null?"AMMO nieznane":format(s.nearest.reward)+" AMMO"}</small></div>
+          </div>)}
+          <small>Do 3 graczy, po jednej najbliższej talii. Nie oznacza dostępności kart do wymiany.</small>
+        </>:<p className="fd-empty">Brak nieukończonych talii do wyświetlenia.</p>}
+      </div>
+      <div className="fd-panel">
+        <h3 className="fd-heading">📈 Ranking postępu</h3>
+        <small>AMMO z zamkniętych talii w bieżącym kręgu, nie aktualny stan amunicji.</small>
+        {stats.length&&total?stats.map((s,i)=><div key={s.id} className="fp-rank-row">
+          <div className="fp-rank-top"><span className="fd-position">{i+1}.</span><b>{s.nazwa}</b><span className="fd-tag">Krąg {s.krag}</span><strong>{percentage(s.pct)}</strong></div>
+          <DashboardBar pct={s.pct}/>
+          <div className="fp-rank-meta"><small>{format(s.kartyPosiadane)}/{format(total)} kart w kręgu</small><small>{format(s.kartyLacznie)} kart łącznie</small></div>
+          <div className="fp-rank-meta"><small>{s.zamkniete}/{talie.length} talii</small><small className="fd-green">{s.ammoIncomplete?"≥ ":""}{format(s.ammo)} AMMO{s.ammoIncomplete?" (niepełne)":""}</small></div>
+        </div>):<p className="fd-empty">Brak danych do rankingu.</p>}
+      </div>
+      <div className="fd-panel">
+        <h3 className="fd-heading">📋 Postęp talii</h3>
+        <small>Udział członków z zamkniętą talią w bieżącym kręgu.</small>
+        {deckStats.length?deckStats.map(t=><div key={t.id} className="fd-deck">
+          <div><b>{t.nazwa}</b><strong>{percentage(t.pct)}</strong></div>
+          <DashboardBar pct={t.pct} tone={t.pct===100?"green":"gold"}/>
+          <small>{t.zamkniete}/{czlonkowie.length} członków</small>
+        </div>):<p className="fd-empty">Brak talii.</p>}
+      </div>
+      </>}
+    </section>
   );
 }
 

@@ -350,6 +350,22 @@ function CalendarFixture(){
  {tab==="trade"&&<p>Rozpiska demo</p>}
  </main>;
 }
+function PostepCollectionFixture(){
+ const [scenario,setScenario]=useState("normal"),[role,setRole]=useState("admin");
+ const long="BardzoDługiNickBezSpacjiDoTestuPostępu";
+ const members=[{id:"a",nazwa:"ALFA",krag:2},{id:"b",nazwa:"BRAVO",krag:1},{id:"c",nazwa:long,krag:6}];
+ const talie=[{id:"d",numer:1,nazwa:"Bardzo długa nazwa talii do testu zawijania",nagroda_amunicja:100,karty:[{nazwa:"A"},{nazwa:"B"}]},{id:"e",numer:2,nazwa:"Druga talia",nagroda_amunicja:200,karty:[{nazwa:"A"},{nazwa:"B"},{nazwa:"C"}]}];
+ const posiadane={"a_d_A":true,"b_d_A":true,"b_d_B":true,"b_e_A":true,"c_d_A":true};
+ const czlonkowie=scenario==="empty"?[]:scenario==="single"?members.slice(0,1):scenario==="two"?members.slice(0,2):members;
+ const decks=scenario==="no-decks"?[]:talie;
+ const owned=scenario==="complete"?Object.fromEntries(members.flatMap(m=>decks.flatMap(d=>d.karty.map(k=>[m.id+"_"+d.id+"_"+k.nazwa,true])))):posiadane;
+ const [mode,setMode]=useState("postep");
+ return <main style={{padding:8,background:"#0b0c0e",minHeight:"100vh",color:"#ddd","--accent":"#e6c27b","--text":"#ddd","--muted":"#aaa","--border":"#57451c","--card":"#17171e","--card-solid":"#17171e"}}>
+ <label>Scenariusz Postęp<select value={scenario} onChange={e=>setScenario(e.target.value)}>{["normal","loading","empty","no-decks","single","two","complete"].map(v=><option key={v}>{v}</option>)}</select></label>
+ <label>Rola Postęp<select value={role} onChange={e=>setRole(e.target.value)}><option value="admin">Admin</option><option value="zastepca">Zastępca</option><option value="czlonek">Członek</option></select></label>
+ {commandLeader({rola:role})&&<TestyView tryb={mode} setTryb={setMode} dane={{czlonkowie,talie:decks,posiadane:owned}} talie={decks} czlonkowie={czlonkowie} posiadane={owned} duplikaty={{}} isAdmin zalogowany={{rola:role,login:"Demo"}} gangReady={scenario!=="loading"} historyReady/>}
+ </main>;
+}
 function DashboardEliteFixture(){
  const [tab,setTab]=useState("testy"),[mode,setMode]=useState("dashboard"),[empty,setEmpty]=useState(false),[role,setRole]=useState("admin");
  const user={rola:role,login:"Demo"},allowed=commandLeader(user);
@@ -606,4 +622,4 @@ function SecurityFixture(){
  <FamilySecurityPanel logs={loading?null:rows} blocks={loading?null:blocks} isAdmin={role!=="czlonek"} canSeeBlocks={role==="admin"} onBlock={(fp,nick)=>change("block",fp,nick)} onUnblock={fp=>change("unblock",fp)}/>
  </main>;
 }
-ReactDOM.createRoot(document.getElementById("root")).render(view==="calendar"?<CalendarFixture/>:view==="history-season"?<HistorySeasonFixture/>:view==="report-visual"?<ReportVisualFixture/>:view==="security"?<SecurityFixture/>:view==="safehouse"?<SafehouseFixture/>:view==="replacement"?<ReplacementFixture/>:view==="smart-event-import"?<SmartEventImportFixture/>:view==="smart-main-import"?<SmartMainImportFixture/>:view==="eventv4history"?<EventV4HistoryFixture/>:view==="eventv4e2e"?<EventV4EndToEndFixture/>:view==="eventv4memory"?<EventV4MemoryFixture/>:view==="eventv4live"?<EventV4LiveFixture/>:view==="eventv4"?<EventV4Demo/>:view==="dashboard-elite"?<DashboardEliteFixture/>:view==="command"?<CommandFixture/>:view==="intelligence"?<IntelligenceFixture/>:view==="profile"?<PlayerProfileDemo/>:view==="clean"?<CleanFixture/>:view==="identity-management"?<IdentityManagementFixture/>:view==="members"?<MembersFixture/>:view==="identity-lab"?<IdentityLabFixture/>:view==="identities-war"?<IdentitiesWarFixture/>:view==="identities-profile"?<IdentitiesProfileFixture/>:view==="identities-dane"?<IdentitiesDaneFixture/>:view==="mirror"?<MirrorFixture/>:view==="gangi"?<GangiFixture/>:view==="talie"?<TalieFixture/>:view==="event"?<EventFixture/>:<Fixture/>);
+ReactDOM.createRoot(document.getElementById("root")).render(view==="calendar"?<CalendarFixture/>:view==="history-season"?<HistorySeasonFixture/>:view==="report-visual"?<ReportVisualFixture/>:view==="security"?<SecurityFixture/>:view==="safehouse"?<SafehouseFixture/>:view==="replacement"?<ReplacementFixture/>:view==="smart-event-import"?<SmartEventImportFixture/>:view==="smart-main-import"?<SmartMainImportFixture/>:view==="eventv4history"?<EventV4HistoryFixture/>:view==="eventv4e2e"?<EventV4EndToEndFixture/>:view==="eventv4memory"?<EventV4MemoryFixture/>:view==="eventv4live"?<EventV4LiveFixture/>:view==="eventv4"?<EventV4Demo/>:view==="postep-collection"?<PostepCollectionFixture/>:view==="dashboard-elite"?<DashboardEliteFixture/>:view==="command"?<CommandFixture/>:view==="intelligence"?<IntelligenceFixture/>:view==="profile"?<PlayerProfileDemo/>:view==="clean"?<CleanFixture/>:view==="identity-management"?<IdentityManagementFixture/>:view==="members"?<MembersFixture/>:view==="identity-lab"?<IdentityLabFixture/>:view==="identities-war"?<IdentitiesWarFixture/>:view==="identities-profile"?<IdentitiesProfileFixture/>:view==="identities-dane"?<IdentitiesDaneFixture/>:view==="mirror"?<MirrorFixture/>:view==="gangi"?<GangiFixture/>:view==="talie"?<TalieFixture/>:view==="event"?<EventFixture/>:<Fixture/>);
