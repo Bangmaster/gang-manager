@@ -8,6 +8,7 @@ import {WAR_IDENTITY_FIELD,preserveRosterIdentities,rosterIdentityChanged,pruneI
 import {validCircle,rewardFields} from "./circleRewards.mjs";
 import {zmienDecyzjeNickow} from "./gangiLogika.js";
 import {publicationPayload,signals} from "./v4Safety.mjs";
+import {readCalendar,mutateCalendar,calendarPublication,publicationType,warsawDay} from "./calendarEvents.mjs";
 import {MEMBERSHIP_FIELD,planMembershipChange,planMembershipRosterChange,restoredMembership,emptyMembership} from "./eventV4Membership.mjs";
 import {planEventPublication,isGuardedEventPlan} from "./eventV4Publication.mjs";
 import {planEventLifecycle,guardEventRestore} from "./eventV4Lifecycle.mjs";
@@ -297,27 +298,31 @@ export function subscribeEventData(callback,onUnavailable) {
 }
 
 // === KALENDARZ ===
-export async function zapiszKalendarz(eventy) {
-  try {
-    await setDoc(KALENDARZ_DOC, { eventy: JSON.stringify(eventy) });
+// Calendar mutations read the current document, not a stale UI snapshot.
+export async function zmienKalendarz(request) {
+  return runTransaction(db,async tx=>{
+    const snap=await tx.get(KALENDARZ_DOC);
+    const events=readCalendar(snap.data()?.eventy);
+    const next=mutateCalendar(events,request);
+    if(next!==events)tx.set(KALENDARZ_DOC,{eventy:JSON.stringify(next)},{merge:true});
     return true;
-  } catch (e) {
-    console.error("Błąd zapisu kalendarza:", e);
-    return false;
-  }
+  });
 }
-
-export function subscribeKalendarz(callback) {
-  return onSnapshot(KALENDARZ_DOC, (snap) => {
-    if (snap.exists()) {
-      try {
-        const eventy = JSON.parse(snap.data().eventy || "{}");
-        callback(eventy);
-      } catch { callback({}); }
-    } else {
-      callback({});
-    }
-  }, (err) => console.error("Błąd subskrypcji kalendarza:", err));
+export function subscribeKalendarz(callback,onError) {
+  return onSnapshot(KALENDARZ_DOC,{includeMetadataChanges:true},snap=>{
+    try{callback(readCalendar(snap.data()?.eventy),!snap.metadata.fromCache&&!snap.metadata.hasPendingWrites);}
+    catch(e){onError?.(e);}
+  },err=>onError?.(err));
+}
+// Plan the calendar write before staging any other transaction writes.
+async function planCalendarPublication(tx,kind,day,planId){
+  if(!publicationType(kind))return null;
+  const snap=await tx.get(KALENDARZ_DOC),events=readCalendar(snap.data()?.eventy);
+  const next=calendarPublication(events,{kind,day,planId});
+  return next===events?null:next;
+}
+function stageCalendarPublication(tx,next){
+  if(next)tx.set(KALENDARZ_DOC,{eventy:JSON.stringify(next)},{merge:true});
 }
 
 export async function loadGangData() {
@@ -776,12 +781,13 @@ export function brakujaceLogiRozpiski(w) {
   });
 }
 export async function zapiszRozpiske(wartosc, ocz, kto) {
-  const logId=auditId(),noweId=auditId();
+  const logId=auditId(),noweId=auditId(),publicationDay=warsawDay();
   try {
     return await runTransaction(db,async tx=>{
       const snap=await tx.get(GANG_DOC),w=snap.data()?.aktywnaWymiana;
       if(isGuardedEventPlan(w)||isGuardedEventPlan(wartosc)) return "brak";
       if(w ? !pasujeRozpiska(w,ocz) : !!ocz) return "brak";
+      const calendar=wartosc?await planCalendarPublication(tx,wartosc.typWymiany,publicationDay,noweId):null;
       if(w) {
         const hs=await tx.get(HISTORIA_DOC);
         const historia=JSON.parse(hs.data()?.historia||"[]");
@@ -789,6 +795,7 @@ export async function zapiszRozpiske(wartosc, ocz, kto) {
         tx.set(HISTORIA_DOC,{historia:JSON.stringify([wpis,...historia.filter(x=>x.idRozpiski!==wpis.idRozpiski)].slice(0,50))});
       }
       const next=wartosc?{...wartosc,idRozpiski:noweId,wersjaRozpiski:0,potwierdzone:{},potwierdzoneTs:{},logiPotwierdzen:{[logId]:auditEntry("publikacja",kto,"")}}:null;
+      stageCalendarPublication(tx,calendar);
       tx.update(GANG_DOC,"aktywnaWymiana",next);
       return true;
     });
@@ -805,14 +812,16 @@ export async function zapiszRozpiskeEventV4(request,kto){
   try{fresh=await Promise.all([GANG_DOC,EVENT_DOC,SEZONY_GANGOW_DOC].map(ref=>getDocFromServer(ref)));}
   catch(e){throw Error("Brak potwierdzonego połączenia z serwerem.",{cause:e});}
   if(fresh.some(s=>!s.exists()||s.metadata.fromCache!==false||s.metadata.hasPendingWrites!==false))throw Error("Brak aktualnych potwierdzonych danych.");
-  const logId=auditId(),noweId=auditId(),backupRef=doc(collection(db,BACKUP_COL)),timestamp=Date.now();
+  const logId=auditId(),noweId=auditId(),backupRef=doc(collection(db,BACKUP_COL)),timestamp=Date.now(),publicationDay=warsawDay(timestamp);
   const result=await runTransaction(db,async tx=>{
     const [main,event,index,history]=await Promise.all([tx.get(GANG_DOC),tx.get(EVENT_DOC),tx.get(SEZONY_GANGOW_DOC),tx.get(HISTORIA_DOC)]);
     if(!main.exists()||!event.exists()||!index.exists())throw Error("Brak danych gangu, eventu lub sezonu.");
     const s=odczytSezonow(index),seasonStart=typeof s.rozpoczeto==="number"?s.rozpoczeto:typeof s.rozpoczeto==="string"?Date.parse(s.rozpoczeto):NaN;
     const payload=planEventPublication({main:main.data(),event:event.data(),season:{seasonId:s.aktywny,seasonStart},request,now:Date.now(),ready:true});
+    const calendar=await planCalendarPublication(tx,payload.typWymiany,publicationDay,noweId);
     const next={...payload,idRozpiski:noweId,wersjaRozpiski:0,potwierdzone:{},potwierdzoneTs:{},logiPotwierdzen:{[logId]:auditEntry("publikacja",kto,"")}};
     stageEventRoundBackup(tx,backupRef,timestamp,"przed_publikacja_event_v4",main.data(),event.data(),history.exists()?history.data():{historia:"[]"});
+    stageCalendarPublication(tx,calendar);
     tx.update(GANG_DOC,"aktywnaWymiana",next);
     return true;
   });
@@ -864,7 +873,7 @@ export async function zmienRozpiskeEventV4(request,actor){
 
 // V4-only publication: check the exact collection and season in the same transaction.
 export async function zapiszRozpiskeV4(request,kto) {
-  const logId=auditId(),noweId=auditId();
+  const logId=auditId(),noweId=auditId(),publicationDay=warsawDay();
   try {
     return await runTransaction(db,async tx=>{
       const snap=await tx.get(GANG_DOC),seasonSnap=await tx.get(SEZONY_GANGOW_DOC);
@@ -876,7 +885,9 @@ export async function zapiszRozpiskeV4(request,kto) {
       const signal=signals(data.czlonkowie,data.walki,season.rozpoczeto??null,request.signalAt);
       if(JSON.stringify(signal)!==JSON.stringify(request.signal))return "Dane zaangażowania zmieniły się — przelicz rozpiski.";
       const payload=publicationPayload({...request,data});
+      const calendar=await planCalendarPublication(tx,payload.typWymiany,publicationDay,noweId);
       const next={...payload,idRozpiski:noweId,wersjaRozpiski:0,potwierdzone:{},potwierdzoneTs:{},logiPotwierdzen:{[logId]:auditEntry("publikacja",kto,"")}};
+      stageCalendarPublication(tx,calendar);
       tx.update(GANG_DOC,"aktywnaWymiana",next);
       return true;
     });

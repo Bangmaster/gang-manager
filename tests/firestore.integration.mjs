@@ -4,6 +4,7 @@ import {fixture,mainGuardFixture} from "./smart-import-main-fixture.mjs";
 import {mainImportManifest} from "../src/smartImport.mjs";
 import {eventImportEpoch,eventImportManifest} from "../src/smartImportEvent.mjs";
 import {snapshotKey,signals} from "../src/v4Safety.mjs";
+import {warsawDay} from "../src/calendarEvents.mjs";
 import {membershipExpectation,readMembership,MEMBERSHIP_FIELD} from "../src/eventV4Membership.mjs";
 import {ASSET_KEYS,IDENTITY_FIELD} from "../src/familyIdentities.mjs";
 import {WAR_IDENTITY_FIELD,planLabAppend,prepareWarIdentityReview,confirmWarIdentityReview,prepareLabHistoricalReview,readLabIdentityVisual,labDocumentBytes,identityMetadataBytes,newBattleIdentityRosterKey,prepareAutomaticWarIdentityReview,automaticWarIdentityConfirmation} from "../src/warIdentityLab.mjs";
@@ -24,7 +25,7 @@ const configPattern = /const firebaseConfig = \{[\s\S]*?\};/g;
 if ([...src.matchAll(configPattern)].length !== 1 || src.split("export const db = getFirestore(app);").length !== 2) throw new Error("Firebase initialization changed; refusing to run.");
 const logicSrc=await readFile(new URL("../src/gangiLogika.js",import.meta.url),"utf8");
 const logicUrl="data:text/javascript;base64,"+Buffer.from(logicSrc).toString("base64");
-const isolated = src.replace("const verification=await sprawdzSmartImport(approval.manifest);","await globalThis.__familyImportTestAfterCommit?.('main',approval.manifest);const verification=await sprawdzSmartImport(approval.manifest);").replace("const verification=await sprawdzSmartImportEvent(manifest);","await globalThis.__familyImportTestAfterCommit?.('event',manifest);const verification=await sprawdzSmartImportEvent(manifest);").replace('"./gangiLogika.js"',JSON.stringify(logicUrl)).replace('"./v4Safety.mjs"','"../src/v4Safety.mjs"').replace('"./eventV4Membership.mjs"','"../src/eventV4Membership.mjs"').replace('"./eventV4Publication.mjs"','"../src/eventV4Publication.mjs"').replace('"./eventV4Lifecycle.mjs"','"../src/eventV4Lifecycle.mjs"').replace('"./smartImport.mjs"','"../src/smartImport.mjs"').replace('"./smartImportRepair.mjs"','"../src/smartImportRepair.mjs"').replace('"./smartImportEvent.mjs"','"../src/smartImportEvent.mjs"').replace('"./circleRewards.mjs"','"../src/circleRewards.mjs"').replace('"./activeReplacement.mjs"','"../src/activeReplacement.mjs"').replace('"./walkiAttendance.mjs"','"../src/walkiAttendance.mjs"').replace('"./identityLifecycle.mjs"','"../src/identityLifecycle.mjs"').replace('"./identityWriteAdapter.mjs"','"../src/identityWriteAdapter.mjs"').replace("export const identityEmulatorActive=identityLocalBuild;","export const identityEmulatorActive=true;").replace(configPattern, 'const firebaseConfig = {projectId:"demo-family-scanner",apiKey:"fake-key",appId:"1:123:web:test"};')
+const isolated = src.replace("const verification=await sprawdzSmartImport(approval.manifest);","await globalThis.__familyImportTestAfterCommit?.('main',approval.manifest);const verification=await sprawdzSmartImport(approval.manifest);").replace("const verification=await sprawdzSmartImportEvent(manifest);","await globalThis.__familyImportTestAfterCommit?.('event',manifest);const verification=await sprawdzSmartImportEvent(manifest);").replace('"./gangiLogika.js"',JSON.stringify(logicUrl)).replace('"./calendarEvents.mjs"','"../src/calendarEvents.mjs"').replace('"./v4Safety.mjs"','"../src/v4Safety.mjs"').replace('"./eventV4Membership.mjs"','"../src/eventV4Membership.mjs"').replace('"./eventV4Publication.mjs"','"../src/eventV4Publication.mjs"').replace('"./eventV4Lifecycle.mjs"','"../src/eventV4Lifecycle.mjs"').replace('"./smartImport.mjs"','"../src/smartImport.mjs"').replace('"./smartImportRepair.mjs"','"../src/smartImportRepair.mjs"').replace('"./smartImportEvent.mjs"','"../src/smartImportEvent.mjs"').replace('"./circleRewards.mjs"','"../src/circleRewards.mjs"').replace('"./activeReplacement.mjs"','"../src/activeReplacement.mjs"').replace('"./walkiAttendance.mjs"','"../src/walkiAttendance.mjs"').replace('"./identityLifecycle.mjs"','"../src/identityLifecycle.mjs"').replace('"./identityWriteAdapter.mjs"','"../src/identityWriteAdapter.mjs"').replace("export const identityEmulatorActive=identityLocalBuild;","export const identityEmulatorActive=true;").replace(configPattern, 'const firebaseConfig = {projectId:"demo-family-scanner",apiKey:"fake-key",appId:"1:123:web:test"};')
   .replace("export const db = getFirestore(app);", 'export const db = getFirestore(app);\nconnectFirestoreEmulator(db, "127.0.0.1", 8080);');
 if (isolated.includes("gang-wymiana")) throw new Error("Production configuration remains in test module.");
 const temp = new URL("./firebase-isolated.generated.mjs", import.meta.url);
@@ -33,6 +34,8 @@ let api;
 try { api = await import(temp.href); } finally { await unlink(temp); }
 const db = api.db;
 const mainRef = doc(db,"gang","main"), eventRef = doc(db,"gang","event");
+const calendarRef=doc(db,"gang","kalendarz");
+const calendar=async()=>JSON.parse((await read(calendarRef))?.eventy??"{}");
 const key="1_t_Card", ek="1_e_Event";
 const main = {czlonkowie:[{id:1,nazwa:"Test"}],talie:[{id:"t",karty:[{nazwa:"Card"}]}],posiadane:{[key]:true,other:true},duplikaty:{[key]:true},walki:[1]};
 const event = {talieEvent:[{id:"e",karty:[{nazwa:"Event"}]}],posiadaneEvent:{},duplikatyEvent:{}};
@@ -190,6 +193,7 @@ test("Publishing replaces the whole map without stale flags",async()=>{
   assert.notEqual(w.idRozpiski,"r1");
   assert.deepEqual(w.potwierdzone,{});
   assert.equal(Object.keys(w.logiPotwierdzen).length,1);
+  assert.equal((await calendar())[warsawDay()][0].planId,w.idRozpiski);
 });
 
 test("Duplicate confirmation across devices writes only one log",async()=>{
@@ -582,7 +586,7 @@ test("V4 atomic publication and simultaneous duplicate rejection",async()=>{
  const data=v4Data();await setDoc(mainRef,data);
  const request=v4Request(data);const results=await Promise.all([api.zapiszRozpiskeV4(request,'admin'),api.zapiszRozpiskeV4(request,'admin')]);
  assert.equal(results.filter(x=>x===true).length,1);const actual=await read(mainRef);
- assert.equal(actual.aktywnaWymiana.algorytm,'v4');assert.deepEqual(actual.aktywnaWymiana.wymiany,request.rows);assert.deepEqual(actual.posiadane,data.posiadane);assert.deepEqual(actual.duplikaty,data.duplikaty);assert.equal(actual.aktywnaWymiana.wersjaRozpiski,0);
+ assert.equal((await calendar())[warsawDay()][0].planId,actual.aktywnaWymiana.idRozpiski);assert.equal(actual.aktywnaWymiana.algorytm,'v4');assert.deepEqual(actual.aktywnaWymiana.wymiany,request.rows);assert.deepEqual(actual.posiadane,data.posiadane);assert.deepEqual(actual.duplikaty,data.duplikaty);assert.equal(actual.aktywnaWymiana.wersjaRozpiski,0);
 });
 test("V4 stale collection cannot publish or change active data",async()=>{
  const data=v4Data(),request=v4Request(data);const changed={...data,posiadane:{...data.posiadane,b_t0_C1:true}};await setDoc(mainRef,changed);
@@ -855,7 +859,7 @@ test('EVENT V4 publication atomic: stable rows, audit, no card consumption, lega
  const x=await eventPublicationSeed(),r=await x.build();
  assert.equal(await api.zapiszRozpiskeEventV4(r,'tester'),true);
  const saved=await read(mainRef),w=saved.aktywnaWymiana;
- assert.equal(w.eventV4Schema,1);assert.equal(w.eventEpoch,x.eventData.eventEpoch);assert.equal(w.typWymiany,'event');assert.equal(w.wersjaRozpiski,0);assert.ok(w.idRozpiski);
+ assert.equal((await calendar())[warsawDay()][0].typ,'event_wymiana');assert.equal((await calendar())[warsawDay()][0].planId,w.idRozpiski);assert.equal(w.eventV4Schema,1);assert.equal(w.eventEpoch,x.eventData.eventEpoch);assert.equal(w.typWymiany,'event');assert.equal(w.wersjaRozpiski,0);assert.ok(w.idRozpiski);
  assert.deepEqual(w.potwierdzone,{});assert.equal(Object.values(w.logiPotwierdzen)[0].typ,'publikacja');
  assert.deepEqual(w.wymiany.map(v=>[v.donorId,v.receiverId,v.deckId,v.karta]),r.rows.map(v=>[v.donorId,v.receiverId,v.deckId,v.card]));
  assert.deepEqual({...saved,aktywnaWymiana:null},x.mainData);assert.deepEqual(await read(eventRef),x.eventData);
@@ -2028,4 +2032,60 @@ test("Offline login history and block operations report failure without silently
    assert.equal(await api.odblokujUrządzenie("fixture-old"),false);
  } finally { await enableNetwork(db); }
  assert.deepEqual(await read(ref),seed);
+});
+
+
+// CALENDAR 2.0 — only isolated emulator data.
+const calAdd=(id,typ="card_heist",day="2026-12-01")=>({action:"add",id,typ,day,title:"",note:""});
+test("CALENDAR concurrent additions and retry do not overwrite or duplicate",async()=>{
+ const existing={id:123,typ:"inne",tekst:"Stary wpis"};
+ await setDoc(calendarRef,{eventy:JSON.stringify({"2026-12-01":[existing]}),other:"keep"});
+ const a=calAdd("a"),b=calAdd("b","specjalne");
+ assert.deepEqual(await Promise.all([api.zmienKalendarz(a),api.zmienKalendarz(b)]),[true,true]);
+ assert.equal(await api.zmienKalendarz(a),true);
+ assert.equal((await calendar())["2026-12-01"].length,3);assert.equal((await read(calendarRef)).other,"keep");
+ assert.deepEqual((await calendar())["2026-12-01"].find(e=>e.id===123),existing);
+});
+test("CALENDAR edit moves date, protects stale delete, automatic records immutable",async()=>{
+ const a=calAdd("a");await api.zmienKalendarz(a);
+ const entry=(await calendar())[a.day][0],edit={...a,action:"edit",fromDay:a.day,day:"2026-12-02",expected:entry,note:"Nowa"};
+ await api.zmienKalendarz(edit);
+ await assert.rejects(api.zmienKalendarz({...a,action:"delete",fromDay:a.day,expected:entry}),/zmieniło/);
+ const saved=(await calendar())[edit.day][0];assert.equal(saved.notatka,"Nowa");assert.equal((await calendar())[a.day],undefined);
+ await api.zmienKalendarz({...edit,action:"delete",fromDay:edit.day,expected:saved});
+ assert.deepEqual(await calendar(),{});
+});
+test("CALENDAR legacy diamond republish same day updates one record and closes without deletion",async()=>{
+ await setDoc(mainRef,{...main,aktywnaWymiana:null});
+ const existing={id:1,typ:"card_heist",tekst:"Card Heist"};
+ await setDoc(calendarRef,{eventy:JSON.stringify({[warsawDay()]:[existing]})});
+ const payload={...rozpiska,typWymiany:"diamentowe"};
+ assert.equal(await api.zapiszRozpiske(payload,null,"admin"),true);
+ const first=(await read(mainRef)).aktywnaWymiana;
+ assert.equal(await api.zapiszRozpiske(payload,{id:first.idRozpiski,wersja:0},"admin"),true);
+ const second=(await read(mainRef)).aktywnaWymiana,day=warsawDay(),entries=(await calendar())[day];
+ assert.equal(entries.length,2);assert.deepEqual(entries[0],existing);
+ assert.equal(entries[1].planId,second.idRozpiski);
+ await assert.rejects(api.zmienKalendarz({action:"delete",id:entries[1].id,day,fromDay:day,expected:entries[1]}),/zmieniło/);
+ assert.equal(await api.zapiszRozpiske(null,{id:second.idRozpiski,wersja:0},"admin"),true);
+ assert.deepEqual((await calendar())[day],entries);
+});
+test("CALENDAR write denial rolls back publication and archive",async()=>{
+ await seed();const before=await read(mainRef);
+ await setDoc(calendarRef,{eventy:"{}",testBlockCalendar:true});
+ assert.equal(await api.zapiszRozpiske({...rozpiska,typWymiany:"diamentowe"},ocz,"admin"),false);
+ assert.deepEqual(await read(mainRef),before);assert.deepEqual(await calendar(),{});
+ assert.equal((await getDocFromServer(doc(db,"gang","historia"))).exists(),false);
+});
+test("CALENDAR malformed data not overwritten, V4 publication rolled back",async()=>{
+ const data=v4Data();await setDoc(mainRef,data);await setDoc(calendarRef,{eventy:"broken"});
+ const r=await api.zapiszRozpiskeV4(v4Request(data),"admin");
+ assert.notEqual(r,true);assert.match(String(r),/Kalendarz/);assert.deepEqual(await read(mainRef),data);
+ await assert.rejects(api.zmienKalendarz(calAdd("a")),/Kalendarz/);
+ assert.equal((await read(calendarRef)).eventy,"broken");
+});
+test("CALENDAR failed EVENT V4 publication produces no calendar event",async()=>{
+ const x=await eventPublicationSeed(),request=await x.build();await setDoc(calendarRef,{eventy:"{}",testBlockCalendar:true});
+ const before=await read(mainRef);await assert.rejects(api.zapiszRozpiskeEventV4(request,"tester"));
+ assert.deepEqual(await read(mainRef),before);assert.deepEqual(await calendar(),{});assert.equal((await backups()).length,0);
 });

@@ -29,13 +29,14 @@ import {WAR_IDENTITY_FIELD,readLabIdentityVisual} from "./warIdentityLab.mjs";
 import {createIdentityAppWriter,identityFeatureEnabled} from "./firebase";
 import { withConfirmationWrite, withProtectedOperation, measurePerformance, startProtectedBackup } from "./versionGuard";
 import {useEventSnapshot} from "./eventSync";
-import { resetEventAtomowo, epokaEventu, celTaliiSezonowej, polaNagrodTalii, zapiszTalieSezonowa, resetSezonAtomowo, subscribeSezonyGangow, zapiszCzlonkostwoEvent, zapiszRozpiskeEventV4, zmienRozpiskeEventV4, loadGangData, saveGangData, subscribeGangData, setCardField, setStructure, ustawPotwierdzenie, ustawWymianyAktywnej, zapiszRozpiske, logiRozpiski, brakujaceLogiRozpiski, dodajWalkeAtomowo, edytujWalkiAtomowo, zapiszObecnoscAtomowo, setOnline, setOffline, subscribeOnline, zapiszKalendarz, subscribeKalendarz, zapiszLog, subscribeLogi, getFingerprint, pobierzFingerprinty, zapiszFingerprint, zapiszHistorieWymian, pobierzHistorieWymian, subscribeHistoria, zablokujUrządzenie, odblokujUrządzenie, pobierzZablokowane, subscribeZablokowane, zapiszArchiwumWalk, subscribeArchiwumWalk, zapiszWiadomosc, subscribeChat, pobierzPelnyBackup, przywrocPelnyBackup, zapiszAutoBackup, zapiszSmartImport, sprawdzSmartImport, naprawSmartImport, zapiszSmartImportEvent, sprawdzSmartImportEvent, pobierzListeBackupow, przywrocAutoBackup, zapiszPin, sprawdzPin, maPin, resetujPin, pobierzStatusyPinow, registerFCMToken, unregisterFCMToken, onForegroundMessage, loadEventData, setEventCardField, setEventStructure, subscribeEventData } from "./firebase"; // eslint-disable-line no-unused-vars
+import { resetEventAtomowo, epokaEventu, celTaliiSezonowej, polaNagrodTalii, zapiszTalieSezonowa, resetSezonAtomowo, subscribeSezonyGangow, zapiszCzlonkostwoEvent, zapiszRozpiskeEventV4, zmienRozpiskeEventV4, loadGangData, saveGangData, subscribeGangData, setCardField, setStructure, ustawPotwierdzenie, ustawWymianyAktywnej, zapiszRozpiske, logiRozpiski, brakujaceLogiRozpiski, dodajWalkeAtomowo, edytujWalkiAtomowo, zapiszObecnoscAtomowo, setOnline, setOffline, subscribeOnline, zmienKalendarz, subscribeKalendarz, zapiszLog, subscribeLogi, getFingerprint, pobierzFingerprinty, zapiszFingerprint, zapiszHistorieWymian, pobierzHistorieWymian, subscribeHistoria, zablokujUrządzenie, odblokujUrządzenie, pobierzZablokowane, subscribeZablokowane, zapiszArchiwumWalk, subscribeArchiwumWalk, zapiszWiadomosc, subscribeChat, pobierzPelnyBackup, przywrocPelnyBackup, zapiszAutoBackup, zapiszSmartImport, sprawdzSmartImport, naprawSmartImport, zapiszSmartImportEvent, sprawdzSmartImportEvent, pobierzListeBackupow, przywrocAutoBackup, zapiszPin, sprawdzPin, maPin, resetujPin, pobierzStatusyPinow, registerFCMToken, unregisterFCMToken, onForegroundMessage, loadEventData, setEventCardField, setEventStructure, subscribeEventData } from "./firebase"; // eslint-disable-line no-unused-vars
 import WalkiView from "./WalkiView";
 import PlayerProfile from "./PlayerProfile";
 import {profileMember} from "./playerProfile.mjs";
 import GangiDualView from "./GangiDualView";
 import RaportView from "./RaportView";
 import CommandCenter from "./CommandCenter";
+import {CalendarView} from "./CalendarView";
 import {commandLeader,commandStartTab} from "./commandCenter.mjs";
 import { analyzeDeckStructure } from "./gemini";
 
@@ -1223,7 +1224,7 @@ function App() {
       </div>)}
 
       <div className="gang-main-content" style={{padding:zakładka==="dane"?8:14,maxWidth:zakładka==="dane"?1600:900,margin:"0 auto"}}>
-        {zakładka==="command"&&isAdmin&&<CommandCenter user={zalogowany} data={dane} history={historiaWymian} statusOnline={statusOnline} gangReady={intelGangReady} historyReady={intelHistoryReady} onNavigate={commandNavigate} onOpenProfile={openWarProfile}>
+        {zakładka==="command"&&isAdmin&&<CommandCenter user={zalogowany} data={dane} history={historiaWymian} statusOnline={statusOnline} gangReady={intelGangReady} historyReady={intelHistoryReady} onNavigate={commandNavigate} onOpenProfile={openWarProfile} onSaveCalendar={saveCalendarEvent}>
           {intelGangReady&&intelHistoryReady?<AdminDashboard dane={dane} talie={talieSorted} historiaWymian={historiaWymian} statusOnline={statusOnline} zapiszStrukture={zapiszStrukture} walki={dane.walki||[]} archiwumWalk={archiwumWalk}/>:<p>Statystyki szczegółowe oczekują na synchronizację.</p>}
         </CommandCenter>}
         {zakładka==="wyglad"&&<WygladView wyglad={wyglad} setWyglad={setWyglad} motyw={motyw}/>}
@@ -1332,6 +1333,7 @@ function App() {
           onOdblokuj={async(fp)=>{if(!window.confirm(`Odblokować urządzenie ${fp}?`)) return null; return odblokujUrządzenie(fp);}}
           historiaPush={historiaPush}
           archiwumWalk={archiwumWalk}
+          onOpenCalendarTrade={()=>setZakładka("aktywna")}
         />}
       </div>
       </div>
@@ -3880,7 +3882,8 @@ function LogiRozpiskiPanel({logi=[],brakujace=[],eventV4=false}) {
 
 // TESTY — wszystkie eksperymenty
 // ============================================================
-export function TestyView({tryb,setTryb,daneEvent=null,talie,czlonkowie,posiadane,duplikaty,zapiszKarte,zapiszStrukture,aktywnaWymiana,walki,typWymiany,dane,isAdmin=false,zablokowane=null,onZablokuj,onOdblokuj,zalogowany={},historiaWymian=[],statusOnline={},historiaPush=[],archiwumWalk=[],historyReady=false,gangReady=false}) {
+const saveCalendarEvent=request=>withProtectedOperation(()=>zmienKalendarz(request));
+export function TestyView({tryb,setTryb,daneEvent=null,talie,czlonkowie,posiadane,duplikaty,zapiszKarte,zapiszStrukture,aktywnaWymiana,walki,typWymiany,dane,isAdmin=false,zablokowane=null,onZablokuj,onOdblokuj,zalogowany={},historiaWymian=[],statusOnline={},historiaPush=[],archiwumWalk=[],historyReady=false,gangReady=false,onOpenCalendarTrade}) {
   const [wybranaOsoba,setWybranaOsoba]=useState(0);
   const [wybranaTalia,setWybranaTalia]=useState(0);
 
@@ -3929,7 +3932,7 @@ export function TestyView({tryb,setTryb,daneEvent=null,talie,czlonkowie,posiadan
         <ZarzadzajiePinami czlonkowie={czlonkowie}/>
         <LogiLogowan isAdmin={isAdmin} canSeeBlocks={zalogowany.rola==="admin"} zablokowane={zablokowane} onZablokuj={onZablokuj} onOdblokuj={onOdblokuj}/>
       </>}
-      {tryb==="kalendarz"&&<KalendarzEventow/>}
+      {tryb==="kalendarz"&&isAdmin&&<CalendarView subscribe={subscribeKalendarz} onSave={saveCalendarEvent} activePlan={aktywnaWymiana} onOpenTrade={onOpenCalendarTrade}/>}
       {tryb==="dashboard"&&<AdminDashboard
         dane={dane} talie={talie}
         historiaWymian={historiaWymian}
@@ -5348,196 +5351,6 @@ function OsiagnieciaWidget({talie,czlonkowie,posiadane,duplikaty,zalogowany}) {
 // ============================================================
 // KALENDARZ EVENTÓW
 // ============================================================
-function KalendarzEventow() {
-  const dzis = new Date();
-  const [rok, setRok] = useState(dzis.getFullYear());
-  const [miesiac, setMiesiac] = useState(dzis.getMonth());
-  const [wybranyDzien, setWybranyDzien] = useState(null);
-  const [nowyEvent, setNowyEvent] = useState("");
-  const [typEvent, setTypEvent] = useState("złote");
-  const [eventy, setEventy] = useState({});
-
-  // Subskrypcja osobnego dokumentu kalendarza
-  useEffect(() => {
-    const unsub = subscribeKalendarz(d => startTransition(() => setEventy(d)));
-    return () => unsub();
-  }, []);
-
-  const nazwyMiesiecy = ["Styczeń","Luty","Marzec","Kwiecień","Maj","Czerwiec","Lipiec","Sierpień","Wrzesień","Październik","Listopad","Grudzień"];
-  const nazwyDni = ["Pn","Wt","Śr","Cz","Pt","Sb","Nd"];
-  const pierwszyDzien = new Date(rok, miesiac, 1).getDay();
-  const offsetPn = (pierwszyDzien === 0 ? 6 : pierwszyDzien - 1);
-  const liczbaDni = new Date(rok, miesiac + 1, 0).getDate();
-  const kluczDnia = (d) => `${rok}-${String(miesiac+1).padStart(2,"0")}-${String(d).padStart(2,"0")}`;
-
-  const zapiszEventy = (nowe) => {
-    setEventy(nowe); // natychmiastowa aktualizacja UI
-    zapiszKalendarz(nowe);
-  };
-
-  const dodajEvent = () => {
-    if (!nowyEvent.trim() || !wybranyDzien) return;
-    const klucz = kluczDnia(wybranyDzien);
-    const aktualne = eventy[klucz] || [];
-    const nowe = { ...eventy, [klucz]: [...aktualne, { tekst: nowyEvent.trim(), typ: typEvent, id: Date.now() }] };
-    zapiszEventy(nowe);
-    setNowyEvent("");
-  };
-
-  const usunEvent = (klucz, id) => {
-    const nowe = { ...eventy };
-    nowe[klucz] = (nowe[klucz] || []).filter(e => e.id !== id);
-    if (!nowe[klucz].length) delete nowe[klucz];
-    zapiszEventy(nowe);
-  };
-
-  const kolorTypu = { złote: "var(--accent)", diamentowe: "#87CEEB", "event6h_tak": "#0c6", "event6h_nie": "#f55", "karty2x": "#ff6dff", inne: "#fa0" };
-  const ikonTypu = { złote: "⭐", diamentowe: "💎", "event6h_tak": "✅", "event6h_nie": "❌", "karty2x": "🃏", inne: "📌" };
-  const labelTypu = { złote: "Złote", diamentowe: "Diamentowe", "event6h_tak": "Event 6H ✅", "event6h_nie": "Event 6H ❌", "karty2x": "Karty 2x", inne: "Inne" };
-
-  const wybranyKlucz = wybranyDzien ? kluczDnia(wybranyDzien) : null;
-  const eventyWybranego = wybranyKlucz ? (eventy[wybranyKlucz] || []) : [];
-  const dzisiajKlucz = `${dzis.getFullYear()}-${String(dzis.getMonth()+1).padStart(2,"0")}-${String(dzis.getDate()).padStart(2,"0")}`;
-
-  return (
-    <div>
-      <div style={{background:"rgba(100,150,255,0.06)",border:"1px solid #6496ff33",borderRadius:10,padding:12,marginBottom:14}}>
-        <div style={{fontSize:14,fontWeight:"bold",color:"#6496ff",marginBottom:4}}>📅 Kalendarz eventów gangu</div>
-        <div style={{fontSize:11,color:"var(--muted)"}}>Zapisuj złote/diamentowe dni wymiany i inne eventy. Widoczne dla wszystkich adminów w czasie rzeczywistym.</div>
-      </div>
-
-      {/* Nawigacja miesiąca */}
-      <div style={{display:"flex",alignItems:"center",justifyContent:"space-between",marginBottom:12}}>
-        <button onClick={()=>{ if(miesiac===0){setMiesiac(11);setRok(r=>r-1);}else setMiesiac(m=>m-1); }} style={{padding:"6px 12px",background:"rgba(255,255,255,0.07)",border:"1px solid var(--border)",borderRadius:6,color:"#aaa",cursor:"pointer",fontSize:13}}>◀</button>
-        <div style={{fontSize:15,fontWeight:"bold",color:"var(--accent)"}}>{nazwyMiesiecy[miesiac]} {rok}</div>
-        <button onClick={()=>{ if(miesiac===11){setMiesiac(0);setRok(r=>r+1);}else setMiesiac(m=>m+1); }} style={{padding:"6px 12px",background:"rgba(255,255,255,0.07)",border:"1px solid var(--border)",borderRadius:6,color:"#aaa",cursor:"pointer",fontSize:13}}>▶</button>
-      </div>
-
-      {/* Siatka kalendarza */}
-      <div style={{marginBottom:14}}>
-        {/* Nagłówki dni */}
-        <div style={{display:"grid",gridTemplateColumns:"repeat(7,1fr)",gap:2,marginBottom:4}}>
-          {nazwyDni.map(d=>(
-            <div key={d} style={{textAlign:"center",fontSize:11,color:"#555",padding:"4px 0"}}>{d}</div>
-          ))}
-        </div>
-        {/* Dni */}
-        <div style={{display:"grid",gridTemplateColumns:"repeat(7,1fr)",gap:2}}>
-          {/* Puste komórki przed pierwszym dniem */}
-          {Array(offsetPn).fill(null).map((_,i)=>(
-            <div key={`empty-${i}`}/>
-          ))}
-          {/* Dni miesiąca */}
-          {Array(liczbaDni).fill(null).map((_,i)=>{
-            const d = i+1;
-            const klucz = kluczDnia(d);
-            const dniEventy = eventy[klucz] || [];
-            const jestDzis = klucz === dzisiajKlucz;
-            const wybrany = wybranyDzien === d;
-            return (
-              <div key={d} onClick={()=>setWybranyDzien(wybrany?null:d)} style={{
-                borderRadius:6,padding:"4px 2px",minHeight:44,cursor:"pointer",textAlign:"center",
-                background:wybrany?"rgba(255,215,0,0.2)":jestDzis?"rgba(0,200,100,0.1)":"var(--card)",
-                border:wybrany?"1px solid #ffd700":jestDzis?"1px solid #0c655":"1px solid #1a1a2e",
-                transition:"all 0.1s",
-              }}>
-                <div style={{fontSize:12,fontWeight:jestDzis?"bold":"normal",color:jestDzis?"#0c6":wybrany?"var(--accent)":"#aaa",marginBottom:2}}>{d}</div>
-                <div style={{display:"flex",flexWrap:"wrap",justifyContent:"center",gap:1}}>
-                  {dniEventy.slice(0,3).map(e=>(
-                    <span key={e.id} style={{fontSize:8,color:kolorTypu[e.typ]||"#aaa"}}>{ikonTypu[e.typ]||"•"}</span>
-                  ))}
-                  {dniEventy.length>3&&<span style={{fontSize:8,color:"#555"}}>+{dniEventy.length-3}</span>}
-                </div>
-              </div>
-            );
-          })}
-        </div>
-      </div>
-
-      {/* Panel wybranego dnia */}
-      {wybranyDzien&&(
-        <div style={{background:"rgba(0,0,0,0.25)",border:"1px solid var(--border)",borderRadius:10,padding:14}}>
-          <div style={{fontSize:13,fontWeight:"bold",color:"var(--accent)",marginBottom:10}}>
-            📅 {wybranyDzien} {nazwyMiesiecy[miesiac]} {rok}
-            {wybranyKlucz===dzisiajKlucz&&<span style={{marginLeft:8,fontSize:11,color:"#0c6"}}>• Dzisiaj</span>}
-          </div>
-
-          {/* Istniejące eventy */}
-          {eventyWybranego.length===0?(
-            <div style={{fontSize:12,color:"#555",marginBottom:10,textAlign:"center"}}>Brak eventów tego dnia</div>
-          ):eventyWybranego.map(e=>(
-            <div key={e.id} style={{display:"flex",alignItems:"center",gap:8,padding:"6px 8px",marginBottom:4,background:"var(--card)",border:`1px solid ${kolorTypu[e.typ]||"#333"}33`,borderRadius:6}}>
-              <span style={{fontSize:14}}>{ikonTypu[e.typ]||"📌"}</span>
-              <span style={{flex:1,fontSize:12,color:"var(--text)"}}>{e.tekst}</span>
-              <span style={{fontSize:10,padding:"1px 6px",borderRadius:4,background:`${kolorTypu[e.typ]||"#aaa"}22`,color:kolorTypu[e.typ]||"#aaa"}}>{labelTypu[e.typ]||e.typ}</span>
-              <button onClick={()=>usunEvent(wybranyKlucz,e.id)} style={{background:"none",border:"none",color:"#f5544466",cursor:"pointer",fontSize:13}}>✕</button>
-            </div>
-          ))}
-
-          {/* Dodaj nowy event */}
-          <div style={{marginTop:10,borderTop:"1px solid #1a1a2e",paddingTop:10}}>
-            <div style={{fontSize:11,color:"#aaa",marginBottom:6}}>+ Dodaj event:</div>
-            <div style={{display:"flex",gap:6,flexWrap:"wrap",marginBottom:6}}>
-              {Object.entries(labelTypu).map(([typ,label])=>(
-                <button key={typ} onClick={()=>setTypEvent(typ)} style={{
-                  padding:"4px 10px",borderRadius:6,fontSize:11,cursor:"pointer",
-                  background:typEvent===typ?`${kolorTypu[typ]}22`:"var(--card)",
-                  border:typEvent===typ?`1px solid ${kolorTypu[typ]}`:"1px solid var(--border)",
-                  color:typEvent===typ?kolorTypu[typ]:"var(--muted)",
-                }}>{ikonTypu[typ]} {label}</button>
-              ))}
-            </div>
-            <div style={{display:"flex",gap:6}}>
-              <input value={nowyEvent} onChange={e=>setNowyEvent(e.target.value)}
-                onKeyDown={e=>e.key==="Enter"&&dodajEvent()}
-                placeholder="Opis eventu..." style={{
-                  flex:1,padding:"8px 10px",background:"var(--card-solid)",border:"1px solid #333",
-                  borderRadius:6,color:"#fff",fontSize:12,
-                }}/>
-              <button onClick={dodajEvent} style={{padding:"8px 14px",background:"linear-gradient(135deg,#b8860b,#ffd700)",border:"none",borderRadius:6,color:"#000",fontWeight:"bold",cursor:"pointer",fontSize:12}}>
-                + Dodaj
-              </button>
-            </div>
-          </div>
-        </div>
-      )}
-
-      {/* Nadchodzące eventy */}
-      {(()=>{
-        const nadchodzace=[];
-        for(let d=0;d<30;d++){
-          const dt=new Date(dzis);
-          dt.setDate(dt.getDate()+d);
-          const k=`d${dt.getFullYear()}_${String(dt.getMonth()+1).padStart(2,"0")}_${String(dt.getDate()).padStart(2,"0")}`;
-          if(eventy[k]?.length){
-            nadchodzace.push({data:dt,klucz:k,eventy:eventy[k],dzisiaj:k===dzisiajKlucz});
-          }
-        }
-        if(!nadchodzace.length) return null;
-        return (
-          <div style={{marginTop:14,background:"rgba(0,0,0,0.2)",border:"1px solid var(--border)",borderRadius:10,padding:12}}>
-            <div style={{fontSize:12,fontWeight:"bold",color:"#6496ff",marginBottom:8}}>📋 Nadchodzące eventy (30 dni)</div>
-            {nadchodzace.map(({data,klucz,eventy:ev,dzisiaj})=>(
-              <div key={klucz} style={{marginBottom:6,padding:"6px 8px",background:"var(--card)",borderRadius:6,borderLeft:`3px solid ${dzisiaj?"#0c6":"#6496ff"}`}}>
-                <div style={{fontSize:11,color:dzisiaj?"#0c6":"#6496ff",fontWeight:"bold",marginBottom:3}}>
-                  {dzisiaj?"🟢 Dzisiaj":"📅"} {data.getDate()} {nazwyMiesiecy[data.getMonth()]}
-                </div>
-                {ev.map(e=>(
-                  <div key={e.id} style={{fontSize:11,color:"#aaa",display:"flex",alignItems:"center",gap:4}}>
-                    <span>{ikonTypu[e.typ]}</span>
-                    <span style={{color:kolorTypu[e.typ]||"#aaa"}}>[{labelTypu[e.typ]||e.typ}]</span>
-                    <span>{e.tekst}</span>
-                  </div>
-                ))}
-              </div>
-            ))}
-          </div>
-        );
-      })()}
-    </div>
-  );
-}
-
 // ============================================================
 // LOGI LOGOWAŃ
 // ============================================================

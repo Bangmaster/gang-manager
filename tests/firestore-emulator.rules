@@ -9,6 +9,7 @@ service cloud.firestore {
         || request.resource.data.get('gangi', {}).get('fam', {}).get('nazwa', '') != 'BLOCK_ARCHIVE';
       allow update: if (id != 'porownanie_sezon_legacy'
         || request.resource.data.get('gangi', {}).get('fam', {}).get('nazwa', '') != 'BLOCK_ARCHIVE')
+        && (id != 'kalendarz' || resource.data.get('testBlockCalendar', false) == false)
         && (id != 'event' || resource.data.get('testBlockEventConfirm', false) == false
           || request.resource.data.get('posiadaneEvent', {}) == resource.data.get('posiadaneEvent', {}));
     }

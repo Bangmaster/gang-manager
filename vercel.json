@@ -72,7 +72,8 @@
       "feature/report-2-0-visual-edition": false,
       "feature/report-2-1-progress-edition": false,
       "fix/report-2-1-1-history": false,
-      "feature/history-2-season": false
+      "feature/history-2-season": false,
+      "feature/family-calendar-2-0": false
     }
   }
 }
