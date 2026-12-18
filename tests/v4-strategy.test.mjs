@@ -104,3 +104,64 @@ test('dense 20-member EVENT matching respects exact quotas and caps',()=>{
  const start=performance.now(),out=solveEventV4(input);validateEventV4(input,out.rows);assert.equal(out.rows.length,10);assert.equal(out.score.received.find(p=>p.memberId==='P10').count,2);assert.equal(out.score.received.find(p=>p.memberId==='P11').count,2);
  console.log('Dense EVENT strategy ms',Math.round(performance.now()-start));
 });
+
+// V4.2.1: a collection threshold is not a deck closure.
+for(const kind of ['złote','diamentowe']){
+ test(kind+' BALANCED closes a two-card deck before nonclosing threshold rewards',()=>{
+  const d=fixture(kind,{gaps:2}),start=kind==='złote'?3:1;
+  for(const t of d.talie)t.nagroda_amunicja=1000;
+  for(const p of ['S','T']){
+   delete d.posiadane[p+'_T'+(p==='S'?2:3)+'_C'+(start+1)];
+   let owned=Object.keys(d.posiadane).filter(k=>k.startsWith(p+'_')).length;
+   for(let i=4;i<=13&&owned>99;i++)for(let j=1;j<=9&&owned>99;j++){
+    const k=p+'_T'+i+'_C'+j;if(d.posiadane[k]){delete d.posiadane[k];owned--;}
+   }
+   assert.equal(owned,99);
+  }
+  const run=strategy=>{
+   const input=comparisonInput(d,kind,null,{strategy,receiverIds:names,donorIds:names,requestedCounts:{}});
+   return comparePlans(input,V1(input.params),()=>{},150);
+  };
+  const b=run('balanced'),m=run('max-profit'),f=run('fair-play');
+  assert.equal(b.v1.decks,1);
+  assert.deepEqual([b.v4.valid,b.v4.decks,b.v4.receivers,b.v4.received.R,b.v4.ammo],[true,1,1,2,1000]);
+  for(const r of [m,f])assert.deepEqual([r.v4.decks,r.v4.receivers,r.v4.ammo],[0,2,5000]);
+ });
+}
+
+function residualFixture(kind){
+ const d=fixture(kind,{gaps:2,competition:false}),start=kind==='złote'?3:1;
+ const missing=(p,t,c)=>delete d.posiadane[p+'_T'+t+'_C'+c],dup=(p,t,c)=>d.duplikaty[p+'_T'+t+'_C'+c]=true;
+ // R's highest-value two-card closure, plus a competing third card to
+ // close a cheap deck. D3 can instead give T a partial card.
+ missing('R',2,start);dup('D3',2,start);
+ missing('T',3,start);missing('T',3,start+1);dup('D3',3,start);
+ // Independent one-card closure for S. All four donors can be used.
+ d.talie[3].nagroda_amunicja=5000;
+ missing('S',4,start);dup('D4',4,start);
+ return d;
+}
+function residualRun(kind,strategy,targets={},excludeR=[]){
+ const d=residualFixture(kind),policy={strategy,receiverIds:names.filter(p=>!excludeR.includes(p)),donorIds:names,requestedCounts:targets};
+ if(kind==='event'){
+  const input={eventEpoch:'balanced-fix',czlonkowie:d.czlonkowie,talieEvent:d.talie,posiadaneEvent:d.posiadane,duplikatyEvent:d.duplikaty,...policy,receiveLimits:targets};
+  const r=solveEventV4(input);validateEventV4(input,r.rows);
+  return {decks:r.score.closures.length,receivers:r.score.receivers,sends:r.rows.length,received:Object.fromEntries(r.score.received.map(x=>[x.memberId,x.count]))};
+ }
+ const input=comparisonInput(d,kind,null,policy),r=comparePlans(input,V1(input.params),()=>{},150);
+ assert.equal(r.v4.valid,true);return r.v4;
+}
+for(const kind of ['złote','diamentowe','event']){
+ test(kind+' BALANCED protects valuable short closures then reaches additional receiver before a third card',()=>{
+  const r=residualRun(kind,'balanced');
+  assert.deepEqual([r.decks,r.receivers,r.sends,r.received.R,r.received.S,r.received.T],[2,3,4,2,1,1]);
+ });
+ test(kind+' BALANCED third card may complete another deck if additional receiver is blocked',()=>{
+  const r=residualRun(kind,'balanced',{},['T']);
+  assert.deepEqual([r.decks,r.receivers,r.sends,r.received.R,r.received.S,r.received.T??0],[3,2,4,3,1,0]);
+ });
+ test(kind+' BALANCED exact manual three overrides breadth and automatic cap two',()=>{
+  const r=residualRun(kind,'balanced',{R:3});
+  assert.deepEqual([r.decks,r.receivers,r.sends,r.received.R,r.received.S,r.received.T??0],[3,2,4,3,1,0]);
+ });
+}

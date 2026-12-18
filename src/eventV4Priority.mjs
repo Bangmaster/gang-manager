@@ -228,7 +228,7 @@ function engineFactory(){
    const receiveLimits=Object.fromEntries(m.groups.map(g=>[g.id,own(targets,g.id)?caps[g.id]:Math.min(2,caps[g.id])]));
    baseEconomic=[triples(solveLegacy({...input,receiveLimits},{maxStates}).rows)];
   }
-  const plan=chooseStrategy({strategy:input.strategy,edges,caps,targets,priority,bundles,economic:[triples(old.rows)],baseEconomic,rank:r=>score(m,new Set(r.map(x=>x[2]))).vector,valid:r=>{try{validateModel(m,rows(r));return true;}catch{return false;}}});
+  const plan=chooseStrategy({strategy:input.strategy,edges,caps,targets,priority,bundles,economic:[triples(old.rows)],baseEconomic,balancedOrdinal:true,rank:r=>score(m,new Set(r.map(x=>x[2]))).vector,valid:r=>{try{validateModel(m,rows(r));return true;}catch{return false;}}});
   const selected=rows(plan),verified=validateModel(m,selected);
   return {rows:selected,score:verified,search:{states:old.search.states,maxStates,truncated:true,globalOptimalityProven:false,method:"strategy-matching",strategyApplied:input.strategy}};
  }
