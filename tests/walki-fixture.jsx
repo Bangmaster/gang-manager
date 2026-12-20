@@ -299,7 +299,7 @@ function AppearanceFixture(){
  const [tab,setTab]=useState("wyglad");
  const [wyglad,setWyglad,motyw,storageOk]=useWyglad();
  const {appearanceScrollRef,handleAppearanceScroll,navHidden}=useAppearanceNavigation(wyglad,tab);
- const tabs=[...(admin?[{id:"command",label:"♛ Command"}]:[]),{id:"dane",label:"📋 Dane gangu"},{id:"duplikaty",label:"🔄 Duplikaty"},{id:"aktywna",label:"📋 ROZPISKA ●"},{id:"walki",label:"🎯 Walki"},...(admin?[{id:"wynik",label:"⚡ Generuj"},{id:"wynikV3",label:"🧠 Generuj V3"},{id:"wynikV4",label:"🛡️ Generuj V4"},{id:"gangi",label:"📈 Gangi"},{id:"raport",label:"📋 Raport"},{id:"edycja",label:"⚙️ Talie"},{id:"edycja_event",label:"🎉 Talie EVENT"},{id:"czlonkowie",label:"👥 Członkowie"},{id:"testy",label:"🧪 TESTY"}]:[])];
+ const tabs=[...(admin?[{id:"command",label:"♛ Command"}]:[]),{id:"dane",label:"📋 Dane gangu"},{id:"duplikaty",label:"🔄 Duplikaty"},{id:"aktywna",label:"📋 ROZPISKA ●"},{id:"walki",label:"🎯 Walki"},...(admin?[{id:"testy",label:"▦ Narzędzia"},{id:"wynik",label:"⚡ Generuj"},{id:"wynikV3",label:"🧠 Generuj V3"},{id:"wynikV4",label:"🛡️ Generuj V4"},{id:"gangi",label:"📈 Gangi"},{id:"raport",label:"📋 Raport"},{id:"edycja",label:"⚙️ Talie"},{id:"edycja_event",label:"🎉 Talie EVENT"},{id:"czlonkowie",label:"👥 Członkowie"}]:[])];
  const nav=position=><FamilyNavigation tabs={tabs} activeTab={tab} onSelect={setTab} position={position} hidden={navHidden} hasActiveExchange/>;
  return <div style={{height:"100dvh",display:"flex",flexDirection:"column",background:"var(--bg)",overflow:"hidden"}}>
   <MotywStyle motyw={motyw} rozmiar={wyglad.rozmiar}/>
@@ -322,12 +322,12 @@ function AppearanceFixture(){
 function CleanFixture(){
  const role=new URLSearchParams(window.location.search).get("role")||"admin";
  const isAdmin=role==="admin"||role==="zastepca";
- const [mode,setMode]=useState("szybkie"),[tab,setTab]=useState("dane");
+ const [mode,setMode]=useState("menu"),[tab,setTab]=useState("dane");
  const data={czlonkowie:roster,talie:mirrorDecks,posiadane:{},duplikaty:{},walki:[]};
  return <main style={{padding:12,color:"#ddd","--accent":"#ffd700","--text":"#ddd","--border":"#57451c","--card":"#17171e","--muted":"#aaa"}}>
- <FamilyHeader metadata={<div className="gm-header-meta"><span className="gm-user-badge"><strong>Tester</strong> <span>({role})</span></span><span className="gm-header-tip">💡 Tip dnia: Duplikaty to waluta gangu...</span><span className="gm-online-badge">🟢 1 online</span></div>} actions={<> <button className="gm-action gm-action-exchange gm-exchange-diamond">💎 DIAMENTOWE</button><button className="gm-action gm-action-settings" aria-label="Ustawienia wyglądu">⚙︎</button><FamilySessionActions isAdmin={isAdmin} onBackup={()=>{setMode("backup");setTab("testy");}} onLogout={()=>setTab("logged-out")}/></>}/>
+ <FamilyHeader compact={tab==="testy"&&isAdmin} metadata={<div className="gm-header-meta"><span className="gm-user-badge"><strong>Tester</strong> <span>({role})</span></span><span className="gm-header-tip">💡 Tip dnia: Duplikaty to waluta gangu...</span><span className="gm-online-badge">🟢 1 online</span></div>} actions={<> <button className="gm-action gm-action-exchange gm-exchange-diamond">💎 DIAMENTOWE</button><button className="gm-action gm-action-settings" aria-label="Ustawienia wyglądu">⚙︎</button><FamilySessionActions isAdmin={isAdmin} onBackup={()=>{setMode("backup");setTab("testy");}} onLogout={()=>setTab("logged-out")}/></>}/>
  <nav aria-label="Zakładki testowe">{["dane","duplikaty","aktywna","walki","wyglad",...(isAdmin?["command","wynik","wynikV3","wynikV4","gangi","raport","edycja","edycja_event","czlonkowie"]:[])].map(id=><button key={id} data-testid={"header-tab-"+id} onClick={()=>setTab(id)}>{id==="command"?<><FamilyCrown/> command</>:id}</button>)}</nav>
- {isAdmin&&<button onClick={()=>{setMode("szybkie");setTab("testy");}}>TESTY</button>}
+ {isAdmin&&<button onClick={()=>{setMode("menu");setTab("testy");}}>Narzędzia</button>}
  <output data-testid="tab">{tab}</output>
  {tab==="testy"&&isAdmin&&<TestyView tryb={mode} setTryb={setMode} dane={data} talie={mirrorDecks} czlonkowie={roster} posiadane={{}} duplikaty={{}} isAdmin={isAdmin} zalogowany={{rola:role,login:"Tester"}}/>}
  </main>;

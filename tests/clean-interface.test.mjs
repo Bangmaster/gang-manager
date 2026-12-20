@@ -20,8 +20,8 @@ test("CLEAN INTERFACE: production wiring removes only CHAT and OCR TALII, opens 
  assert.match(backup,/<SmartImportEventPanel main=\{dane\} event=\{daneEvent\}/);
  assert.match(backup,/<\/BackupDanych>/);
  assert.ok(src.includes('<FamilySessionActions isAdmin={isAdmin} onBackup={openBackup}'));
- assert.equal((src.match(/<FamilyHeader metadata=\{/g)||[]).length,1,"one common production header");
- const header=src.slice(src.indexOf("<FamilyHeader metadata={"),src.indexOf("{isAdmin&&<AttendanceStatus"));
+ assert.equal((src.match(/<FamilyHeader compact=\{zakładka==="testy"&&isAdmin\} metadata=\{/g)||[]).length,1,"one common production header");
+ const header=src.slice(src.indexOf("<FamilyHeader compact="),src.indexOf("{isAdmin&&<AttendanceStatus"));
  assert.ok(header.includes("actions={<>"));
  assert.doesNotMatch(header,/zakładka==="dane"/,"no DANE-only artwork gate");
  const shell=await readFile("src/FamilyHeader.jsx","utf8");
@@ -62,6 +62,8 @@ test("CLEAN INTERFACE: real header buttons and existing backup view, isolated br
      const h=page.locator(".gm-header");
      assert.equal(await h.count(),1);
      const layout=await h.evaluate(e=>{const s=getComputedStyle(e),art=getComputedStyle(e,"::before");return {image:art.backgroundImage,pointer:art.pointerEvents,position:s.position,top:s.top,overflow:e.scrollWidth>e.clientWidth+1};});
+     const compact=await h.locator(".gm-brand-word").isVisible()&&await h.evaluate(e=>e.classList.contains("gm-header-compact"));
+     if(compact){assert.equal(layout.image,"none");assert.ok(await logout.isVisible());assert.equal(layout.overflow,false);assert.equal(await h.locator(".gm-user-badge").count(),1);assert.ok(await h.locator(".gm-action").evaluateAll(es=>es.every(e=>e.getBoundingClientRect().height>=44)));return;}
      assert.match(layout.image,/header-family-friend\.webp/);
      assert.equal(layout.pointer,"none");assert.equal(layout.position,"sticky");assert.equal(layout.top,"0px");assert.equal(layout.overflow,false);
      assert.ok(await logout.isVisible());
@@ -109,7 +111,9 @@ test("CLEAN INTERFACE: real header buttons and existing backup view, isolated br
      await page.getByRole("button",{name:"↓ Pobierz backup",exact:true}).waitFor();
      assert.equal(await page.getByText("Auto-backupy Firebase",{exact:false}).count()>=1,true);
      assert.ok(await page.getByRole("heading",{name:"FAMILY SAFEHOUSE",exact:true}).count());
-     await page.getByRole("button",{name:"⚡ Szybkie",exact:true}).click();
+     await page.getByRole("button",{name:"‹ Narzędzia",exact:true}).click();
+     assert.equal(await page.locator("[data-tool]").count(),role==="admin"?13:12);
+     assert.equal(await page.getByRole("button",{name:/Szybkie/}).count(),0);
      assert.equal(await page.getByRole("button",{name:"↓ Pobierz backup",exact:true}).count(),0);
      await shortcut.click();
      await checkHeader();

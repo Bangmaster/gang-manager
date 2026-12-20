@@ -36,6 +36,8 @@ import WalkiView from "./WalkiView";
 import PlayerProfile from "./PlayerProfile";
 import {IntelligenceEntry,IntelligenceDialog} from "./FamilyIntelligence";
 import {ResearchLab} from "./ResearchLab";
+import {ToolsPanel} from "./FamilyTools";
+import {TOOLS_HOME,toolMode} from "./familyTools.mjs";
 import {ownDossier,canResearch} from "./familyV6.mjs";
 import {HallOfFame} from "./LeadershipView";
 import {FamilyV5} from "./FamilyV5";
@@ -511,7 +513,7 @@ const TEKSTY_ROZPISKI = [
 const TIPY=[
   "💡 Tip dnia: Zakładka ROZPISKA — sprawdź czy masz coś do wysłania!",
   "💡 Tip dnia: Duplikaty to waluta gangu. Im więcej masz tym bardziej jesteś lubiany.",
-  "💡 Tip dnia: Użyj skanera w zakładce TESTY — 15 talii w 30 sekund!",
+  "💡 Tip dnia: Użyj skanera w Narzędzia → Backup!",
   "💡 Tip dnia: Złote dni i diamentowe dni — przełączaj przycisk ZŁOTE/DIAMENTOWE.",
   "💡 Tip dnia: Jeśli karta wpadła z paczki — admin może podmienić wymianę w ROZPISCE.",
   "💡 Tip dnia: Im szybciej potwierdzisz wymianę tym szybciej gang dostanie ammo.",
@@ -604,7 +606,8 @@ function App() {
   const [zakładka, setZakładka] = useState(() => commandStartTab(zalogowany,false));
   const {appearanceScrollRef,handleAppearanceScroll,navHidden}=useAppearanceNavigation(wyglad,zakładka);
   const [commandEntry,setCommandEntry]=useState(null);
-  const [testMode, setTestMode] = useState("szybkie");
+  const [testMode, setTestMode] = useState(TOOLS_HOME);
+  useEffect(()=>{if(zakładka==="testy"&&appearanceScrollRef.current)appearanceScrollRef.current.scrollTop=0;},[zakładka,testMode,appearanceScrollRef]);
   const [typWymiany, setTypWymiany] = useState("złote");
   const [historiaWymian, setHistoriaWymian] = useState([]);
   const [intelHistoryReady,setIntelHistoryReady]=useState(false);
@@ -1004,12 +1007,12 @@ function App() {
   const openWarProfile=name=>{const c=profileMember(czlonkowieMemo,name);if(c)setPlayerProfile({id:c.id,event:false});};
   const selectTab = id => {
     setCommandEntry(null);
-    if(id==="testy" && zakładka!=="testy") setTestMode("szybkie");
+    if(id==="testy"){if(!isAdmin)return;setTestMode(TOOLS_HOME);}
     setZakładka(id);
   };
   const commandNavigate=(tab,sub,battleId)=>{
     if(!isAdmin)return;
-    if(tab==="testy")setTestMode(sub||"szybkie");
+    if(tab==="testy")setTestMode(toolMode(sub,zalogowany));
     setCommandEntry({tab,sub,battleId});
     setZakładka(tab);
   };
@@ -1025,6 +1028,7 @@ function App() {
     {id:"aktywna",label:dane?.aktywnaWymiana?"📋 ROZPISKA ●":"📋 ROZPISKA"},
     {id:"walki",label:"🎯 Walki"},
     ...(isAdmin?[
+      {id:"testy",label:"▦ Narzędzia"},
       {id:"wynik",label:"⚡ Generuj"},
       {id:"wynikV3",label:"🧠 Generuj V3"},
       {id:"wynikV4",label:"🛡️ Generuj V4"},
@@ -1033,7 +1037,6 @@ function App() {
       {id:"edycja",label:"⚙️ Talie"},
       {id:"edycja_event",label:"🎉 Talie EVENT"},
       {id:"czlonkowie",label:"👥 Członkowie"},
-      {id:"testy",label:"🧪 TESTY"},
     ]:[]),
   ];
 
@@ -1094,7 +1097,7 @@ function App() {
       )}
 
       <div className={wyglad.uklad==="top"?"family-top-stack":"family-header-stack"}>
-      <FamilyHeader metadata={
+      <FamilyHeader compact={zakładka==="testy"&&isAdmin} metadata={
           <div className="gm-header-meta">
             <span className="gm-user-badge"><strong>{zalogowany.login}</strong> <span>({zalogowany.rola})</span></span>
             {statusZapisu && <span className="gm-save-status" style={{color:statusZapisu.includes("✓")?"#0c6":statusZapisu.includes("❌")?"#f55":"#fa0"}}>{statusZapisu}</span>}
@@ -1137,13 +1140,13 @@ function App() {
 
       {isAdmin&&<AttendanceStatus queue={attendanceQueue} showIdle={zakładka==="walki"}/>}
       {/* Pasek z cytatem nad zakładkami */}
-      <div style={{
+      {zakładka!=="testy"&&<div style={{
         background:"var(--family-panel,rgba(184,134,11,0.06))",borderBottom:"1px solid var(--family-line,rgba(184,134,11,0.15))",
         padding:"4px 16px",fontSize:11,color:"var(--muted)",fontStyle:"italic",
         textAlign:"center",minHeight:"auto",overflow:"hidden",whiteSpace:"normal",wordBreak:"break-word",
       }}>
         {CYTATY[Math.floor(Date.now()/3600000)%CYTATY.length]}
-      </div>
+      </div>}
 
       <div className="gang-main-content" style={{padding:zakładka==="dane"?8:14,maxWidth:zakładka==="dane"?1600:900,margin:"0 auto"}}>
         {zakładka==="command"&&isAdmin&&<CommandCenter user={zalogowany} data={dane} history={historiaWymian} statusOnline={statusOnline} gangReady={intelGangReady} historyReady={intelHistoryReady} onNavigate={commandNavigate} onOpenProfile={openWarProfile} onSaveCalendar={saveCalendarEvent}>
@@ -1246,7 +1249,6 @@ function App() {
           statusOnline={statusOnline}
           talie={talieSorted} czlonkowie={dane.czlonkowie}
           posiadane={dane.posiadane||{}} duplikaty={dane.duplikaty||{}}
-          zapiszKarte={zapiszKarte}
           zapiszStrukture={zapiszStrukture}
           aktywnaWymiana={dane.aktywnaWymiana}
           walki={dane.walki||[]}
@@ -3675,46 +3677,11 @@ function LogiRozpiskiPanel({logi=[],brakujace=[],eventV4=false}) {
 // TESTY — wszystkie eksperymenty
 // ============================================================
 const saveCalendarEvent=request=>withProtectedOperation(()=>zmienKalendarz(request));
-export function TestyView({tryb,setTryb,daneEvent=null,talie,czlonkowie,posiadane,duplikaty,zapiszKarte,zapiszStrukture,aktywnaWymiana,walki,typWymiany,dane,isAdmin=false,zablokowane=null,onZablokuj,onOdblokuj,zalogowany={},historiaWymian=[],statusOnline={},historiaPush=[],archiwumWalk=[],historyReady=false,gangReady=false,onOpenCalendarTrade}) {
-  const [wybranaOsoba,setWybranaOsoba]=useState(0);
-  const [wybranaTalia,setWybranaTalia]=useState(0);
-
-  const przyciski=[
-    {id:"szybkie",label:"⚡ Szybkie"},
-    {id:"postep",label:"📊 Postęp"},
-    {id:"historia",label:"📜 Historia"},
-    {id:"reset",label:"🔄 Reset"},
-    {id:"backup",label:"💾 Backup"},
-    {id:"push",label:"🔔 Powiadomienia"},
-    {id:"duple",label:"🃏 Duple"},
-    {id:"logi",label:"🛡️ FAMILY SECURITY"},
-    {id:"kalendarz",label:"📅 Kalendarz"},
-    {id:"dashboard",label:"📊 Dashboard"},
-    {id:"kalkulator_event",label:"🧮 Kalkulator eventu"},
-    {id:"tracker_krecen",label:"🎯 Tracker kręceń"},
-    ...(canResearch(zalogowany)?[{id:"research_v6",label:"🧪 Laboratorium badań"}]:[]),
-    {id:"rzadkie_karty",label:"💎 Rzadkie karty"},
-  ];
-
+export function TestyView({tryb:requestedMode,setTryb,daneEvent=null,talie,czlonkowie,posiadane,duplikaty,zapiszStrukture,aktywnaWymiana,walki,typWymiany,dane,isAdmin=false,zablokowane=null,onZablokuj,onOdblokuj,zalogowany={},historiaWymian=[],statusOnline={},historiaPush=[],archiwumWalk=[],historyReady=false,gangReady=false,onOpenCalendarTrade}) {
+  const tryb=toolMode(requestedMode,zalogowany);
+  if(!isAdmin)return null;
   return (
-    <div>
-      <div style={{background:"rgba(255,165,0,0.08)",border:"1px solid #fa055",borderRadius:10,padding:12,marginBottom:14}}>
-        <div style={{fontSize:13,fontWeight:"bold",color:"#fa0",marginBottom:4}}>🧪 Strefa testów</div>
-        <div style={{fontSize:11,color:"var(--muted)"}}>Eksperymenty i nowe funkcje. Działają równolegle z normalną apką.</div>
-      </div>
-
-      <div style={{display:"flex",gap:6,marginBottom:14,flexWrap:"wrap"}}>
-        {przyciski.map(p=>(
-          <button key={p.id} onClick={()=>setTryb(p.id)} style={{
-            padding:"7px 14px",borderRadius:8,cursor:"pointer",fontSize:12,
-            background:tryb===p.id?"rgba(255,215,0,0.15)":"var(--card)",
-            border:tryb===p.id?"1px solid #ffd700":"1px solid var(--border)",
-            color:tryb===p.id?"var(--accent)":"var(--muted)",
-          }}>{p.label}</button>
-        ))}
-      </div>
-
-      {tryb==="szybkie"&&<SzybkieWprowadzanie talie={talie} czlonkowie={czlonkowie} posiadane={posiadane} duplikaty={duplikaty} zapiszKarte={zapiszKarte} wybranaOsoba={wybranaOsoba} setWybranaOsoba={setWybranaOsoba} wybranaTalia={wybranaTalia} setWybranaTalia={setWybranaTalia}/>}
+    <ToolsPanel user={zalogowany} mode={tryb} onMode={setTryb}>
       {tryb==="postep"&&<PostepSezonu talie={talie} czlonkowie={czlonkowie} posiadane={posiadane} ready={gangReady}/>}
       {tryb==="historia"&&<HistoriaWymian pokazLogi={zalogowany.rola==="admin"} aktywnaWymiana={aktywnaWymiana} czlonkowie={czlonkowie} historia={historiaWymian} historyReady={historyReady} gangReady={gangReady} dane={dane}/>}
       {tryb==="reset"&&<ResetSezonu talie={talie} czlonkowie={czlonkowie} kto={zalogowany?.login}/>}
@@ -3738,236 +3705,7 @@ export function TestyView({tryb,setTryb,daneEvent=null,talie,czlonkowie,posiadan
       {tryb==="tracker_krecen"&&<TrackerKrecen/>}
       {tryb==="research_v6"&&canResearch(zalogowany)&&<ResearchLab user={zalogowany}/>}
       {tryb==="rzadkie_karty"&&<RzadkieKarty talie={talie} czlonkowie={czlonkowie} posiadane={posiadane} duplikaty={duplikaty}/>}
-    </div>
-  );
-}
-
-// ---- POMYSŁ 1: Szybkie wprowadzanie ----
-function SzybkieWprowadzanie({talie,czlonkowie,posiadane,duplikaty,zapiszKarte,wybranaOsoba,setWybranaOsoba,wybranaTalia,setWybranaTalia}) {
-  const osoba=czlonkowie[wybranaOsoba];
-  const talia=talie[wybranaTalia];
-  const [masowe, setMasowe] = useState(false);
-  const [masowePoster, setMasowePoster] = useState("");
-
-  // Zaznacz typ kart (złote/diamentowe) dla WSZYSTKICH członków
-  const zaznaczMasowo = async (typ) => {
-    const etykieta = typ === "złota" ? "⭐ złote" : "💎 diamentowe";
-    if (!window.confirm(`Zaznaczyć WSZYSTKIE karty ${etykieta} dla WSZYSTKICH ${czlonkowie.length} członków?
-
-To doda ${talie.reduce((s,t)=>s+t.karty.filter(k=>k.typ===typ).length,0)} kart × ${czlonkowie.length} osób.`)) return;
-    setMasowe(true);
-    setMasowePoster(`Zaznaczam ${etykieta} dla wszystkich...`);
-    let count = 0;
-    for (const c of czlonkowie) {
-      for (const t of talie) {
-        for (const k of t.karty.filter(kk=>kk.typ===typ)) {
-          const key = `${c.id}_${t.id}_${k.nazwa}`;
-          if (!posiadane[key]) {
-            await zapiszKarte("posiadane", key, true);
-            count++;
-          }
-        }
-      }
-      setMasowePoster(`Zaznaczam ${etykieta}... ${czlonkowie.indexOf(c)+1}/${czlonkowie.length} osób`);
-    }
-    setMasowe(false);
-    setMasowePoster(`✅ Gotowe — zaznaczono ${count} kart`);
-    setTimeout(() => setMasowePoster(""), 3000);
-  };
-
-  const odznaczMasowo = async (typ) => {
-    const etykieta = typ === "złota" ? "⭐ złote" : "💎 diamentowe";
-    if (!window.confirm(`Odznaczyć WSZYSTKIE karty ${etykieta} dla WSZYSTKICH członków?`)) return;
-    setMasowe(true);
-    setMasowePoster(`Odznaczam ${etykieta} dla wszystkich...`);
-    let count = 0;
-    for (const c of czlonkowie) {
-      for (const t of talie) {
-        for (const k of t.karty.filter(kk=>kk.typ===typ)) {
-          const key = `${c.id}_${t.id}_${k.nazwa}`;
-          if (posiadane[key]) {
-            await zapiszKarte("posiadane", key, null);
-            if (duplikaty[key]) await zapiszKarte("duplikaty", key, null); // FIX: czyść duplikat razem z posiadanym
-            count++;
-          }
-        }
-      }
-    }
-    setMasowe(false);
-    setMasowePoster(`✅ Odznaczono ${count} kart`);
-    setTimeout(() => setMasowePoster(""), 3000);
-  };
-
-  const zaznaczWszystkie=(typ)=>{
-    if(!osoba||!talia) return;
-    const karty=talia.karty.filter(k=>k.typ===typ);
-    karty.forEach(k=>{
-      const key=`${osoba.id}_${talia.id}_${k.nazwa}`;
-      if(!posiadane[key]) zapiszKarte("posiadane",key,true);
-    });
-  };
-
-  const odznaczWszystkie=(typ)=>{
-    if(!osoba||!talia) return;
-    const karty=talia.karty.filter(k=>k.typ===typ);
-    karty.forEach(k=>{
-      const key=`${osoba.id}_${talia.id}_${k.nazwa}`;
-      if(posiadane[key]) zapiszKarte("posiadane",key,null);
-      if(duplikaty[key]) zapiszKarte("duplikaty",key,null); // FIX: czyść duplikat razem z posiadanym
-    });
-  };
-
-  const toggle=(kartaNazwa)=>{
-    if(!osoba||!talia) return;
-    const key=`${osoba.id}_${talia.id}_${kartaNazwa}`;
-    if(posiadane[key]){
-      zapiszKarte("posiadane",key,null);
-      if(duplikaty[key]) zapiszKarte("duplikaty",key,null); // FIX: czyść duplikat razem z posiadanym
-    } else {
-      zapiszKarte("posiadane",key,true);
-    }
-  };
-
-  const kartyZlote=talia?.karty.filter(k=>k.typ==="złota")||[];
-  const kartyDia=talia?.karty.filter(k=>k.typ==="diamentowa")||[];
-
-  return (
-    <div>
-      <div style={{background:"rgba(255,215,0,0.06)",border:"1px solid #b8860b33",borderRadius:10,padding:12,marginBottom:12}}>
-        <div style={{fontSize:12,fontWeight:"bold",color:"var(--accent)",marginBottom:8}}>⚡ Szybkie wprowadzanie — zaznacz wszystkie karty osoby dla jednej talii</div>
-        <div style={{fontSize:11,color:"var(--muted)"}}>Wybierz osobę i talię → kliknij karty które ma lub użyj przycisków "Zaznacz wszystkie"</div>
-      </div>
-
-      {/* MASOWE WPROWADZANIE — dla wszystkich naraz */}
-      <div style={{background:"rgba(255,50,50,0.06)",border:"1px solid #f5544433",borderRadius:10,padding:12,marginBottom:12}}>
-        <div style={{fontSize:12,fontWeight:"bold",color:"#f88",marginBottom:6}}>
-          ⚡ Masowe wprowadzanie — dla WSZYSTKICH członków naraz
-        </div>
-        <div style={{fontSize:11,color:"#555",marginBottom:10}}>
-          Używaj gdy wszyscy dostali ten sam zestaw kart (np. początek sezonu).
-        </div>
-        {masowePoster && (
-          <div style={{fontSize:11,color:masowePoster.startsWith("✅")?"#0c6":"#fa0",
-            marginBottom:8,padding:"4px 8px",background:"rgba(0,0,0,0.2)",borderRadius:4}}>
-            {masowePoster}
-          </div>
-        )}
-        <div style={{display:"grid",gridTemplateColumns:"1fr 1fr",gap:6}}>
-          <button onClick={()=>zaznaczMasowo("złota")} disabled={masowe} style={{
-            padding:"10px 8px",borderRadius:8,cursor:masowe?"wait":"pointer",fontSize:12,fontWeight:"bold",
-            background:"linear-gradient(135deg,#b8860b,#ffd700)",border:"none",color:"#000",
-            opacity:masowe?0.5:1,
-          }}>⭐ Zaznacz złote<br/><span style={{fontSize:9,fontWeight:"normal"}}>dla wszystkich</span></button>
-          <button onClick={()=>zaznaczMasowo("diamentowa")} disabled={masowe} style={{
-            padding:"10px 8px",borderRadius:8,cursor:masowe?"wait":"pointer",fontSize:12,fontWeight:"bold",
-            background:"linear-gradient(135deg,#1a3a8f,#87CEEB)",border:"none",color:"#fff",
-            opacity:masowe?0.5:1,
-          }}>💎 Zaznacz diamentowe<br/><span style={{fontSize:9,fontWeight:"normal"}}>dla wszystkich</span></button>
-          <button onClick={()=>odznaczMasowo("złota")} disabled={masowe} style={{
-            padding:"8px 8px",borderRadius:8,cursor:masowe?"wait":"pointer",fontSize:11,
-            background:"rgba(255,215,0,0.08)",border:"1px solid #b8860b44",color:"#b8860b",
-            opacity:masowe?0.5:1,
-          }}>⭐ Odznacz złote</button>
-          <button onClick={()=>odznaczMasowo("diamentowa")} disabled={masowe} style={{
-            padding:"8px 8px",borderRadius:8,cursor:masowe?"wait":"pointer",fontSize:11,
-            background:"rgba(135,206,235,0.08)",border:"1px solid #87CEEB44",color:"#87CEEB",
-            opacity:masowe?0.5:1,
-          }}>💎 Odznacz diamentowe</button>
-        </div>
-      </div>
-
-      {/* Wybór osoby */}
-      <div style={{marginBottom:10}}>
-        <div style={{fontSize:11,color:"#aaa",marginBottom:6}}>👤 Osoba:</div>
-        <div style={{display:"flex",flexWrap:"wrap",gap:5}}>
-          {czlonkowie.map((c,i)=>(
-            <button key={c.id} onClick={()=>setWybranaOsoba(i)} style={{
-              padding:"4px 10px",borderRadius:6,fontSize:11,cursor:"pointer",
-              background:wybranaOsoba===i?"linear-gradient(135deg,#b8860b,#ffd700)":"rgba(255,255,255,0.06)",
-              border:wybranaOsoba===i?"none":"1px solid var(--border)",
-              color:wybranaOsoba===i?"#000":"var(--muted)",fontWeight:wybranaOsoba===i?"bold":"normal",
-            }}>{c.nazwa}</button>
-          ))}
-        </div>
-      </div>
-
-      {/* Wybór talii */}
-      <div style={{marginBottom:12}}>
-        <div style={{fontSize:11,color:"#aaa",marginBottom:6}}>🃏 Talia:</div>
-        <div style={{display:"flex",flexWrap:"wrap",gap:5}}>
-          {talie.map((t,i)=>{
-            const pos=t.karty.filter(k=>posiadane[`${osoba?.id}_${t.id}_${k.nazwa}`]).length;
-            const pct=t.karty.length?Math.round((pos/t.karty.length)*100):0;
-            return (
-              <button key={t.id} onClick={()=>setWybranaTalia(i)} style={{
-                padding:"4px 10px",borderRadius:6,fontSize:11,cursor:"pointer",
-                background:wybranaTalia===i?"rgba(255,215,0,0.15)":"var(--card)",
-                border:wybranaTalia===i?"1px solid #ffd700":"1px solid var(--border)",
-                color:wybranaTalia===i?"var(--accent)":"var(--muted)",
-              }}>{t.nazwa} <span style={{color:pct===100?"#0c6":"#555",fontSize:10}}>{pct}%</span></button>
-            );
-          })}
-        </div>
-      </div>
-
-      {osoba&&talia&&(
-        <div style={{background:"rgba(0,0,0,0.2)",border:"1px solid var(--border)",borderRadius:10,padding:12}}>
-          <div style={{display:"flex",justifyContent:"space-between",alignItems:"center",marginBottom:10,flexWrap:"wrap",gap:6}}>
-            <div style={{fontSize:13,fontWeight:"bold",color:"var(--accent)"}}>{osoba.nazwa} — {talia.nazwa}</div>
-          </div>
-
-          {/* Złote karty */}
-          {kartyZlote.length>0&&(
-            <div style={{marginBottom:12}}>
-              <div style={{display:"flex",alignItems:"center",gap:8,marginBottom:6}}>
-                <span style={{fontSize:11,color:"#b8860b",fontWeight:"bold"}}>⭐ Złote ({kartyZlote.filter(k=>posiadane[`${osoba.id}_${talia.id}_${k.nazwa}`]).length}/{kartyZlote.length})</span>
-                <button onClick={()=>zaznaczWszystkie("złota")} style={{padding:"2px 8px",fontSize:10,borderRadius:4,background:"rgba(255,215,0,0.15)",border:"1px solid #b8860b",color:"var(--accent)",cursor:"pointer"}}>✓ Wszystkie</button>
-                <button onClick={()=>odznaczWszystkie("złota")} style={{padding:"2px 8px",fontSize:10,borderRadius:4,background:"rgba(255,50,50,0.1)",border:"1px solid #f5544455",color:"#f55",cursor:"pointer"}}>✗ Wyczyść</button>
-              </div>
-              <div style={{display:"flex",flexWrap:"wrap",gap:5}}>
-                {kartyZlote.map(k=>{
-                  const ma=posiadane[`${osoba.id}_${talia.id}_${k.nazwa}`];
-                  return (
-                    <button key={k.nazwa} onClick={()=>toggle(k.nazwa)} style={{
-                      padding:"6px 10px",borderRadius:6,fontSize:11,cursor:"pointer",
-                      background:ma?"linear-gradient(135deg,#b8860b,#ffd700)":"var(--card)",
-                      border:ma?"none":"2px dashed #333",
-                      color:ma?"#000":"#444",fontWeight:ma?"bold":"normal",
-                      transition:"all 0.15s",
-                    }}>{ma?"✓ ":""}{k.nazwa}</button>
-                  );
-                })}
-              </div>
-            </div>
-          )}
-
-          {/* Diamentowe karty */}
-          {kartyDia.length>0&&(
-            <div>
-              <div style={{display:"flex",alignItems:"center",gap:8,marginBottom:6}}>
-                <span style={{fontSize:11,color:"#87CEEB",fontWeight:"bold"}}>💎 Diamentowe ({kartyDia.filter(k=>posiadane[`${osoba.id}_${talia.id}_${k.nazwa}`]).length}/{kartyDia.length})</span>
-                <button onClick={()=>zaznaczWszystkie("diamentowa")} style={{padding:"2px 8px",fontSize:10,borderRadius:4,background:"rgba(135,206,235,0.15)",border:"1px solid #87CEEB55",color:"#87CEEB",cursor:"pointer"}}>✓ Wszystkie</button>
-                <button onClick={()=>odznaczWszystkie("diamentowa")} style={{padding:"2px 8px",fontSize:10,borderRadius:4,background:"rgba(255,50,50,0.1)",border:"1px solid #f5544455",color:"#f55",cursor:"pointer"}}>✗ Wyczyść</button>
-              </div>
-              <div style={{display:"flex",flexWrap:"wrap",gap:5}}>
-                {kartyDia.map(k=>{
-                  const ma=posiadane[`${osoba.id}_${talia.id}_${k.nazwa}`];
-                  return (
-                    <button key={k.nazwa} onClick={()=>toggle(k.nazwa)} style={{
-                      padding:"6px 10px",borderRadius:6,fontSize:11,cursor:"pointer",
-                      background:ma?"linear-gradient(135deg,#1a3a8f,#87CEEB)":"var(--card)",
-                      border:ma?"none":"2px dashed #333",
-                      color:ma?"#fff":"#444",fontWeight:ma?"bold":"normal",
-                      transition:"all 0.15s",
-                    }}>{ma?"✓ ":""}{k.nazwa}</button>
-                  );
-                })}
-              </div>
-            </div>
-          )}
-        </div>
-      )}
-    </div>
+    </ToolsPanel>
   );
 }
 
@@ -6708,7 +6446,7 @@ export function EdycjaTaliiEvent({ talieEvent, zapisz, eventEpoch="legacy", rese
       {resetPanel&&<div style={{padding:12,border:"1px solid #f55",borderRadius:8,marginBottom:12,fontSize:12}}>
         <b style={{color:"#f55"}}>Przygotuj nowy event</b>
         <p>Wyczyścimy nazwy i karty eventowe, posiadane i duplikaty oraz kręgi eventowe graczy (K1). Zachowamy numery, ID i nagrody. Zwykły sezon i GANGI/WALKI bez zmian. Nie tworzymy historii eventów.</p>
-        <p>Najpierw pobierz pełny backup w TESTY → Backup. Zakończ aktywną wymianę eventową i wstrzymaj zapisy innych urządzeń.</p>
+        <p>Najpierw pobierz pełny backup w Narzędzia → Backup. Zakończ aktywną wymianę eventową i wstrzymaj zapisy innych urządzeń.</p>
         <label style={{display:"flex",alignItems:"center",gap:8,marginBottom:10}}><input type="checkbox" checked={backup} disabled={busy} onChange={e=>setBackup(e.target.checked)}/> Mam aktualną kopię zapasową</label>
         <button disabled={!backup||busy} onClick={resetuj} style={{minHeight:44,width:"100%",border:0,borderRadius:8,background:"#a32",color:"#fff",fontWeight:"bold"}}>{busy?"Resetuję…":"TAK, przygotuj nowy event"}</button>
       </div>}

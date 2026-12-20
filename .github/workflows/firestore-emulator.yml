@@ -19,7 +19,7 @@ jobs:
           node-version: '24'
       - run: npm install --ignore-scripts --no-package-lock --no-audit --no-fund
       - run: node scripts/verify-family-identities-assets.mjs
-      - run: node --test tests/version-guard.test.mjs tests/walki-quality.test.mjs tests/walki-presentation.test.mjs tests/walki-season.test.mjs tests/gangi-stats.test.mjs tests/gangi-ocr.test.mjs tests/gangi-classic-source.test.mjs tests/smart-import.test.mjs tests/smart-import-event.test.mjs tests/smart-import-repair.test.mjs tests/safety.test.mjs tests/v4-strategy.test.mjs tests/v4-analysis.test.mjs tests/circles.test.mjs tests/event-circles.test.mjs tests/event-v4-priority.test.mjs tests/event-v4-quality.test.mjs tests/event-v4-engagement.test.mjs tests/event-v4-identity.test.mjs tests/event-v4-continuity.test.mjs tests/event-v4-membership.test.mjs tests/event-v4-publication.test.mjs tests/event-v4-lifecycle.test.mjs tests/event-v4-preview.test.mjs tests/event-v4-live.test.mjs tests/event-v4-backup.test.mjs tests/time-machine.test.mjs tests/walki-attendance.test.mjs tests/player-profile.test.mjs tests/intelligence.test.mjs tests/command-center.test.mjs tests/war-roast.test.mjs tests/exchange-summary.test.mjs tests/active-replacement.test.mjs tests/event-v4-alternatives-performance.test.mjs tests/family-identities.test.mjs tests/war-identity-visual.test.mjs tests/war-identity-lab.test.mjs tests/report-progress.test.mjs tests/history-season.test.mjs tests/calendar-events.test.mjs tests/collection-progress.test.mjs tests/family-appearance.test.mjs tests/leadership.test.mjs tests/family-v5.test.mjs tests/family-v6.test.mjs
+      - run: node --test tests/version-guard.test.mjs tests/walki-quality.test.mjs tests/walki-presentation.test.mjs tests/walki-season.test.mjs tests/gangi-stats.test.mjs tests/gangi-ocr.test.mjs tests/gangi-classic-source.test.mjs tests/smart-import.test.mjs tests/smart-import-event.test.mjs tests/smart-import-repair.test.mjs tests/safety.test.mjs tests/v4-strategy.test.mjs tests/v4-analysis.test.mjs tests/circles.test.mjs tests/event-circles.test.mjs tests/event-v4-priority.test.mjs tests/event-v4-quality.test.mjs tests/event-v4-engagement.test.mjs tests/event-v4-identity.test.mjs tests/event-v4-continuity.test.mjs tests/event-v4-membership.test.mjs tests/event-v4-publication.test.mjs tests/event-v4-lifecycle.test.mjs tests/event-v4-preview.test.mjs tests/event-v4-live.test.mjs tests/event-v4-backup.test.mjs tests/time-machine.test.mjs tests/walki-attendance.test.mjs tests/player-profile.test.mjs tests/intelligence.test.mjs tests/command-center.test.mjs tests/war-roast.test.mjs tests/exchange-summary.test.mjs tests/active-replacement.test.mjs tests/event-v4-alternatives-performance.test.mjs tests/family-identities.test.mjs tests/war-identity-visual.test.mjs tests/war-identity-lab.test.mjs tests/report-progress.test.mjs tests/history-season.test.mjs tests/calendar-events.test.mjs tests/collection-progress.test.mjs tests/family-appearance.test.mjs tests/leadership.test.mjs tests/family-v5.test.mjs tests/family-v6.test.mjs tests/family-tools.test.mjs
       - run: npx --yes firebase-tools@13.35.1 emulators:exec --project demo-family-scanner --only firestore --config tests/firebase-emulator.json "node --test --test-concurrency=1 tests/firestore.integration.mjs tests/war-identity-lab.integration.mjs"
   browser:
     runs-on: ubuntu-24.04
@@ -58,6 +58,19 @@ jobs:
           path: |
             build-family-v6-offline/FAMILY-V6-OFFLINE-TESTER.html
             test-results/family-v6-*.png
+          if-no-files-found: error
+
+      - name: Build V6.1 tools standalone tester
+        run: node scripts/build-family-tools-offline.cjs
+      - name: Test V6.1 tools standalone tester
+        run: node --test tests/family-tools-offline.test.mjs
+      - name: Save V6.1 tools tester and screenshots
+        uses: actions/upload-artifact@v4
+        with:
+          name: family-v6-1-tools-tester
+          path: |
+            build-family-tools-offline/FAMILY-V6-1-TOOLS-TESTER.html
+            test-results/family-tools-*.png
           if-no-files-found: error
 
       - name: Save REPORT visual screenshots

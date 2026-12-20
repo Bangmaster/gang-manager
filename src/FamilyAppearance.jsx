@@ -93,7 +93,7 @@ const ICON_PATHS={
  edycja:<><rect x="4" y="4" width="16" height="16" rx="2"/><path d="M4 10h16M10 10v10M14 15h3m-1.5-1.5v3"/></>,
  edycja_event:<><rect x="3" y="7" width="18" height="14" rx="2"/><path d="M3 11h18M12 7v14M12 7C7 7 6 1 9 3c2 1 3 4 3 4Zm0 0c5 0 6-6 3-4-2 1-3 4-3 4Z"/></>,
  czlonkowie:<><circle cx="9" cy="8" r="3"/><path d="M3 20v-3a6 6 0 0 1 12 0v3M16 5a3 3 0 0 1 0 6m2 3a5 5 0 0 1 3 5"/></>,
- testy:<><path d="M9 3h6m-5 0v7l-6 9a1 1 0 0 0 1 2h14a1 1 0 0 0 1-2l-6-9V3M8 15h8"/></>,
+ testy:<><rect x="3" y="3" width="7" height="7" rx="1"/><rect x="14" y="3" width="7" height="7" rx="1"/><rect x="3" y="14" width="7" height="7" rx="1"/><rect x="14" y="14" width="7" height="7" rx="1"/></>,
 };
 function NavIcon({id}){
  return id==="command"?<FamilyCrown size={22}/>:<svg aria-hidden="true" focusable="false" width="22" height="22" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="1.65" strokeLinecap="round" strokeLinejoin="round">{ICON_PATHS[id]||<circle cx="12" cy="12" r="8"/>}</svg>;

@@ -21,8 +21,8 @@ function Laurel({right=false}){
 }
 
 // Shared shell for every signed-in view; navigation and actions belong to App.
-export default function FamilyHeader({metadata,actions}){
- return <div className="gm-header" style={{
+export default function FamilyHeader({metadata,actions,compact=false}){
+ return <div className={"gm-header"+(compact?" gm-header-compact":"")} style={{
   backgroundColor:"#080808","--gm-artwork":FAMILY_HEADER_IMAGE,
   borderBottom:"1px solid var(--family-line,#8e713d)",justifyContent:"space-between",
   alignItems:"center",flexWrap:"wrap",gap:8,position:"sticky",top:0,zIndex:100,
