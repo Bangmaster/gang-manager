@@ -1,5 +1,6 @@
 // FAMILY V5: derived, read-only season results. No persistence or account merging.
-import {summarize,verifiedBattles,cleanRows,usable,leadershipCollection,verifiedLeadershipSeasons} from "./leadership.mjs";
+import {summarize,verifiedBattles,cleanRows,usable,leadershipCollection,verifiedLeadershipSeasons,leadershipTrend} from "./leadership.mjs";
+import {canonical,validDamage} from "./intelligence.mjs";
 const family=(id,title,icon,rule,targets,unit)=>Object.freeze({id,title,icon,rule,targets:Object.freeze(targets),unit});
 export const LEGACY_FAMILIES=Object.freeze([
  family("war","Wojownik","⚔","Aktywne walki",[10,25,50,100],"walki"),
@@ -18,12 +19,69 @@ const numeric=n=>Number.isFinite(n)?n:null;
 const max=values=>values.length?Math.max(...values):null;
 const sum=values=>{const n=values.reduce((a,b)=>a+b,0);return values.every(Number.isSafeInteger)&&Number.isSafeInteger(n)?n:null;};
 const pointsSum=values=>numeric(values.reduce((a,b)=>a+b,0));
-const playerAwards=(m,c,excluded)=>{
- // Unknown or conflicting identity/results do not turn into zero.
- const known=!excluded&&!m.invalid&&m.known>0,damage=!excluded&&!m.invalid&&m.points.length>0;
+// Only V5 uses independent evidence. Existing Hall and team trophy code retain their stricter contract.
+const validKey=v=>typeof v==="string"&&v.trim()===v&&v.length>0?v:Number.isSafeInteger(v)?String(v):null;
+const idFields=["memberId","identityManualMemberId","identityOverlapMemberId"];
+const evidenceIds=g=>idFields.filter(k=>g?.[k]!=null).map(k=>validKey(g[k]));
+const same=(a,b)=>JSON.stringify(a)===JSON.stringify(b);
+// scalGraczy sets both flags for an overlap. Explicit conflict=false is a matching merged read,
+// not an additional row; unspecified conflict remains unverified.
+const v5DamageOk=g=>usable(g)||(g.duplikatOdczytu===true&&g.konfliktOdczytu===false&&!g.sugestiaNicku&&validDamage(g));
+function v5Evidence(walki,roster,now){
+ const scanned=verifiedBattles(walki,now),rawIds=new Map(),conflicts=new Set();
+ // Do not rescue a valid-looking duplicate with a malformed counterpart.
+ for(const w of walki){
+  const k=validKey(w?.id);if(k===null)continue;
+  if(rawIds.has(k)&&!same(rawIds.get(k),w))conflicts.add(k);else if(!rawIds.has(k))rawIds.set(k,w);
+ }
+ const membersByName=new Map(),memberIdCounts=new Map();
+ for(const m of roster||[]){
+  if(typeof m?.nazwa!=="string"||!m.nazwa.trim())continue;
+  const k=canonical(m.nazwa),id=validKey(m.id),list=membersByName.get(k)||[];
+  list.push({name:m.nazwa,id});membersByName.set(k,list);if(id!==null)memberIdCounts.set(id,(memberIdCounts.get(id)||0)+1);
+ }
+ const rows=[];
+ for(const b of scanned.rows){
+  if(conflicts.has(b.id))continue;
+  const clean=cleanRows(b.w),idNames=new Map();
+  for(const g of b.w.gracze){
+   if(typeof g?.nazwa!=="string"||!g.nazwa.trim())continue;
+   for(const id of evidenceIds(g).filter(v=>v!==null)){
+    const names=idNames.get(id)||new Set();names.add(canonical(g.nazwa));idNames.set(id,names);
+   }
+  }
+  const eligible=clean.rows.filter(g=>{
+   if(g.sugestiaNicku)return false;
+   const ids=evidenceIds(g);
+   if(ids.includes(null)||new Set(ids).size>1||ids.some(id=>idNames.get(id)?.size>1))return false;
+   const candidates=membersByName.get(canonical(g.nazwa))||[];
+   if(candidates.length>1)return false;
+   if(candidates.length===1){
+    const m=candidates[0];
+    if(m.name!==g.nazwa||m.id===null||memberIdCounts.get(m.id)!==1||ids.some(id=>id!==m.id))return false;
+   }
+   return true;
+  });
+  rows.push({...b,w:{...b.w,gracze:eligible},observations:clean.rows.length+clean.invalid});
+ }
+ return {rows,sourceInvalid:scanned.invalid+scanned.rows.filter(b=>conflicts.has(b.id)).length};
+}
+const v5Summary=(evidence,roster,now)=>{
+ // Historical individual rankings use recorded names only. If a name has conflicting
+ // explicit IDs in the archive, its individual metrics cannot be attributed safely.
+ const idsByName=new Map();
+ if(!roster)for(const b of evidence.rows)for(const g of b.w.gracze){
+  const ids=idsByName.get(g.nazwa)||new Set();for(const id of evidenceIds(g))ids.add(id);idsByName.set(g.nazwa,ids);
+ }
+ const rows=evidence.rows.map(b=>roster?b.w:{...b.w,gracze:b.w.gracze.filter(g=>!(idsByName.get(g.nazwa)?.size>1))});
+ return summarize(rows,roster,now,{independentAttendance:true,damageOk:v5DamageOk});
+};
+const playerAwards=(m,c,sourceInvalid)=>{
+ // Each count is a documented minimum; an invalid battle cannot establish continuity.
+ const known=m.known>0,damage=m.points.length>0;
  const completedWins=known&&m.attendance.some(a=>a.status===true&&typeof a.won==="boolean")?m.attendance.filter(a=>a.status===true&&a.won===true).length:null;
  const priority=known&&m.attendance.some(a=>a.status===true&&typeof a.important==="boolean")?m.attendance.filter(a=>a.status===true&&a.important===true).length:null;
- const values=[known?m.present:null,known?m.best:null,damage?m.total:null,damage?m.record:null,completedWins,priority,c?c.krag-1:null,c?.kartyLacznie??null,c?.zamkniete??null,damage?m.trends[0].change:null];
+ const values=[known?m.present:null,known&&!sourceInvalid?m.best:null,damage?m.total:null,damage?m.record:null,completedWins,priority,c?c.krag-1:null,c?.kartyLacznie??null,c?.zamkniete??null,damage?m.trends[0].change:null];
  return LEGACY_FAMILIES.flatMap((f,i)=>f.targets.map((target,tier)=>{
   const value=numeric(values[i]);
   return {...f,tier,target,value,earned:value!==null&&value>=target,progress:value===null?null:Math.min(100,Math.max(0,value/target*100))};
@@ -63,26 +121,46 @@ const isoDate=ts=>{const parts=Object.fromEntries(dateFmt.formatToParts(ts).map(
 const shiftDay=(day,n)=>new Date(Date.parse(day+"T00:00:00Z")+n*86400000).toISOString().slice(0,10);
 export function weekKey(ts){const day=isoDate(ts);return shiftDay(day,-((new Date(day+"T00:00:00Z").getUTCDay()+6)%7));}
 const bestNames=(players,score,eligible)=>{
- const rows=players.filter(p=>p.invalid===0&&eligible(p)).map(p=>({name:p.name,value:score(p)})).filter(p=>Number.isFinite(p.value)&&p.value>0);
+ const rows=players.filter(eligible).map(p=>({name:p.name,value:score(p)})).filter(p=>Number.isFinite(p.value)&&p.value>0);
  const value=max(rows.map(p=>p.value));return value===null?null:{value,names:rows.filter(p=>p.value===value).map(p=>p.name).sort((a,b)=>a.localeCompare(b,"pl"))};
 };
-function weekIssues(season,roster,now){
- const scan=verifiedBattles(season.walki,season.ts);
- if(scan.invalid)return [];
+function weeklyMetrics(rows,now){
+ const baseline=teamMetrics(rows.map(b=>b.w),now);
+ const results=[];let damageRows=0,observations=0,completeDamageBattles=0;
+ for(const b of rows){
+  const valid=b.w.gracze.filter(v5DamageOk),total=valid.length?pointsSum(valid.map(g=>g.obrazenia)):null;
+  observations+=b.observations;
+  if(total===null)continue;
+  damageRows+=valid.length;
+  const complete=valid.length===b.observations;
+  if(complete)completeDamageBattles++;
+  results.push({total,complete});
+ }
+ const damage=max(results.map(r=>r.total));
+ return {...baseline,damage,damageTotal:results.length?pointsSum(results.map(r=>r.total)):null,damageBattles:results.length,
+  damageRows,observations,completeDamageBattles,recordPartial:damage!==null&&results.some(r=>r.total===damage&&!r.complete)};
+}
+function weekIssues(season,evidence,summary,now){
  const weeks=new Map();
- for(const b of scan.rows){const key=weekKey(b.ts),list=weeks.get(key)||[];list.push(b.w);weeks.set(key,list);}
+ for(const b of evidence.rows){const key=weekKey(b.ts),list=weeks.get(key)||[];list.push(b);weeks.set(key,list);}
  return [...weeks.entries()].map(([start,rows])=>{
-  const metrics=teamMetrics(rows,season.ts),s=summarize(rows,roster,season.ts);
-  const hero=s.excluded?null:bestNames(s.members,p=>p.total,p=>p.points.length>=3);
-  const progress=s.excluded?null:bestNames(s.members,p=>p.trends[0].change,p=>p.trends[0].change>0);
-  return {key:season.key+":"+start,season:season.label,start,end:shiftDay(start,6),ongoing:start===weekKey(now),metrics,hero,progress};
+  const metrics=weeklyMetrics(rows,season.ts);
+  const players=summary.members.map(p=>{
+   const current=p.points.filter(r=>weekKey(r.ts)===start),previous=p.points.filter(r=>weekKey(r.ts)<start);
+   const comparison=current.length>=5&&previous.length>=5?leadershipTrend([...previous.slice(-5),...current.slice(-5)],5):null;
+   return {name:p.name,points:current,total:current.length?pointsSum(current.map(r=>r.damage)):null,change:comparison?.change??null};
+  });
+  const hero=bestNames(players,p=>p.total,p=>p.points.length>=3);
+  const progress=bestNames(players,p=>p.change,p=>p.change!==null&&p.change>0);
+  return {key:season.key+":"+start,season:season.label,start,end:shiftDay(start,6),ongoing:start===weekKey(now),metrics,hero,progress,
+   comparable:players.some(p=>Number.isFinite(p.change)),sourceInvalid:evidence.sourceInvalid};
  });
 }
 export function buildFamilyV5({walki,roster,archive,talie,posiadane,ready=false,now=Date.now()}={}){
  if(!ready||!Array.isArray(walki)||!Array.isArray(roster)||!Number.isFinite(now)||!Number.isFinite(new Date(now).getTime()))return {ready:false,players:[],trophies:[],issues:[]};
- const summary=summarize(walki,roster,now),collections=leadershipCollection(talie,roster,posiadane);
+ const currentEvidence=v5Evidence(walki,roster,now),summary=v5Summary(currentEvidence,roster,now),collections=leadershipCollection(talie,roster,posiadane);
  const peers=new Map((collections?.stats||[]).map(c=>[c.id,c]));
- const players=summary.members.map(m=>({id:m.id,name:m.name,awards:playerAwards(m,peers.get(m.id),summary.excluded)}));
+ const players=summary.members.map(m=>({id:m.id,name:m.name,awards:playerAwards(m,peers.get(m.id),currentEvidence.sourceInvalid)}));
  const current={key:"current",label:"Bieżący sezon",ts:now,walki};
  const seasons=[current,...verifiedLeadershipSeasons(walki,archive,now)];
  const stats=seasons.map(s=>({key:s.key,label:s.label,metrics:teamMetrics(s.walki,s.ts)}));
@@ -92,6 +170,6 @@ export function buildFamilyV5({walki,roster,archive,talie,posiadane,ready=false,
   const value=max(candidates.map(c=>c.value).filter(v=>Number.isFinite(v)&&v>0));
   return {id,title,icon,rule,value,seasons:value===null?[]:candidates.filter(c=>c.value===value).map(({key,label})=>({key,label}))};
  });
- const issues=seasons.flatMap(s=>weekIssues(s,s.key==="current"?roster:null,now)).sort((a,b)=>b.start.localeCompare(a.start)||Number(b.key.startsWith("current:"))-Number(a.key.startsWith("current:"))||a.key.localeCompare(b.key));
- return {ready:true,players,trophies,issues,excluded:summary.excluded,archiveAvailable:Array.isArray(archive)};
+ const issues=seasons.flatMap(s=>{const current=s.key==="current",evidence=current?currentEvidence:v5Evidence(s.walki,null,s.ts);return weekIssues(s,evidence,current?summary:v5Summary(evidence,null,s.ts),now);}).sort((a,b)=>b.start.localeCompare(a.start)||Number(b.key.startsWith("current:"))-Number(a.key.startsWith("current:"))||a.key.localeCompare(b.key));
+ return {ready:true,players,trophies,issues,excluded:currentEvidence.sourceInvalid+currentEvidence.rows.reduce((n,b)=>n+b.observations-b.w.gracze.length,0),archiveAvailable:Array.isArray(archive)};
 }

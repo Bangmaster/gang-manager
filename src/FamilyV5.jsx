@@ -18,7 +18,7 @@ function LegacyBoard({player,user}){
  const earned=awards.filter(a=>a.earned),list=awards.filter(a=>filter==="all"||(filter==="earned"&&a.earned)||(filter==="locked"&&!a.earned)||(filter==="near"&&!a.earned&&visibleValue(a,allowed)&&a.progress!==null&&a.progress>=60));
  const detail=selected&&awards.find(a=>a.id+":"+a.tier===selected);
  return <>
-  <div className="fv5-hero"><span aria-hidden="true" className="fv5-avatar">♛</span><div><h3>{player.name}</h3><span className="fv5-note">Bieżący sezon · dostępne zapisy</span></div></div>
+  <div className="fv5-hero"><span aria-hidden="true" className="fv5-avatar">♛</span><div><h3>{player.name}</h3><span className="fv5-note">Bieżący sezon · potwierdzone zapisy</span></div></div>
   <div className="fv5-stats"><div><strong>{earned.length}/40</strong><small>Odznaki</small></div><div><strong>{earned.filter(a=>a.tier===2).length}</strong><small>Złote</small></div><div><strong>{earned.filter(a=>a.tier===3).length}</strong><small>Legendarne</small></div></div>
   <div className="fv5-progress-label"><span>Kolekcja odznak</span><b>{Math.round(earned.length/40*100)}%</b></div><Bar value={earned.length/40*100} label="Kolekcja odznak"/>
   <div className="fv5-filters">{[["all","Wszystkie"],["earned","Zdobyte"],["locked","Zablokowane"],["near","Blisko celu"]].map(([id,label])=><button type="button" key={id} aria-pressed={filter===id} onClick={()=>{setFilter(id);setSelected(null);}}>{label}</button>)}</div>
@@ -31,7 +31,7 @@ function LegacyBoard({player,user}){
   })}</div>
   {!list.length&&<p className="fv5-note">Brak odznak w tej kategorii.</p>}
 
-  <p className="fv5-note">Odznaki wyliczane z dostępnych danych bieżącego sezonu według aktualnych nicków; nie są zapisane na stałe. Brak danych nie jest zerem. Kolekcja główna.</p>
+  <p className="fv5-note">Odznaki wyliczane z dostępnych danych bieżącego sezonu według aktualnych nicków; nie są zapisane na stałe. Liczby walk i DMG pokazują potwierdzone minimum; brak danych nie jest zerem. Kolekcja główna.</p>
  </>;
 }
 function TrophyRoom({report}){
@@ -48,11 +48,16 @@ function Times({report}){
  const issue=report.issues.find(i=>i.key===key)||report.issues[0];
  if(!issue)return <p className="fv5-note">Brak potwierdzonych walk do wydania.</p>;
  const m=issue.metrics,range=issueDate(issue.start)+" – "+issueDate(issue.end),title=titleFor(m);
- const hero=issue.hero?issue.hero.names.join(", "):"Brak porównywalnej próbki";
- const progress=issue.progress?issue.progress.names.join(", ")+" · +"+format(issue.progress.value,"%"):"Brak porównywalnej próbki";
- const copy=async()=>{try{if(!navigator.clipboard?.writeText)throw Error();await navigator.clipboard.writeText(["THE FAMILY TIMES",range,issue.season,title,"Wygrane: "+m.wins+" / przegrane: "+m.losses+" / nieznane: "+m.unknown,"DMG: "+format(m.damageTotal,"DMG")+" ("+m.damageBattles+"/"+m.battles+" zapisów)","Bohater: "+hero,"Progres: "+progress,"Rekord: "+format(m.damage,"DMG"),"Wydanie z dostępnych zapisów, nie trwałe archiwum."].join("\n"));setNotice("Tekst skopiowany.");}catch{setNotice("Kopiowanie niedostępne w tej przeglądarce.");}};
+ const hero=issue.hero?issue.hero.names.join(", "):"Brak próbki min. 3 wpisów";
+ const progress=issue.progress?issue.progress.names.join(", ")+" · +"+format(issue.progress.value,"%"):issue.comparable?"Brak dodatniego progresu":"Brak porównywalnej próbki (5 + 5)";
+ const coverage=m.damageRows+"/"+m.observations+" poprawnych wierszy DMG · "+m.damageBattles+"/"+m.battles+" walk z DMG";
+ const partial=m.completeDamageBattles<m.battles||issue.sourceInvalid>0;
+ const damageNote=partial?"Niepełny zapis — tylko potwierdzone DMG.":"Wszystkie dostępne wiersze DMG poprawne.";
+ const record=format(m.damage,"DMG")+(m.recordPartial?" (niepełny zapis)":"");
+ const sourceNote=issue.sourceInvalid?"Pominięto nieprawidłowe lub sprzeczne zapisy sezonu.":"";
+ const copy=async()=>{try{if(!navigator.clipboard?.writeText)throw Error();await navigator.clipboard.writeText(["THE FAMILY TIMES",range,issue.season,title,"Wygrane: "+m.wins+" / przegrane: "+m.losses+" / nieznane: "+m.unknown,"Zapisane DMG: "+format(m.damageTotal,"DMG"),coverage,damageNote,sourceNote,"Bohater (min. 3 wpisy): "+hero,"Progres (5 wpisów w tygodniu vs 5 wcześniejszych): "+progress,"Rekord zapisanych DMG: "+record,"Wydanie z dostępnych zapisów, nie trwałe archiwum."].join("\n"));setNotice("Tekst skopiowany.");}catch{setNotice("Kopiowanie niedostępne w tej przeglądarce.");}};
  return <><label className="fv5-label">Wybierz tydzień<select value={issue.key} onChange={e=>{setKey(e.target.value);setNotice("");}}>{report.issues.map(i=><option key={i.key} value={i.key}>{issueDate(i.start)} · {i.season}</option>)}</select></label>
-  <article className="fv5-paper"><header><small>TYGODNIK FAMILY · {issue.ongoing?"W TOKU":"DOSTĘPNA HISTORIA"}</small><h3>THE FAMILY TIMES</h3><small>{range} · {issue.season}</small></header><h4>{title}</h4><p className="fv5-lede">Podsumowanie {m.battles} zapisanych walk.</p><div className="fv5-seal" aria-hidden="true">♛<small>FAMILY FOREVER</small></div><div className="fv5-columns"><div><b>Bilans tygodnia</b><strong>{m.wins} : {m.losses}</strong><p>Wygrane / przegrane · {m.unknown} nieznanych</p><b>Łączne DMG</b><strong>{format(m.damageTotal,"DMG")}</strong><p>{m.damageBattles}/{m.battles} poprawnych zapisów</p></div><div><b>Bohater tygodnia</b><p>{hero}</p><b>Największy progres</b><p>{progress}</p><b>Rekord DMG</b><p>{format(m.damage,"DMG")}</p></div></div><footer>HONOR · LOJALNOŚĆ · RODZINA</footer></article>
+  <article className="fv5-paper"><header><small>TYGODNIK FAMILY · {issue.ongoing?"W TOKU":"DOSTĘPNA HISTORIA"}</small><h3>THE FAMILY TIMES</h3><small>{range} · {issue.season}</small></header><h4>{title}</h4><p className="fv5-lede">Podsumowanie {m.battles} zapisanych walk.</p><div className="fv5-seal" aria-hidden="true">♛<small>FAMILY FOREVER</small></div><div className="fv5-columns"><div><b>Bilans tygodnia</b><strong>{m.wins} : {m.losses}</strong><p>Wygrane / przegrane · {m.unknown} nieznanych</p><b>Zapisane DMG</b><strong className="fv5-dmg-value">{format(m.damageTotal,"DMG")}</strong><p>{coverage}</p><p>{damageNote}</p></div><div><b>Bohater tygodnia</b><p>{hero}</p><b>Największy progres</b><p>{progress}</p><b>Rekord zapisanych DMG</b><p>{record}</p></div></div>{sourceNote&&<p>{sourceNote}</p>}<footer>HONOR · LOJALNOŚĆ · RODZINA</footer></article>
   <button type="button" className="fv5-copy" onClick={copy}>Kopiuj tekst wydania</button><p className="fv5-note" role="status">{notice||"Wydania odtwarzane z dostępnych zapisów tygodnia (pon.–niedz., Polska), osobno dla każdego sezonu. Nie gwarantują kompletności ani niezmienności."}</p></>;
 }
 function V5Content({data,user,member}){

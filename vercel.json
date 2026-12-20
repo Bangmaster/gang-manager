@@ -79,7 +79,8 @@
       "feature/postep-2-0-collection-edition": false,
       "feature/family-personalization": false,
       "feature/family-leadership": false,
-      "feature/family-v5-legacy": false
+      "feature/family-v5-legacy": false,
+      "fix/family-v5-data-fix": false
     }
   }
 }

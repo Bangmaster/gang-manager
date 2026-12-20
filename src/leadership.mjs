@@ -41,7 +41,7 @@ export function cleanRows(w){
  return {rows,invalid};
 }
 export const usable=g=>validDamage(g)&&!g.sugestiaNicku&&!g.duplikatOdczytu;
-export function summarize(walki,roster,now){
+export function summarize(walki,roster,now,{independentAttendance=false,damageOk=usable}={}){
  const scan=verifiedBattles(walki,now),members=new Map();let excluded=scan.invalid;
  if(roster){
   for(const m of roster){
@@ -58,10 +58,10 @@ export function summarize(walki,roster,now){
    const m=members.get(g.nazwa);
    if(!m)continue;
    if(roster&&["memberId","identityManualMemberId","identityOverlapMemberId"].some(k=>g[k]!=null&&key(g[k])!==key(m.id))){m.invalid++;continue;}
-   if(g.konfliktOdczytu||g.sugestiaNicku||g.duplikatOdczytu){m.invalid++;continue;}
+   if(g.sugestiaNicku||(!independentAttendance&&(g.konfliktOdczytu||g.duplikatOdczytu))){m.invalid++;continue;}
    seen.add(m.name);
-   m.attendance.push({id:b.id,won:b.w.wygrana,important:b.w.wazna,status:[true,false,"U"].includes(g.bylNaWalce)?g.bylNaWalce:null});
-   if(usable(g))m.points.push({id:b.id,ts:b.ts,damage:g.obrazenia,label:b.w.nazwa||"Walka"});
+   m.attendance.push({id:b.id,won:b.w.wygrana,important:b.w.wazna,status:(!independentAttendance||!g.konfliktAktywnosci)&&[true,false,"U"].includes(g.bylNaWalce)?g.bylNaWalce:null});
+   if(damageOk(g))m.points.push({id:b.id,ts:b.ts,damage:g.obrazenia,label:b.w.nazwa||"Walka"});
    else if(!g.tylkoAktywnosc)m.invalid++;
   }
   // Missing row is unknown, not an absence or a continuation of a series.

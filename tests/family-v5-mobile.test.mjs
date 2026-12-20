@@ -42,6 +42,15 @@ test("V5 real mobile fixture, public medals, private progress, trophies, weekly 
    await dialog.getByRole("button",{name:/FAMILY LEGACY/}).click();
    assert.equal(await dialog.locator(".fv5-award").count(),40);
    await dialog.getByRole("button",{name:"Zamknij profil"}).click();
+   await page.getByRole("button",{name:"Dane mieszane V5"}).click();
+   await panel.getByLabel("Profil gracza").selectOption("a");
+   await panel.getByRole("button",{name:/Wojownik Brązowa.*Zdobyta/}).waitFor();
+   await panel.getByRole("button",{name:"FAMILY TIMES"}).click();
+   await panel.getByText("Niepełny zapis — tylko potwierdzone DMG.",{exact:true}).waitFor();
+   assert.notEqual(await panel.locator(".fv5-dmg-value").innerText(),"—");
+   await panel.getByText(/poprawnych wierszy DMG/).waitFor();
+   assert.ok(await panel.evaluate(e=>e.scrollWidth<=e.clientWidth+1&&e.getBoundingClientRect().right<=innerWidth+1));
+   await panel.getByRole("button",{name:"LEGACY",exact:true}).click();
    await page.getByRole("button",{name:"Zmień gotowość Leadership"}).click();
    await panel.getByText("V5 oczekuje na potwierdzone dane.").waitFor();
    assert.equal(await panel.locator(".fv5-award").count(),0);

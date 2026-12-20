@@ -652,17 +652,18 @@ function SecurityFixture(){
  </main>;
 }
 function LeadershipFixture(){
- const [role,setRole]=useState("czlonek"),[ready,setReady]=useState(true),[profile,setProfile]=useState(false);
+ const [role,setRole]=useState("czlonek"),[ready,setReady]=useState(true),[profile,setProfile]=useState(false),[mixed,setMixed]=useState(false);
  const data=useMemo(()=>{
   const roster=[{id:"a",nazwa:"ALFA",krag:1},{id:"b",nazwa:"BRAVO",krag:1}];
   const walki=Array.from({length:10},(_,i)=>({id:"l"+i,nazwa:"Walka demo",data:Date.now()-(11-i)*86400000,gracze:roster.map(m=>({nazwa:m.nazwa,obrazenia:i<5?100:200,bylNaWalce:true,tarcze:0}))}));
   return {roster,walki,talie:[{id:"d",nazwa:"Demo",karty:[{nazwa:"X"},{nazwa:"Y"}]}],posiadane:{"a_d_X":true},archive:[],ready:true};
  },[]);
  const user={rola:role,login:"BRAVO"};
- const input={...data,ready};
+ const input={...data,ready,walki:mixed?data.walki.map((w,i)=>({...w,gracze:w.gracze.map(g=>({...g,...(g.nazwa==="BRAVO"?{tylkoAktywnosc:true,obrazenia:0}:i===0?{obrazeniaNiepewne:true}:i===1?{duplikatOdczytu:true,konfliktOdczytu:false}:{})}))})):data.walki};
  return <main style={{padding:8,color:"#ddd","--text":"#ddd","--accent":"#e6c27b","--muted":"#aaa","--card":"#17171e"}}>
  <label>Rola Leadership<select value={role} onChange={e=>setRole(e.target.value)}><option value="czlonek">Członek</option><option value="admin">Admin</option><option value="zastepca">Zastępca</option></select></label>
  <button type="button" onClick={()=>setReady(v=>!v)}>Zmień gotowość Leadership</button>
+ <button type="button" onClick={()=>setMixed(v=>!v)}>Dane mieszane V5</button>
  <HallOfFame data={input}/>
  <FamilyV5 data={input} user={user}/>
  <button type="button" onClick={()=>setProfile(true)}>Profil ALFA</button>
