@@ -1,14 +1,14 @@
 /* FAMILY SAFEHOUSE 2.0 — presentation only; no data or network logic. */
 .safehouse,.safehouse-scanner{min-width:0;display:grid;gap:10px;color:#e8e4da}
-.safehouse-hero{position:relative;isolation:isolate;border:1px solid #806431;border-radius:12px;padding:14px 10px 12px;min-width:0;background:#100e0b center left/cover no-repeat;overflow:hidden;text-align:right}
+.safehouse-hero{position:relative;isolation:isolate;border:1px solid var(--family-line,#806431);border-radius:12px;padding:14px 10px 12px;min-width:0;background:#100e0b center left/cover no-repeat;overflow:hidden;text-align:right}
 .safehouse-hero-copy{margin-left:27%;text-shadow:0 2px 6px #000;position:relative}
-.safehouse-crown{font-size:24px;color:#d9b96c;line-height:1}
-.safehouse-hero h2{margin:3px 0;color:#e5bd68;font-size:clamp(19px,5.3vw,30px);line-height:1.12;letter-spacing:.025em}
+.safehouse-crown{font-size:24px;color:var(--family-tone,#d9b96c);line-height:1}
+.safehouse-hero h2{margin:3px 0;color:var(--family-tone,#e5bd68);font-size:clamp(19px,5.3vw,30px);line-height:1.12;letter-spacing:.025em}
 .safehouse-hero p{margin:4px 0 12px;color:#e1d7bc;font-size:10px;letter-spacing:.045em}
 .safehouse-status{position:relative;font-size:11px;color:#a6eec9;background:#071911e8;border:1px solid #356c4f;border-radius:7px;padding:6px 8px;text-align:center;overflow-wrap:anywhere}
 .safehouse-status-empty{color:#ffd2a1;background:#24150c;border-color:#80512f}
 .safehouse-stats{display:grid;grid-template-columns:repeat(3,minmax(0,1fr));gap:6px}
-.safehouse-stats>div{background:linear-gradient(145deg,#191714,#101116);border:1px solid #5b492d;border-radius:8px;min-width:0;text-align:center;padding:9px 3px}
+.safehouse-stats>div{background:linear-gradient(145deg,var(--family-surface,#191714),var(--family-panel,#101116));border:1px solid var(--family-line,#5b492d);border-radius:8px;min-width:0;text-align:center;padding:9px 3px}
 .safehouse-stats strong{display:block;font-size:clamp(17px,5vw,25px);line-height:1.2;font-variant-numeric:tabular-nums}
 .safehouse-stats strong span{font-size:.75em}
 .safehouse-stats>div>span{display:block;color:#c3bdaf;font-size:11px;overflow-wrap:anywhere}

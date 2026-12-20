@@ -1,9 +1,9 @@
-.pp-dialog{box-sizing:border-box;width:min(560px,calc(100% - 16px));max-width:100%;max-height:calc(100vh - 16px);max-height:calc(100dvh - 16px);padding:0;margin:auto;overflow:auto;overscroll-behavior:contain;border:1px solid #8e713f;border-radius:16px;background:#101113;color:#eee;box-shadow:0 16px 70px #000b;font-family:system-ui,sans-serif;line-height:1.35;color-scheme:dark}
+.pp-dialog{box-sizing:border-box;width:min(560px,calc(100% - 16px));max-width:100%;max-height:calc(100vh - 16px);max-height:calc(100dvh - 16px);padding:0;margin:auto;overflow:auto;overscroll-behavior:contain;border:1px solid var(--family-line,#8e713f);border-radius:16px;background:var(--family-panel,#101113);color:var(--family-ink,#eee);box-shadow:0 16px 70px #000b;font-family:system-ui,sans-serif;line-height:1.35;color-scheme:dark}
 .pp-dialog::backdrop{background:#000b;backdrop-filter:blur(3px)}
 .pp-body{padding:10px;display:grid;gap:10px;min-width:0}
 .pp-body *{box-sizing:border-box}
-.pp-top{display:flex;align-items:center;justify-content:space-between;gap:8px;color:#e5c27b;font-weight:800;font-size:13px;letter-spacing:.8px}
-.pp-dialog button,.pp-open{cursor:pointer;min-height:44px;font:inherit;color:#efd08c;background:#222124;border:1px solid #8d7447;border-radius:8px;padding:6px 10px}
+.pp-top{display:flex;align-items:center;justify-content:space-between;gap:8px;color:var(--family-tone,#e5c27b);font-weight:800;font-size:13px;letter-spacing:.8px}
+.pp-dialog button,.pp-open{cursor:pointer;min-height:44px;font:inherit;color:var(--family-tone,#efd08c);background:var(--family-surface,#222124);border:1px solid var(--family-line,#8d7447);border-radius:8px;padding:6px 10px}
 .pp-dialog button:focus-visible,.pp-open:focus-visible,.pp-name:focus-visible{outline:2px solid #ffdc7f;outline-offset:2px}
 .pp-close,.pp-menu{min-width:44px;font-size:22px!important;flex-shrink:0}
 .pp-hero{position:relative;display:flex;align-items:center;gap:12px;padding:12px;border:1px solid #725b35;border-radius:12px;background:linear-gradient(90deg,#0b0c0de8,#151515d4),var(--pp-artwork) center/cover}

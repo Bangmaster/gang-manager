@@ -1,23 +1,23 @@
 // Static trusted stylesheet, delivered with the same JS as the WAR ROOM markup.
 // Scoped to this view; independent of the external CRA CSS asset and no user content.
 export const WAR_ROOM_STYLES = `
-.family-war-room{color:#e2ddd0;display:grid;gap:12px;min-width:0;max-width:100%;overflow-wrap:anywhere}
+.family-war-room{color:var(--family-ink,#e2ddd0);display:grid;gap:12px;min-width:0;max-width:100%;overflow-wrap:anywhere}
 .family-war-room *{box-sizing:border-box}
-.war-hero{background:linear-gradient(180deg,#0b0b0bc9,#17120eef),var(--war-art) center/cover;border:1px solid #a68b4c;border-radius:12px;text-align:center;padding:20px 10px 16px;box-shadow:inset 0 0 25px #0008}
+.war-hero{background:linear-gradient(180deg,#0b0b0bc9,#17120eef),var(--war-art) center/cover;border:1px solid var(--family-line,#a68b4c);border-radius:12px;text-align:center;padding:20px 10px 16px;box-shadow:inset 0 0 25px #0008}
 .family-war-room .family-battle-art{display:inline-grid;place-items:center;aspect-ratio:1;width:54px;max-width:100%;min-width:0;vertical-align:middle}
 .family-war-room .family-battle-art img{display:block;width:100%;height:auto;max-height:100%;object-fit:contain}
 .family-war-room .family-battle-art-fallback{color:#e2c47d;font-size:30px;line-height:1}
 .family-war-room .war-hero .family-battle-art{width:88px;max-width:88px}
-.war-hero h2{color:#e9c779;font-size:clamp(21px,5.5vw,32px);letter-spacing:1.6px;margin:6px 0}
+.war-hero h2{color:var(--family-tone,#e9c779);font-size:clamp(21px,5.5vw,32px);letter-spacing:1.6px;margin:6px 0}
 .war-hero p,.war-note{font-size:12px;color:#c5bdac;line-height:1.5;margin:4px 0}
-.war-eyebrow{font-size:10px;font-weight:bold;letter-spacing:2px;color:#c7ac75;margin-top:8px}
+.war-eyebrow{font-size:10px;font-weight:bold;letter-spacing:2px;color:var(--family-muted,#c7ac75);margin-top:8px}
 .war-kpis{display:grid;grid-template-columns:repeat(2,minmax(0,1fr));gap:8px}
-.war-kpi{background:linear-gradient(145deg,#272118,#161514);border:1px solid #655333;border-radius:9px;padding:12px 6px;text-align:center;display:grid;gap:4px;align-content:center;min-height:84px}
-.war-kpi strong{font-size:clamp(19px,5vw,27px);color:#e6c77e;font-variant-numeric:tabular-nums}
+.war-kpi{background:linear-gradient(145deg,var(--family-surface,#272118),var(--family-panel,#161514));border:1px solid var(--family-line,#655333);border-radius:9px;padding:12px 6px;text-align:center;display:grid;gap:4px;align-content:center;min-height:84px}
+.war-kpi strong{font-size:clamp(19px,5vw,27px);color:var(--family-tone,#e6c77e);font-variant-numeric:tabular-nums}
 .war-kpi span,.war-section small{font-size:11px;color:#c4b8a4}
-.war-section{margin:0;border:1px solid #51432d;background:linear-gradient(145deg,#1c1a17,#121214);border-radius:10px;min-width:0}
-.war-section h3{margin:12px;font-size:14px;color:#e3c484}
-.war-section summary{min-height:48px;display:flex;flex-wrap:wrap;gap:4px 8px;align-items:center;padding:12px;font-size:14px;font-weight:bold;color:#e4c581;cursor:pointer;list-style:none}
+.war-section{margin:0;border:1px solid var(--family-line,#51432d);background:linear-gradient(145deg,var(--family-surface,#1c1a17),var(--family-panel,#121214));border-radius:10px;min-width:0}
+.war-section h3{margin:12px;font-size:14px;color:var(--family-tone,#e3c484)}
+.war-section summary{min-height:48px;display:flex;flex-wrap:wrap;gap:4px 8px;align-items:center;padding:12px;font-size:14px;font-weight:bold;color:var(--family-tone,#e4c581);cursor:pointer;list-style:none}
 .war-section summary::-webkit-details-marker{display:none}
 .war-section summary:after{content:"▾";margin-left:auto;color:#ddc28a}
 .war-section[open]>summary:after{content:"▴"}
@@ -50,7 +50,7 @@ export const WAR_ROOM_STYLES = `
 .war-balance{display:flex;height:8px;overflow:hidden;border-radius:8px;background:#35302a}.war-balance i:first-child{background:#459b68}.war-balance i:last-child{background:#bb5353}
 .war-comparison-row,.war-command-row{display:grid;grid-template-columns:minmax(0,1fr) auto;gap:6px;padding:9px 0;border-bottom:1px solid #403725;font-size:13px}.war-comparison-row small{grid-column:1/-1}
 .war-command-group{margin:8px 0;padding:8px;border:1px solid #51432d;border-radius:8px}.war-command-group h4{display:flex;justify-content:space-between;gap:8px;font-size:13px;color:#e4c581;margin:0 0 5px}
-.war-rank-label{display:grid;gap:6px;color:#e4c581;font-size:13px}.war-rank-label select{width:100%;min-height:44px;background:#211e18;color:#eee;border:1px solid #a68b4c;border-radius:8px;padding:8px}.war-rank-value{font-size:13px;color:#c5bdac;padding:5px 0}.war-rank-value strong{color:#e4c581}
+.war-rank-label{display:grid;gap:6px;color:#e4c581;font-size:13px}.war-rank-label select{width:100%;min-height:44px;background:#211e18;color:#eee;border:1px solid var(--family-line,#a68b4c);border-radius:8px;padding:8px}.war-rank-value{font-size:13px;color:#c5bdac;padding:5px 0}.war-rank-value strong{color:#e4c581}
 .war-badge-grid{display:grid;grid-template-columns:repeat(2,minmax(0,1fr));gap:7px}.war-badge-card{display:flex;flex-direction:column;align-items:center;text-align:center;gap:4px;padding:8px 4px;background:#1a1815;border:1px solid #51432d;border-radius:8px;min-width:0}.war-badge-card.earned{border-color:#b39559;background:linear-gradient(#2c2417,#181612)}.war-badge-card b{font-size:12px;color:#e4c581}.war-badge-card small{font-size:11px;overflow-wrap:anywhere}.war-badge{display:inline-block;width:48px;height:54px;flex-shrink:0;vertical-align:middle}.war-badge-card .war-badge{width:64px;height:72px}.war-badge-small{width:22px;height:25px;margin:2px}.war-badge-fallback{font-size:18px}
 .family-war-room .war-ranked-player{font-variant-numeric:tabular-nums;margin-bottom:8px!important;min-width:0}
 .war-rank-head{display:grid;grid-template-columns:24px minmax(0,1fr) auto;align-items:center;gap:6px;min-height:44px}

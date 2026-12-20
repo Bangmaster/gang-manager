@@ -469,10 +469,10 @@ export default function WalkiView({ czlonkowie, walki, zapiszWalki, isAdmin, arc
             }}>{waznaWalka ? "⭐ Ważna walka" : "☆ Oznacz jako ważną"}</button>
             <input type="text" value={nazwaWalki} onChange={e => setNazwaWalki(e.target.value)}
               placeholder="Nazwa/data walki, np. Walka z 17.05.2026"
-              style={{ width: "100%", padding: "8px 10px", background: "#12122a", border: "1px solid #333", borderRadius: 6, color: "#fff", fontSize: 13, marginBottom: 10, boxSizing: "border-box" }} />
+              style={{ width: "100%", padding: "8px 10px", background: "var(--family-surface,#12122a)", border: "1px solid #333", borderRadius: 6, color: "#fff", fontSize: 13, marginBottom: 10, boxSizing: "border-box" }} />
 
             <input type="file" accept="image/*" multiple onChange={handleFiles} disabled={analizujac||analizujacAktywnosc||zapisWalki}
-              style={{ width: "100%", padding: 8, background: "#12122a", border: "1px solid #333", borderRadius: 6, color: "#fff", fontSize: 12, marginBottom: 10 }} />
+              style={{ width: "100%", padding: 8, background: "var(--family-surface,#12122a)", border: "1px solid #333", borderRadius: 6, color: "#fff", fontSize: 12, marginBottom: 10 }} />
 
             {pliki.length > 0 && (
               <div style={{ fontSize: 12, color: "#0c6", marginBottom: 10 }}>
@@ -495,7 +495,7 @@ export default function WalkiView({ czlonkowie, walki, zapiszWalki, isAdmin, arc
             {analizujac && (
               <div style={{ marginTop: 10, background: "rgba(255,215,0,0.06)", border: "1px solid #b8860b33", borderRadius: 6, padding: 10 }}>
                 <div style={{ fontSize: 12, color: "#ffd700", textAlign: "center" }}>{progressMsg || "⏳ Przetwarzam..."}</div>
-                <div style={{ height: 4, background: "#12122a", borderRadius: 2, overflow: "hidden", marginTop: 8 }}>
+                <div style={{ height: 4, background: "var(--family-surface,#12122a)", borderRadius: 2, overflow: "hidden", marginTop: 8 }}>
                   <div style={{ height: "100%", width: "100%", background: "linear-gradient(90deg,#b8860b,#ffd700)", animation: "pulse 1.5s ease-in-out infinite" }} />
                 </div>
               </div>
@@ -518,14 +518,14 @@ export default function WalkiView({ czlonkowie, walki, zapiszWalki, isAdmin, arc
               <div style={{ fontSize: 11, color: "#aaa", flexShrink: 0 }}>Ile minut po walce robisz screen?</div>
               <input type="number" value={opoznienie} onChange={e => {setOpoznienie(e.target.value);setAktDolaczona(false);}}
                 min="0" style={{
-                  width: 60, padding: "4px 8px", background: "#12122a", border: "1px solid #6496ff44",
+                  width: 60, padding: "4px 8px", background: "var(--family-surface,#12122a)", border: "1px solid #6496ff44",
                   borderRadius: 6, color: "#6496ff", fontSize: 14, fontWeight: "bold", textAlign: "center"
                 }}/>
               <div style={{ fontSize: 10, color: "#555" }}>min (próg: {30 + (parseInt(opoznienie)||0)} min)</div>
             </div>
 
             <input type="file" accept="image/*" multiple onChange={handleAktywnosc} disabled={analizujacAktywnosc||analizujac||zapisWalki}
-              style={{ width: "100%", padding: 8, background: "#12122a", border: "1px solid #333", borderRadius: 6, color: "#fff", fontSize: 12, marginBottom: 8 }} />
+              style={{ width: "100%", padding: 8, background: "var(--family-surface,#12122a)", border: "1px solid #333", borderRadius: 6, color: "#fff", fontSize: 12, marginBottom: 8 }} />
 
             {plikiAktywnosci.length > 0 && (
               <div style={{ fontSize: 11, color: "#6496ff", marginBottom: 8 }}>
@@ -776,23 +776,23 @@ function RankingTabelaEdycja({ gracze, edytowanyGracz, setEdytowanyGracz, onChan
                 <div style={{ display: "flex", flexDirection: "column", gap: 6 }}>
                   <input value={tempVal.nazwa} onChange={e => setTempVal(v => ({ ...v, nazwa: e.target.value,nazwaWybrana:true }))}
                     placeholder="Nazwa gracza" list="walki-roster"
-                    style={{ padding: "5px 8px", background: "#12122a", border: "1px solid #444", borderRadius: 4, color: "#fff", fontSize: 12 }} />
+                    style={{ padding: "5px 8px", background: "var(--family-surface,#12122a)", border: "1px solid #444", borderRadius: 4, color: "#fff", fontSize: 12 }} />
                   <div style={{ display: "flex", gap: 6 }}>
                     <div style={{ flex: 2 }}>
                       <div style={{ fontSize: 10, color: "#888", marginBottom: 2 }}>🔫 Obrażenia (np. 27,25M lub 828k)</div>
                       <input value={tempVal.obrazenia} onChange={e => setTempVal(v => ({ ...v, obrazenia: e.target.value }))}
-                        style={{ width: "100%", padding: "5px 8px", background: "#12122a", border: "1px solid #444", borderRadius: 4, color: "#ffd700", fontSize: 12, boxSizing: "border-box" }} />
+                        style={{ width: "100%", padding: "5px 8px", background: "var(--family-surface,#12122a)", border: "1px solid #444", borderRadius: 4, color: "#ffd700", fontSize: 12, boxSizing: "border-box" }} />
                     </div>
                     <div style={{ flex: 1 }}>
                       <div style={{ fontSize: 10, color: "#888", marginBottom: 2 }}>🛡️ Tarcze</div>
                       <input value={tempVal.tarcze} onChange={e => setTempVal(v => ({ ...v, tarcze: e.target.value }))}
-                        style={{ width: "100%", padding: "5px 8px", background: "#12122a", border: "1px solid #444", borderRadius: 4, color: "#87CEEB", fontSize: 12, boxSizing: "border-box" }} />
+                        style={{ width: "100%", padding: "5px 8px", background: "var(--family-surface,#12122a)", border: "1px solid #444", borderRadius: 4, color: "#87CEEB", fontSize: 12, boxSizing: "border-box" }} />
                     </div>
                     <div style={{ flex: 1 }}>
                       <div style={{ fontSize: 10, color: "#888", marginBottom: 2 }}>⚡ Poziom (lvl)</div>
                       <input type="number" value={tempVal.poziom} onChange={e => setTempVal(v => ({ ...v, poziom: e.target.value,potwierdzLvl:false }))}
                         placeholder="np. 550"
-                        style={{ width: "100%", padding: "5px 8px", background: "#12122a", border: "1px solid #6496ff44", borderRadius: 4, color: "#6496ff", fontSize: 12, boxSizing: "border-box" }} />
+                        style={{ width: "100%", padding: "5px 8px", background: "var(--family-surface,#12122a)", border: "1px solid #6496ff44", borderRadius: 4, color: "#6496ff", fontSize: 12, boxSizing: "border-box" }} />
                     </div>
                   </div>
                   <div style={{fontSize:11,color:"#fa0"}}>Ranking: {g.poziomPierwszy??"—"} / {g.poziomDrugi??"—"} · {opisPoziomu(g)}<br/>Wszystkie odczyty: {(g.poziomOdczyty||[]).join(" / ")||"—"}<br/>Aktywność: {g.poziomAktPierwszy??"—"} / {g.poziomAktDrugi??"—"} {g.poziomAktNiepewny?opisPoziomu({poziomNiepewny:true,poziomPowod:g.poziomAktPowod}):""}{g.poziomAktRecznie&&<div>Ręczna korekta: {g.poziomAkt??"—"}</div>}{(g.poziomAktHistoriaOdczytow||[]).length>0&&<details><summary>Historia odczytów aktywności</summary>{g.poziomAktHistoriaOdczytow.map((v,j)=><div key={j}>{v.pierwszy??"—"} / {v.drugi??"—"} · {(v.odczyty||[]).join(", ")} · {v.powod||"—"}</div>)}</details>}</div>
@@ -994,7 +994,7 @@ function LigaView({ isAdmin, walki, zapiszWalki }) {
             Wgraj screeny z rankingu ligi (scalone automatycznie). Gemini odczyta pozycje, wygrane i punkty wszystkich gangów.
           </div>
           <input type="file" accept="image/*" multiple onChange={e => setPliki(Array.from(e.target.files || []))}
-            style={{ width: "100%", padding: 8, background: "#12122a", border: "1px solid #333", borderRadius: 6, color: "#fff", fontSize: 12, marginBottom: 8 }} />
+            style={{ width: "100%", padding: 8, background: "var(--family-surface,#12122a)", border: "1px solid #333", borderRadius: 6, color: "#fff", fontSize: 12, marginBottom: 8 }} />
           {pliki.length > 0 && <div style={{ fontSize: 11, color: "#ffd700", marginBottom: 8 }}>Wybrano {pliki.length} {pliki.length === 1 ? "plik" : "pliki"}</div>}
           <button onClick={analizujLige} disabled={pliki.length === 0 || analizujac} style={{
             width: "100%", padding: 10, borderRadius: 8, border: "none", fontSize: 13, fontWeight: "bold", cursor: pliki.length === 0 || analizujac ? "not-allowed" : "pointer",
@@ -1030,9 +1030,9 @@ function LigaView({ isAdmin, walki, zapiszWalki }) {
               {/* Zapis */}
               <div style={{ display: "flex", gap: 6, marginBottom: 6 }}>
                 <input type="text" value={nazwaLigi} onChange={e => setNazwaLigi(e.target.value)} placeholder="Nazwa (np. Sezon 51 Mundial)"
-                  style={{ flex: 1, padding: "6px 10px", background: "#12122a", border: "1px solid #444", borderRadius: 6, color: "#fff", fontSize: 12 }} />
+                  style={{ flex: 1, padding: "6px 10px", background: "var(--family-surface,#12122a)", border: "1px solid #444", borderRadius: 6, color: "#fff", fontSize: 12 }} />
                 <input type="text" value={sezonLigi} onChange={e => setSezonLigi(e.target.value)} placeholder="Sezon"
-                  style={{ width: 70, padding: "6px 10px", background: "#12122a", border: "1px solid #444", borderRadius: 6, color: "#fff", fontSize: 12 }} />
+                  style={{ width: 70, padding: "6px 10px", background: "var(--family-surface,#12122a)", border: "1px solid #444", borderRadius: 6, color: "#fff", fontSize: 12 }} />
               </div>
               <button onClick={zapiszLige} style={{
                 width: "100%", padding: 10, background: "linear-gradient(135deg,#0c6,#0fa)", border: "none", borderRadius: 8,
@@ -1219,7 +1219,7 @@ function HistoriaWalk({ walki, usunWalke, isAdmin, zapiszWalki, attendanceQueue,
                       {niebylo > 0 && <span style={{ color: "#f55", marginLeft: 4 }}><BattleDot color="#f44" label="Nie był"/>{niebylo} nieob.</span>}
                     </span>
                   </div>
-                  <div style={{ height: 5, borderRadius: 3, background: "#1a1a2e", overflow: "hidden" }}>
+                  <div style={{ height: 5, borderRadius: 3, background: "var(--family-surface,#1a1a2e)", overflow: "hidden" }}>
                     <div style={{
                       height: "100%", borderRadius: 3,
                       width: `${Math.round(bylaNaWalce / w.gracze.length * 100)}%`,
@@ -1302,7 +1302,7 @@ function HistoriaWalk({ walki, usunWalke, isAdmin, zapiszWalki, attendanceQueue,
                         value={edytowaneLvl[g.nazwa]?.wartosc || ""}
                         onChange={e => setEdytowaneLvl(prev => ({ ...prev, [g.nazwa]: {...prev[g.nazwa],wartosc:e.target.value,potwierdzony:false} }))}
                         placeholder="lvl"
-                        style={{ width: 65, padding: "3px 6px", background: "#12122a", border: "1px solid #64c8ff44", borderRadius: 4, color: "#64c8ff", fontSize: 12, textAlign: "center" }}
+                        style={{ width: 65, padding: "3px 6px", background: "var(--family-surface,#12122a)", border: "1px solid #64c8ff44", borderRadius: 4, color: "#64c8ff", fontSize: 12, textAlign: "center" }}
                       />
                       <select aria-label={"Źródło poziomu "+g.nazwa} value={edytowaneLvl[g.nazwa]?.zrodlo||"ranking"} onChange={e=>{const zrodlo=e.target.value;setEdytowaneLvl(prev=>({...prev,[g.nazwa]:{zrodlo,wartosc:String((zrodlo==="ranking"?g.poziom:g.poziomAkt)||""),potwierdzony:false}}));}}><option value="ranking">Ranking</option><option value="aktywnosc">Aktywność</option></select>
                       <input type="checkbox" aria-label={"Sprawdzono poziom "+g.nazwa} checked={!!edytowaneLvl[g.nazwa]?.potwierdzony} onChange={e=>setEdytowaneLvl(prev=>({...prev,[g.nazwa]:{...prev[g.nazwa],potwierdzony:e.target.checked}}))}/>
@@ -2413,7 +2413,7 @@ Pisz konkretnie, z nickami, bez lania wody. Styl rzeczowy ale może być z lekki
                     onChange={e => setNowyNick(e.target.value)}
                     placeholder={g.nazwa}
                     autoFocus
-                    style={{ width: "100%", padding: "6px 8px", background: "#12122a", border: "1px solid #444", borderRadius: 4, color: "#fff", fontSize: 12, marginBottom: 8, boxSizing: "border-box" }}
+                    style={{ width: "100%", padding: "6px 8px", background: "var(--family-surface,#12122a)", border: "1px solid #444", borderRadius: 4, color: "#fff", fontSize: 12, marginBottom: 8, boxSizing: "border-box" }}
                   />
                   <div style={{ fontSize: 10, color: "#888", marginBottom: 8 }}>
                     💡 Jeśli AI zapisała tę samą osobę jako dwa różne nicki, wpisz poprawny nick — statystyki się scalą.

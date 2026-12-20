@@ -1,7 +1,7 @@
 // Static trusted GANGI stylesheet, delivered with the same JS as its markup.
 // Keep selectors unique to GANGI; no user-supplied content in CSS.
 export const GANGI_STYLES = `
-.gs-summary{background:rgba(255,215,0,.065);border:1px solid rgba(255,215,0,.3);border-radius:12px;padding:12px;margin:10px 0 16px;min-width:0}
+.gs-summary{background:var(--family-panel,rgba(255,215,0,.065));border:1px solid var(--family-line,rgba(255,215,0,.3));border-radius:12px;padding:12px;margin:10px 0 16px;min-width:0}
 .gs-title{font-size:15px;font-weight:bold;color:var(--accent);overflow-wrap:anywhere;margin-bottom:8px}
 .gs-metrics{display:grid;grid-template-columns:repeat(2,minmax(0,1fr));gap:7px;min-width:0}
 .gs-metrics>div{background:rgba(255,255,255,.035);border:1px solid rgba(150,150,150,.13);padding:8px;border-radius:7px;min-width:0}

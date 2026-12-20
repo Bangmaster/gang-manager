@@ -24,7 +24,7 @@ function Laurel({right=false}){
 export default function FamilyHeader({metadata,actions}){
  return <div className="gm-header" style={{
   backgroundColor:"#080808","--gm-artwork":FAMILY_HEADER_IMAGE,
-  borderBottom:"1px solid #8e713d",justifyContent:"space-between",
+  borderBottom:"1px solid var(--family-line,#8e713d)",justifyContent:"space-between",
   alignItems:"center",flexWrap:"wrap",gap:8,position:"sticky",top:0,zIndex:100,
   transform:"translateZ(0)",willChange:"transform",
  }}>

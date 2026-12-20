@@ -17,6 +17,7 @@ import {zmienDecyzjeNickow} from "./gangiLogika";
 import {EdycjaTalii,EdycjaTaliiEvent,DaneView,EdycjaCzlonkow,FamilySessionActions,TestyView,AdminDashboard,AktywnaWymiana,ImportSkanu,BackupDanych} from "./App";
 import {activeCollection,activeCardWriter,checkedReplacement} from "./activeReplacement.mjs";
 import FamilyHeader, {FamilyCrown} from "./FamilyHeader";
+import {useWyglad,MotywStyle,FamilyNavigation,WygladView,useAppearanceNavigation} from "./FamilyAppearance";
 import FamilySecurityPanel from "./FamilySecurityPanel";
 import {ASSET_KEYS,IDENTITY_FIELD,createFamilyIdentitySnapshotResolver} from "./familyIdentities.mjs";
 import {createIdentityWriteAdapter,applyIdentityWritePatch} from "./identityWriteAdapter.mjs";
@@ -287,6 +288,32 @@ function IdentityManagementFixture(){
 }
 
 function MembersFixture(){const [members,setMembers]=useState([...roster,{id:99,nazwa:"BardzoDługiNickBezSpacjiDoTestuTelefonu",krag:5,kragEvent:3}]);return <main style={{padding:14,"--accent":"#ffd700","--text":"#ddd","--muted":"#aaa","--card-solid":"#17171e"}}><EdycjaCzlonkow czlonkowie={members} zapisz={setMembers}/></main>;}
+function AppearanceFixture(){
+ const role=new URLSearchParams(location.search).get("role")||"admin";
+ const admin=role==="admin"||role==="zastepca";
+ const [tab,setTab]=useState("wyglad");
+ const [wyglad,setWyglad,motyw,storageOk]=useWyglad();
+ const {appearanceScrollRef,handleAppearanceScroll,navHidden}=useAppearanceNavigation(wyglad,tab);
+ const tabs=[...(admin?[{id:"command",label:"♛ Command"}]:[]),{id:"dane",label:"📋 Dane gangu"},{id:"duplikaty",label:"🔄 Duplikaty"},{id:"aktywna",label:"📋 ROZPISKA ●"},{id:"walki",label:"🎯 Walki"},...(admin?[{id:"wynik",label:"⚡ Generuj"},{id:"wynikV3",label:"🧠 Generuj V3"},{id:"wynikV4",label:"🛡️ Generuj V4"},{id:"gangi",label:"📈 Gangi"},{id:"raport",label:"📋 Raport"},{id:"edycja",label:"⚙️ Talie"},{id:"edycja_event",label:"🎉 Talie EVENT"},{id:"czlonkowie",label:"👥 Członkowie"},{id:"testy",label:"🧪 TESTY"}]:[])];
+ const nav=position=><FamilyNavigation tabs={tabs} activeTab={tab} onSelect={setTab} position={position} hidden={navHidden} hasActiveExchange/>;
+ return <div style={{height:"100dvh",display:"flex",flexDirection:"column",background:"var(--bg)",overflow:"hidden"}}>
+  <MotywStyle motyw={motyw} rozmiar={wyglad.rozmiar}/>
+  <div ref={appearanceScrollRef} onScroll={handleAppearanceScroll} className="family-scroll" style={{flex:1,minHeight:0,overflowY:"auto",overflowX:"hidden"}}>
+   <div style={{position:"relative",isolation:"isolate"}}>
+    <div className={wyglad.uklad==="top"?"family-top-stack":"family-header-stack"}>
+     <FamilyHeader metadata={<span className="gm-user-badge">Tester ({role})</span>} actions={<button className="gm-action gm-action-settings" aria-label="Ustawienia wyglądu" onClick={()=>setTab("wyglad")}>⚙︎</button>}/>
+     {wyglad.uklad==="top"&&nav("top")}
+    </div>
+    <main className="gang-main-content" style={{padding:14}}>
+     <output data-testid="appearance-tab">{tab}</output>
+     {tab==="wyglad"?<WygladView wyglad={wyglad} setWyglad={setWyglad} storageOk={storageOk}/>:<><section className="cc-shell"><div className="cc-hero"><h2>COMMAND</h2></div><div className="cc-results"><span className="cc-result-win">Wygrana</span><span className="cc-result-loss">Przegrana</span></div></section><div className="family-dashboard"><div className="fd-metric"><strong>20</strong></div></div><div className="gm-card gm-owned gm-gold">Złota</div></>}
+     <div style={{height:1200}} aria-hidden="true"/>
+    </main>
+   </div>
+  </div>
+  {wyglad.uklad==="bottom"&&nav("bottom")}
+ </div>;
+}
 function CleanFixture(){
  const role=new URLSearchParams(window.location.search).get("role")||"admin";
  const isAdmin=role==="admin"||role==="zastepca";
@@ -622,4 +649,4 @@ function SecurityFixture(){
  <FamilySecurityPanel logs={loading?null:rows} blocks={loading?null:blocks} isAdmin={role!=="czlonek"} canSeeBlocks={role==="admin"} onBlock={(fp,nick)=>change("block",fp,nick)} onUnblock={fp=>change("unblock",fp)}/>
  </main>;
 }
-ReactDOM.createRoot(document.getElementById("root")).render(view==="calendar"?<CalendarFixture/>:view==="history-season"?<HistorySeasonFixture/>:view==="report-visual"?<ReportVisualFixture/>:view==="security"?<SecurityFixture/>:view==="safehouse"?<SafehouseFixture/>:view==="replacement"?<ReplacementFixture/>:view==="smart-event-import"?<SmartEventImportFixture/>:view==="smart-main-import"?<SmartMainImportFixture/>:view==="eventv4history"?<EventV4HistoryFixture/>:view==="eventv4e2e"?<EventV4EndToEndFixture/>:view==="eventv4memory"?<EventV4MemoryFixture/>:view==="eventv4live"?<EventV4LiveFixture/>:view==="eventv4"?<EventV4Demo/>:view==="postep-collection"?<PostepCollectionFixture/>:view==="dashboard-elite"?<DashboardEliteFixture/>:view==="command"?<CommandFixture/>:view==="intelligence"?<IntelligenceFixture/>:view==="profile"?<PlayerProfileDemo/>:view==="clean"?<CleanFixture/>:view==="identity-management"?<IdentityManagementFixture/>:view==="members"?<MembersFixture/>:view==="identity-lab"?<IdentityLabFixture/>:view==="identities-war"?<IdentitiesWarFixture/>:view==="identities-profile"?<IdentitiesProfileFixture/>:view==="identities-dane"?<IdentitiesDaneFixture/>:view==="mirror"?<MirrorFixture/>:view==="gangi"?<GangiFixture/>:view==="talie"?<TalieFixture/>:view==="event"?<EventFixture/>:<Fixture/>);
+ReactDOM.createRoot(document.getElementById("root")).render(view==="appearance"?<AppearanceFixture/>:view==="calendar"?<CalendarFixture/>:view==="history-season"?<HistorySeasonFixture/>:view==="report-visual"?<ReportVisualFixture/>:view==="security"?<SecurityFixture/>:view==="safehouse"?<SafehouseFixture/>:view==="replacement"?<ReplacementFixture/>:view==="smart-event-import"?<SmartEventImportFixture/>:view==="smart-main-import"?<SmartMainImportFixture/>:view==="eventv4history"?<EventV4HistoryFixture/>:view==="eventv4e2e"?<EventV4EndToEndFixture/>:view==="eventv4memory"?<EventV4MemoryFixture/>:view==="eventv4live"?<EventV4LiveFixture/>:view==="eventv4"?<EventV4Demo/>:view==="postep-collection"?<PostepCollectionFixture/>:view==="dashboard-elite"?<DashboardEliteFixture/>:view==="command"?<CommandFixture/>:view==="intelligence"?<IntelligenceFixture/>:view==="profile"?<PlayerProfileDemo/>:view==="clean"?<CleanFixture/>:view==="identity-management"?<IdentityManagementFixture/>:view==="members"?<MembersFixture/>:view==="identity-lab"?<IdentityLabFixture/>:view==="identities-war"?<IdentitiesWarFixture/>:view==="identities-profile"?<IdentitiesProfileFixture/>:view==="identities-dane"?<IdentitiesDaneFixture/>:view==="mirror"?<MirrorFixture/>:view==="gangi"?<GangiFixture/>:view==="talie"?<TalieFixture/>:view==="event"?<EventFixture/>:<Fixture/>);

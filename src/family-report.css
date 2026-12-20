@@ -1,6 +1,6 @@
 /* Scoped to visual REPORT only: the existing FAMILY INTELLIGENCE and app shell stay unchanged. */
 .family-report {
- --fr-ink:#f2eee5; --fr-muted:#b8b1a6; --fr-gold:#e4c487; --fr-line:#483b2d;
+ --fr-ink:var(--family-ink,#f2eee5); --fr-muted:var(--family-muted,#b8b1a6); --fr-gold:var(--family-tone,#e4c487); --fr-line:var(--family-line,#483b2d);
  --fr-green:#73d39c; --fr-orange:#f0b660; --fr-red:#ff8585;
  color:var(--fr-ink); font:15px/1.45 system-ui,-apple-system,BlinkMacSystemFont,"Segoe UI",sans-serif;
  width:100%; min-width:0; max-width:100%;
@@ -11,12 +11,12 @@
 .family-report h2,.family-report h3,.family-report p {margin:0}
 .family-report h3 {font:bold 19px/1.25 Georgia,serif;color:var(--fr-gold);overflow-wrap:anywhere}
 .family-report small,.family-report .fr-note,.family-report .fr-label {color:var(--fr-muted)}
-.family-report .fr-hero {position:relative;overflow:hidden;padding:18px 15px 16px;margin:12px 0;background:linear-gradient(115deg,#231e16,#17161a 64%,#211b13);border:1px solid #725b35;border-radius:13px}
-.family-report .fr-hero h2 {position:relative;font:bold clamp(23px,6vw,32px)/1.15 Georgia,serif;letter-spacing:.035em;color:#f1d49b}
+.family-report .fr-hero {position:relative;overflow:hidden;padding:18px 15px 16px;margin:12px 0;background:linear-gradient(115deg,var(--family-surface,#231e16),var(--family-panel,#17161a) 64%,var(--family-surface,#211b13));border:1px solid var(--family-line,#725b35);border-radius:13px}
+.family-report .fr-hero h2 {position:relative;font:bold clamp(23px,6vw,32px)/1.15 Georgia,serif;letter-spacing:.035em;color:var(--family-tone,#f1d49b)}
 .family-report .fr-hero p {position:relative;font-size:13px;color:#d0c3ac;margin:5px 0 0}
 .family-report .fr-hero small {display:block;position:relative;font-size:11px;margin-top:3px;overflow-wrap:anywhere}
 .family-report .fr-crest {position:absolute;right:13px;top:10px;font:76px/1 Georgia,serif;color:#b4945c;opacity:.19;pointer-events:none}
-.family-report .fr-panel {margin:12px 0;border:1px solid var(--fr-line);background:linear-gradient(145deg,#19171a,#141317);border-radius:13px;padding:13px;min-width:0}
+.family-report .fr-panel {margin:12px 0;border:1px solid var(--fr-line);background:linear-gradient(145deg,var(--family-surface,#19171a),var(--family-panel,#141317));border-radius:13px;padding:13px;min-width:0}
 .family-report .fr-heading {display:flex;justify-content:space-between;align-items:center;gap:8px;flex-wrap:wrap}
 .family-report .fr-heading>span,.family-report .fr-label {font-size:11px}
 .family-report .fr-heading>span {color:var(--fr-muted)}
@@ -71,7 +71,7 @@
 .family-report .fr-rank-row {padding:10px 0;border-bottom:1px solid #353038;display:grid;grid-template-columns:20px minmax(0,1fr) minmax(0,auto);gap:3px 8px;align-items:center;min-width:0}
 .family-report .fr-rank-row:last-child {border:0}
 .family-report .fr-rank-no {font-weight:750;font-size:12px;color:#b5a98f;text-align:center}
-.family-report .fr-rank-row:nth-child(-n+3) .fr-rank-no {color:var(--fr-gold)}
+.family-report .fr-rank-row:nth-child(-n+3) .fr-rank-no {color:#e4c487}
 .family-report .fr-name {font-size:14px;overflow-wrap:anywhere;min-width:0}
 .family-report .fr-value {font-size:16px;text-align:right;font-variant-numeric:tabular-nums;max-width:124px;overflow-wrap:anywhere}
 .family-report .fr-detail {font-size:11px;color:var(--fr-muted);grid-column:2;min-width:0;overflow-wrap:anywhere}

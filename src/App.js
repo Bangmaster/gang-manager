@@ -42,7 +42,8 @@ import {CalendarView} from "./CalendarView";
 import {commandLeader,commandStartTab} from "./commandCenter.mjs";
 import { analyzeDeckStructure } from "./gemini";
 
-import FamilyHeader, {FamilyCrown} from "./FamilyHeader";
+import FamilyHeader from "./FamilyHeader";
+import {useWyglad,MotywStyle,FamilyNavigation,WygladView,useAppearanceNavigation} from "./FamilyAppearance";
 import FamilySecurityPanel from "./FamilySecurityPanel";
 
 // Page Visibility API — zapobiega lagowi przy powrocie do karty
@@ -565,67 +566,6 @@ function getAvatar(nazwa) {
 // ============================================================
 // SYSTEM MOTYWÓW
 // ============================================================
-const MOTYWY = {
-  gold:     { nazwa:"Gold & Black",  emoji:"🥇", bg:"#0a0a12", card:"rgba(255,215,0,0.06)", border:"rgba(255,215,0,0.18)", accent:"#ffd700", accent2:"#b8860b", text:"#f0e6d3", muted:"#666", header:"linear-gradient(135deg,#1a0a00,#2a1500)", btn:"linear-gradient(135deg,#b8860b,#ffd700)", btnText:"#000", font:"'Georgia',serif" },
-  gangster: { nazwa:"Gangster",      emoji:"🔴", bg:"#0d0000", card:"rgba(180,0,0,0.08)",   border:"rgba(180,0,0,0.3)",   accent:"#cc0000", accent2:"#8a0000", text:"#f5e6d0", muted:"#7a5a5a", header:"linear-gradient(135deg,#2a0000,#8a0000)", btn:"linear-gradient(135deg,#8a0000,#cc0000)", btnText:"#fff" , font:"'Georgia',serif" },
-  cyberpunk:{ nazwa:"Cyberpunk",     emoji:"🔵", bg:"#050510", card:"rgba(0,200,255,0.05)",  border:"rgba(0,200,255,0.2)", accent:"#00c8ff", accent2:"#0066cc", text:"#e0f0ff", muted:"#3a6a8a", header:"linear-gradient(135deg,#000a2a,#001a4a)", btn:"linear-gradient(135deg,#0044aa,#00c8ff)", btnText:"#000" , font:"'Courier New',monospace" },
-  purple:   { nazwa:"Purple Crime",  emoji:"🟣", bg:"#0a0010", card:"rgba(150,0,255,0.06)", border:"rgba(150,0,255,0.22)",accent:"#aa00ff", accent2:"#6600cc", text:"#f0e0ff", muted:"#6a4a8a", header:"linear-gradient(135deg,#1a0030,#4a0080)", btn:"linear-gradient(135deg,#4a0080,#aa00ff)", btnText:"#fff" , font:"'Georgia',serif" },
-  military: { nazwa:"Military",      emoji:"🟢", bg:"#080c08", card:"rgba(80,120,40,0.07)", border:"rgba(80,120,40,0.28)",accent:"#6aa020", accent2:"#3a6010", text:"#d0e0c0", muted:"#4a6040", header:"linear-gradient(135deg,#0a1408,#1a2a10)", btn:"linear-gradient(135deg,#3a6010,#6aa020)", btnText:"#fff" , font:"'Courier New',monospace" },
-  minimal:  { nazwa:"Minimalist",    emoji:"⚫", bg:"#0f0f0f", card:"rgba(255,255,255,0.03)",border:"rgba(255,255,255,0.1)",accent:"#ffffff",accent2:"#aaaaaa", text:"#e8e8e8", muted:"#555",   header:"linear-gradient(135deg,#1a1a1a,#0f0f0f)", btn:"linear-gradient(135deg,#444,#fff)", btnText:"#000" , font:"'Arial',sans-serif" },
-  vice:     { nazwa:"Vice City",     emoji:"🌴", bg:"#080014", card:"rgba(255,50,180,0.05)",border:"rgba(255,50,180,0.18)",accent:"#ff3eb5",accent2:"#00eeff", text:"#ffe0f5", muted:"#7a4a6a", header:"linear-gradient(135deg,#1a0028,#3a0050)", btn:"linear-gradient(135deg,#aa0080,#ff3eb5)", btnText:"#000" , font:"'Georgia',serif" },
-};
-
-const ROZMIARY = { mały: 12, normalny: 14, duży: 16 };
-
-function useWyglad() {
-  const key = "gang_wyglad_v2";
-  const [wyglad, setWygladState] = useState(() => {
-    try { return JSON.parse(localStorage.getItem(key)) || { motyw:"gold", uklad:"top", rozmiar:"normalny" }; }
-    catch { return { motyw:"gold", uklad:"top", rozmiar:"normalny" }; }
-  });
-  const setWyglad = (nowy) => {
-    const merged = { ...wyglad, ...nowy };
-    setWygladState(merged);
-    localStorage.setItem(key, JSON.stringify(merged));
-  };
-  const m = MOTYWY[wyglad.motyw] || MOTYWY.gold;
-  return [wyglad, setWyglad, m];
-}
-
-// Wstrzykuje CSS zmienne dla aktywnego motywu
-function MotywStyle({ motyw, rozmiar }) {
-  const r = ROZMIARY[rozmiar] || 14;
-  const fnt = motyw.font || "'Georgia',serif";
-  const parts = [
-    ":root{",
-    "--bg:"+motyw.bg+";",
-    "--card:"+motyw.card+";",
-    "--border:"+motyw.border+";",
-    "--accent:"+motyw.accent+";",
-    "--accent2:"+motyw.accent2+";",
-    "--text:"+motyw.text+";",
-    "--muted:"+motyw.muted+";",
-    "--btn:"+motyw.btn+";",
-    "--btn-text:"+motyw.btnText+";",
-    "--fnt:"+r+"px;",
-    "--font:"+fnt+";",
-    "--card-solid:color-mix(in srgb,"+motyw.bg+" 80%,white 20%);",
-    "}",
-    "html{font-size:"+r+"px!important;-webkit-text-size-adjust:"+r+"px!important}",
-    ".gang-main-content *{font-size:inherit}",
-    "body,#root{background:"+motyw.bg+"!important;color:"+motyw.text+"!important;font-family:"+fnt+"!important;font-size:"+r+"px!important}",
-    "div,span,p,label,li{font-family:"+fnt+"!important}",
-    "button{font-family:"+fnt+"!important;font-size:"+r+"px}",
-    "input,textarea,select{background:color-mix(in srgb,"+motyw.bg+" 85%,white 15%)!important;color:"+motyw.text+"!important;border-color:"+motyw.border+"!important;font-family:"+fnt+"!important;font-size:"+r+"px!important}",
-    "input::placeholder,textarea::placeholder{color:"+motyw.muted+"!important;opacity:1!important}",
-    "::-webkit-scrollbar{width:3px;height:3px}",
-    "::-webkit-scrollbar-track{background:"+motyw.bg+"}",
-    "::-webkit-scrollbar-thumb{background:"+motyw.border+";border-radius:2px}",
-    "::selection{background:"+motyw.accent+"44;color:"+motyw.text+"}",
-  ].join("");
-  return <style>{parts}</style>;
-}
-
 export function FamilySessionActions({isAdmin,onBackup,onLogout}){
   return <div className="gm-session-actions" style={{display:"inline-flex",alignItems:"center",gap:6,flexShrink:0,maxWidth:"100%"}}>
     {isAdmin&&<button type="button" aria-label="Otwórz Backup" onClick={onBackup} className="gm-action gm-action-backup">💾 BACKUP</button>}
@@ -652,11 +592,12 @@ function App() {
       return null;
     } catch { return null; }
   });
-  const [wyglad, setWyglad, motyw] = useWyglad();
+  const [wyglad, setWyglad, motyw, appearanceStorageOk] = useWyglad();
   const [historiaPush, setHistoriaPush] = useState([]); // eslint-disable-line no-unused-vars
 
   const [dane, setDane] = useState(null); // null = loading
   const [zakładka, setZakładka] = useState(() => commandStartTab(zalogowany,false));
+  const {appearanceScrollRef,handleAppearanceScroll,navHidden}=useAppearanceNavigation(wyglad,zakładka);
   const [commandEntry,setCommandEntry]=useState(null);
   const [testMode, setTestMode] = useState("szybkie");
   const [typWymiany, setTypWymiany] = useState("złote");
@@ -1095,7 +1036,7 @@ function App() {
   return (
     <div style={{height:"100dvh",display:"flex",flexDirection:"column",background:"var(--bg)",color:"var(--text)",overflow:"hidden"}}>
       <MotywStyle motyw={motyw} rozmiar={wyglad.rozmiar}/>
-      <div style={{flex:1,overflowY:"auto",overflowX:"hidden",WebkitOverflowScrolling:"touch",minHeight:0}}>
+      <div ref={appearanceScrollRef} onScroll={handleAppearanceScroll} className="family-scroll" style={{flex:1,overflowY:"auto",overflowX:"hidden",WebkitOverflowScrolling:"touch",minHeight:0}}>
 
       {/* Tło */}
       <div style={{
@@ -1140,6 +1081,7 @@ function App() {
         </div>
       )}
 
+      <div className={wyglad.uklad==="top"?"family-top-stack":"family-header-stack"}>
       <FamilyHeader metadata={
           <div className="gm-header-meta">
             <span className="gm-user-badge"><strong>{zalogowany.login}</strong> <span>({zalogowany.rola})</span></span>
@@ -1178,43 +1120,24 @@ function App() {
           <button onClick={()=>setZakładka("wyglad")} className="gm-action gm-action-settings" aria-label="Ustawienia wyglądu" aria-pressed={zakładka==="wyglad"}>⚙︎</button>
           <FamilySessionActions isAdmin={isAdmin} onBackup={openBackup} onLogout={()=>{if(attendanceQueue.isBusy()){alert("Zakończ zapis lub rozwiąż błąd obecności przed wylogowaniem.");return;}setEventReviewStarted(false);setZalogowany(null);}}/>
       </>}/>
+      {wyglad.uklad==="top"&&<FamilyNavigation tabs={tabs} activeTab={zakładka} onSelect={selectTab} position="top" hidden={navHidden} hasActiveExchange={!!dane?.aktywnaWymiana}/>}
+      </div>
 
       {isAdmin&&<AttendanceStatus queue={attendanceQueue} showIdle={zakładka==="walki"}/>}
       {/* Pasek z cytatem nad zakładkami */}
       <div style={{
-        background:"rgba(184,134,11,0.06)",borderBottom:"1px solid rgba(184,134,11,0.15)",
+        background:"var(--family-panel,rgba(184,134,11,0.06))",borderBottom:"1px solid var(--family-line,rgba(184,134,11,0.15))",
         padding:"4px 16px",fontSize:11,color:"var(--muted)",fontStyle:"italic",
         textAlign:"center",minHeight:"auto",overflow:"hidden",whiteSpace:"normal",wordBreak:"break-word",
       }}>
         {CYTATY[Math.floor(Date.now()/3600000)%CYTATY.length]}
       </div>
 
-      {wyglad.uklad!=="bottom"&&(<div style={{display:"flex",background:"rgba(0,0,0,0.4)",borderBottom:"1px solid var(--border)",overflowX:"auto",WebkitOverflowScrolling:"touch"}}>
-        {tabs.map(t=>(
-          <button key={t.id} onClick={()=>selectTab(t.id)} style={{
-            padding:"10px 16px",background:"transparent",border:"none",
-            borderBottom:zakładka===t.id?"2px solid #ffd700":"2px solid transparent",
-            borderTop:zakładka===t.id?"2px solid rgba(184,134,11,0.3)":"2px solid transparent",
-            color:zakładka===t.id?"var(--accent)":"#555",cursor:"pointer",fontSize:12,
-            fontWeight:zakładka===t.id?"bold":"normal",whiteSpace:"nowrap",
-            letterSpacing:zakładka===t.id?1:0,
-            textShadow:zakładka===t.id?"0 0 12px rgba(255,215,0,0.5)":"none",
-            transition:"all 0.15s",
-            position:"relative",
-          }}>
-            {t.id==="aktywna"&&dane?.aktywnaWymiana&&(
-              <span style={{position:"absolute",top:6,right:4,width:6,height:6,background:"#f55",borderRadius:"50%",boxShadow:"0 0 5px #f55"}}/>
-            )}
-            {t.id==="command"?<span className="gm-command-label"><FamilyCrown size={16}/> Command</span>:t.label}
-          </button>
-        ))}
-      </div>)}
-
       <div className="gang-main-content" style={{padding:zakładka==="dane"?8:14,maxWidth:zakładka==="dane"?1600:900,margin:"0 auto"}}>
         {zakładka==="command"&&isAdmin&&<CommandCenter user={zalogowany} data={dane} history={historiaWymian} statusOnline={statusOnline} gangReady={intelGangReady} historyReady={intelHistoryReady} onNavigate={commandNavigate} onOpenProfile={openWarProfile} onSaveCalendar={saveCalendarEvent}>
           {intelGangReady&&intelHistoryReady?<AdminDashboard dane={dane} talie={talieSorted} historiaWymian={historiaWymian} statusOnline={statusOnline} zapiszStrukture={zapiszStrukture} walki={dane.walki||[]} archiwumWalk={archiwumWalk}/>:<p>Statystyki szczegółowe oczekują na synchronizację.</p>}
         </CommandCenter>}
-        {zakładka==="wyglad"&&<WygladView wyglad={wyglad} setWyglad={setWyglad} motyw={motyw}/>}
+        {zakładka==="wyglad"&&<WygladView wyglad={wyglad} setWyglad={setWyglad} storageOk={appearanceStorageOk}/>}
         {zakładka==="dane"&&<DaneView
           talie={typWymiany==="event" ? talieEventSorted : talieSorted}
           czlonkowie={czlonkowieTyp} czlonkowieOryg={czlonkowieMemo} typWymiany={typWymiany}
@@ -1326,57 +1249,7 @@ function App() {
       </div>
       </div>{/* koniec scroll div */}
       {profileOsoba&&<PlayerProfile key={String(profileOsoba.id)+profileEvent} member={profileOsoba} roster={czlonkowieMemo} resolveFamilyIdentity={resolveFamilyIdentity} event={profileEvent} talie={profileEvent?talieEventSorted:talieSorted} posiadane={profileEvent?posiadaneEventMemo:posiadaneMemo} duplikaty={profileEvent?duplikatyEventMemo:duplikatyMemo} walki={dane.walki||[]} historiaWymian={historiaWymian} zalogowany={zalogowany} zapiszStrukture={zapiszStrukture} onClose={()=>setPlayerProfile(null)}/>}
-      {/* DOLNY PASEK - przyklejony na dole, scrolluje z treścią */}
-      {wyglad.uklad==="bottom"&&(
-        <nav style={{
-          flexShrink:0,
-          position:"sticky",
-          bottom:0,
-          zIndex:9999,
-          display:"flex",
-          overflowX:"auto",
-          WebkitOverflowScrolling:"touch",
-          background:"var(--bg)",
-          borderTop:"2px solid var(--border)",
-          boxShadow:"0 -4px 20px rgba(0,0,0,0.8)",
-          padding:"6px 4px 14px",
-          minHeight:64,
-        }}>
-            {tabs.map(t=>(
-              <button key={t.id} onClick={()=>selectTab(t.id)} style={{
-                flexShrink:0,
-                minWidth:64,
-                flex:1,
-                border:"none",
-                background:zakładka===t.id?"var(--card)":"transparent",
-                cursor:"pointer",
-                display:"flex",
-                flexDirection:"column",
-                alignItems:"center",
-                gap:3,
-                padding:"6px 6px 4px",
-                borderRadius:10,
-                margin:"0 2px",
-                transition:"background 0.15s",
-              }}>
-                <span style={{fontSize:24,lineHeight:1}}>{t.id==="command"?<FamilyCrown/>:t.label.split(" ")[0]}</span>
-                <span style={{
-                  fontSize:10,
-                  color:zakładka===t.id?"var(--accent)":"var(--muted)",
-                  fontWeight:zakładka===t.id?"bold":"normal",
-                  whiteSpace:"nowrap",
-                }}>
-                  {t.label.split(" ").slice(1).join(" ")}
-                </span>
-                {zakładka===t.id&&<div style={{
-                  width:20,height:3,borderRadius:2,
-                  background:"var(--accent)",
-                  boxShadow:"0 0 6px var(--accent)",
-                }}/>}
-              </button>
-            ))}
-          </nav>
-      )}
+      {wyglad.uklad==="bottom"&&<FamilyNavigation tabs={tabs} activeTab={zakładka} onSelect={selectTab} position="bottom" hidden={navHidden} hasActiveExchange={!!dane?.aktywnaWymiana}/>}
     </div>
 
 
@@ -1593,90 +1466,6 @@ function LoginScreen({onLogin, czlonkowie}) {
   );
 }
 
-
-function WygladView({ wyglad, setWyglad, motyw }) {
-  return (
-    <div style={{ padding: 16 }}>
-      <div style={{ fontSize: 16, fontWeight: "bold", color: "var(--accent)", marginBottom: 4 }}>⚙️ Wygląd aplikacji</div>
-      <div style={{ fontSize: 11, color: "var(--muted)", marginBottom: 20 }}>Personalizacja widoczna tylko dla Ciebie — zapisuje się automatycznie.</div>
-
-      {/* MOTYWY */}
-      <div style={{ marginBottom: 20 }}>
-        <div style={{ fontSize: 12, fontWeight: "bold", color: motyw.mutedLight, marginBottom: 10, textTransform: "uppercase", letterSpacing: 1 }}>🎨 Motyw kolorystyczny</div>
-        <div style={{ display: "grid", gridTemplateColumns: "1fr 1fr", gap: 8 }}>
-          {Object.entries(MOTYWY).map(([id, m]) => (
-            <button key={id} onClick={() => setWyglad({ motyw: id })} style={{
-              padding: "12px 10px", borderRadius: 10, cursor: "pointer", textAlign: "left",
-              background: wyglad.motyw === id ? `${m.accent}22` : `${m.bg}cc`,
-              border: `2px solid ${wyglad.motyw === id ? m.accent : m.border}`,
-              transition: "all 0.2s",
-            }}>
-              <div style={{ fontSize: 20, marginBottom: 4 }}>{m.emoji}</div>
-              <div style={{ fontSize: 12, fontWeight: "bold", color: m.accent }}>{m.nazwa}</div>
-              <div style={{ display: "flex", gap: 3, marginTop: 6 }}>
-                {[m.bg, m.accent, m.accent2, m.text].map((c,i) => (
-                  <div key={i} style={{ width: 16, height: 16, borderRadius: 4, background: c, border: "1px solid rgba(255,255,255,0.15)" }}/>
-                ))}
-              </div>
-              {wyglad.motyw === id && <div style={{ fontSize: 9, color: m.accent, marginTop: 4 }}>✓ aktywny</div>}
-            </button>
-          ))}
-        </div>
-      </div>
-
-      {/* UKŁADY NAWIGACJI */}
-      <div style={{ marginBottom: 20 }}>
-        <div style={{ fontSize: 12, fontWeight: "bold", color: motyw.mutedLight, marginBottom: 10, textTransform: "uppercase", letterSpacing: 1 }}>📐 Układ nawigacji</div>
-        <div style={{ display: "flex", flexDirection: "column", gap: 6 }}>
-          {[
-            {id:"top",    icon:"📱", nazwa:"Zakładki na górze",  opis:"Poziomy pasek przewijany — klasyczny układ"},
-            {id:"bottom", icon:"⬇️", nazwa:"Pasek na dole",      opis:"Główne zakładki przy kciuku — jak Instagram"},
-          ].map(({id,icon,nazwa,opis}) => (
-            <button key={id} onClick={() => setWyglad({ uklad: id })} style={{
-              padding: "10px 14px", borderRadius: 8, cursor: "pointer", textAlign: "left",
-              background: wyglad.uklad === id ? "var(--card)" : "rgba(255,255,255,0.02)",
-              border: `1px solid ${wyglad.uklad === id ? "var(--accent)" : "var(--border)"}`,
-              display: "flex", alignItems: "center", gap: 10,
-            }}>
-              <span style={{ fontSize: 22 }}>{icon}</span>
-              <div style={{ flex: 1 }}>
-                <div style={{ fontSize: 13, fontWeight: "bold", color: wyglad.uklad === id ? "var(--accent)" : "var(--text)" }}>{nazwa}</div>
-                <div style={{ fontSize: 11, color: "var(--muted)" }}>{opis}</div>
-              </div>
-              {wyglad.uklad === id && <span style={{ color: "var(--accent)", fontSize: 16 }}>✓</span>}
-            </button>
-          ))}
-        </div>
-      </div>
-
-      {/* ROZMIAR CZCIONKI */}
-      <div style={{ marginBottom: 20 }}>
-        <div style={{ fontSize: 12, fontWeight: "bold", color: motyw.mutedLight, marginBottom: 10, textTransform: "uppercase", letterSpacing: 1 }}>🔤 Rozmiar tekstu</div>
-        <div style={{ display: "flex", gap: 8 }}>
-          {Object.entries(ROZMIARY).map(([id, size]) => (
-            <button key={id} onClick={() => setWyglad({ rozmiar: id })} style={{
-              flex: 1, padding: "12px 8px", borderRadius: 8, cursor: "pointer",
-              background: wyglad.rozmiar === id ? "var(--card)" : "var(--card)",
-              border: `1px solid ${wyglad.rozmiar === id ? "var(--accent)" : "var(--border)"}`,
-              color: wyglad.rozmiar === id ? "var(--accent)" : "var(--muted)",
-              fontSize: size, fontWeight: "bold",
-            }}>
-              {id === "mały" ? "Aa" : id === "normalny" ? "Aa" : "Aa"}
-              <div style={{ fontSize: 9, marginTop: 2, fontWeight: "normal" }}>{id}</div>
-            </button>
-          ))}
-        </div>
-      </div>
-
-      {/* Reset */}
-      <button onClick={() => setWyglad({ motyw: "gold", uklad: "top", rozmiar: "normalny" })} style={{
-        width: "100%", padding: 10, borderRadius: 8, cursor: "pointer",
-        background: "rgba(255,50,50,0.08)", border: "1px solid rgba(255,50,50,0.2)",
-        color: "#f5544488", fontSize: 11,
-      }}>↺ Przywróć domyślny wygląd (Gold & Black)</button>
-    </div>
-  );
-}
 
 export function DaneView({talie,czlonkowie,czlonkowieOryg,typWymiany,posiadane,duplikaty,zapiszKarte,zalogowany,zapiszStrukture,onOpenProfile,resolveFamilyIdentity}) {
   const isAdmin = zalogowany.rola==="admin"||zalogowany.rola==="zastepca";

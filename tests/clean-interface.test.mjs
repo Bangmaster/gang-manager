@@ -28,7 +28,10 @@ test("CLEAN INTERFACE: production wiring removes only CHAT and OCR TALII, opens 
  assert.match(shell,/header-family-friend\.webp/);
  assert.match(shell,/position:"sticky"/);
  assert.match(shell,/GANG MANAGER/);
- assert.match(src,/t\.id==="command"\?<FamilyCrown\//);
+ const navigation=await readFile("src/FamilyAppearance.jsx","utf8");
+ assert.match(navigation,/id==="command"\?<FamilyCrown\//);
+ assert.equal((src.match(/<FamilyNavigation tabs=\{tabs\}/g)||[]).length,2,"both positions use shared navigation");
+ assert.match(src,/onSelect=\{selectTab\}/);
  assert.match(shell,/className="gm-family-crown"/);
  assert.doesNotMatch(shell,/zakładka|activeTab/);
 });
