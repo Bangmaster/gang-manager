@@ -1,3 +1,4 @@
+import {buildLeadership} from "./leadership.mjs";
 import {buildIntelligence} from "./intelligence.mjs";
 const object=v=>v!==null&&typeof v==="object"&&!Array.isArray(v);
 const name=v=>typeof v==="string"&&v.trim().length>0;
@@ -72,6 +73,12 @@ export function buildCommandCenter({data,history,statusOnline,gangReady=false,hi
  if(ready&&roster.every(m=>object(m)&&m.id!=null)&&Array.isArray(data.talie)&&object(data.posiadane)&&data.talie.every(t=>object(t)&&Array.isArray(t.karty)&&t.karty.every(k=>name(k?.nazwa)))){
   const total=roster.length*data.talie.reduce((n,t)=>n+t.karty.length,0);
   if(total>0){const owned=roster.reduce((n,m)=>n+data.talie.reduce((s,t)=>s+t.karty.filter(k=>data.posiadane[m.id+"_"+t.id+"_"+k.nazwa]===true).length,0),0);collection={owned,total,pct:100*owned/total};}
+ }
+ if(ready){
+  const leadership=buildLeadership({walki:data.walki,roster,talie:data.leadershipCollectionReady===false?null:data.talie,posiadane:data.leadershipCollectionReady===false?null:data.posiadane,ready:true,now});
+  if(leadership.awards.length)add("leadership-awards","info","HALL OF FAME",leadership.awards.length+" aktualnych wyróżnień sezonowych.","cards");
+  const near=leadership.collections?.stats.filter(m=>m.nearest?.missing===1)||[];
+  if(near.length)add("leadership-near","info","Szansa na zamknięcie talii",near.length+" graczy potrzebuje jednej karty do najbliższej talii.","cards");
  }
  const rank={urgent:0,warning:1,info:2};alerts.sort((a,b)=>rank[a.level]-rank[b.level]);
  return {ready,roster:ready?roster.length:null,online,trade,wars,collection,alerts,attention:alerts.filter(x=>x.level!=="info").length};

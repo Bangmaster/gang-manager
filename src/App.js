@@ -34,6 +34,7 @@ import {useEventSnapshot} from "./eventSync";
 import { resetEventAtomowo, epokaEventu, celTaliiSezonowej, polaNagrodTalii, zapiszTalieSezonowa, resetSezonAtomowo, subscribeSezonyGangow, zapiszCzlonkostwoEvent, zapiszRozpiskeEventV4, zmienRozpiskeEventV4, loadGangData, saveGangData, subscribeGangData, setCardField, setStructure, ustawPotwierdzenie, ustawWymianyAktywnej, zapiszRozpiske, logiRozpiski, brakujaceLogiRozpiski, dodajWalkeAtomowo, edytujWalkiAtomowo, zapiszObecnoscAtomowo, setOnline, setOffline, subscribeOnline, zmienKalendarz, subscribeKalendarz, zapiszLog, subscribeLogi, getFingerprint, pobierzFingerprinty, zapiszFingerprint, zapiszHistorieWymian, pobierzHistorieWymian, subscribeHistoria, zablokujUrządzenie, odblokujUrządzenie, pobierzZablokowane, subscribeZablokowane, zapiszArchiwumWalk, subscribeArchiwumWalk, zapiszWiadomosc, subscribeChat, pobierzPelnyBackup, przywrocPelnyBackup, zapiszAutoBackup, zapiszSmartImport, sprawdzSmartImport, naprawSmartImport, zapiszSmartImportEvent, sprawdzSmartImportEvent, pobierzListeBackupow, przywrocAutoBackup, zapiszPin, sprawdzPin, maPin, resetujPin, pobierzStatusyPinow, registerFCMToken, unregisterFCMToken, onForegroundMessage, loadEventData, setEventCardField, setEventStructure, subscribeEventData } from "./firebase"; // eslint-disable-line no-unused-vars
 import WalkiView from "./WalkiView";
 import PlayerProfile from "./PlayerProfile";
+import {HallOfFame} from "./LeadershipView";
 import {profileMember} from "./playerProfile.mjs";
 import GangiDualView from "./GangiDualView";
 import RaportView from "./RaportView";
@@ -820,6 +821,8 @@ function App() {
           posiadane: d.posiadane || {},
           duplikaty: d.duplikaty || {},
           walki: d.walki || [],
+          archiwumWalk: Array.isArray(d.archiwumWalk)?d.archiwumWalk:null,
+          leadershipCollectionReady: meta?.ready===true&&Array.isArray(d.talie)&&d.posiadane!==null&&typeof d.posiadane==="object"&&!Array.isArray(d.posiadane),
           ...(identityFeatureEnabled?{walkiAliasy:d.walkiAliasy||{},...(Object.prototype.hasOwnProperty.call(d,WAR_IDENTITY_FIELD)?{[WAR_IDENTITY_FIELD]:d[WAR_IDENTITY_FIELD]}:{})}:{}),
           aktywnaWymiana: d.aktywnaWymiana || null,
         };
@@ -987,6 +990,7 @@ function App() {
 
 
 
+  const leadershipData={walki:dane.walki,roster:czlonkowieMemo,archive:dane.archiwumWalk,talie:dane.leadershipCollectionReady?dane.talie:null,posiadane:dane.leadershipCollectionReady?dane.posiadane:null,ready:intelGangReady&&rosterReady};
   const profileOsoba=playerProfile?czlonkowieMemo.find(c=>c.id===playerProfile.id):null;
   const profileEvent=playerProfile?.event===true;
   const openWarProfile=name=>{const c=profileMember(czlonkowieMemo,name);if(c)setPlayerProfile({id:c.id,event:false});};
@@ -1138,6 +1142,7 @@ function App() {
           {intelGangReady&&intelHistoryReady?<AdminDashboard dane={dane} talie={talieSorted} historiaWymian={historiaWymian} statusOnline={statusOnline} zapiszStrukture={zapiszStrukture} walki={dane.walki||[]} archiwumWalk={archiwumWalk}/>:<p>Statystyki szczegółowe oczekują na synchronizację.</p>}
         </CommandCenter>}
         {zakładka==="wyglad"&&<WygladView wyglad={wyglad} setWyglad={setWyglad} storageOk={appearanceStorageOk}/>}
+        {zakładka==="dane"&&<HallOfFame data={leadershipData}/>}
         {zakładka==="dane"&&<DaneView
           talie={typWymiany==="event" ? talieEventSorted : talieSorted}
           czlonkowie={czlonkowieTyp} czlonkowieOryg={czlonkowieMemo} typWymiany={typWymiany}
@@ -1248,7 +1253,7 @@ function App() {
       </div>
       </div>
       </div>{/* koniec scroll div */}
-      {profileOsoba&&<PlayerProfile key={String(profileOsoba.id)+profileEvent} member={profileOsoba} roster={czlonkowieMemo} resolveFamilyIdentity={resolveFamilyIdentity} event={profileEvent} talie={profileEvent?talieEventSorted:talieSorted} posiadane={profileEvent?posiadaneEventMemo:posiadaneMemo} duplikaty={profileEvent?duplikatyEventMemo:duplikatyMemo} walki={dane.walki||[]} historiaWymian={historiaWymian} zalogowany={zalogowany} zapiszStrukture={zapiszStrukture} onClose={()=>setPlayerProfile(null)}/>}
+      {profileOsoba&&<PlayerProfile leadershipData={leadershipData} key={String(profileOsoba.id)+profileEvent} member={profileOsoba} roster={czlonkowieMemo} resolveFamilyIdentity={resolveFamilyIdentity} event={profileEvent} talie={profileEvent?talieEventSorted:talieSorted} posiadane={profileEvent?posiadaneEventMemo:posiadaneMemo} duplikaty={profileEvent?duplikatyEventMemo:duplikatyMemo} walki={dane.walki||[]} historiaWymian={historiaWymian} zalogowany={zalogowany} zapiszStrukture={zapiszStrukture} onClose={()=>setPlayerProfile(null)}/>}
       {wyglad.uklad==="bottom"&&<FamilyNavigation tabs={tabs} activeTab={zakładka} onSelect={selectTab} position="bottom" hidden={navHidden} hasActiveExchange={!!dane?.aktywnaWymiana}/>}
     </div>
 

@@ -6,8 +6,8 @@ const own=(o,k)=>Object.prototype.hasOwnProperty.call(o,k);
 const obj=o=>o!==null&&typeof o==="object"&&!Array.isArray(o);
 const name=n=>typeof n==="string"&&n.trim().length>0;
 const id=v=>typeof v==="string"&&v.trim()?v:Number.isSafeInteger(v)?String(v):null;
-const canonical=s=>String(s).normalize("NFD").replace(/\p{M}/gu,"").trim().toLowerCase().replace(/ł/g,"l");
-const timestamp=v=>{
+export const canonical=s=>String(s).normalize("NFD").replace(/\p{M}/gu,"").trim().toLowerCase().replace(/ł/g,"l");
+export const timestamp=v=>{
  if(typeof v==="number")return Number.isFinite(v)&&v>0&&Number.isFinite(new Date(v).getTime())?v:null;
  if(typeof v!=="string"||!/^\d{4}-\d{2}-\d{2}(?:T\d{2}:\d{2}(?::\d{2}(?:\.\d+)?)?(?:Z|[+-]\d{2}:\d{2}))?$/.test(v))return null;
  const n=Date.parse(v),day=new Date(v.slice(0,10)+"T00:00:00Z");
@@ -15,7 +15,7 @@ const timestamp=v=>{
 };
 const explicitSession=r=>id(r?.idRozpiski)!==id(r?.data)?id(r?.idRozpiski):null;
 const sessionKey=r=>explicitSession(r)??id(r?.data)??id(r?.id);
-const validDamage=g=>!g.tylkoAktywnosc&&!g.konfliktOdczytu&&g.obrazeniaNiepewne!==true&&Number.isFinite(g.obrazenia)&&g.obrazenia>=0;
+export const validDamage=g=>!g.tylkoAktywnosc&&!g.konfliktOdczytu&&g.obrazeniaNiepewne!==true&&Number.isFinite(g.obrazenia)&&g.obrazenia>=0;
 const confirmation=(r,nick)=>{
  const p=r.potwierdzone;
  if(!obj(p)||Object.keys(p).some(k=>k!==nick&&canonical(k)===canonical(nick)))return null;
