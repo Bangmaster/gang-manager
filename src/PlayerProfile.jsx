@@ -1,5 +1,7 @@
 import {LeadershipProfile} from "./LeadershipView";
 import {FamilyV5} from "./FamilyV5";
+import {DossierDetails} from "./FamilyIntelligence";
+import {ownDossier} from "./familyV6.mjs";
 import React,{useEffect,useRef,useState} from "react";
 import {CircleSelect} from "./CircleControls";
 import {profileWar,profileCollection,profileExchanges} from "./playerProfile.mjs";
@@ -31,7 +33,7 @@ function ProfileHero({portrait,monogram,children}){
   {children}
  </div>;
 }
-export default function PlayerProfile({member,roster,talie=[],posiadane={},duplikaty={},walki=[],historiaWymian=[],event=false,zalogowany={},zapiszStrukture,onClose,resolveFamilyIdentity,leadershipData}){
+export default function PlayerProfile({member,roster,talie=[],posiadane={},duplikaty={},walki=[],historiaWymian=[],event=false,zalogowany={},zapiszStrukture,onClose,resolveFamilyIdentity,leadershipData,onOpenDamage}){
  const ref=useRef(null),[adminOpen,setAdminOpen]=useState(false);
  const portrait=resolveFamilyIdentity?.(member.id)?.portrait;
  const monogram=member.nazwa.replace(/[^\p{L}\p{N}]/gu,"").slice(0,1).toUpperCase()||"F";
@@ -48,6 +50,7 @@ export default function PlayerProfile({member,roster,talie=[],posiadane={},dupli
     {admin&&zapiszStrukture&&<button type="button" className="pp-menu" aria-label="Opcje administracyjne profilu" aria-expanded={adminOpen} onClick={()=>setAdminOpen(v=>!v)}>⋯</button>}
    </ProfileHero>
    {admin&&zapiszStrukture&&adminOpen&&<div className="pp-admin"><label>{event?"Krąg eventu":"Krąg kolekcji głównej"} <CircleSelect value={c.circle} label={"Krąg profilu "+member.nazwa} prefix={event?"🎉":""} onChange={k=>zapiszStrukture("czlonkowie",roster.map(p=>p.id===member.id?(event?{...p,kragEvent:k}:{...p,krag:k}):p))} style={{minHeight:44}}/></label><small>Dotychczasowy mechanizm zmiany kręgu.</small></div>}
+   <DossierDetails privateVisible={admin||ownDossier(roster,zalogowany,leadershipData?.ready===true)?.id===member.id} onOpenDamage={onOpenDamage}/>
    {leadershipData&&<LeadershipProfile data={leadershipData} member={member} analysisVisible={admin||own}/>}
    {leadershipData&&<FamilyV5 data={leadershipData} user={zalogowany} member={member}/>}
    <Section title="⚔ WALKI · aktualny sezon">

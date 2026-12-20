@@ -1,3 +1,6 @@
+import {IntelligenceEntry,IntelligenceDialog} from "./FamilyIntelligence";
+import {ResearchLab} from "./ResearchLab";
+import {ownDossier} from "./familyV6.mjs";
 import {HallOfFame} from "./LeadershipView";
 import {FamilyV5} from "./FamilyV5";
 import React,{useState,useMemo,useRef,useEffect} from "react";
@@ -671,4 +674,18 @@ function LeadershipFixture(){
  <CommandCenter user={user} data={{czlonkowie:data.roster,walki:data.walki,talie:data.talie,posiadane:data.posiadane}} history={[]} gangReady={ready} historyReady={ready}/>
  </main>;
 }
-ReactDOM.createRoot(document.getElementById("root")).render(view==="leadership"?<LeadershipFixture/>:view==="appearance"?<AppearanceFixture/>:view==="calendar"?<CalendarFixture/>:view==="history-season"?<HistorySeasonFixture/>:view==="report-visual"?<ReportVisualFixture/>:view==="security"?<SecurityFixture/>:view==="safehouse"?<SafehouseFixture/>:view==="replacement"?<ReplacementFixture/>:view==="smart-event-import"?<SmartEventImportFixture/>:view==="smart-main-import"?<SmartMainImportFixture/>:view==="eventv4history"?<EventV4HistoryFixture/>:view==="eventv4e2e"?<EventV4EndToEndFixture/>:view==="eventv4memory"?<EventV4MemoryFixture/>:view==="eventv4live"?<EventV4LiveFixture/>:view==="eventv4"?<EventV4Demo/>:view==="postep-collection"?<PostepCollectionFixture/>:view==="dashboard-elite"?<DashboardEliteFixture/>:view==="command"?<CommandFixture/>:view==="intelligence"?<IntelligenceFixture/>:view==="profile"?<PlayerProfileDemo/>:view==="clean"?<CleanFixture/>:view==="identity-management"?<IdentityManagementFixture/>:view==="members"?<MembersFixture/>:view==="identity-lab"?<IdentityLabFixture/>:view==="identities-war"?<IdentitiesWarFixture/>:view==="identities-profile"?<IdentitiesProfileFixture/>:view==="identities-dane"?<IdentitiesDaneFixture/>:view==="mirror"?<MirrorFixture/>:view==="gangi"?<GangiFixture/>:view==="talie"?<TalieFixture/>:view==="event"?<EventFixture/>:<Fixture/>);
+function V6Fixture(){
+ const [role,setRole]=useState("czlonek"),[page,setPage]=useState(null),[profile,setProfile]=useState(false),[ready,setReady]=useState(true),[mode,setMode]=useState("research_v6");
+ const roster=[{id:"a",nazwa:"ALFA",krag:1},{id:"b",nazwa:"BRAVO",krag:1}];
+ const user={rola:role,login:"ALFA"};
+ const own=ownDossier(roster,user,ready);
+ return <main style={{padding:8,color:"#ddd","--text":"#ddd","--accent":"#e6c27b","--muted":"#aaa","--card":"#17171e","--bg":"#101113"}}>
+  <label>Rola V6<select value={role} onChange={e=>{setRole(e.target.value);setPage(null);setProfile(false);setMode("research_v6");}}><option value="czlonek">Członek</option><option value="zastepca">Zastępca</option><option value="admin">Admin</option></select></label>
+  <button type="button" onClick={()=>setReady(v=>!v)}>Zmień gotowość V6</button>
+  <IntelligenceEntry onOpen={()=>setPage("home")}/>
+  {page&&<IntelligenceDialog page={page} onPage={setPage} onClose={()=>setPage(null)} ownAvailable={!!own} onOpenOwn={()=>{if(own){setPage(null);setProfile(true);}}}/>}
+  {profile&&<PlayerProfile member={roster[0]} roster={roster} walki={[]} talie={[]} zalogowany={user} leadershipData={{ready,roster,walki:[],archive:[],talie:[],posiadane:{}}} onClose={()=>setProfile(false)} onOpenDamage={()=>{setProfile(false);setPage("damage");}}/>}
+  {role==="admin"||role==="zastepca"?<TestyView tryb={mode} setTryb={setMode} zalogowany={user} isAdmin={true} dane={{czlonkowie:roster}} czlonkowie={roster} talie={[]} posiadane={{}} duplikaty={{}} walki={[]} historiaWymian={[]} />:<ResearchLab user={user}/>}
+ </main>;
+}
+ReactDOM.createRoot(document.getElementById("root")).render(view==="family-v6"?<V6Fixture/>:view==="leadership"?<LeadershipFixture/>:view==="appearance"?<AppearanceFixture/>:view==="calendar"?<CalendarFixture/>:view==="history-season"?<HistorySeasonFixture/>:view==="report-visual"?<ReportVisualFixture/>:view==="security"?<SecurityFixture/>:view==="safehouse"?<SafehouseFixture/>:view==="replacement"?<ReplacementFixture/>:view==="smart-event-import"?<SmartEventImportFixture/>:view==="smart-main-import"?<SmartMainImportFixture/>:view==="eventv4history"?<EventV4HistoryFixture/>:view==="eventv4e2e"?<EventV4EndToEndFixture/>:view==="eventv4memory"?<EventV4MemoryFixture/>:view==="eventv4live"?<EventV4LiveFixture/>:view==="eventv4"?<EventV4Demo/>:view==="postep-collection"?<PostepCollectionFixture/>:view==="dashboard-elite"?<DashboardEliteFixture/>:view==="command"?<CommandFixture/>:view==="intelligence"?<IntelligenceFixture/>:view==="profile"?<PlayerProfileDemo/>:view==="clean"?<CleanFixture/>:view==="identity-management"?<IdentityManagementFixture/>:view==="members"?<MembersFixture/>:view==="identity-lab"?<IdentityLabFixture/>:view==="identities-war"?<IdentitiesWarFixture/>:view==="identities-profile"?<IdentitiesProfileFixture/>:view==="identities-dane"?<IdentitiesDaneFixture/>:view==="mirror"?<MirrorFixture/>:view==="gangi"?<GangiFixture/>:view==="talie"?<TalieFixture/>:view==="event"?<EventFixture/>:<Fixture/>);

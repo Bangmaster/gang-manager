@@ -34,6 +34,9 @@ import {useEventSnapshot} from "./eventSync";
 import { resetEventAtomowo, epokaEventu, celTaliiSezonowej, polaNagrodTalii, zapiszTalieSezonowa, resetSezonAtomowo, subscribeSezonyGangow, zapiszCzlonkostwoEvent, zapiszRozpiskeEventV4, zmienRozpiskeEventV4, loadGangData, saveGangData, subscribeGangData, setCardField, setStructure, ustawPotwierdzenie, ustawWymianyAktywnej, zapiszRozpiske, logiRozpiski, brakujaceLogiRozpiski, dodajWalkeAtomowo, edytujWalkiAtomowo, zapiszObecnoscAtomowo, setOnline, setOffline, subscribeOnline, zmienKalendarz, subscribeKalendarz, zapiszLog, subscribeLogi, getFingerprint, pobierzFingerprinty, zapiszFingerprint, zapiszHistorieWymian, pobierzHistorieWymian, subscribeHistoria, zablokujUrządzenie, odblokujUrządzenie, pobierzZablokowane, subscribeZablokowane, zapiszArchiwumWalk, subscribeArchiwumWalk, zapiszWiadomosc, subscribeChat, pobierzPelnyBackup, przywrocPelnyBackup, zapiszAutoBackup, zapiszSmartImport, sprawdzSmartImport, naprawSmartImport, zapiszSmartImportEvent, sprawdzSmartImportEvent, pobierzListeBackupow, przywrocAutoBackup, zapiszPin, sprawdzPin, maPin, resetujPin, pobierzStatusyPinow, registerFCMToken, unregisterFCMToken, onForegroundMessage, loadEventData, setEventCardField, setEventStructure, subscribeEventData } from "./firebase"; // eslint-disable-line no-unused-vars
 import WalkiView from "./WalkiView";
 import PlayerProfile from "./PlayerProfile";
+import {IntelligenceEntry,IntelligenceDialog} from "./FamilyIntelligence";
+import {ResearchLab} from "./ResearchLab";
+import {ownDossier,canResearch} from "./familyV6.mjs";
 import {HallOfFame} from "./LeadershipView";
 import {FamilyV5} from "./FamilyV5";
 import {profileMember} from "./playerProfile.mjs";
@@ -641,6 +644,7 @@ function App() {
   },[eventReviewSession]);
   useEffect(()=>{if(!eventReviewOpen)return;setEventSignalAt(Date.now());const tick=setInterval(()=>setEventSignalAt(Date.now()),60000);return ()=>clearInterval(tick);},[eventReviewOpen]);
   const [playerProfile,setPlayerProfile]=useState(null);
+  const [v6Page,setV6Page]=useState(null);
 
   // === DANE EVENTOWE ===
   const {dane:daneEvent,ready:eventReady,przyjmijSnapshot:przyjmijEvent,przyjmijReset:przyjmijResetEvent,unavailable:eventUnavailable}=useEventSnapshot();
@@ -970,7 +974,7 @@ function App() {
   // eslint-disable-next-line react-hooks/exhaustive-deps
   }, [dane?.aktywnaWymiana]);
 
-  const loginToApp=user=>{setEventReviewStarted(false);setCommandEntry(null);setPlayerProfile(null);setZakładka(commandStartTab(user,dane?.aktywnaWymiana));setZalogowany(user);};
+  const loginToApp=user=>{setEventReviewStarted(false);setCommandEntry(null);setPlayerProfile(null);setV6Page(null);setZakładka(commandStartTab(user,dane?.aktywnaWymiana));setZalogowany(user);};
   if (!zalogowany) return <LoginScreen onLogin={loginToApp} czlonkowie={dane?.czlonkowie||[]}/>;  
   if (!dane) return <LoadingScreen/>;
 
@@ -994,6 +998,9 @@ function App() {
   const leadershipData={walki:dane.walki,roster:czlonkowieMemo,archive:dane.archiwumWalk,talie:dane.leadershipCollectionReady?dane.talie:null,posiadane:dane.leadershipCollectionReady?dane.posiadane:null,ready:intelGangReady&&rosterReady};
   const profileOsoba=playerProfile?czlonkowieMemo.find(c=>c.id===playerProfile.id):null;
   const profileEvent=playerProfile?.event===true;
+  const ownV6Member=ownDossier(czlonkowieMemo,zalogowany,rosterReady&&intelGangReady);
+  const openOwnV6=()=>{if(!ownV6Member)return;setV6Page(null);setPlayerProfile({id:ownV6Member.id,event:false});};
+  const openV6Damage=()=>{setPlayerProfile(null);setZakładka("dane");setV6Page("damage");};
   const openWarProfile=name=>{const c=profileMember(czlonkowieMemo,name);if(c)setPlayerProfile({id:c.id,event:false});};
   const selectTab = id => {
     setCommandEntry(null);
@@ -1123,7 +1130,7 @@ function App() {
             return nowy;
           })} className={"gm-action gm-action-exchange gm-exchange-"+(typWymiany==="złote"?"gold":typWymiany==="diamentowe"?"diamond":"event")}>{typWymiany==="złote"?"⭐ ZŁOTE":typWymiany==="diamentowe"?"💎 DIAMENTOWE":"🎉 EVENT"}</button>
           <button onClick={()=>setZakładka("wyglad")} className="gm-action gm-action-settings" aria-label="Ustawienia wyglądu" aria-pressed={zakładka==="wyglad"}>⚙︎</button>
-          <FamilySessionActions isAdmin={isAdmin} onBackup={openBackup} onLogout={()=>{if(attendanceQueue.isBusy()){alert("Zakończ zapis lub rozwiąż błąd obecności przed wylogowaniem.");return;}setEventReviewStarted(false);setZalogowany(null);}}/>
+          <FamilySessionActions isAdmin={isAdmin} onBackup={openBackup} onLogout={()=>{if(attendanceQueue.isBusy()){alert("Zakończ zapis lub rozwiąż błąd obecności przed wylogowaniem.");return;}setEventReviewStarted(false);setV6Page(null);setPlayerProfile(null);setZalogowany(null);}}/>
       </>}/>
       {wyglad.uklad==="top"&&<FamilyNavigation tabs={tabs} activeTab={zakładka} onSelect={selectTab} position="top" hidden={navHidden} hasActiveExchange={!!dane?.aktywnaWymiana}/>}
       </div>
@@ -1143,7 +1150,8 @@ function App() {
           {intelGangReady&&intelHistoryReady?<AdminDashboard dane={dane} talie={talieSorted} historiaWymian={historiaWymian} statusOnline={statusOnline} zapiszStrukture={zapiszStrukture} walki={dane.walki||[]} archiwumWalk={archiwumWalk}/>:<p>Statystyki szczegółowe oczekują na synchronizację.</p>}
         </CommandCenter>}
         {zakładka==="wyglad"&&<WygladView wyglad={wyglad} setWyglad={setWyglad} storageOk={appearanceStorageOk}/>}
-        {zakładka==="dane"&&<HallOfFame data={leadershipData}/>}
+        {zakładka==="dane"&&<IntelligenceEntry onOpen={()=>setV6Page("home")}/>}
+         {zakładka==="dane"&&<HallOfFame data={leadershipData}/>}
         {zakładka==="dane"&&<FamilyV5 data={leadershipData} user={zalogowany}/>}
         {zakładka==="dane"&&<DaneView
           talie={typWymiany==="event" ? talieEventSorted : talieSorted}
@@ -1255,7 +1263,8 @@ function App() {
       </div>
       </div>
       </div>{/* koniec scroll div */}
-      {profileOsoba&&<PlayerProfile leadershipData={leadershipData} key={String(profileOsoba.id)+profileEvent} member={profileOsoba} roster={czlonkowieMemo} resolveFamilyIdentity={resolveFamilyIdentity} event={profileEvent} talie={profileEvent?talieEventSorted:talieSorted} posiadane={profileEvent?posiadaneEventMemo:posiadaneMemo} duplikaty={profileEvent?duplikatyEventMemo:duplikatyMemo} walki={dane.walki||[]} historiaWymian={historiaWymian} zalogowany={zalogowany} zapiszStrukture={zapiszStrukture} onClose={()=>setPlayerProfile(null)}/>}
+      {v6Page&&<IntelligenceDialog page={v6Page} onPage={setV6Page} onClose={()=>setV6Page(null)} onOpenOwn={openOwnV6} ownAvailable={!!ownV6Member}/>}
+      {profileOsoba&&<PlayerProfile onOpenDamage={openV6Damage} leadershipData={leadershipData} key={String(profileOsoba.id)+profileEvent} member={profileOsoba} roster={czlonkowieMemo} resolveFamilyIdentity={resolveFamilyIdentity} event={profileEvent} talie={profileEvent?talieEventSorted:talieSorted} posiadane={profileEvent?posiadaneEventMemo:posiadaneMemo} duplikaty={profileEvent?duplikatyEventMemo:duplikatyMemo} walki={dane.walki||[]} historiaWymian={historiaWymian} zalogowany={zalogowany} zapiszStrukture={zapiszStrukture} onClose={()=>setPlayerProfile(null)}/>}
       {wyglad.uklad==="bottom"&&<FamilyNavigation tabs={tabs} activeTab={zakładka} onSelect={selectTab} position="bottom" hidden={navHidden} hasActiveExchange={!!dane?.aktywnaWymiana}/>}
     </div>
 
@@ -3683,6 +3692,7 @@ export function TestyView({tryb,setTryb,daneEvent=null,talie,czlonkowie,posiadan
     {id:"dashboard",label:"📊 Dashboard"},
     {id:"kalkulator_event",label:"🧮 Kalkulator eventu"},
     {id:"tracker_krecen",label:"🎯 Tracker kręceń"},
+    ...(canResearch(zalogowany)?[{id:"research_v6",label:"🧪 Laboratorium badań"}]:[]),
     {id:"rzadkie_karty",label:"💎 Rzadkie karty"},
   ];
 
@@ -3726,6 +3736,7 @@ export function TestyView({tryb,setTryb,daneEvent=null,talie,czlonkowie,posiadan
       />}
       {tryb==="kalkulator_event"&&<KalkulatorEventu/>}
       {tryb==="tracker_krecen"&&<TrackerKrecen/>}
+      {tryb==="research_v6"&&canResearch(zalogowany)&&<ResearchLab user={zalogowany}/>}
       {tryb==="rzadkie_karty"&&<RzadkieKarty talie={talie} czlonkowie={czlonkowie} posiadane={posiadane} duplikaty={duplikaty}/>}
     </div>
   );
