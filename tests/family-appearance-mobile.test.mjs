@@ -28,8 +28,8 @@ test("appearance: actual shared controls in isolated Chromium, seven themes and 
    await appearance.waitFor();
    await page.getByRole("button",{name:"Zawsze widoczny",exact:false}).click();
    for(const [id,m] of Object.entries(MOTYWY)){
-    await appearance.getByRole("button",{name:m.nazwa,exact:false}).click();
-    assert.equal(await appearance.getByRole("button",{name:m.nazwa,exact:false}).getAttribute("aria-pressed"),"true");
+    await appearance.locator(".appearance-theme-grid").getByRole("button",{name:m.nazwa,exact:true}).click();
+    assert.equal(await appearance.locator(".appearance-theme-grid").getByRole("button",{name:m.nazwa,exact:true}).getAttribute("aria-pressed"),"true");
     assert.equal(await page.evaluate(()=>getComputedStyle(document.documentElement).getPropertyValue("--bg").trim()),m.bg);
     assert.equal(await page.evaluate(()=>getComputedStyle(document.documentElement).getPropertyValue("--family-tone").trim()),id==="gold"?"":m.accent);
     assert.equal(await nav.locator("button").count(),role==="czlonek"?4:14);

@@ -289,7 +289,7 @@ function IdentityManagementFixture(){
 
 function MembersFixture(){const [members,setMembers]=useState([...roster,{id:99,nazwa:"BardzoDługiNickBezSpacjiDoTestuTelefonu",krag:5,kragEvent:3}]);return <main style={{padding:14,"--accent":"#ffd700","--text":"#ddd","--muted":"#aaa","--card-solid":"#17171e"}}><EdycjaCzlonkow czlonkowie={members} zapisz={setMembers}/></main>;}
 function AppearanceFixture(){
- const role=new URLSearchParams(location.search).get("role")||"admin";
+ const role=new URLSearchParams(window.location.search).get("role")||"admin";
  const admin=role==="admin"||role==="zastepca";
  const [tab,setTab]=useState("wyglad");
  const [wyglad,setWyglad,motyw,storageOk]=useWyglad();
