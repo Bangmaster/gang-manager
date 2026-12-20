@@ -14,7 +14,7 @@ export function leadershipTrend(points,n){
  const previousMean=points.length>=2*n?avg(previous):null;
  return {n,count:points.length,currentMean,previousMean,change:currentMean!==null&&previousMean>0?100*(currentMean/previousMean-1):null};
 }
-function verifiedBattles(walki,now){
+export function verifiedBattles(walki,now){
  const map=new Map();let invalid=0;
  if(!Array.isArray(walki))return {rows:[],invalid:1};
  for(const w of walki){
@@ -26,7 +26,7 @@ function verifiedBattles(walki,now){
  }
  return {rows:[...map.values()].filter(x=>!x.conflict).sort((a,b)=>a.ts-b.ts||a.id.localeCompare(b.id)),invalid};
 }
-function cleanRows(w){
+export function cleanRows(w){
  const groups=new Map();let invalid=0;
  for(const g of w.gracze){
   if(!object(g)||!name(g.nazwa)){invalid++;continue;}
@@ -40,8 +40,8 @@ function cleanRows(w){
  }
  return {rows,invalid};
 }
-const usable=g=>validDamage(g)&&!g.sugestiaNicku&&!g.duplikatOdczytu;
-function summarize(walki,roster,now){
+export const usable=g=>validDamage(g)&&!g.sugestiaNicku&&!g.duplikatOdczytu;
+export function summarize(walki,roster,now){
  const scan=verifiedBattles(walki,now),members=new Map();let excluded=scan.invalid;
  if(roster){
   for(const m of roster){
@@ -60,7 +60,7 @@ function summarize(walki,roster,now){
    if(roster&&["memberId","identityManualMemberId","identityOverlapMemberId"].some(k=>g[k]!=null&&key(g[k])!==key(m.id))){m.invalid++;continue;}
    if(g.konfliktOdczytu||g.sugestiaNicku||g.duplikatOdczytu){m.invalid++;continue;}
    seen.add(m.name);
-   m.attendance.push({id:b.id,status:[true,false,"U"].includes(g.bylNaWalce)?g.bylNaWalce:null});
+   m.attendance.push({id:b.id,won:b.w.wygrana,important:b.w.wazna,status:[true,false,"U"].includes(g.bylNaWalce)?g.bylNaWalce:null});
    if(usable(g))m.points.push({id:b.id,ts:b.ts,damage:g.obrazenia,label:b.w.nazwa||"Walka"});
    else if(!g.tylkoAktywnosc)m.invalid++;
   }
@@ -99,10 +99,7 @@ export function leadershipCollection(talie,roster,posiadane){
     Object.values(posiadane).some(v=>typeof v!=="boolean"))return null;
  return collectionProgress(talie,roster,posiadane);
 }
-export function buildLeadership({walki,roster,archive,talie,posiadane,ready=false,now=Date.now()}={}){
- if(!ready||!Number.isFinite(now)||!Array.isArray(roster)||!Array.isArray(walki))return {ready:false,players:[],awards:[],seasons:[],excluded:0};
- const current=summarize(walki,roster,now);
- const collections=leadershipCollection(talie,roster,posiadane);
+export function verifiedLeadershipSeasons(walki,archive,now){
  const seasons=[],ids=new Map(),conflicts=new Set();
  // Do not assign archival awards to modern accounts, even for equal nicknames.
  for(const s of Array.isArray(archive)?archive:[]){
@@ -118,10 +115,16 @@ export function buildLeadership({walki,roster,archive,talie,posiadane,ready=fals
   if(conflicts.has(k))continue;
   const scan=verifiedBattles(s.walki,timestamp(s.data));
   if(scan.invalid||scan.rows.some(b=>currentIds.has(b.id)||counts.get(b.id)>1))continue;
-  const result=summarize(s.walki,null,timestamp(s.data));
-  seasons.push({key:k,label:s.sezon,ts:timestamp(s.data),awards:leadershipAwards(result).filter(a=>a.id==="don"||a.id==="record")});
+  seasons.push({key:k,label:s.sezon,ts:timestamp(s.data),walki:s.walki});
  }
  seasons.sort((a,b)=>b.ts-a.ts);
+ return seasons;
+}
+export function buildLeadership({walki,roster,archive,talie,posiadane,ready=false,now=Date.now()}={}){
+ if(!ready||!Number.isFinite(now)||!Array.isArray(roster)||!Array.isArray(walki))return {ready:false,players:[],awards:[],seasons:[],excluded:0};
+ const current=summarize(walki,roster,now);
+ const collections=leadershipCollection(talie,roster,posiadane);
+ const seasons=verifiedLeadershipSeasons(walki,archive,now).map(({key,label,ts,walki:rows})=>({key,label,ts,awards:leadershipAwards(summarize(rows,null,ts)).filter(a=>a.id==="don"||a.id==="record")}));
  const awards=leadershipAwards(current);
  if(collections?.total&&collections.stats.length){
   const max=collections.stats[0].kartyLacznie;

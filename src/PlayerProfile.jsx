@@ -1,4 +1,5 @@
 import {LeadershipProfile} from "./LeadershipView";
+import {FamilyV5} from "./FamilyV5";
 import React,{useEffect,useRef,useState} from "react";
 import {CircleSelect} from "./CircleControls";
 import {profileWar,profileCollection,profileExchanges} from "./playerProfile.mjs";
@@ -48,6 +49,7 @@ export default function PlayerProfile({member,roster,talie=[],posiadane={},dupli
    </ProfileHero>
    {admin&&zapiszStrukture&&adminOpen&&<div className="pp-admin"><label>{event?"Krąg eventu":"Krąg kolekcji głównej"} <CircleSelect value={c.circle} label={"Krąg profilu "+member.nazwa} prefix={event?"🎉":""} onChange={k=>zapiszStrukture("czlonkowie",roster.map(p=>p.id===member.id?(event?{...p,kragEvent:k}:{...p,krag:k}):p))} style={{minHeight:44}}/></label><small>Dotychczasowy mechanizm zmiany kręgu.</small></div>}
    {leadershipData&&<LeadershipProfile data={leadershipData} member={member} analysisVisible={admin||own}/>}
+   {leadershipData&&<FamilyV5 data={leadershipData} user={zalogowany} member={member}/>}
    <Section title="⚔ WALKI · aktualny sezon">
     <div className="pp-metrics"><Metric label="Frekwencja" value={percent(war.attendance.procent)}/><Metric label="Średnio na wpis" value={formatWarDamage(war.average)}/><Metric label="Łączne obrażenia" value={formatWarDamage(war.total)}/><Metric label="Rekord obrażeń" value={formatWarDamage(war.record)}/><Metric label="Przyrost poziomu" value={delta(war.progress)}/><Metric label="Zdjęte tarcze" value={fmt(war.shields)}/></div>
     <p className="pp-note">Wpisy {war.entries}/{war.seasonBattles} · Był {war.attendance.byl} · Nie był {war.attendance.nieByl} · Usp. {war.attendance.usp} · Brak {war.attendance.brak}. Brak danych nie jest nieobecnością.</p>

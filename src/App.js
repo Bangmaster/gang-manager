@@ -35,6 +35,7 @@ import { resetEventAtomowo, epokaEventu, celTaliiSezonowej, polaNagrodTalii, zap
 import WalkiView from "./WalkiView";
 import PlayerProfile from "./PlayerProfile";
 import {HallOfFame} from "./LeadershipView";
+import {FamilyV5} from "./FamilyV5";
 import {profileMember} from "./playerProfile.mjs";
 import GangiDualView from "./GangiDualView";
 import RaportView from "./RaportView";
@@ -1143,6 +1144,7 @@ function App() {
         </CommandCenter>}
         {zakładka==="wyglad"&&<WygladView wyglad={wyglad} setWyglad={setWyglad} storageOk={appearanceStorageOk}/>}
         {zakładka==="dane"&&<HallOfFame data={leadershipData}/>}
+        {zakładka==="dane"&&<FamilyV5 data={leadershipData} user={zalogowany}/>}
         {zakładka==="dane"&&<DaneView
           talie={typWymiany==="event" ? talieEventSorted : talieSorted}
           czlonkowie={czlonkowieTyp} czlonkowieOryg={czlonkowieMemo} typWymiany={typWymiany}

@@ -1,4 +1,5 @@
 import {HallOfFame} from "./LeadershipView";
+import {FamilyV5} from "./FamilyV5";
 import React,{useState,useMemo,useRef,useEffect} from "react";
 import {useAttendanceQueue,AttendanceStatus} from "./walkiAttendanceUI";
 import {applyAttendancePatches} from "./walkiAttendance.mjs";
@@ -663,6 +664,7 @@ function LeadershipFixture(){
  <label>Rola Leadership<select value={role} onChange={e=>setRole(e.target.value)}><option value="czlonek">Członek</option><option value="admin">Admin</option><option value="zastepca">Zastępca</option></select></label>
  <button type="button" onClick={()=>setReady(v=>!v)}>Zmień gotowość Leadership</button>
  <HallOfFame data={input}/>
+ <FamilyV5 data={input} user={user}/>
  <button type="button" onClick={()=>setProfile(true)}>Profil ALFA</button>
  {profile&&<PlayerProfile member={data.roster[0]} roster={data.roster} walki={data.walki} talie={data.talie} posiadane={data.posiadane} zalogowany={user} leadershipData={input} onClose={()=>setProfile(false)}/>}
  <CommandCenter user={user} data={{czlonkowie:data.roster,walki:data.walki,talie:data.talie,posiadane:data.posiadane}} history={[]} gangReady={ready} historyReady={ready}/>
