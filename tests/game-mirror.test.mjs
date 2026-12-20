@@ -73,6 +73,9 @@ test("GAME MIRROR: order, stable controls, filters, roles and responsive grid",a
    });
    assert.equal(header.color,"rgb(255, 228, 154)");
    assert.ok(header.titleFits&&header.letterSpacing<=.65,width+"px compact title");
+   assert.equal(await page.locator(".gm-brand-word").textContent(),"FAMILY");
+   assert.equal(await page.locator(".gm-brand-subtitle").textContent(),"GANG MANAGER");
+   assert.ok(await page.locator(".gm-brand-row").evaluate(e=>e.scrollWidth<=e.clientWidth+1),width+"px wordmark fits");
    if(width<800){
     assert.ok(header.fontSize<=16&&header.reserve>=96,width+"px portrait lane");
     assert.ok(Math.max(header.titleRight,header.copyRight,header.actionsRight)<=header.headerRight-header.reserve+1,width+"px header overlap");

@@ -110,3 +110,35 @@
 .gm-identity-selected {width:36px;height:36px;}
 .gm-identity-art img {display:block;width:100%;height:100%;object-fit:contain;}
 .gm-identity-art .gm-family-mark {width:100%;height:100%;box-sizing:border-box;}
+
+/* FAMILY PREMIUM GANG EDITION — presentation only, same artwork and grid lane. */
+.gm-app-title {display:flex;flex-direction:column;align-items:center;width:fit-content;max-width:100%;margin-bottom:7px;}
+.gm-family-crown {display:inline-block;flex:none;vertical-align:middle;color:#e8bc5c;}
+.gm-brand-row {display:flex;align-items:center;justify-content:center;gap:4px;max-width:100%;}
+.gm-brand-word {font-family:Georgia,serif!important;font-size:clamp(25px,7vw,44px);font-weight:800;letter-spacing:1px;line-height:1.04;color:#efcf85;white-space:nowrap;}
+.gm-laurel {width:clamp(13px,4vw,25px);height:auto;flex:none;color:#b38a45;}
+.gm-laurel-right {transform:scaleX(-1);}
+.gm-brand-subtitle {font-family:Georgia,serif!important;font-size:clamp(10px,2.7vw,15px);letter-spacing:1.5px;line-height:1.25;color:#e9cf95;white-space:nowrap;}
+.gm-header-meta {display:flex;align-items:center;gap:5px 8px;flex-wrap:wrap;font-size:11px;color:#c3b9a2;}
+.gm-user-badge {order:0;display:inline-block;max-width:100%;box-sizing:border-box;padding:4px 8px;border:1px solid #92713a;border-radius:8px;background:#15120d;color:#e9c779;overflow-wrap:anywhere;}
+.gm-user-badge > span {color:#b6ac98;}
+.gm-online-badge {order:1;display:inline-flex;align-items:center;gap:4px;padding:3px 8px;border:1px solid #20533a;border-radius:12px;background:#0d2318;cursor:default;}
+.gm-save-status {order:2;max-width:100%;overflow-wrap:anywhere;}
+.gm-header-tip {order:3;flex:0 1 100%;font-size:11px;color:#c3b9a9;font-style:italic;overflow:hidden;text-overflow:ellipsis;white-space:nowrap;}
+.gm-header-actions button.gm-action {box-sizing:border-box;min-height:44px;min-width:44px;max-width:100%;padding:5px 9px;border:1px solid #78613a;border-radius:8px;background:#221d13;color:#efd08c;font-size:12px;font-weight:bold;cursor:pointer;white-space:nowrap;text-shadow:none;}
+.gm-header-actions .gm-action-settings {font-size:20px!important;line-height:1;}
+.gm-header-actions button.gm-action-settings[aria-pressed=true] {border-color:#e8bc5c;background:#45351e;}
+.gm-header-actions button.gm-exchange-diamond {background:#162132;border-color:#587692;color:#b8d9ff;}
+.gm-header-actions button.gm-exchange-event {background:#162c20;border-color:#4b8561;color:#a6e6b8;}
+.gm-header-actions button.gm-action-logout {background:#2c1616;border-color:#a34c4c;color:#ff9a94;}
+.gm-header-actions button.gm-action:focus-visible {outline:2px solid #fff;outline-offset:2px;}
+.gm-command-label {display:inline-flex;align-items:center;gap:4px;}
+@media (max-width:799px) {
+ .gm-brand-word {font-size:clamp(26px,8.4vw,39px);}
+ .gm-header {gap:6px!important;}
+ .gm-header-actions button.gm-action {padding-inline:7px;}
+}
+@media (min-width:800px) and (max-width:1050px) {
+ .gm-brand-word {font-size:clamp(24px,3vw,34px);}
+ .gm-laurel {width:15px;}
+}

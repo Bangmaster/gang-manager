@@ -16,7 +16,7 @@ import GangiDualView from "./GangiDualView";
 import {zmienDecyzjeNickow} from "./gangiLogika";
 import {EdycjaTalii,EdycjaTaliiEvent,DaneView,EdycjaCzlonkow,FamilySessionActions,TestyView,AdminDashboard,AktywnaWymiana,ImportSkanu,BackupDanych} from "./App";
 import {activeCollection,activeCardWriter,checkedReplacement} from "./activeReplacement.mjs";
-import FamilyHeader from "./FamilyHeader";
+import FamilyHeader, {FamilyCrown} from "./FamilyHeader";
 import FamilySecurityPanel from "./FamilySecurityPanel";
 import {ASSET_KEYS,IDENTITY_FIELD,createFamilyIdentitySnapshotResolver} from "./familyIdentities.mjs";
 import {createIdentityWriteAdapter,applyIdentityWritePatch} from "./identityWriteAdapter.mjs";
@@ -150,7 +150,7 @@ function MirrorFixture(){
   setWrites(n=>n+1);
  };
  return <main style={{padding:8,color:"#ddd","--accent":"#ffd700","--text":"#ddd","--border":"#57451c","--card":"#17171e","--card-solid":"#17171e","--muted":"#aaa"}}>
- <FamilyHeader metadata={<div style={{fontSize:11,color:"#b5b0a4",display:"flex",flexWrap:"wrap",gap:10,marginTop:2}}><span>admin (admin)</span><span style={{maxWidth:200,overflow:"hidden",whiteSpace:"nowrap",textOverflow:"ellipsis"}}>💡 Tip dnia: Duplikaty to waluta gangu...</span><span>🟢 1 online</span></div>} actions={<> <button style={{fontSize:12,padding:"6px 12px"}}>⭐ ZŁOTE</button><button style={{padding:"5px 10px"}}>⚙️</button><FamilySessionActions isAdmin={!readOnly} onBackup={()=>{}} onLogout={()=>{}}/></>}/>
+ <FamilyHeader metadata={<div className="gm-header-meta"><span className="gm-user-badge"><strong>Tester</strong> <span>({role})</span></span><span className="gm-header-tip">💡 Tip dnia: Duplikaty to waluta gangu...</span><span className="gm-online-badge">🟢 1 online</span></div>} actions={<> <button className="gm-action gm-action-exchange gm-exchange-gold">⭐ ZŁOTE</button><button className="gm-action gm-action-settings" aria-label="Ustawienia wyglądu">⚙︎</button><FamilySessionActions isAdmin={!readOnly} onBackup={()=>{}} onLogout={()=>{}}/></>}/>
  <output data-testid="writes">{writes}</output>
  <DaneView talie={mirrorDecks} czlonkowie={roster} czlonkowieOryg={roster} typWymiany="złote" posiadane={posiadane} duplikaty={duplikaty} zalogowany={{rola:role,login:"MarTur"}} zapiszKarte={save}/>
  </main>;
@@ -293,8 +293,8 @@ function CleanFixture(){
  const [mode,setMode]=useState("szybkie"),[tab,setTab]=useState("dane");
  const data={czlonkowie:roster,talie:mirrorDecks,posiadane:{},duplikaty:{},walki:[]};
  return <main style={{padding:12,color:"#ddd","--accent":"#ffd700","--text":"#ddd","--border":"#57451c","--card":"#17171e","--muted":"#aaa"}}>
- <FamilyHeader actions={<> <button>💎 DIAMENTOWE</button><button>⚙️</button><FamilySessionActions isAdmin={isAdmin} onBackup={()=>{setMode("backup");setTab("testy");}} onLogout={()=>setTab("logged-out")}/></>}/>
- <nav aria-label="Zakładki testowe">{["dane","duplikaty","aktywna","walki","wyglad",...(isAdmin?["command","wynik","wynikV3","wynikV4","gangi","raport","edycja","edycja_event","czlonkowie"]:[])].map(id=><button key={id} data-testid={"header-tab-"+id} onClick={()=>setTab(id)}>{id}</button>)}</nav>
+ <FamilyHeader metadata={<div className="gm-header-meta"><span className="gm-user-badge"><strong>Tester</strong> <span>({role})</span></span><span className="gm-header-tip">💡 Tip dnia: Duplikaty to waluta gangu...</span><span className="gm-online-badge">🟢 1 online</span></div>} actions={<> <button className="gm-action gm-action-exchange gm-exchange-diamond">💎 DIAMENTOWE</button><button className="gm-action gm-action-settings" aria-label="Ustawienia wyglądu">⚙︎</button><FamilySessionActions isAdmin={isAdmin} onBackup={()=>{setMode("backup");setTab("testy");}} onLogout={()=>setTab("logged-out")}/></>}/>
+ <nav aria-label="Zakładki testowe">{["dane","duplikaty","aktywna","walki","wyglad",...(isAdmin?["command","wynik","wynikV3","wynikV4","gangi","raport","edycja","edycja_event","czlonkowie"]:[])].map(id=><button key={id} data-testid={"header-tab-"+id} onClick={()=>setTab(id)}>{id==="command"?<><FamilyCrown/> command</>:id}</button>)}</nav>
  {isAdmin&&<button onClick={()=>{setMode("szybkie");setTab("testy");}}>TESTY</button>}
  <output data-testid="tab">{tab}</output>
  {tab==="testy"&&isAdmin&&<TestyView tryb={mode} setTryb={setMode} dane={data} talie={mirrorDecks} czlonkowie={roster} posiadane={{}} duplikaty={{}} isAdmin={isAdmin} zalogowany={{rola:role,login:"Tester"}}/>}

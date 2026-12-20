@@ -42,7 +42,7 @@ import {CalendarView} from "./CalendarView";
 import {commandLeader,commandStartTab} from "./commandCenter.mjs";
 import { analyzeDeckStructure } from "./gemini";
 
-import FamilyHeader from "./FamilyHeader";
+import FamilyHeader, {FamilyCrown} from "./FamilyHeader";
 import FamilySecurityPanel from "./FamilySecurityPanel";
 
 // Page Visibility API — zapobiega lagowi przy powrocie do karty
@@ -627,9 +627,9 @@ function MotywStyle({ motyw, rozmiar }) {
 }
 
 export function FamilySessionActions({isAdmin,onBackup,onLogout}){
-  return <div style={{display:"inline-flex",alignItems:"center",gap:6,flexShrink:0,maxWidth:"100%"}}>
-    {isAdmin&&<button type="button" aria-label="Otwórz Backup" onClick={onBackup} style={{padding:"5px 8px",minHeight:36,whiteSpace:"nowrap",background:"rgba(100,150,255,0.12)",border:"1px solid #6496ff88",borderRadius:6,color:"#90b6ff",fontSize:11,fontWeight:"bold",cursor:"pointer"}}>💾 BACKUP</button>}
-    <button type="button" onClick={onLogout} style={{padding:"5px 10px",minHeight:36,whiteSpace:"nowrap",background:"rgba(255,50,50,0.2)",border:"1px solid #f55",borderRadius:6,color:"#f55",cursor:"pointer",fontSize:11}}>Wyloguj</button>
+  return <div className="gm-session-actions" style={{display:"inline-flex",alignItems:"center",gap:6,flexShrink:0,maxWidth:"100%"}}>
+    {isAdmin&&<button type="button" aria-label="Otwórz Backup" onClick={onBackup} className="gm-action gm-action-backup">💾 BACKUP</button>}
+    <button type="button" onClick={onLogout} className="gm-action gm-action-logout">Wyloguj</button>
   </div>;
 }
 
@@ -1141,11 +1141,11 @@ function App() {
       )}
 
       <FamilyHeader metadata={
-          <div style={{fontSize:11,color:"var(--muted)",display:"flex",alignItems:"center",gap:10,flexWrap:"wrap",marginTop:2}}>
-            <span><span style={{color:"var(--accent)"}}>{zalogowany.login}</span> <span style={{color:"var(--muted)"}}>({zalogowany.rola})</span></span>
-            {statusZapisu && <span style={{color:statusZapisu.includes("✓")?"#0c6":statusZapisu.includes("❌")?"#f55":"#fa0"}}>{statusZapisu}</span>}
+          <div className="gm-header-meta">
+            <span className="gm-user-badge"><strong>{zalogowany.login}</strong> <span>({zalogowany.rola})</span></span>
+            {statusZapisu && <span className="gm-save-status" style={{color:statusZapisu.includes("✓")?"#0c6":statusZapisu.includes("❌")?"#f55":"#fa0"}}>{statusZapisu}</span>}
             {/* Tip dnia */}
-            <span style={{fontSize:10,color:"#b5b0a4",fontStyle:"italic",maxWidth:200,overflow:"hidden",textOverflow:"ellipsis",whiteSpace:"nowrap"}}
+            <span className="gm-header-tip"
               title={TIPY[Math.floor(Date.now()/43200000)%TIPY.length]}>
               {TIPY[Math.floor(Date.now()/43200000)%TIPY.length]}
             </span>
@@ -1160,15 +1160,10 @@ function App() {
               return (
                 <span
                   title={`Online: ${onlineNicki.join(", ") || "brak"}`}
-                  style={{
-                    display:"inline-flex",alignItems:"center",gap:4,
-                    padding:"2px 8px",borderRadius:12,
-                    background:"rgba(0,200,100,0.1)",border:"1px solid #0c633",
-                    cursor:"default",
-                  }}>
+                  className="gm-online-badge">
                   <span style={{width:7,height:7,borderRadius:"50%",background:"#0c6",display:"inline-block",boxShadow:"0 0 4px #0c6"}}/>
                   <span style={{color:"#0c6",fontWeight:"bold"}}>{liczba}</span>
-                  <span style={{color:"#555"}}>online</span>
+                  <span style={{color:"#a1dbc0"}}>online</span>
                 </span>
               );
             })()}
@@ -1179,18 +1174,8 @@ function App() {
             if(nowy==="event" && trybWymiany==="progi") setTrybWymiany("priorytet");
             if(nowy==="event" && trybV3==="progi") setTrybV3("priorytet");
             return nowy;
-          })} style={{
-            padding:"6px 12px",borderRadius:20,fontSize:12,fontWeight:"bold",cursor:"pointer",border:"none",
-            background:typWymiany==="złote"?"linear-gradient(135deg,#b8860b,#ffd700)":typWymiany==="diamentowe"?"linear-gradient(135deg,#1a3a8f,#87CEEB)":"linear-gradient(135deg,#1a6b3a,#00e676)",
-            color:typWymiany==="złote"?"#000":"#fff",
-          }}>{typWymiany==="złote"?"⭐ ZŁOTE":typWymiany==="diamentowe"?"💎 DIAMENTOWE":"🎉 EVENT"}</button>
-          <button onClick={()=>setZakładka("wyglad")} style={{
-            padding:"5px 10px",
-            background:zakładka==="wyglad"?`${motyw.accent}22`:"var(--card)",
-            border:`1px solid ${zakładka==="wyglad"?motyw.accent:"rgba(255,255,255,0.15)"}`,
-            borderRadius:6,color:zakładka==="wyglad"?motyw.accent:"var(--muted)",
-            fontSize:16,cursor:"pointer",lineHeight:1,
-          }}>⚙️</button>
+          })} className={"gm-action gm-action-exchange gm-exchange-"+(typWymiany==="złote"?"gold":typWymiany==="diamentowe"?"diamond":"event")}>{typWymiany==="złote"?"⭐ ZŁOTE":typWymiany==="diamentowe"?"💎 DIAMENTOWE":"🎉 EVENT"}</button>
+          <button onClick={()=>setZakładka("wyglad")} className="gm-action gm-action-settings" aria-label="Ustawienia wyglądu" aria-pressed={zakładka==="wyglad"}>⚙︎</button>
           <FamilySessionActions isAdmin={isAdmin} onBackup={openBackup} onLogout={()=>{if(attendanceQueue.isBusy()){alert("Zakończ zapis lub rozwiąż błąd obecności przed wylogowaniem.");return;}setEventReviewStarted(false);setZalogowany(null);}}/>
       </>}/>
 
@@ -1220,7 +1205,7 @@ function App() {
             {t.id==="aktywna"&&dane?.aktywnaWymiana&&(
               <span style={{position:"absolute",top:6,right:4,width:6,height:6,background:"#f55",borderRadius:"50%",boxShadow:"0 0 5px #f55"}}/>
             )}
-            {t.label}
+            {t.id==="command"?<span className="gm-command-label"><FamilyCrown size={16}/> Command</span>:t.label}
           </button>
         ))}
       </div>)}
@@ -1374,7 +1359,7 @@ function App() {
                 margin:"0 2px",
                 transition:"background 0.15s",
               }}>
-                <span style={{fontSize:24,lineHeight:1}}>{t.label.split(" ")[0]}</span>
+                <span style={{fontSize:24,lineHeight:1}}>{t.id==="command"?<FamilyCrown/>:t.label.split(" ")[0]}</span>
                 <span style={{
                   fontSize:10,
                   color:zakładka===t.id?"var(--accent)":"var(--muted)",

@@ -27,6 +27,9 @@ test("CLEAN INTERFACE: production wiring removes only CHAT and OCR TALII, opens 
  const shell=await readFile("src/FamilyHeader.jsx","utf8");
  assert.match(shell,/header-family-friend\.webp/);
  assert.match(shell,/position:"sticky"/);
+ assert.match(shell,/GANG MANAGER/);
+ assert.match(src,/t\.id==="command"\?<FamilyCrown\//);
+ assert.match(shell,/className="gm-family-crown"/);
  assert.doesNotMatch(shell,/zakładka|activeTab/);
 });
 
@@ -59,6 +62,13 @@ test("CLEAN INTERFACE: real header buttons and existing backup view, isolated br
      assert.match(layout.image,/header-family-friend\.webp/);
      assert.equal(layout.pointer,"none");assert.equal(layout.position,"sticky");assert.equal(layout.top,"0px");assert.equal(layout.overflow,false);
      assert.ok(await logout.isVisible());
+     assert.equal(await h.locator(".gm-brand-word").textContent(),"FAMILY");
+     assert.equal(await h.locator(".gm-brand-subtitle").textContent(),"GANG MANAGER");
+     assert.equal(await h.locator(".gm-family-crown").evaluate(e=>getComputedStyle(e).color),"rgb(232, 188, 92)");
+     assert.equal(await h.evaluate(e=>getComputedStyle(e).borderBottomWidth),"1px");
+     assert.equal(await h.locator(".gm-user-badge").count(),1);
+     assert.ok(await h.locator(".gm-action").evaluateAll(es=>es.every(e=>e.getBoundingClientRect().height>=44)));
+     if(role!=="czlonek") assert.equal(await page.getByTestId("header-tab-command").locator("svg").evaluate(e=>getComputedStyle(e).color),"rgb(232, 188, 92)");
      const geometry=await h.evaluate(e=>{
       const s=getComputedStyle(e),art=getComputedStyle(e,"::before"),rect=e.getBoundingClientRect();
       const copy=e.querySelector(".gm-header-copy"),actions=e.querySelector(".gm-header-actions");
