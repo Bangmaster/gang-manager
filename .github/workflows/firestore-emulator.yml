@@ -47,6 +47,19 @@ jobs:
           CI: 'false'
       - run: node --test tests/walki-mobile.test.mjs tests/walki-season-mobile.test.mjs tests/gangi-mobile.test.mjs tests/gangi-dual-mobile.test.mjs tests/talie-mobile.test.mjs tests/event-mobile.test.mjs tests/smart-import-event-mobile.test.mjs tests/smart-import-main-mobile.test.mjs tests/smart-report-mobile.test.mjs tests/safehouse-mobile.test.mjs tests/event-v4-mobile.test.mjs tests/event-v4-live-mobile.test.mjs tests/game-mirror.test.mjs tests/clean-interface.test.mjs tests/player-profile-mobile.test.mjs tests/intelligence-mobile.test.mjs tests/report-visual-mobile.test.mjs tests/command-center-mobile.test.mjs tests/dashboard-elite-mobile.test.mjs tests/family-security-mobile.test.mjs tests/active-replacement-browser.test.mjs tests/family-identities-dane-browser.test.mjs tests/family-identities-profile-browser.test.mjs tests/family-identities-war-browser.test.mjs tests/war-identity-lab-browser.test.mjs tests/history-season-mobile.test.mjs tests/calendar-mobile.test.mjs tests/postep-collection-mobile.test.mjs tests/family-appearance-mobile.test.mjs tests/leadership-mobile.test.mjs tests/family-v5-mobile.test.mjs tests/family-v6-mobile.test.mjs
 
+      - name: Build V6 standalone acceptance tester
+        run: node scripts/build-family-v6-offline.cjs
+      - name: Test V6 standalone acceptance tester
+        run: node --test tests/family-v6-offline.test.mjs
+      - name: Save V6 offline tester and screenshots
+        uses: actions/upload-artifact@v4
+        with:
+          name: family-v6-offline-tester
+          path: |
+            build-family-v6-offline/FAMILY-V6-OFFLINE-TESTER.html
+            test-results/family-v6-*.png
+          if-no-files-found: error
+
       - name: Save REPORT visual screenshots
         if: always() && (github.ref_name == 'feature/report-2-0-visual-edition' || github.ref_name == 'feature/report-2-1-progress-edition' || github.ref_name == 'fix/report-2-1-1-history')
         uses: actions/upload-artifact@v4

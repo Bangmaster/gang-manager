@@ -47,7 +47,7 @@ export function ownDossier(roster,user,ready){
  if(roster.filter(m=>String(m?.id)===String(id)).length!==1)return null;
  return rows[0];
 }
-const str=(v,max=100)=>typeof v==="string"&&v.length<=max&&!/[\x00-\x1f\x7f]/.test(v);
+const str=(v,max=100)=>typeof v==="string"&&v.length<=max&&Array.from(v).every(ch=>ch.charCodeAt(0)>=32&&ch.charCodeAt(0)!==127);
 const time=v=>finite(v,1,8.64e15);
 const ctxKeys=["mode","multiplier","study","gameVersion","eventName","level","equipment","series","target"];
 const rowKeys=["at","symbols","hit","damage","points","gross","refund","won","before","after","cash","otherAmmo","shield","counter","series"];
