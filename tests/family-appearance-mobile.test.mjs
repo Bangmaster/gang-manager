@@ -33,6 +33,7 @@ test("appearance: actual shared controls in isolated Chromium, seven themes and 
     assert.equal(await page.evaluate(()=>getComputedStyle(document.documentElement).getPropertyValue("--bg").trim()),m.bg);
     assert.equal(await page.evaluate(()=>getComputedStyle(document.documentElement).getPropertyValue("--family-tone").trim()),id==="gold"?"":m.accent);
     assert.equal(await nav.locator("button").count(),role==="czlonek"?4:14);
+    assert.equal(await nav.locator('[data-tab="command"] .gm-family-crown').count(),role==="czlonek"?0:1);
     assert.ok(await nav.locator("button").evaluateAll(es=>es.every(e=>e.getBoundingClientRect().height>=44)));
     assert.equal(await nav.locator(".family-nav-notice").count(),1);
     assert.ok(await page.evaluate(()=>document.documentElement.scrollWidth<=innerWidth+1),id+" overflow");
