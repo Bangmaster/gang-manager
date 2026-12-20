@@ -80,7 +80,8 @@
       "feature/family-personalization": false,
       "feature/family-leadership": false,
       "feature/family-v5-legacy": false,
-      "fix/family-v5-data-fix": false
+      "fix/family-v5-data-fix": false,
+      "feature/family-v6-intelligence": false
     }
   }
 }
