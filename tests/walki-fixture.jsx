@@ -79,16 +79,18 @@ function GangiFixture(){
  const [reset,setReset]=useState(false);
  const [archiveState,setArchiveState]=useState(archive);
  const dual=new URLSearchParams(window.location.search).has("dual");
- const [classicState,setClassicState]=useState({});
+ const colors=new URLSearchParams(window.location.search).has("colors");
+ const colorFixture=useMemo(()=>({...current,...Object.fromEntries(Array.from({length:3},(_,i)=>["extra"+i,{...other,id:"extra"+i,nazwa:"EXTRA "+i}]))}),[]);
+ const [classicState,setClassicState]=useState(()=>colors?colorFixture:{});
  const [classicArchive,setClassicArchive]=useState({});
  const [classicSeason,setClassicSeason]=useState("classic-live");
  const single=new URLSearchParams(window.location.search).has("single");
  const isAdmin=new URLSearchParams(window.location.search).get("role")!=="member";
  const subscriptions=useMemo(()=>({
   seasons:cb=>{cb({aktywny:reset?"next":"live",historia:reset?[{id:"live",zakonczono:1796256000000,gangow:2},{id:"archive",zakonczono:1796083200000,gangow:2}]:[{id:"archive",zakonczono:1796083200000,gangow:2}]});return ()=>{};},
-  season:(id,archived,cb)=>{cb(id==="archive"?(single?singleSeason:archiveState):id==="live"?(single?singleSeason:current):{});return ()=>{};},
+  season:(id,archived,cb)=>{cb(id==="archive"?(single?singleSeason:archiveState):id==="live"?(single?singleSeason:colors?colorFixture:current):{});return ()=>{};},
   decision:async(id,sezon,archived,przed,a,b,typ)=>{if(!isAdmin||sezon!=="archive"||!archived||archiveState[id]!==przed)throw Error("Unexpected review write");const decyzjeNickow=zmienDecyzjeNickow(przed,a,b,typ);setArchiveState(rows=>({...rows,[id]:{...przed,decyzjeNickow}}));return true;}
- }),[reset,archiveState,isAdmin,single]);
+ }),[reset,archiveState,isAdmin,single,colors,colorFixture]);
  const classicSubscriptions=useMemo(()=>({
   seasons:cb=>{cb({aktywny:classicSeason,historia:Object.keys(classicArchive).map(id=>({id,zakonczono:1796256000000,gangow:Object.keys(classicArchive[id]).length}))});return ()=>{};},
   season:(id,archived,cb)=>{cb(archived?(classicArchive[id]||{}):classicState);return ()=>{};},

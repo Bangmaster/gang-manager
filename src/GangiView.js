@@ -3,6 +3,8 @@ import { subscribeSezonyGangow, subscribePorownanieSezon, zapiszGangPorownanie, 
 import { withProtectedOperation } from "./versionGuard";
 import { wolajGeminiObraz, nastepnyKlucz } from "./WalkiView";
 import * as L from "./gangiLogika";
+import { activeGangSelection, orderedGangSeries } from "./gangiColors";
+import { useGangColors, GangColorLegend } from "./GangiColorControls";
 import { GANGI_STYLES } from "./gangiStatsStyles";
 import {odczytajZPonowieniami,odczytajPartieGangow} from "./gangiOcr";
 
@@ -11,9 +13,6 @@ import {odczytajZPonowieniami,odczytajPartieGangow} from "./gangiOcr";
 // Admin wgrywa screeny listy członków (zakładka CZŁONKOWIE) obcych gangów i naszego.
 // Każdy zestaw screenów = jedno "zdjęcie stanu" (data, moc, lista graczy z poziomami).
 // ============================================================
-
-const KOLORY = ["#4db8ff", "#ff6b6b", "#7bd88f", "#c792ea", "#ffa94d", "#f06595", "#63e6be", "#a9a9ff"];
-const NASZ_KOLOR = "#ffd700";
 
 const PROMPT_GANG = `Rozpoznaj ekran gangu z gry The Gang (zakładka CZŁONKOWIE).
 
@@ -70,7 +69,7 @@ const przycisk = (kolor, wyl) => ({ padding: "8px 14px", background: `rgba(${kol
 const pole = { padding: "6px 8px", background: "var(--card-solid)", border: "1px solid #333", borderRadius: 6, color: "var(--text)", fontSize: 12, boxSizing: "border-box" };
 
 // ---------- wykres liniowy (SVG, bez bibliotek) ----------
-function Wykres({ serie, wzgledne }) {
+function Wykres({ serie, wzgledne, selected }) {
   const W = 520, H = 300, L_ = 70, R_ = 20, T_ = 18, B_ = 36;
   const punkty = serie.flatMap((s) => s.punkty);
   if (punkty.length < 2) return <div style={{ fontSize: 12, color: "var(--muted)", padding: 20, textAlign: "center" }}>Za mało danych na wykres — potrzeba co najmniej dwóch zdjęć stanu.</div>;
@@ -97,10 +96,10 @@ function Wykres({ serie, wzgledne }) {
       {[x0, (x0 + x1) / 2, x1].map((t, i) => (
         <text key={i} x={sx(t)} y={H - 10} fill="#aaa" fontSize="14" textAnchor={i === 0 ? "start" : i === 2 ? "end" : "middle"}>{fmtData(t)}</text>
       ))}
-      {serie.map((s) => (
-        <g key={s.id}>
-          <polyline fill="none" stroke={s.kolor} strokeWidth={s.nasz ? 3.5 : 2} strokeLinejoin="round" points={s.punkty.map((p) => `${sx(p.ts)},${sy(p.wartosc)}`).join(" ")} />
-          {s.punkty.map((p, i) => <circle key={i} cx={sx(p.ts)} cy={sy(p.wartosc)} r={s.nasz ? 4 : 3} fill={s.kolor} />)}
+      {orderedGangSeries(serie,selected).map((s) => (
+        <g key={s.id} data-gang-series={s.id} opacity={selected===null||selected===s.id?1:0.24}>
+          <polyline fill="none" stroke={s.kolor} strokeWidth={selected===s.id?5:s.nasz?3.5:2} strokeLinejoin="round" points={s.punkty.map((p) => `${sx(p.ts)},${sy(p.wartosc)}`).join(" ")} />
+          {s.punkty.map((p, i) => <circle key={i} cx={sx(p.ts)} cy={sy(p.wartosc)} r={selected===s.id?5:s.nasz?4:3} fill={s.kolor} />)}
         </g>
       ))}
     </svg>
@@ -518,17 +517,21 @@ function GangiSezon({ isAdmin, canReview, sezon, archiwalny, subscriptions, wido
   useEffect(() => subscriptions.season(sezon, archiwalny, x=>{setGangi(x);setGotowe(true);setBlad("");}, e=>{setGotowe(false);setBlad(e.message);}), [sezon,archiwalny,subscriptions]);
 
   const lista = useMemo(() => Object.values(gangi), [gangi]);
+  const colorState=useGangColors(lista,"new",sezon);
+  const colors=colorState.colors;
+  const [highlight,setHighlight]=useState(null);
   const odTs = okresOd ? L.dataNaTs(okresOd) : null;
   const najnowszyTs = useMemo(() => Math.max(0, ...lista.flatMap((g) => L.posortowane(g).map((s) => s.ts))), [lista]);
 
-  const wiersze = useMemo(() => lista.map((g, i) => {
+  const wiersze = useMemo(() => lista.map((g) => {
     const s = L.posortowane(g);
     const ost = s[s.length - 1];
-    return { g, kolor: g.nasz ? NASZ_KOLOR : KOLORY[i % KOLORY.length], moc: ost ? L.mocSnapshotu(ost) : null, ostTs: ost?.ts, zdjec: s.length, w: L.wzrostOrganiczny(g, odTs), net:L.zmianaRzeczywista(g,odTs), czlonkow: ost ? (ost.gracze || []).length : 0, poziomy:L.statystykiPoziomow(ost) };
-  }).sort((a, b) => (b.moc || 0) - (a.moc || 0)), [lista, odTs]);
+    return { g, kolor: colors.get(g.id), moc: ost ? L.mocSnapshotu(ost) : null, ostTs: ost?.ts, zdjec: s.length, w: L.wzrostOrganiczny(g, odTs), net:L.zmianaRzeczywista(g,odTs), czlonkow: ost ? (ost.gracze || []).length : 0, poziomy:L.statystykiPoziomow(ost) };
+  }).sort((a, b) => (b.moc || 0) - (a.moc || 0)), [lista, odTs, colors]);
 
   const serie = useMemo(() => wiersze.map((w) => ({ id: w.g.id, nasz: w.g.nasz, kolor: w.kolor, nazwa: w.g.nazwa, punkty: wzgledne ? L.serieOrganiczna(w.g, odTs) : L.serieDoWykresu(w.g, odTs, false) })).filter((s) => s.punkty.length > 0), [wiersze, odTs, wzgledne]);
 
+  const selected=activeGangSelection(serie,highlight);
   const nasz = wiersze.find((w) => w.g.nasz);
   const rywale = wiersze.filter((w) => !w.g.nasz && w.w);
   const sredniaRywali = rywale.length ? rywale.reduce((s, w) => s + w.w.pctNaTydzien, 0) / rywale.length : null;
@@ -738,10 +741,8 @@ function GangiSezon({ isAdmin, canReview, sezon, archiwalny, subscriptions, wido
                 <button onClick={() => setWzgledne(false)} style={{ ...przycisk("150,150,150", false), padding: "4px 10px", opacity: wzgledne ? 0.5 : 1 }}>moc</button>
               </div>
             </div>
-            <Wykres serie={serie} wzgledne={wzgledne} />
-            <div style={{ display: "flex", gap: 10, flexWrap: "wrap", marginTop: 6, fontSize: 11 }}>
-              {serie.map((s) => <span key={s.id} style={{ color: s.kolor }}>● {s.nasz ? "⭐ " : ""}{s.nazwa}</span>)}
-            </div>
+            <Wykres serie={serie} wzgledne={wzgledne} selected={selected} />
+            <GangColorLegend series={serie} selected={selected} onSelect={setHighlight} colorState={colorState} isAdmin={isAdmin}/>
             <div style={{ fontSize: 10, color: "#555", marginTop: 6 }}>{wzgledne ? "Wykres „wzrost %” pokazuje skumulowany wzrost organiczny od początku okresu (bez rotacji składu) — pozwala uczciwie porównać gangi o bardzo różnej mocy." : "Wykres „moc” pokazuje bezwzględną siłę gangów."}</div>
           </div>
 
