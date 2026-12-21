@@ -51,3 +51,6 @@
 ## 21.12.2026 — MASTER_CONTEXT wygenerowany i zapisany (MEDIUM)
 - Nowy kompletny MASTER_CONTEXT.md (Library nazwa MASTER_CONTEXT(20261221-075850).md, libfile_4a52a8acae4081918da38ffd5e64cf77), 847214 B, SHA256 bda34c6abfc5e5f078762cbf79bfdb6f5b99b9c27f410fe872252f164937d484; poprzednie źródło 812666 B zachowane w całości bajt w bajt dokładnie raz. Wyłącznie nowy nagłówek i sekcje 102–103, 34548 B dodane, bez usunięć; zachowane oba właściwe nowsze checkpointy i aktualny stan, ograniczenia i odłożone sprawy. UTF-8 i tożsamość zapisanego pliku zweryfikowane. Właściciel ręcznie podmienia źródło projektu; nie zrobiono automatycznej podmiany.
 - Etap V6.1 zakończony. Dokumentacja MEDIUM start 85/53; końcowy odczyt jeszcze oczekuje. Dołączyć go do checkpointu i krótkiego raportu bez regeneracji MASTER_CONTEXT. Bez zmian kodu, Firebase i wydania.
+
+## 21.12.2026 — końcowy TOKEN METER (INSTANT)
+- Właściciel: 82/53 o 09:01 CET, przejście na INSTANT po dokumentacji MEDIUM. Dokumentacja 85/53 → 82/53 (3/0 p.p.); tygodniowy odczyt całego zadania 58→53 (5 p.p.), nowe okno 5h 100→82. Nie sumować okien ani przypisywać całego spadku operacjom. Brak pomiaru przed resetem i rozdzielenia implementacji/preflight/CI. Dwie pełne regresje 778/778 niezależnie PASS. Raport do czatu TOKEN GUARD, bez regeneracji MASTER_CONTEXT.
