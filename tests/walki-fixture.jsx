@@ -12,7 +12,7 @@ import PlayerProfileDemo from "./PlayerProfileDemo";
 import RaportView from "./RaportView";
 import CommandCenter from "./CommandCenter";
 import {CalendarView} from "./CalendarView";
-import {mutateCalendar} from "./calendarEvents.mjs";
+import {mutateCalendarState,readCalendarMeta,calendarPublication} from "./calendarEvents.mjs";
 import {commandLeader,commandStartTab} from "./commandCenter.mjs";
 import PlayerProfile from "./PlayerProfile";
 import {profileMember} from "./playerProfile.mjs";
@@ -369,17 +369,21 @@ function IntelligenceFixture(){
  </main>;
 }
 function CalendarFixture(){
- const day="2026-12-18",initial={"2026-12-02":[{id:"a",typ:"card_heist",tekst:"Card Heist"}],"2026-12-12":[{id:"b",typ:"card_heist",tekst:"Card Heist"}],[day]:[{id:"c",typ:"card_heist",tekst:"Card Heist"},{id:"auto:diamentowe:"+day,typ:"diamentowe",tekst:"Diamentowa wymiana",source:"publication",planId:"demo"}]};
+ const day="2026-12-18",initial=Object.fromEntries(["2026-07-24","2026-11-20","2026-11-27","2026-12-04","2026-12-11",day].map((d,i)=>[d,[{id:"heist-"+i,typ:"card_heist",tekst:"Card Heist"}]]));
+ const morning={kind:"diamentowe",day,cycleDay:"2026-12-17",planId:"demo"};
  const [tab,setTab]=useState("calendar"),[role,setRole]=useState("admin"),[failure,setFailure]=useState(false);
- const saved=useRef(initial),listener=useRef(null);
- const subscribe=useMemo(()=>callback=>{listener.current=callback;callback(saved.current,true);return ()=>{listener.current=null;};},[]);
- const save=async request=>{if(failure)throw Error("Symulowany błąd zapisu");saved.current=mutateCalendar(saved.current,request);listener.current?.(saved.current,true);return true;};
+ const saved=useRef({events:calendarPublication(initial,morning),meta:readCalendarMeta()}),listener=useRef(null);
+ const subscribe=useMemo(()=>callback=>{listener.current=callback;callback(saved.current.events,true,saved.current.meta);return ()=>{listener.current=null;};},[]);
+ const notify=()=>listener.current?.(saved.current.events,true,saved.current.meta);
+ const save=async request=>{if(failure)throw Error("Symulowany błąd zapisu");saved.current=mutateCalendarState(saved.current.events,saved.current.meta,request,role);notify();return true;};
+ const publish=evening=>{saved.current={...saved.current,events:calendarPublication(saved.current.events,{...morning,...(evening?{cycleDay:day,planId:"evening"}:{planId:"morning-retry"})},saved.current.meta)};notify();};
  const user={rola:role,login:"Demo"};const isAdmin=commandLeader(user);
  return <main style={{padding:8,maxWidth:900,margin:"auto",minHeight:"100vh"}}>
  <label>Rola demo<select value={role} onChange={e=>setRole(e.target.value)}><option value="admin">Admin</option><option value="zastepca">Zastępca</option><option value="czlonek">Członek</option></select></label>
  <button onClick={()=>setTab("command")}>COMMAND</button><button onClick={()=>setTab("calendar")}>Kalendarz demo</button>
  <button onClick={()=>setFailure(x=>!x)}>Symuluj błąd zapisu</button>
- {isAdmin&&tab==="calendar"&&<CalendarView subscribe={subscribe} onSave={save} activePlan={{idRozpiski:"demo"}} onOpenTrade={()=>setTab("trade")} todayOverride={day}/>}
+ <button onClick={()=>publish(false)}>Ponów poranną publikację</button><button onClick={()=>publish(true)}>Symuluj wieczorną publikację</button>
+ {isAdmin&&tab==="calendar"&&<CalendarView role={role} subscribe={subscribe} onSave={save} activePlan={{idRozpiski:"demo"}} onOpenTrade={()=>setTab("trade")} todayOverride={day}/>}
  {tab==="command"&&<CommandCenter user={user} data={{czlonkowie:[],walki:[],talie:[],posiadane:{},duplikaty:{}}} history={[]} statusOnline={{}} gangReady historyReady onNavigate={()=>setTab("calendar")} onSaveCalendar={save}/>}
  {tab==="trade"&&<p>Rozpiska demo</p>}
  </main>;

@@ -33,3 +33,6 @@
 .fc-estimate{border-style:dashed;border-color:#987d49}.fc-estimate p{color:var(--muted,#b9b1a5)}
 .fc-shell .fc-upcoming{display:flex;gap:9px;align-items:center;text-align:left;width:100%;padding:8px;margin-top:6px;font-size:12px}.fc-upcoming>span:nth-child(2){flex:1;display:grid;gap:3px;overflow-wrap:anywhere;min-width:0}.fc-upcoming strong{color:var(--accent,#e5c27c);font-size:11px}
 .fc-error{color:#f68a8a}.fc-success{color:#7ed7a2}
+
+.fc-warning{color:#e5b95e}.fc-history-label{color:var(--muted,#b9b1a5);font-size:11px}.fc-trust{margin-bottom:10px}.fc-confidence.fc-low{color:#f0a76b}.fc-confidence.fc-medium{color:#e5c27c}.fc-confidence.fc-high{color:#78d6a0}
+.fc-estimate strong{overflow-wrap:anywhere}

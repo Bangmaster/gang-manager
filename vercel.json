@@ -83,7 +83,8 @@
       "fix/family-v5-data-fix": false,
       "feature/family-v6-intelligence": false,
       "feature/family-v6-1-tools": false,
-      "feature/gangi-colors": false
+      "feature/gangi-colors": false,
+      "feature/family-smart-calendar": false
     }
   }
 }

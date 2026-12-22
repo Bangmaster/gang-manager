@@ -1,6 +1,6 @@
 import test from "node:test";
 import assert from "node:assert/strict";
-import {warsawDay,validDay,shiftDay,readCalendar,calendarPublication,mutateCalendar,calendarStats,eventGroup,upcomingCalendar} from "../src/calendarEvents.mjs";
+import {warsawDay,publicationTiming,validDay,shiftDay,readCalendar,readCalendarMeta,calendarPublication,mutateCalendar,mutateCalendarState,calendarStats,eventGroup,upcomingCalendar,publicationNeedsReview} from "../src/calendarEvents.mjs";
 const day="2026-12-18",evt=(id,typ="card_heist",tekst="Card Heist")=>({id,typ,tekst});
 const add=(id,typ="card_heist",d=day)=>({action:"add",id,typ,day:d,title:"",note:""});
 test("Calendar Warsaw day at UTC midnight, DST, leap/year boundaries",()=>{
@@ -28,7 +28,7 @@ test("Automatic publication only once per day per type, retains history and manu
  assert.equal(calendarPublication(second,{...p,kind:"event"})[day][2].typ,"event_wymiana");
  assert.equal(calendarPublication(second,{...p,day:shiftDay(day,1)} )[shiftDay(day,1)].length,1);
 });
-test("Manual mutations prevent duplicate, stale and auto edit/delete; support backdating and retry",()=>{
+test("Manual mutations prevent duplicate, stale and unauthorized auto edit/delete; support backdating and retry",()=>{
  const r=add("a"),one=mutateCalendar({},r);assert.equal(mutateCalendar(one,r),one);
  assert.throws(()=>mutateCalendar(one,add("b")),/już zapisane/);
  const old=one[day][0],edit={...r,action:"edit",day:"2026-12-02",fromDay:day,expected:old,note:"Historia"};
@@ -37,17 +37,96 @@ test("Manual mutations prevent duplicate, stale and auto edit/delete; support ba
  const e=two[edit.day][0],three=mutateCalendar(two,{...edit,fromDay:edit.day,expected:e,note:""});
  assert.equal(three[edit.day][0].notatka,undefined);
  const auto=calendarPublication({}, {kind:"złote",day,planId:"x"}),entry=auto[day][0];
- assert.throws(()=>mutateCalendar(auto,{action:"delete",day,fromDay:day,id:entry.id,expected:entry}),/zmieniło/);
+ assert.throws(()=>mutateCalendar(auto,{action:"delete",day,fromDay:day,id:entry.id,expected:entry},"zastepca"),/Tylko administrator/);
  assert.throws(()=>mutateCalendar({},add("a","bad")),/Nieprawidłowy/);
 });
-test("Calendar estimates distinct historic starts only, never stores prediction, requires three occurrences",()=>{
- const e=evt("a"),events={"2026-12-02":[e],"2026-12-12":[e,e],[day]:[e],"2026-12-25":[e]};
- const stats=calendarStats(events,eventGroup(e),day);
- assert.deepEqual(stats.intervals,[10,6]);assert.equal(stats.mean,8);assert.equal(stats.estimate,"2026-12-26");
- assert.equal(stats.min,6);assert.equal(stats.max,10);assert.equal(stats.since,0);
- assert.equal(calendarStats(events,eventGroup(e),"2026-12-12").estimate,null);
+test("Calendar requires trusted history and five distinct starts, excludes future and never writes prediction",()=>{
+ const e=evt("a"),events={"2026-07-24":[e],"2026-11-20":[e],"2026-11-27":[e,e],"2026-12-04":[e],"2026-12-11":[e],[day]:[e],"2026-12-25":[e]};
+ const group=eventGroup(e),before=JSON.stringify(events);
+ const missing=calendarStats(events,group,day);assert.equal(missing.forecast,null);assert.equal(missing.median,null);
+ const stats=calendarStats(events,group,day,"2026-11-20");
+ assert.equal(stats.days.length,6);assert.deepEqual(stats.gaps,[7,7,7,7]);assert.equal(stats.median,7);
+ assert.deepEqual(stats.forecast,{from:"2026-12-24",to:"2026-12-26",confidence:"low",irregular:false});
+ assert.equal(stats.since,0);assert.equal(calendarStats(events,group,day,"2026-11-27").forecast,null);
  assert.deepEqual(upcomingCalendar(events,day).map(([d])=>d),[day,"2026-12-25"]);
- assert.equal(events[stats.estimate],undefined);
+ assert.equal(JSON.stringify(events),before);
+});
+test("Calendar robust median and range, unequal intervals and confidence reflect data quality",()=>{
+ const e=evt("x"),days=["2026-01-01","2026-01-08","2026-01-15","2026-01-22","2026-03-15","2026-03-22"];
+ const events=Object.fromEntries(days.map(day=>[day,[e]]));
+ const stats=calendarStats(events,"card_heist","2026-03-30","2026-01-01");
+ assert.equal(stats.median,7);assert.equal(stats.max,52);assert.equal(stats.forecast.confidence,"low");assert.equal(stats.forecast.irregular,true);
+ assert.equal(stats.forecast.to,"2026-03-30");
+ const regular=Object.fromEntries(Array.from({length:12},(_,i)=>[shiftDay("2026-01-01",i*7),[e]]));
+ assert.equal(calendarStats(regular,"card_heist","2026-12-18","2026-01-01").forecast.confidence,"high");
+});
+test("Exchange cycle switches at 21:00 Warsaw in summer/winter and across year boundary",()=>{
+ assert.deepEqual(publicationTiming(Date.parse("2026-12-22T19:59:59Z")),{day:"2026-12-22",cycleDay:"2026-12-21"});
+ assert.deepEqual(publicationTiming(Date.parse("2026-12-22T20:00:00Z")),{day:"2026-12-22",cycleDay:"2026-12-22"});
+ assert.deepEqual(publicationTiming(Date.parse("2026-07-01T19:00:00Z")),{day:"2026-07-01",cycleDay:"2026-07-01"});
+ assert.deepEqual(publicationTiming(Date.parse("2026-12-31T23:10:00Z")),{day:"2027-01-01",cycleDay:"2026-12-31"});
+});
+const meta=readCalendarMeta(),morning={kind:"złote",day:"2026-12-18",cycleDay:"2026-12-17",planId:"morning"},evening={...morning,cycleDay:day,planId:"evening"};
+const change=(e,fromDay=day,to="2026-12-17")=>({action:"edit",id:e.id,typ:e.typ,day:to,fromDay,expected:e,note:""});
+const remove=(e,d)=>({action:"delete",id:e.id,day:d,fromDay:d,expected:e});
+test("Morning publication can move to actual start and same-cycle republish preserves correction; evening is distinct",()=>{
+ const before=calendarPublication({},morning),entry=before[day][0];
+ assert.equal(publicationNeedsReview(entry,day),true);
+ assert.throws(()=>mutateCalendarState(before,meta,change(entry),"zastepca"),/Tylko administrator/);
+ const moved=mutateCalendarState(before,meta,change(entry),"admin").events,corrected=moved[morning.cycleDay][0];
+ assert.equal(moved[day],undefined);assert.equal(corrected.id,entry.id);assert.equal(corrected.publicationDay,day);
+ assert.equal(corrected.corrected,true);assert.equal(publicationNeedsReview(corrected,morning.cycleDay),false);
+ const retry=calendarPublication(moved,{...morning,planId:"new-morning"});
+ assert.equal(retry[day],undefined);assert.equal(retry[morning.cycleDay][0].planId,"new-morning");
+ const both=calendarPublication(retry,evening);
+ assert.equal(both[day][0].planId,"evening");assert.equal(both[morning.cycleDay].length,1);
+ assert.equal(calendarPublication(both,evening),both);
+ assert.throws(()=>mutateCalendarState(both,meta,change(corrected,morning.cycleDay,day),"admin"),/zmieniło/);
+ assert.throws(()=>mutateCalendarState(both,meta,change(both[morning.cycleDay][0],morning.cycleDay,day),"admin"),/już zapisane/);
+});
+test("Two cycles on same publication day survive until manually corrected",()=>{
+ const both=calendarPublication(calendarPublication({},morning),evening);
+ assert.equal(both[day].length,2);assert.notEqual(both[day][0].id,both[day][1].id);
+ const corrected=mutateCalendarState(both,meta,change(both[day][0]),"admin").events;
+ assert.equal(corrected[day].length,1);assert.equal(corrected[day][0].planId,"evening");
+ const pending=calendarStats(both,"złote",day,"2026-12-01");assert.equal(pending.pending,true);
+});
+test("Deleted automatic exchange stays deleted through re-publication, without suppressing a later exchange",()=>{
+ const before=calendarPublication({},morning),entry=before[day][0],request=remove(entry,day);
+ assert.throws(()=>mutateCalendarState(before,meta,request,"czlonek"),/uprawnień/);
+ assert.throws(()=>mutateCalendarState(before,meta,request,"zastepca"),/Tylko administrator/);
+ const deleted=mutateCalendarState(before,meta,request,"admin");
+ assert.deepEqual(deleted.events,{});assert.equal(deleted.meta.suppressed.length,1);
+ const restoredMeta=readCalendarMeta(JSON.stringify(deleted.meta));
+ assert.equal(calendarPublication(deleted.events,{...morning,planId:"new-morning"},restoredMeta),deleted.events);
+ assert.equal(calendarPublication(deleted.events,evening,restoredMeta)[day][0].planId,"evening");
+ assert.throws(()=>mutateCalendarState(deleted.events,restoredMeta,request,"admin"),/zmieniło/);
+});
+test("Legacy automatic corrections keep ID and publication date; known active slot can be deduplicated",()=>{
+ const legacy={id:"auto:złote:"+day,typ:"złote",tekst:"Złota wymiana",source:"publication",planId:"old"};
+ const events=readCalendar(JSON.stringify({[day]:[legacy]}));
+ const previous={planId:"old",cycleDay:morning.cycleDay};
+ const dedup=calendarPublication(events,{...morning,previous});
+ assert.equal(dedup[day].length,1);assert.equal(dedup[day][0].id,legacy.id);
+ const moved=mutateCalendarState(events,meta,change(legacy),"admin").events;
+ assert.equal(moved[morning.cycleDay][0].cycleDay,morning.cycleDay);
+ const deleted=mutateCalendarState(events,meta,remove(legacy,day),"admin",morning.cycleDay);
+ assert.equal(calendarPublication({},morning,deleted.meta)[day],undefined);
+ assert.ok(calendarPublication({},evening,deleted.meta)[day]);
+});
+test("Malformed legacy publication cannot write invalid deletion metadata",()=>{
+ const malformed={id:"old",typ:"unknown",tekst:"Stary wpis",source:"publication",planId:"old-plan"};
+ const events={[day]:[malformed]};
+ assert.throws(()=>mutateCalendarState(events,meta,remove(malformed,day),"admin"),/historię usunięć/);
+ assert.deepEqual(events,{[day]:[malformed]});assert.deepEqual(meta.suppressed,[]);
+});
+test("Trusted start setting is admin-only, stale edits rejected, malformed metadata safely rejected",()=>{
+ const request={action:"trustedFrom",trustedFrom:"2026-11-01",expected:null};
+ assert.throws(()=>mutateCalendarState({},meta,request,"zastepca"),/Tylko administrator/);
+ const result=mutateCalendarState({},meta,request,"admin");assert.equal(result.meta.trustedFrom,request.trustedFrom);
+ assert.throws(()=>mutateCalendarState({},result.meta,request,"admin"),/zmieniły/);
+ for(const bad of ["bad","null","{}",'{"trustedFrom":"invalid","suppressed":[]}', '{"trustedFrom":null,"suppressed":[{}]}'])assert.throws(()=>readCalendarMeta(bad));
+ assert.equal(mutateCalendarState({},result.meta,{...request,trustedFrom:null,expected:request.trustedFrom},"admin").meta.trustedFrom,null);
 });
 test("Custom events separate histories by normalized title",()=>{
  assert.equal(eventGroup(evt("x","inne","  Bonus  Weekend ")),eventGroup(evt("y","inne","bonus weekend")));

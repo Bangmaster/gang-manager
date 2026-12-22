@@ -4,7 +4,7 @@ import {fixture,mainGuardFixture} from "./smart-import-main-fixture.mjs";
 import {mainImportManifest} from "../src/smartImport.mjs";
 import {eventImportEpoch,eventImportManifest} from "../src/smartImportEvent.mjs";
 import {snapshotKey,signals} from "../src/v4Safety.mjs";
-import {warsawDay} from "../src/calendarEvents.mjs";
+import {warsawDay,shiftDay,readCalendarMeta} from "../src/calendarEvents.mjs";
 import {membershipExpectation,readMembership,MEMBERSHIP_FIELD} from "../src/eventV4Membership.mjs";
 import {ASSET_KEYS,IDENTITY_FIELD} from "../src/familyIdentities.mjs";
 import {WAR_IDENTITY_FIELD,planLabAppend,prepareWarIdentityReview,confirmWarIdentityReview,prepareLabHistoricalReview,readLabIdentityVisual,labDocumentBytes,identityMetadataBytes,newBattleIdentityRosterKey,prepareAutomaticWarIdentityReview,automaticWarIdentityConfirmation} from "../src/warIdentityLab.mjs";
@@ -2041,18 +2041,18 @@ test("CALENDAR concurrent additions and retry do not overwrite or duplicate",asy
  const existing={id:123,typ:"inne",tekst:"Stary wpis"};
  await setDoc(calendarRef,{eventy:JSON.stringify({"2026-12-01":[existing]}),other:"keep"});
  const a=calAdd("a"),b=calAdd("b","specjalne");
- assert.deepEqual(await Promise.all([api.zmienKalendarz(a),api.zmienKalendarz(b)]),[true,true]);
- assert.equal(await api.zmienKalendarz(a),true);
+ assert.deepEqual(await Promise.all([api.zmienKalendarz(a,"admin"),api.zmienKalendarz(b,"zastepca")]),[true,true]);
+ assert.equal(await api.zmienKalendarz(a,"admin"),true);
  assert.equal((await calendar())["2026-12-01"].length,3);assert.equal((await read(calendarRef)).other,"keep");
  assert.deepEqual((await calendar())["2026-12-01"].find(e=>e.id===123),existing);
 });
-test("CALENDAR edit moves date, protects stale delete, automatic records immutable",async()=>{
- const a=calAdd("a");await api.zmienKalendarz(a);
+test("CALENDAR manual edit moves date, protects stale delete",async()=>{
+ const a=calAdd("a");await api.zmienKalendarz(a,"admin");
  const entry=(await calendar())[a.day][0],edit={...a,action:"edit",fromDay:a.day,day:"2026-12-02",expected:entry,note:"Nowa"};
- await api.zmienKalendarz(edit);
- await assert.rejects(api.zmienKalendarz({...a,action:"delete",fromDay:a.day,expected:entry}),/zmieniło/);
+ await api.zmienKalendarz(edit,"admin");
+ await assert.rejects(api.zmienKalendarz({...a,action:"delete",fromDay:a.day,expected:entry},"admin"),/zmieniło/);
  const saved=(await calendar())[edit.day][0];assert.equal(saved.notatka,"Nowa");assert.equal((await calendar())[a.day],undefined);
- await api.zmienKalendarz({...edit,action:"delete",fromDay:edit.day,expected:saved});
+ await api.zmienKalendarz({...edit,action:"delete",fromDay:edit.day,expected:saved},"admin");
  assert.deepEqual(await calendar(),{});
 });
 test("CALENDAR legacy diamond republish same day updates one record and closes without deletion",async()=>{
@@ -2066,9 +2066,55 @@ test("CALENDAR legacy diamond republish same day updates one record and closes w
  const second=(await read(mainRef)).aktywnaWymiana,day=warsawDay(),entries=(await calendar())[day];
  assert.equal(entries.length,2);assert.deepEqual(entries[0],existing);
  assert.equal(entries[1].planId,second.idRozpiski);
- await assert.rejects(api.zmienKalendarz({action:"delete",id:entries[1].id,day,fromDay:day,expected:entries[1]}),/zmieniło/);
+ await assert.rejects(api.zmienKalendarz({action:"delete",id:entries[1].id,day,fromDay:day,expected:entries[1]},"zastepca"),/Tylko administrator/);
  assert.equal(await api.zapiszRozpiske(null,{id:second.idRozpiski,wersja:0},"admin"),true);
  assert.deepEqual((await calendar())[day],entries);
+});
+test("CALENDAR admin correction and deletion survive new publication of same cycle; no plan deleted",async()=>{
+ await setDoc(mainRef,{...main,aktywnaWymiana:null});
+ const payload={...rozpiska,typWymiany:"diamentowe"};
+ assert.equal(await api.zapiszRozpiske(payload,null,"admin"),true);
+ const first=(await read(mainRef)).aktywnaWymiana,day=warsawDay(),record=(await calendar())[day][0],target=shiftDay(day,-1);
+ const edit={action:"edit",id:record.id,typ:record.typ,day:target,fromDay:day,expected:record,note:"Korekta"};
+ await assert.rejects(api.zmienKalendarz(edit,"zastepca"),/Tylko administrator/);
+ await assert.rejects(api.zmienKalendarz(edit,"czlonek"),/uprawnień/);
+ assert.equal(await api.zmienKalendarz(edit,"admin"),true);
+ assert.equal((await calendar())[day],undefined);
+ assert.deepEqual((await read(mainRef)).aktywnaWymiana,first);
+ assert.equal(await api.zapiszRozpiske(payload,{id:first.idRozpiski,wersja:0},"admin"),true);
+ const second=(await read(mainRef)).aktywnaWymiana,moved=(await calendar())[target][0];
+ assert.equal(moved.id,record.id);assert.equal(moved.planId,second.idRozpiski);assert.equal(moved.publicationDay,day);
+ assert.equal(moved.notatka,"Korekta");assert.equal((await calendar())[day],undefined);
+ const del={action:"delete",id:moved.id,day:target,fromDay:target,expected:moved};
+ await assert.rejects(api.zmienKalendarz({...del,expected:record},"admin"),/zmieniło/);
+ assert.equal(await api.zmienKalendarz(del,"admin"),true);
+ assert.deepEqual((await read(mainRef)).aktywnaWymiana,second);
+ assert.equal(await api.zapiszRozpiske(payload,{id:second.idRozpiski,wersja:0},"admin"),true);
+ assert.deepEqual(await calendar(),{});
+ assert.equal(readCalendarMeta((await read(calendarRef)).calendarMeta).suppressed[0].cycleDay,record.cycleDay);
+});
+test("CALENDAR settings and concurrent manual update preserve fields; backup includes correction metadata",async()=>{
+ const existing={id:123,typ:"inne",tekst:"Stary wpis"};
+ await setDoc(calendarRef,{eventy:JSON.stringify({"2026-12-01":[existing]}),other:"keep"});
+ const setting={action:"trustedFrom",trustedFrom:"2026-12-01",expected:null};
+ await assert.rejects(api.zmienKalendarz(setting,"zastepca"),/Tylko administrator/);
+ await assert.rejects(api.zmienKalendarz(setting),/uprawnień/);
+ await Promise.all([api.zmienKalendarz(setting,"admin"),api.zmienKalendarz(calAdd("a"),"zastepca")]);
+ const saved=await read(calendarRef);
+ assert.equal(saved.other,"keep");assert.equal((await calendar())["2026-12-01"].length,2);
+ assert.equal(readCalendarMeta(saved.calendarMeta).trustedFrom,"2026-12-01");
+ await assert.rejects(api.zmienKalendarz({...setting,trustedFrom:null},"admin"),/zmieniły/);
+ const copy=await api.pobierzPelnyBackup();assert.deepEqual(copy.kalendarz,saved);
+ await api.zmienKalendarz({...setting,trustedFrom:null,expected:setting.trustedFrom},"admin");
+ await api.przywrocPelnyBackup(copy);
+ assert.deepEqual(await read(calendarRef),saved);
+});
+test("CALENDAR malformed metadata blocks writes, does not overwrite existing events",async()=>{
+ await seed();const before=await read(mainRef),saved={eventy:"{}",calendarMeta:"bad"};
+ await setDoc(calendarRef,saved);
+ await assert.rejects(api.zmienKalendarz(calAdd("a"),"admin"),/ustawienia/);
+ assert.equal(await api.zapiszRozpiske({...rozpiska,typWymiany:"diamentowe"},ocz,"admin"),false);
+ assert.deepEqual(await read(mainRef),before);assert.deepEqual(await read(calendarRef),saved);
 });
 test("CALENDAR write denial rolls back publication and archive",async()=>{
  await seed();const before=await read(mainRef);
@@ -2081,7 +2127,7 @@ test("CALENDAR malformed data not overwritten, V4 publication rolled back",async
  const data=v4Data();await setDoc(mainRef,data);await setDoc(calendarRef,{eventy:"broken"});
  const r=await api.zapiszRozpiskeV4(v4Request(data),"admin");
  assert.notEqual(r,true);assert.match(String(r),/Kalendarz/);assert.deepEqual(await read(mainRef),data);
- await assert.rejects(api.zmienKalendarz(calAdd("a")),/Kalendarz/);
+ await assert.rejects(api.zmienKalendarz(calAdd("a"),"admin"),/Kalendarz/);
  assert.equal((await read(calendarRef)).eventy,"broken");
 });
 test("CALENDAR failed EVENT V4 publication produces no calendar event",async()=>{

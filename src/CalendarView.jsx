@@ -1,5 +1,5 @@
 import React,{useEffect,useMemo,useRef,useState} from "react";
-import {EVENT_TYPES,eventType,eventName,eventGroups,calendarStats,upcomingCalendar,dayKey,warsawDay} from "./calendarEvents.mjs";
+import {EVENT_TYPES,eventType,eventName,eventGroups,calendarStats,upcomingCalendar,dayKey,warsawDay,publicationNeedsReview,readCalendarMeta} from "./calendarEvents.mjs";
 import "./calendarEvents.css";
 const months=["Styczeń","Luty","Marzec","Kwiecień","Maj","Czerwiec","Lipiec","Sierpień","Wrzesień","Październik","Listopad","Grudzień"];
 const displayDay=d=>d.split("-").reverse().join(".");
@@ -8,7 +8,7 @@ const displayNote=e=>e.notatka??(e.typ!=="inne"&&e.tekst!==eventName(e)?e.tekst:
 
 // Shared form. The controller supplies a transaction-backed save function.
 export function CalendarEventForm({onSave,initialDay,editing,onDone}){
- const original=editing?.entry;
+ const original=editing?.entry,auto=original?.source==="publication";
  const [day,setDay]=useState(initialDay||warsawDay()),[typ,setTyp]=useState(original?(Object.hasOwn(EVENT_TYPES,original.typ)?original.typ:"inne"):"card_heist");
  const [title,setTitle]=useState(original&&(original.typ==="inne"||!Object.hasOwn(EVENT_TYPES,original.typ))?original.tekst:""),[note,setNote]=useState(original?displayNote(original):"");
  const [busy,setBusy]=useState(false),[message,setMessage]=useState(""),[error,setError]=useState(false);
@@ -28,22 +28,41 @@ export function CalendarEventForm({onSave,initialDay,editing,onDone}){
  };
  return <form className="fc-form" aria-label={original?"Edytuj wydarzenie":"Dodaj wydarzenie"} onSubmit={submit}>
   <h3>{original?"Edytuj wydarzenie":"Dodaj wydarzenie"}</h3>
-  <label>Rodzaj wydarzenia<select value={typ} disabled={busy} onChange={e=>setTyp(e.target.value)}>{Object.entries(EVENT_TYPES).map(([id,t])=><option key={id} value={id}>{t.icon} {t.label}</option>)}</select></label>
+  <label>Rodzaj wydarzenia<select value={typ} disabled={busy||auto} onChange={e=>setTyp(e.target.value)}>{Object.entries(EVENT_TYPES).map(([id,t])=><option key={id} value={id}>{t.icon} {t.label}</option>)}</select></label>
   {typ==="inne"&&<label>Nazwa wydarzenia<input value={title} maxLength={120} required disabled={busy} onChange={e=>setTitle(e.target.value)}/></label>}
-  <label>Data rozpoczęcia<input type="date" min="1900-01-01" max="9999-12-31" required value={day} disabled={busy} onChange={e=>setDay(e.target.value)}/></label>
+  <label>Data rozpoczęcia<input type="date" min="1900-01-01" max={auto?(original.publicationDay??editing.day):"9999-12-31"} required value={day} disabled={busy} onChange={e=>setDay(e.target.value)}/></label>
+  {auto&&<p>Publikacja: {displayDay(original.publicationDay??editing.day)}. Zmieniasz wyłącznie wpis w kalendarzu, nie rozpiskę.</p>}
   <label>Informacja dodatkowa (opcjonalna)<textarea rows={2} maxLength={400} value={note} disabled={busy} onChange={e=>setNote(e.target.value)}/></label>
   <button type="submit" className="fc-primary" disabled={busy||!onSave}>{busy?"Zapisywanie…":original?"Zapisz zmiany":"+ Dodaj do kalendarza"}</button>
   {message&&<p role={error?"alert":"status"} className={error?"fc-error":"fc-success"}>{message}</p>}
  </form>;
 }
-export function CalendarView({subscribe,onSave,activePlan,onOpenTrade,todayOverride}){
+function CalendarTrustSettings({trustedFrom,onSave,today}){
+ const [date,setDate]=useState(trustedFrom??""),[busy,setBusy]=useState(false),[message,setMessage]=useState("");
+ const lock=useRef(false);
+ const save=async e=>{
+  e.preventDefault();if(!onSave||lock.current)return;
+  lock.current=true;setBusy(true);setMessage("");
+  try{if(await onSave({action:"trustedFrom",trustedFrom:date||null,expected:trustedFrom})!==true)throw Error("Nie potwierdzono zapisu.");setMessage("✓ Zapisano ustawienia.");}
+  catch(e){setMessage(e.message||"Nie udało się zapisać ustawień.");}
+  finally{lock.current=false;setBusy(false);}
+ };
+ return <form className="fc-form fc-trust" aria-label="Ustawienia analizy" onSubmit={save}>
+  <label>Wiarygodna historia od<input type="date" min="1900-01-01" max={today} value={date} disabled={busy||!onSave} onChange={e=>setDate(e.target.value)}/></label>
+  <p>Starsze wpisy pozostają w kalendarzu. Pusta data wyłącza prognozy.</p>
+  <button type="submit" className="fc-primary" disabled={busy||!onSave||(date||null)===trustedFrom}>{busy?"Zapisywanie…":"Zapisz ustawienia"}</button>
+  {message&&<p role={message.startsWith("✓")?"status":"alert"}>{message}</p>}
+ </form>;
+}
+const confidenceLabels={low:"Niska",medium:"Umiarkowana",high:"Wysoka"};
+export function CalendarView({subscribe,onSave,role,activePlan,onOpenTrade,todayOverride}){
  const today=todayOverride||warsawDay();
  const [selected,setSelected]=useState(today),[month,setMonth]=useState(today.slice(0,7));
- const [events,setEvents]=useState({}),[ready,setReady]=useState(false),[loadError,setLoadError]=useState("");
- const [group,setGroup]=useState("card_heist"),[editing,setEditing]=useState(null),[adding,setAdding]=useState(false);
+ const [events,setEvents]=useState({}),[meta,setMeta]=useState(readCalendarMeta),[ready,setReady]=useState(false),[loadError,setLoadError]=useState("");
+ const [group,setGroup]=useState("card_heist"),[editing,setEditing]=useState(null),[adding,setAdding]=useState(false),[settings,setSettings]=useState(false);
  const [busy,setBusy]=useState(false),[message,setMessage]=useState("");
  const deleteLock=useRef(false);
- useEffect(()=>subscribe((data,fresh)=>{setEvents(data);setReady(fresh===true);setLoadError("");},err=>{setReady(false);setLoadError(err.message||"Nie udało się odczytać kalendarza.");}),[subscribe]);
+ useEffect(()=>subscribe((data,fresh,metadata)=>{setEvents(data);setMeta(metadata??readCalendarMeta());setReady(fresh===true);setLoadError("");},err=>{setReady(false);setLoadError(err.message||"Nie udało się odczytać kalendarza.");}),[subscribe]);
  const [year,m]=month.split("-").map(Number),monthIndex=m-1;
  const first=new Date(Date.UTC(year,monthIndex,1)).getUTCDay(),offset=(first+6)%7,total=new Date(Date.UTC(year,monthIndex+1,0)).getUTCDate();
  const shiftMonth=delta=>{
@@ -53,10 +72,10 @@ export function CalendarView({subscribe,onSave,activePlan,onOpenTrade,todayOverr
  };
  const pick=day=>{setSelected(day);setMonth(day.slice(0,7));setAdding(false);setEditing(null);setMessage("");};
  const groups=useMemo(()=>eventGroups(events),[events]),chosen=groups.some(g=>g.key===group)?group:(groups[0]?.key??group);
- const stats=useMemo(()=>calendarStats(events,chosen,today),[events,chosen,today]);
+ const stats=useMemo(()=>calendarStats(events,chosen,today,meta.trustedFrom),[events,chosen,today,meta.trustedFrom]);
  const soon=useMemo(()=>upcomingCalendar(events,today),[events,today]);
  const remove=async entry=>{
-  if(deleteLock.current||!ready||!window.confirm("Usunąć to wydarzenie z kalendarza?"))return;
+  if(deleteLock.current||!ready||(entry.source==="publication"&&role!=="admin")||!window.confirm(entry.source==="publication"?"Usunąć wydarzenie z kalendarza? Rozpiska pozostanie bez zmian.":"Usunąć to wydarzenie z kalendarza?"))return;
   deleteLock.current=true;setBusy(true);setMessage("");
   try{if(await onSave({action:"delete",id:entry.id,day:selected,fromDay:selected,expected:entry})!==true)throw Error("Nie potwierdzono usunięcia.");
    setMessage("✓ Usunięto wydarzenie.");setEditing(null);
@@ -89,18 +108,25 @@ export function CalendarView({subscribe,onSave,activePlan,onOpenTrade,todayOverr
     <span className="fc-event-icon" aria-hidden="true">{eventType(e.typ).icon}</span>
     <div><strong>{eventName(e)}</strong>{displayNote(e)&&<p>{displayNote(e)}</p>}
     <small>{e.source==="publication"?"Automatycznie z rozpiski":"Wpis ręczny"}</small>
+    {e.source==="publication"&&e.publicationDay&&<small>Publikacja: {displayDay(e.publicationDay)}{e.corrected?" • data skorygowana":""}</small>}
+    {publicationNeedsReview(e,selected)&&<p className="fc-warning">Sprawdź start: wymiana zaczyna się o 21:00. Sugerowana data: {displayDay(e.cycleDay)}.</p>}
     {e.source==="publication"&&e.planId===activePlan?.idRozpiski&&onOpenTrade&&<button className="fc-link" type="button" onClick={onOpenTrade}>Przejdź do rozpiski ›</button>}</div>
-    {e.source!=="publication"&&save&&<div className="fc-event-actions"><button type="button" disabled={busy} aria-label={"Edytuj "+eventName(e)} onClick={()=>{setEditing({day:selected,entry:e});setAdding(false);}}>✎</button><button type="button" disabled={busy} aria-label={"Usuń "+eventName(e)} onClick={()=>remove(e)}>×</button></div>}
+    {(e.source!=="publication"||role==="admin")&&save&&<div className="fc-event-actions"><button type="button" disabled={busy} aria-label={"Edytuj "+eventName(e)} onClick={()=>{setEditing({day:selected,entry:e});setAdding(false);}}>✎</button><button type="button" disabled={busy} aria-label={"Usuń "+eventName(e)} onClick={()=>remove(e)}>×</button></div>}
    </article>)}
    {message&&<p role={message.startsWith("✓")?"status":"alert"}>{message}</p>}
-   {(adding||editing)&&<CalendarEventForm key={editing?selected+editing.entry.id:selected} initialDay={selected} editing={editing} onSave={save} onDone={day=>{pick(day);setMessage("✓ Zapisano wydarzenie.");}}/>}
+   {(adding||(editing&&(editing.entry.source!=="publication"||role==="admin")))&&<CalendarEventForm key={editing?selected+editing.entry.id:selected} initialDay={selected} editing={editing} onSave={save} onDone={day=>{pick(day);setMessage("✓ Zapisano wydarzenie.");}}/>}
   </section>
   <section className="fc-panel" aria-label="Analiza wydarzeń">
-   <h3>ANALIZA WYDARZEŃ</h3>
-   {!ready?<p>Statystyki oczekują na aktualne dane.</p>:groups.length?<><label>Rodzaj wydarzenia<select value={chosen} onChange={e=>setGroup(e.target.value)}>{groups.map(g=><option key={g.key} value={g.key}>{g.icon} {g.label}</option>)}</select></label>
-   {stats.last?<><div className="fc-stats"><div><small>Ostatni start</small><strong>{displayDay(stats.last)}</strong></div><div><small>Dni od startu</small><strong>{stats.since}</strong></div><div><small>Średni odstęp</small><strong>{stats.mean===null?"—":stats.mean.toLocaleString("pl",{maximumFractionDigits:1})+" dni"}</strong></div><div><small>Min. / maks.</small><strong>{stats.min===null?"—":stats.min+" / "+stats.max+" dni"}</strong></div></div>
+   <div className="fc-day-heading"><h3>ANALIZA WYDARZEŃ</h3>{role==="admin"&&<button type="button" aria-expanded={settings} onClick={()=>setSettings(v=>!v)}>⚙ Ustawienia</button>}</div>
+   {settings&&role==="admin"&&ready&&<CalendarTrustSettings key={meta.trustedFrom??"none"} trustedFrom={meta.trustedFrom} onSave={save} today={today}/>}
+   {!ready?<p>Statystyki oczekują na aktualne dane.</p>:<>
+   <p>{meta.trustedFrom?"Wiarygodna historia od: "+displayDay(meta.trustedFrom):"Nie ustawiono początku wiarygodnej historii."}</p>
+   {groups.length?<><label>Rodzaj wydarzenia<select value={chosen} onChange={e=>setGroup(e.target.value)}>{groups.map(g=><option key={g.key} value={g.key}>{g.icon} {g.label}</option>)}</select></label>
+   {stats.last?<><div className="fc-stats"><div><small>Ostatni zapisany start</small><strong>{displayDay(stats.last)}</strong></div><div><small>Dni od startu</small><strong>{stats.since}</strong></div><div><small>Typowy odstęp (mediana)</small><strong>{stats.median===null?"—":stats.median.toLocaleString("pl",{maximumFractionDigits:1})+" dni"}</strong></div><div><small>Wiarygodne wystąpienia</small><strong>{stats.trustedDays.length}</strong></div></div>
+   <small className="fc-history-label">Historia zapisanych wydarzeń</small>
    <div className="fc-history">{stats.days.slice(-5).map((d,i,all)=><React.Fragment key={d}>{i>0&&<small>› {stats.intervals[stats.intervals.length-all.length+i]} dni ›</small>}<span>{displayDay(d)}</span></React.Fragment>)}</div>
-   <div className="fc-estimate"><small>Szacowany kolejny start – niepotwierdzony</small><strong>{stats.estimate?displayDay(stats.estimate):"Za mało danych"}</strong><p>{stats.estimate?(stats.estimate<today?"Szacowana data już minęła. ":"")+"Prosta średnia z "+stats.intervals.length+" odstępów. To nie jest oficjalny harmonogram.":"Potrzeba co najmniej 3 zapisanych wystąpień."}</p></div></>:<p>Brak wystąpień do dzisiaj.</p>}</>:<p>Dodaj wydarzenia, aby zbierać historię.</p>}
+   <div className="fc-estimate"><small>Szacowany kolejny start – niepotwierdzony</small><strong>{stats.forecast?(stats.forecast.to<today?"Okno prognozy minęło":displayDay(stats.forecast.from)+" – "+displayDay(stats.forecast.to)):"Brak wiarygodnej prognozy"}</strong>
+   {stats.forecast?<><p>Wiarygodność: <b className={"fc-confidence fc-"+stats.forecast.confidence}>{confidenceLabels[stats.forecast.confidence]}</b></p><p>{stats.forecast.to<today?"Ostatnie okno: "+displayDay(stats.forecast.from)+" – "+displayDay(stats.forecast.to)+". ":""}{stats.forecast.irregular?"Odstępy są nieregularne. ":""}Mediana i zakres z {stats.gaps.length} odstępów. To nie jest oficjalny harmonogram.</p></>:<p>{!meta.trustedFrom?"Ustaw początek wiarygodnej historii.":stats.pending?"Sprawdź daty porannych publikacji.":"Potrzeba co najmniej 5 wiarygodnych wystąpień."}</p>}</div></>:<p>Brak wystąpień do dzisiaj.</p>}</>:<p>Dodaj wydarzenia, aby zbierać historię.</p>}</>}
   </section>
   <section className="fc-panel"><h3>NADCHODZĄCE • 30 DNI</h3>{ready&&soon.length===0&&<p>Brak zapisanych wydarzeń.</p>}
    {soon.map(([day,entries])=><button className="fc-upcoming" type="button" key={day} onClick={()=>pick(day)}><strong>{displayDay(day)}</strong><span>{entries.map(e=><span key={e.id}>{eventType(e.typ).icon} {eventName(e)}</span>)}</span><span aria-hidden="true">›</span></button>)}

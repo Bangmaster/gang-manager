@@ -1149,7 +1149,7 @@ function App() {
       </div>}
 
       <div className="gang-main-content" style={{padding:zakładka==="dane"?8:14,maxWidth:zakładka==="dane"?1600:900,margin:"0 auto"}}>
-        {zakładka==="command"&&isAdmin&&<CommandCenter user={zalogowany} data={dane} history={historiaWymian} statusOnline={statusOnline} gangReady={intelGangReady} historyReady={intelHistoryReady} onNavigate={commandNavigate} onOpenProfile={openWarProfile} onSaveCalendar={saveCalendarEvent}>
+        {zakładka==="command"&&isAdmin&&<CommandCenter user={zalogowany} data={dane} history={historiaWymian} statusOnline={statusOnline} gangReady={intelGangReady} historyReady={intelHistoryReady} onNavigate={commandNavigate} onOpenProfile={openWarProfile} onSaveCalendar={request=>saveCalendarEvent(request,zalogowany.rola)}>
           {intelGangReady&&intelHistoryReady?<AdminDashboard dane={dane} talie={talieSorted} historiaWymian={historiaWymian} statusOnline={statusOnline} zapiszStrukture={zapiszStrukture} walki={dane.walki||[]} archiwumWalk={archiwumWalk}/>:<p>Statystyki szczegółowe oczekują na synchronizację.</p>}
         </CommandCenter>}
         {zakładka==="wyglad"&&<WygladView wyglad={wyglad} setWyglad={setWyglad} storageOk={appearanceStorageOk}/>}
@@ -3676,7 +3676,7 @@ function LogiRozpiskiPanel({logi=[],brakujace=[],eventV4=false}) {
 
 // TESTY — wszystkie eksperymenty
 // ============================================================
-const saveCalendarEvent=request=>withProtectedOperation(()=>zmienKalendarz(request));
+const saveCalendarEvent=(request,role)=>withProtectedOperation(()=>zmienKalendarz(request,role));
 export function TestyView({tryb:requestedMode,setTryb,daneEvent=null,talie,czlonkowie,posiadane,duplikaty,zapiszStrukture,aktywnaWymiana,walki,typWymiany,dane,isAdmin=false,zablokowane=null,onZablokuj,onOdblokuj,zalogowany={},historiaWymian=[],statusOnline={},historiaPush=[],archiwumWalk=[],historyReady=false,gangReady=false,onOpenCalendarTrade}) {
   const tryb=toolMode(requestedMode,zalogowany);
   if(!isAdmin)return null;
@@ -3692,7 +3692,7 @@ export function TestyView({tryb:requestedMode,setTryb,daneEvent=null,talie,czlon
         <ZarzadzajiePinami czlonkowie={czlonkowie}/>
         <LogiLogowan isAdmin={isAdmin} canSeeBlocks={zalogowany.rola==="admin"} zablokowane={zablokowane} onZablokuj={onZablokuj} onOdblokuj={onOdblokuj}/>
       </>}
-      {tryb==="kalendarz"&&isAdmin&&<CalendarView subscribe={subscribeKalendarz} onSave={saveCalendarEvent} activePlan={aktywnaWymiana} onOpenTrade={onOpenCalendarTrade}/>}
+      {tryb==="kalendarz"&&isAdmin&&<CalendarView role={zalogowany.rola} subscribe={subscribeKalendarz} onSave={request=>saveCalendarEvent(request,zalogowany.rola)} activePlan={aktywnaWymiana} onOpenTrade={onOpenCalendarTrade}/>}
       {tryb==="dashboard"&&<AdminDashboard
         dane={dane} talie={talie}
         historiaWymian={historiaWymian}

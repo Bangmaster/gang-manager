@@ -8,7 +8,7 @@ import {WAR_IDENTITY_FIELD,preserveRosterIdentities,rosterIdentityChanged,pruneI
 import {validCircle,rewardFields} from "./circleRewards.mjs";
 import {zmienDecyzjeNickow} from "./gangiLogika.js";
 import {publicationPayload,signals} from "./v4Safety.mjs";
-import {readCalendar,mutateCalendar,calendarPublication,publicationType,warsawDay} from "./calendarEvents.mjs";
+import {readCalendar,readCalendarMeta,mutateCalendarState,calendarPublication,publicationType,publicationTiming,isCalendarLeader} from "./calendarEvents.mjs";
 import {MEMBERSHIP_FIELD,planMembershipChange,planMembershipRosterChange,restoredMembership,emptyMembership} from "./eventV4Membership.mjs";
 import {planEventPublication,isGuardedEventPlan} from "./eventV4Publication.mjs";
 import {planEventLifecycle,guardEventRestore} from "./eventV4Lifecycle.mjs";
@@ -299,26 +299,42 @@ export function subscribeEventData(callback,onUnavailable) {
 
 // === KALENDARZ ===
 // Calendar mutations read the current document, not a stale UI snapshot.
-export async function zmienKalendarz(request) {
+// Local roles are the existing application roles, not Firebase authentication.
+function previousCalendarTiming(plan){
+ const publication=logiRozpiski(plan).find(l=>l.typ==="publikacja"&&Number.isFinite(l.czas)&&l.czas>0);
+ return publication&&plan?.idRozpiski?{planId:plan.idRozpiski,...publicationTiming(publication.czas)}:null;
+}
+export async function zmienKalendarz(request,role) {
+  if(!isCalendarLeader(role))throw Error("Brak uprawnień do kalendarza.");
   return runTransaction(db,async tx=>{
-    const snap=await tx.get(KALENDARZ_DOC);
-    const events=readCalendar(snap.data()?.eventy);
-    const next=mutateCalendar(events,request);
-    if(next!==events)tx.set(KALENDARZ_DOC,{eventy:JSON.stringify(next)},{merge:true});
+    const snap=await tx.get(KALENDARZ_DOC),data=snap.data();
+    const events=readCalendar(data?.eventy),meta=readCalendarMeta(data?.calendarMeta);
+    const original=events[request?.fromDay]?.find(e=>e.id===request?.id);
+    let legacyCycle;
+    // A legacy auto entry had no 21:00 cycle. Recover it only from a matching
+    // active plan's publication log; historical date corrections can be manual.
+    if(original?.source==="publication"&&!original.cycleDay&&role==="admin"){
+      const main=await tx.get(GANG_DOC),previous=previousCalendarTiming(main.data()?.aktywnaWymiana);
+      if(previous?.planId===original.planId)legacyCycle=previous.cycleDay;
+    }
+    const next=mutateCalendarState(events,meta,request,role,legacyCycle),write={};
+    if(next.events!==events)write.eventy=JSON.stringify(next.events);
+    if(next.meta!==meta)write.calendarMeta=JSON.stringify(next.meta);
+    if(Object.keys(write).length)tx.set(KALENDARZ_DOC,write,{merge:true});
     return true;
   });
 }
 export function subscribeKalendarz(callback,onError) {
   return onSnapshot(KALENDARZ_DOC,{includeMetadataChanges:true},snap=>{
-    try{callback(readCalendar(snap.data()?.eventy),!snap.metadata.fromCache&&!snap.metadata.hasPendingWrites);}
+    try{const data=snap.data();callback(readCalendar(data?.eventy),!snap.metadata.fromCache&&!snap.metadata.hasPendingWrites,readCalendarMeta(data?.calendarMeta));}
     catch(e){onError?.(e);}
   },err=>onError?.(err));
 }
 // Plan the calendar write before staging any other transaction writes.
-async function planCalendarPublication(tx,kind,day,planId){
+async function planCalendarPublication(tx,kind,timing,planId,activePlan){
   if(!publicationType(kind))return null;
-  const snap=await tx.get(KALENDARZ_DOC),events=readCalendar(snap.data()?.eventy);
-  const next=calendarPublication(events,{kind,day,planId});
+  const snap=await tx.get(KALENDARZ_DOC),data=snap.data(),events=readCalendar(data?.eventy);
+  const next=calendarPublication(events,{kind,...timing,planId,previous:previousCalendarTiming(activePlan)},readCalendarMeta(data?.calendarMeta));
   return next===events?null:next;
 }
 function stageCalendarPublication(tx,next){
@@ -781,13 +797,13 @@ export function brakujaceLogiRozpiski(w) {
   });
 }
 export async function zapiszRozpiske(wartosc, ocz, kto) {
-  const logId=auditId(),noweId=auditId(),publicationDay=warsawDay();
+  const logId=auditId(),noweId=auditId(),calendarTiming=publicationTiming();
   try {
     return await runTransaction(db,async tx=>{
       const snap=await tx.get(GANG_DOC),w=snap.data()?.aktywnaWymiana;
       if(isGuardedEventPlan(w)||isGuardedEventPlan(wartosc)) return "brak";
       if(w ? !pasujeRozpiska(w,ocz) : !!ocz) return "brak";
-      const calendar=wartosc?await planCalendarPublication(tx,wartosc.typWymiany,publicationDay,noweId):null;
+      const calendar=wartosc?await planCalendarPublication(tx,wartosc.typWymiany,calendarTiming,noweId,w):null;
       if(w) {
         const hs=await tx.get(HISTORIA_DOC);
         const historia=JSON.parse(hs.data()?.historia||"[]");
@@ -812,13 +828,13 @@ export async function zapiszRozpiskeEventV4(request,kto){
   try{fresh=await Promise.all([GANG_DOC,EVENT_DOC,SEZONY_GANGOW_DOC].map(ref=>getDocFromServer(ref)));}
   catch(e){throw Error("Brak potwierdzonego połączenia z serwerem.",{cause:e});}
   if(fresh.some(s=>!s.exists()||s.metadata.fromCache!==false||s.metadata.hasPendingWrites!==false))throw Error("Brak aktualnych potwierdzonych danych.");
-  const logId=auditId(),noweId=auditId(),backupRef=doc(collection(db,BACKUP_COL)),timestamp=Date.now(),publicationDay=warsawDay(timestamp);
+  const logId=auditId(),noweId=auditId(),backupRef=doc(collection(db,BACKUP_COL)),timestamp=Date.now(),calendarTiming=publicationTiming(timestamp);
   const result=await runTransaction(db,async tx=>{
     const [main,event,index,history]=await Promise.all([tx.get(GANG_DOC),tx.get(EVENT_DOC),tx.get(SEZONY_GANGOW_DOC),tx.get(HISTORIA_DOC)]);
     if(!main.exists()||!event.exists()||!index.exists())throw Error("Brak danych gangu, eventu lub sezonu.");
     const s=odczytSezonow(index),seasonStart=typeof s.rozpoczeto==="number"?s.rozpoczeto:typeof s.rozpoczeto==="string"?Date.parse(s.rozpoczeto):NaN;
     const payload=planEventPublication({main:main.data(),event:event.data(),season:{seasonId:s.aktywny,seasonStart},request,now:Date.now(),ready:true});
-    const calendar=await planCalendarPublication(tx,payload.typWymiany,publicationDay,noweId);
+    const calendar=await planCalendarPublication(tx,payload.typWymiany,calendarTiming,noweId,main.data().aktywnaWymiana);
     const next={...payload,idRozpiski:noweId,wersjaRozpiski:0,potwierdzone:{},potwierdzoneTs:{},logiPotwierdzen:{[logId]:auditEntry("publikacja",kto,"")}};
     stageEventRoundBackup(tx,backupRef,timestamp,"przed_publikacja_event_v4",main.data(),event.data(),history.exists()?history.data():{historia:"[]"});
     stageCalendarPublication(tx,calendar);
@@ -873,7 +889,7 @@ export async function zmienRozpiskeEventV4(request,actor){
 
 // V4-only publication: check the exact collection and season in the same transaction.
 export async function zapiszRozpiskeV4(request,kto) {
-  const logId=auditId(),noweId=auditId(),publicationDay=warsawDay();
+  const logId=auditId(),noweId=auditId(),calendarTiming=publicationTiming();
   try {
     return await runTransaction(db,async tx=>{
       const snap=await tx.get(GANG_DOC),seasonSnap=await tx.get(SEZONY_GANGOW_DOC);
@@ -885,7 +901,7 @@ export async function zapiszRozpiskeV4(request,kto) {
       const signal=signals(data.czlonkowie,data.walki,season.rozpoczeto??null,request.signalAt);
       if(JSON.stringify(signal)!==JSON.stringify(request.signal))return "Dane zaangażowania zmieniły się — przelicz rozpiski.";
       const payload=publicationPayload({...request,data});
-      const calendar=await planCalendarPublication(tx,payload.typWymiany,publicationDay,noweId);
+      const calendar=await planCalendarPublication(tx,payload.typWymiany,calendarTiming,noweId,data.aktywnaWymiana);
       const next={...payload,idRozpiski:noweId,wersjaRozpiski:0,potwierdzone:{},potwierdzoneTs:{},logiPotwierdzen:{[logId]:auditEntry("publikacja",kto,"")}};
       stageCalendarPublication(tx,calendar);
       tx.update(GANG_DOC,"aktywnaWymiana",next);
