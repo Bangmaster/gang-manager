@@ -1,0 +1,31 @@
+name: SMART CALENDAR offline tester
+on:
+  push:
+    branches: ['preview/smart-calendar-offline']
+    paths: ['src/CalendarView.jsx','src/calendarEvents.mjs','src/calendarEvents.css','scripts/build-smart-calendar-offline.cjs','tests/smart-calendar-offline.jsx','tests/smart-calendar-offline.test.mjs','.github/workflows/smart-calendar-offline.yml','vercel.json']
+  workflow_dispatch:
+permissions:
+  contents: read
+jobs:
+  offline:
+    runs-on: ubuntu-24.04
+    timeout-minutes: 10
+    steps:
+      - uses: actions/checkout@11bd71901bbe5b1630ceea73d27597364c9af683
+        with:
+          persist-credentials: false
+      - uses: actions/setup-node@v4
+        with:
+          node-version: '24'
+      - run: npm install --ignore-scripts --no-package-lock --no-audit --no-fund
+      - run: node scripts/build-smart-calendar-offline.cjs
+      - run: npm install --no-save --package-lock=false --ignore-scripts playwright@1.56.1
+      - run: npx playwright install --with-deps chromium
+      - run: node --test tests/smart-calendar-offline.test.mjs
+      - uses: actions/upload-artifact@v4
+        with:
+          name: smart-calendar-offline-tester
+          path: |
+            build-smart-calendar-offline/FAMILY-SMART-CALENDAR-TESTER.html
+            test-results/smart-calendar-*.png
+          if-no-files-found: error
