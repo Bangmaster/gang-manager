@@ -8,8 +8,9 @@ import {chromium} from "playwright";
 test("CLEAN INTERFACE: production wiring removes only CHAT and OCR TALII, opens existing admin backup",async()=>{
  const src=await readFile("src/App.js","utf8");
  const tabs=src.slice(src.indexOf("  const tabs = ["),src.indexOf("  const handleZablokuj"));
- assert.doesNotMatch(tabs,/id:"(?:chat|ocr)"/);
- for(const id of ["dane","duplikaty","aktywna","walki","wynik","wynikV3","wynikV4","gangi","raport","edycja","edycja_event","czlonkowie","testy"])assert.ok(tabs.includes('id:"'+id+'"'),id);
+ assert.doesNotMatch(tabs,/id:"(?:chat|ocr|wynik|wynikV3|wynikV4)"/);
+ for(const id of ["wynik","wynikV3","wynikV4"])assert.ok(src.includes(`zakładka==="${id}"&&isAdmin`),id);
+ for(const id of ["dane","duplikaty","aktywna","walki","generatory","gangi","raport","edycja","edycja_event","czlonkowie","testy"])assert.ok(tabs.includes('id:"'+id+'"'),id);
  assert.doesNotMatch(src,/zakładka==="(?:chat|ocr)"/);
  assert.ok(src.includes('if(!isAdmin) return;\n    setTestMode("backup");\n    setZakładka("testy");'));
  assert.ok(src.includes('tryb={testMode} setTryb={setTestMode}'));
@@ -93,7 +94,7 @@ test("CLEAN INTERFACE: real header buttons and existing backup view, isolated br
      }else assert.equal(geometry.display,"flex","unchanged mobile layout");
     };
     await checkHeader();
-    const tabIds=["dane","duplikaty","aktywna","walki","wyglad",...(role==="czlonek"?[]:["command","wynik","wynikV3","wynikV4","gangi","raport","edycja","edycja_event","czlonkowie"])];
+    const tabIds=["dane","duplikaty","aktywna","walki","wyglad",...(role==="czlonek"?[]:["command","generatory","gangi","raport","edycja","edycja_event","czlonkowie"])];
     for(const id of tabIds){await page.getByTestId("header-tab-"+id).click();assert.equal(await page.getByTestId("tab").textContent(),id);await checkHeader();}
     if(role==="czlonek"){
      assert.equal(await shortcut.count(),0);

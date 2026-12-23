@@ -23,6 +23,8 @@ import {EdycjaTalii,EdycjaTaliiEvent,DaneView,EdycjaCzlonkow,FamilySessionAction
 import {activeCollection,activeCardWriter,checkedReplacement} from "./activeReplacement.mjs";
 import FamilyHeader, {FamilyCrown} from "./FamilyHeader";
 import {useWyglad,MotywStyle,FamilyNavigation,WygladView,useAppearanceNavigation} from "./FamilyAppearance";
+import {GeneratorsPanel,GeneratorToolbar} from "./FamilyGenerators";
+import {GENERATORS_HOME,isGeneratorTab,generatorNavTab,generatorDestination} from "./familyGenerators.mjs";
 import FamilySecurityPanel from "./FamilySecurityPanel";
 import {ASSET_KEYS,IDENTITY_FIELD,createFamilyIdentitySnapshotResolver} from "./familyIdentities.mjs";
 import {createIdentityWriteAdapter,applyIdentityWritePatch} from "./identityWriteAdapter.mjs";
@@ -299,10 +301,12 @@ function AppearanceFixture(){
  const role=new URLSearchParams(window.location.search).get("role")||"admin";
  const admin=role==="admin"||role==="zastepca";
  const [tab,setTab]=useState("wyglad");
+ const [generatorType,setGeneratorType]=useState("diamentowe");
+ const openGenerator=id=>{const route=generatorDestination({rola:role},id,generatorType);if(route){setGeneratorType(route.type);setTab(route.tab);}};
  const [wyglad,setWyglad,motyw,storageOk]=useWyglad();
  const {appearanceScrollRef,handleAppearanceScroll,navHidden}=useAppearanceNavigation(wyglad,tab);
- const tabs=[...(admin?[{id:"command",label:"♛ Command"}]:[]),{id:"dane",label:"📋 Dane gangu"},{id:"duplikaty",label:"🔄 Duplikaty"},{id:"aktywna",label:"📋 ROZPISKA ●"},{id:"walki",label:"🎯 Walki"},...(admin?[{id:"testy",label:"▦ Narzędzia"},{id:"wynik",label:"⚡ Generuj"},{id:"wynikV3",label:"🧠 Generuj V3"},{id:"wynikV4",label:"🛡️ Generuj V4"},{id:"gangi",label:"📈 Gangi"},{id:"raport",label:"📋 Raport"},{id:"edycja",label:"⚙️ Talie"},{id:"edycja_event",label:"🎉 Talie EVENT"},{id:"czlonkowie",label:"👥 Członkowie"}]:[])];
- const nav=position=><FamilyNavigation tabs={tabs} activeTab={tab} onSelect={setTab} position={position} hidden={navHidden} hasActiveExchange/>;
+ const tabs=[...(admin?[{id:"command",label:"♛ Command"}]:[]),{id:"dane",label:"📋 Dane gangu"},{id:"duplikaty",label:"🔄 Duplikaty"},{id:"aktywna",label:"📋 ROZPISKA ●"},{id:"walki",label:"🎯 Walki"},...(admin?[{id:"testy",label:"▦ Narzędzia"},{id:"generatory",label:"⚡ Generatory"},{id:"gangi",label:"📈 Gangi"},{id:"raport",label:"📋 Raport"},{id:"edycja",label:"⚙️ Talie"},{id:"edycja_event",label:"🎉 Talie EVENT"},{id:"czlonkowie",label:"👥 Członkowie"}]:[])];
+ const nav=position=><FamilyNavigation tabs={tabs} activeTab={generatorNavTab(tab)} onSelect={setTab} position={position} hidden={navHidden} hasActiveExchange/>;
  return <div style={{height:"100dvh",display:"flex",flexDirection:"column",background:"var(--bg)",overflow:"hidden"}}>
   <MotywStyle motyw={motyw} rozmiar={wyglad.rozmiar}/>
   <div ref={appearanceScrollRef} onScroll={handleAppearanceScroll} className="family-scroll" style={{flex:1,minHeight:0,overflowY:"auto",overflowX:"hidden"}}>
@@ -313,6 +317,8 @@ function AppearanceFixture(){
     </div>
     <main className="gang-main-content" style={{padding:14}}>
      <output data-testid="appearance-tab">{tab}</output>
+     {tab===GENERATORS_HOME&&<GeneratorsPanel user={{rola:role}} onOpen={openGenerator}/>}
+     {isGeneratorTab(tab)&&<><GeneratorToolbar user={{rola:role}} tab={tab} type={generatorType} onBack={()=>setTab(GENERATORS_HOME)}/><output data-testid="generator-type">{generatorType}</output></>}
      {tab==="wyglad"?<WygladView wyglad={wyglad} setWyglad={setWyglad} storageOk={storageOk}/>:<><section className="cc-shell"><div className="cc-hero"><h2>COMMAND</h2></div><div className="cc-results"><span className="cc-result-win">Wygrana</span><span className="cc-result-loss">Przegrana</span></div></section><div className="family-dashboard"><div className="fd-metric"><strong>20</strong></div></div><div className="gm-card gm-owned gm-gold">Złota</div></>}
      <div style={{height:1200}} aria-hidden="true"/>
     </main>
@@ -328,7 +334,7 @@ function CleanFixture(){
  const data={czlonkowie:roster,talie:mirrorDecks,posiadane:{},duplikaty:{},walki:[]};
  return <main style={{padding:12,color:"#ddd","--accent":"#ffd700","--text":"#ddd","--border":"#57451c","--card":"#17171e","--muted":"#aaa"}}>
  <FamilyHeader compact={tab==="testy"&&isAdmin} metadata={<div className="gm-header-meta"><span className="gm-user-badge"><strong>Tester</strong> <span>({role})</span></span><span className="gm-header-tip">💡 Tip dnia: Duplikaty to waluta gangu...</span><span className="gm-online-badge">🟢 1 online</span></div>} actions={<> <button className="gm-action gm-action-exchange gm-exchange-diamond">💎 DIAMENTOWE</button><button className="gm-action gm-action-settings" aria-label="Ustawienia wyglądu">⚙︎</button><FamilySessionActions isAdmin={isAdmin} onBackup={()=>{setMode("backup");setTab("testy");}} onLogout={()=>setTab("logged-out")}/></>}/>
- <nav aria-label="Zakładki testowe">{["dane","duplikaty","aktywna","walki","wyglad",...(isAdmin?["command","wynik","wynikV3","wynikV4","gangi","raport","edycja","edycja_event","czlonkowie"]:[])].map(id=><button key={id} data-testid={"header-tab-"+id} onClick={()=>setTab(id)}>{id==="command"?<><FamilyCrown/> command</>:id}</button>)}</nav>
+ <nav aria-label="Zakładki testowe">{["dane","duplikaty","aktywna","walki","wyglad",...(isAdmin?["command","generatory","gangi","raport","edycja","edycja_event","czlonkowie"]:[])].map(id=><button key={id} data-testid={"header-tab-"+id} onClick={()=>setTab(id)}>{id==="command"?<><FamilyCrown/> command</>:id}</button>)}</nav>
  {isAdmin&&<button onClick={()=>{setMode("menu");setTab("testy");}}>Narzędzia</button>}
  <output data-testid="tab">{tab}</output>
  {tab==="testy"&&isAdmin&&<TestyView tryb={mode} setTryb={setMode} dane={data} talie={mirrorDecks} czlonkowie={roster} posiadane={{}} duplikaty={{}} isAdmin={isAdmin} zalogowany={{rola:role,login:"Tester"}}/>}

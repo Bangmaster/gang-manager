@@ -85,6 +85,7 @@ const ICON_PATHS={
  duplikaty:<><rect x="7" y="7" width="13" height="13" rx="2"/><path d="M16 7V5a1 1 0 0 0-1-1H5a1 1 0 0 0-1 1v10a1 1 0 0 0 1 1h2M11 13h5m-2.5-2.5v5"/></>,
  aktywna:<><rect x="5" y="4" width="14" height="17" rx="2"/><path d="M9 4V2h6v2M8 10h8M8 14h8M8 18h5"/></>,
  walki:<><path d="m3 3 6 1 11 14-2 2L5 9 3 3Zm18 0-6 1-3 4m-3 4-5 6 2 2 5-5M14 18l4-4M6 14l4 4"/></>,
+ generatory:<path d="m13 2-9 12h7l-1 8 10-13h-7l1-7Z"/>,
  wynik:<path d="m13 2-9 12h7l-1 8 10-13h-7l1-7Z"/>,
  wynikV3:<><path d="m12 3 9 5-9 5-9-5 9-5Zm-9 9 9 5 9-5m-18 5 9 5 9-5"/></>,
  wynikV4:<><path d="m12 3 8 3v6c0 4-4 7-8 9-4-2-8-5-8-9V6l8-3Z"/><path d="m8 12 3 3 5-6"/></>,

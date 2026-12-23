@@ -37,6 +37,8 @@ import PlayerProfile from "./PlayerProfile";
 import {IntelligenceEntry,IntelligenceDialog} from "./FamilyIntelligence";
 import {ResearchLab} from "./ResearchLab";
 import {ToolsPanel} from "./FamilyTools";
+import {GeneratorsPanel,GeneratorToolbar} from "./FamilyGenerators";
+import {GENERATORS_HOME,isGeneratorTab,generatorNavTab,generatorDestination} from "./familyGenerators.mjs";
 import {TOOLS_HOME,toolMode} from "./familyTools.mjs";
 import {ownDossier,canResearch} from "./familyV6.mjs";
 import {HallOfFame} from "./LeadershipView";
@@ -607,6 +609,7 @@ function App() {
   const {appearanceScrollRef,handleAppearanceScroll,navHidden}=useAppearanceNavigation(wyglad,zakładka);
   const [commandEntry,setCommandEntry]=useState(null);
   const [testMode, setTestMode] = useState(TOOLS_HOME);
+  useEffect(()=>{if((zakładka===GENERATORS_HOME||isGeneratorTab(zakładka))&&appearanceScrollRef.current)appearanceScrollRef.current.scrollTop=0;},[zakładka,appearanceScrollRef]);
   useEffect(()=>{if(zakładka==="testy"&&appearanceScrollRef.current)appearanceScrollRef.current.scrollTop=0;},[zakładka,testMode,appearanceScrollRef]);
   const [typWymiany, setTypWymiany] = useState("złote");
   const [historiaWymian, setHistoriaWymian] = useState([]);
@@ -1006,9 +1009,20 @@ function App() {
   const openV6Damage=()=>{setPlayerProfile(null);setZakładka("dane");setV6Page("damage");};
   const openWarProfile=name=>{const c=profileMember(czlonkowieMemo,name);if(c)setPlayerProfile({id:c.id,event:false});};
   const selectTab = id => {
+    if((id===GENERATORS_HOME||isGeneratorTab(id))&&!isAdmin)return;
     setCommandEntry(null);
     if(id==="testy"){if(!isAdmin)return;setTestMode(TOOLS_HOME);}
     setZakładka(id);
+  };
+  const openGenerator=id=>{
+    const route=generatorDestination(zalogowany,id,typWymiany);
+    if(!route)return;
+    if(route.type==="event"){
+      if(trybWymiany==="progi")setTrybWymiany("priorytet");
+      if(trybV3==="progi")setTrybV3("priorytet");
+    }
+    setTypWymiany(route.type);
+    selectTab(route.tab);
   };
   const commandNavigate=(tab,sub,battleId)=>{
     if(!isAdmin)return;
@@ -1029,9 +1043,7 @@ function App() {
     {id:"walki",label:"🎯 Walki"},
     ...(isAdmin?[
       {id:"testy",label:"▦ Narzędzia"},
-      {id:"wynik",label:"⚡ Generuj"},
-      {id:"wynikV3",label:"🧠 Generuj V3"},
-      {id:"wynikV4",label:"🛡️ Generuj V4"},
+      {id:"generatory",label:"⚡ Generatory"},
       {id:"gangi",label:"📈 Gangi"},
       {id:"raport",label:"📋 Raport"},
       {id:"edycja",label:"⚙️ Talie"},
@@ -1135,7 +1147,7 @@ function App() {
           <button onClick={()=>setZakładka("wyglad")} className="gm-action gm-action-settings" aria-label="Ustawienia wyglądu" aria-pressed={zakładka==="wyglad"}>⚙︎</button>
           <FamilySessionActions isAdmin={isAdmin} onBackup={openBackup} onLogout={()=>{if(attendanceQueue.isBusy()){alert("Zakończ zapis lub rozwiąż błąd obecności przed wylogowaniem.");return;}setEventReviewStarted(false);setV6Page(null);setPlayerProfile(null);setZalogowany(null);}}/>
       </>}/>
-      {wyglad.uklad==="top"&&<FamilyNavigation tabs={tabs} activeTab={zakładka} onSelect={selectTab} position="top" hidden={navHidden} hasActiveExchange={!!dane?.aktywnaWymiana}/>}
+      {wyglad.uklad==="top"&&<FamilyNavigation tabs={tabs} activeTab={generatorNavTab(zakładka)} onSelect={selectTab} position="top" hidden={navHidden} hasActiveExchange={!!dane?.aktywnaWymiana}/>}
       </div>
 
       {isAdmin&&<AttendanceStatus queue={attendanceQueue} showIdle={zakładka==="walki"}/>}
@@ -1202,6 +1214,8 @@ function App() {
           posiadane={dane.posiadane||{}}
           duplikaty={dane.duplikaty||{}}
         />}
+        {zakładka===GENERATORS_HOME&&isAdmin&&<GeneratorsPanel user={zalogowany} onOpen={openGenerator}/>}
+        {isGeneratorTab(zakładka)&&isAdmin&&<GeneratorToolbar user={zalogowany} tab={zakładka} type={typWymiany} onBack={()=>selectTab(GENERATORS_HOME)}/>}
         {zakładka==="wynik"&&!isAdmin&&<div style={{textAlign:"center",padding:60,color:"#555"}}><div style={{fontSize:36}}>🔒</div><div style={{marginTop:12}}>Tylko admin może generować wymianę.</div></div>}
         {zakładka==="wynik"&&isAdmin&&<WynikView
           talie={typWymiany==="event" ? talieEventSorted : talieSorted}
@@ -1267,7 +1281,7 @@ function App() {
       </div>{/* koniec scroll div */}
       {v6Page&&<IntelligenceDialog page={v6Page} onPage={setV6Page} onClose={()=>setV6Page(null)} onOpenOwn={openOwnV6} ownAvailable={!!ownV6Member}/>}
       {profileOsoba&&<PlayerProfile onOpenDamage={openV6Damage} leadershipData={leadershipData} key={String(profileOsoba.id)+profileEvent} member={profileOsoba} roster={czlonkowieMemo} resolveFamilyIdentity={resolveFamilyIdentity} event={profileEvent} talie={profileEvent?talieEventSorted:talieSorted} posiadane={profileEvent?posiadaneEventMemo:posiadaneMemo} duplikaty={profileEvent?duplikatyEventMemo:duplikatyMemo} walki={dane.walki||[]} historiaWymian={historiaWymian} zalogowany={zalogowany} zapiszStrukture={zapiszStrukture} onClose={()=>setPlayerProfile(null)}/>}
-      {wyglad.uklad==="bottom"&&<FamilyNavigation tabs={tabs} activeTab={zakładka} onSelect={selectTab} position="bottom" hidden={navHidden} hasActiveExchange={!!dane?.aktywnaWymiana}/>}
+      {wyglad.uklad==="bottom"&&<FamilyNavigation tabs={tabs} activeTab={generatorNavTab(zakładka)} onSelect={selectTab} position="bottom" hidden={navHidden} hasActiveExchange={!!dane?.aktywnaWymiana}/>}
     </div>
 
 

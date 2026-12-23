@@ -32,7 +32,7 @@ test("appearance: actual shared controls in isolated Chromium, seven themes and 
     assert.equal(await appearance.locator(".appearance-theme-grid").getByRole("button",{name:m.nazwa,exact:true}).getAttribute("aria-pressed"),"true");
     assert.equal(await page.evaluate(()=>getComputedStyle(document.documentElement).getPropertyValue("--bg").trim()),m.bg);
     assert.equal(await page.evaluate(()=>getComputedStyle(document.documentElement).getPropertyValue("--family-tone").trim()),id==="gold"?"":m.accent);
-    assert.equal(await nav.locator("button").count(),role==="czlonek"?4:14);
+    assert.equal(await nav.locator("button").count(),role==="czlonek"?4:12);
     if(role!=="czlonek")assert.deepEqual(await nav.locator("button").evaluateAll(es=>es.map(e=>e.dataset.tab)).then(ids=>ids.slice(ids.indexOf("walki"),ids.indexOf("walki")+2)),["walki","testy"]);
     else assert.equal(await nav.locator('[data-tab="testy"]').count(),0);
     assert.equal(await nav.locator('[data-tab="command"] .gm-family-crown').count(),role==="czlonek"?0:1);
@@ -58,6 +58,18 @@ test("appearance: actual shared controls in isolated Chromium, seven themes and 
    await page.reload();await appearance.waitFor();
    assert.equal(await nav.getAttribute("data-position"),"bottom");
    assert.equal(await page.evaluate(()=>getComputedStyle(document.documentElement).getPropertyValue("--bg").trim()),MOTYWY.vice.bg);
+   assert.equal(await nav.locator('[data-tab="wynik"],[data-tab="wynikV3"],[data-tab="wynikV4"]').count(),0);
+   if(role!=="czlonek"){
+    await nav.locator('[data-tab="generatory"]').click();
+    assert.equal(await page.locator("[data-generator]").count(),4);
+    for(const [id,tab,type] of [["v1","wynik","diamentowe"],["v3","wynikV3","diamentowe"],["event-v4","wynikV4","event"],["v4","wynikV4","złote"]]){
+     await page.locator('[data-generator="'+id+'"]').click();
+     assert.equal(await page.getByTestId("appearance-tab").textContent(),tab);
+     assert.equal(await page.getByTestId("generator-type").textContent(),type);
+     assert.equal(await nav.locator('[data-tab="generatory"]').getAttribute("aria-current"),"page");
+     await page.getByRole("button",{name:"‹ Generatory",exact:true}).click();
+    }
+   }else assert.equal(await nav.locator('[data-tab="generatory"]').count(),0);
    await nav.locator('[data-tab="aktywna"]').click();
    assert.equal(await page.getByTestId("appearance-tab").textContent(),"aktywna");
    assert.equal(await nav.locator('[data-tab="aktywna"]').getAttribute("aria-current"),"page");
