@@ -80,3 +80,34 @@ Nadrzędny TOKEN GUARD 1.2 ECO jako proponowana wersja. Zachować SIMPLE FIRST/T
 - Właściciel: „Limit po migracji 22/31 robionej na medium”. Odczyty przed/po: 25/31 → 22/31 (5h/tydzień), MEDIUM potwierdzony; widoczna różnica 3/0 p.p. Dokładne godziny, reset i równoległe zużycie niepotwierdzone; nie przeliczać na tokeny, nie przypisywać całego spadku jednej operacji. Odczyt nie obejmuje późniejszego zapisu checkpointu.
 - Wznowienie: odczytano aktualny nagłówek MASTER_CONTEXT(20261222-203438)(1).md i TOKEN_GUARD.md. Ref docs przed zapisem identyczny z migracyjnym SHA 9e3b5b02c7885cfde7e2e991d858115107e30c4f. Nagłówek MASTER_CONTEXT historycznie 3.5 ECO; aktywne instrukcje i nowszy checkpoint potwierdzają 3.6 ECO. Ostatnie potwierdzone SHA produkcji 2c7150c963381cc1275794680d7438a6f98d1310 oraz silnika 1ff50ca0da1954d90c19d9838d8016588bdcbc08; bez ponownego audytu kodu, testów lub Vercel. MASTER_CONTEXT bez zmian.
 - Następne: monitoring normalnych projektów FAMILY 3.6 ECO, zwłaszcza pierwszego ponownego użycia SMART TESTER 1.0 ECO, kontroli SMART PREFLIGHT 1.3 i odczytów TOKEN METER 1.3 ECO (opcjonalny osobny odczyt po automatycznym teście HTML przed odbiorem). Zachować wcześniejsze wyniki, ograniczenia i izolację preview. Bez nowych prac nad kodem, Firebase, produkcją lub instrukcjami bez osobnego briefu/zgody.
+
+## CLAUDE ENVIRONMENT VALIDATION — FREE PLAN — 23.12.2026
+Test możliwości Claude (plan darmowy według właściciela) pod FAMILY 3.6 ECO, tryb MEDIUM w etapach z zapisem. Osobna sekcja: nie zmienia pomiarów ChatGPT ani instrukcji 3.6 ECO. Odczytów limitu 5h/tyg. Claude nie podano — brak danych, bez porównań kosztu.
+
+### Potwierdzone możliwości
+- Klon i odczyt repo; Node 24.24.0 tymczasowo z npm (domyślnie 22.24.0), npm 10.9.9, Java dostępna.
+- Lokalnie na main 2c7150c963381cc1275794680d7438a6f98d1310: instalacja, build i 625 PASS / 0 FAIL (558 unit, 64 Chromium, 1 version-browser, 2 offline); bez 169 testów emulatora. Testy i buildy ok. 10 min + instalacja 90 s.
+- Tester offline V6.1 przekazany jako plik HTML; właściciel otworzył na telefonie, nawigacja PASS. SHA-256 1f4b71d9b84dc1992b3193fde742357fb7e4fb67fb728e1339088de93df5d653, identyczny z testerem z CI 51160896665. Pełnej aplikacji nie udostępniano (konfiguracja produkcyjnego Firebase).
+- Vercel (konektor): odczyt projektu, wdrożeń, SHA i aliasu; plan Hobby.
+- GitHub: odczyt runów i logów, utworzenie gałęzi, commit, rzeczywisty push, ręczne workflow_dispatch.
+- Run main 51160896665 zweryfikowany z logów: 794/794 PASS.
+
+### Kontrolowany test zapisu
+- Gałąź test/claude-environment od main 2c7150c; commit 5dd215a13287dcd102217cd67883c427d0fff383: guard Vercel false w pierwszym commicie + docs/claude-environment-test.md. Nie scalać; nie usunięta.
+- Automatyczne CI nie ruszyło: workflow ma stałą listę gałęzi. Po zgodzie jednorazowy dispatch: run 51329047610, ten sam SHA, SUCCESS, ok. 6 min. 794/794 PASS, 0 FAIL/SKIP/CANCELLED/TODO (558 unit, 169 emulator, 64 Chromium, 1 version-browser, 2 offline). 21 kroków workflow pominiętych warunkami gałęzi (nie testy).
+- Po teście main bez zmian, produkcja dpl_D2zUumgw8BZZpudYEB9J6djHzbdM READY, brak wdrożenia gałęzi testowej. Firebase nietknięty.
+
+### Blokady i rozwiązania
+- npm ci: brak package-lock.json -> npm install --ignore-scripts --no-package-lock (jak w CI).
+- Emulator lokalnie: storage.googleapis.com zablokowany (403; komunikat: na planie darmowym można dopuścić tylko menedżery pakietów) -> GitHub Actions.
+- Playwright 1.56.1 vs preinstalowany Chromium 1243: tymczasowe przekierowanie poza repo (lokalny wynik na nowszym Chromium).
+- GitHub: najpierw niepodłączony; strażnik auto mode odrzucił dołączenie z push przed wyraźną zgodą (bez obchodzenia); po zgodzie odczyt działał, push odrzucany; po instalacji aplikacji Claude GitHub dla repo dry-run i push działają.
+- Actions /permissions: 403 z proxy sesji. Dispatch: pierwsze żądanie 415 (brak Content-Type, nic nie uruchomione), poprawione HTTP 204.
+- Źródło w projekcie Claude MASTER_CONTEXT(20261218-234136) jest starsze (19.12) niż opisany w checkpointach MASTER_CONTEXT(20261222-203438); do podmiany przez właściciela.
+
+### Do sprawdzenia
+- Migracja kontekstu do nowego czatu Claude.
+- Bezpieczny Vercel Preview (pełna aplikacja łączy się z produkcyjnym Firebase; zacząć od testera/statycznej wersji bez backendu, za osobną zgodą).
+- Budowanie/promocja konkretnego SHA na produkcję (narzędzia widoczne, nietestowane; tryb HIGH i osobna zgoda).
+- Automatyczne CI nowej gałęzi (wymaga wpisu w workflow), uprawnienie do zmian workflow, tworzenie PR.
+- Pomiary limitu Claude (TOKEN METER).
