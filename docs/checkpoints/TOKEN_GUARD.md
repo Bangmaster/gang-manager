@@ -111,3 +111,7 @@ Test możliwości Claude (plan darmowy według właściciela) pod FAMILY 3.6 ECO
 - Budowanie/promocja konkretnego SHA na produkcję (narzędzia widoczne, nietestowane; tryb HIGH i osobna zgoda).
 - Automatyczne CI nowej gałęzi (wymaga wpisu w workflow), uprawnienie do zmian workflow, tworzenie PR.
 - Pomiary limitu Claude (TOKEN METER).
+
+## 24.12.2026 — ROZPISKI 2.0: końcowy TOKEN METER
+- Odczyt właściciela 81/21 (5h/tydzień), 11:33 CET, MEDIUM po dokumentacji. Przebieg 87/27 po audycie → 83/26 implementacja/preflight podczas CI → 74/25 CI i tester → 72/24 przed wydaniem HIGH → 91/22 odbiór i MEDIUM → 81/21 po dokumentacji. Dokumentacja: zmiana wskaźników 10/1 p.p.; obserwowany tygodniowy spadek 6 p.p. Brak pomiaru startowego i oddzielnych odczytów implementacji/preflight oraz CI/testera; prawdopodobne odnowienie 5h między 72 i 91, nieznany moment, nie sumować okien. Brak niezależnej telemetrii i rozdzielenia czasu pracy/oczekiwania. Nie przypisywać zmian wyłącznie pojedynczym operacjom ani deklarować oszczędności.
+- Main 317ce9f16a76c5260baecf08820d9f7e26e7961f, kandydat 51468105002 i main 51471370025 niezależnie 797/797 PASS; tester 51469178316 10/10 guard i 1/1 Chromium, za pierwszym startem, osobno od regresji. Zero zbędnych pełnych regresji i dodatkowych agentów. Odbiór właściciela PASS, naturalny dialog aktualizacji niepotwierdzony osobno. MASTER_CONTEXT już zapisany, bez regeneracji. Odczyt nie obejmuje niniejszego zapisu checkpointów.
