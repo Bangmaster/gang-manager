@@ -1,0 +1,18 @@
+# FAMILY SMART DOCS ENGINE 1.0 ECO — PILOT
+Only documentation tooling, no network, extra packages, Firebase, build or application access. Do not merge preview branch. Not activated in FAMILY 3.6 ECO; owner must approve actual reuse.
+
+## Workflow
+1. Read the active MASTER_CONTEXT header and identify the last **actually incorporated** docs commit (not merely the latest checkpoint head). Pin both its SHA and current docs/family-checkpoints SHA; compare exactly these commits via GitHub. Verify main/production separately per FAMILY rules. Use the existing verified checkpoint rules and approvals.
+2. Run `python3 smart_docs.py inspect MASTER_CONTEXT.md` for the index, `--header` or `--section 106` for selective reads. The legacy format is supported (0–106, mixed heading depths, §95 etc.). Inspect any missing or ambiguous headings manually.
+3. Build a local UTF-8 JSON manifest, with **trusted connector output** (do not handwrite SHA or comparison metadata):
+   - base, head: exact 40-character commit SHAs.
+   - compare: full structured compare result for these exact SHAs, including base, head, merge_base_commit.sha, status, behind_by, too_large if returned, and files (filename, status, deletions).
+   - files: every changed checkpoint, each object with path, old, new (exact text fetched at pinned commits), old_sha, new_sha (returned Git blob SHAs). For added files use old="" and old_sha=null.
+   - Fetch and serialize raw responses with a script/orchestration without printing whole checkpoints to the model. Never include player data or secrets. Do not commit the manifest, MASTER_CONTEXT or derived deltas.
+4. `python3 smart_docs.py prepare MASTER_CONTEXT.md manifest.json review-output`: produces only added portions and a review plan. If history was edited, file renamed/deleted, comparison diverged/truncated or unrelated files changed, STOP: manual analysis. Do not suppress failures.
+5. Review every delta semantically; edit review.json decisions to included/deferred with specific reasons. A deferred item persists in checkpoints; carry over its pending status and reconcile explicitly at the next normal documentation event. Do not regenerate MASTER_CONTEXT for final meter alone. Draft new active header (first heading "# Aktualny stan projektu"), and new numbered section (e.g. "## 107. ..."; no other new top-level numbered sections). Include all relevant facts, source references, test results, decisions, limitations, and explicit unresolved items. No invented facts. The engine cannot judge semantic completeness; the reviewer remains responsible. Header must identify current docs synchronization point including any deferred changes. Do not advance it past untracked deferred facts.
+6. `python3 smart_docs.py assemble MASTER_CONTEXT.md manifest.json review-output/review.json header.md section.md NEW_MASTER_CONTEXT.md`. A new file only (no overwrite). Engine checks byte-exact history, fixed source/hash/decision bindings, numbering, and attaches source trace. Inspect header, new section and report; verify output independently, then deliver only after normal project acceptance. No manual replacement by engine.
+7. Test: `python3 -m unittest discover -s . -v` from the directory of this engine. Python 3 standard library.
+
+## Limits
+Pilot based on the 24.12.2026 format. No promise of automatic semantic completeness, accurate token savings, valid remote metadata unless retrieved by a trusted connector, or support for arbitrary old document formats. Indices are recomputed by SHA; not a persistent cache. The test only covers docs, never substitutes for app regression. No automated publishing or checkpoint edits.
