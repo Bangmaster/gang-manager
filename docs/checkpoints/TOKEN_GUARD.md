@@ -118,3 +118,22 @@ Test możliwości Claude (plan darmowy według właściciela) pod FAMILY 3.6 ECO
 
 ## 24.12.2026 — SMART DOCS ENGINE 1.0 ECO — pilotaż techniczny
 - Właściciel zatwierdził rozpoczęcie po analizie ROZPISKI 2.0. Silnik zapisany na izolowanej gałęzi preview/family-smart-docs, SHA 6c1c0b716d2300eab18fbe78f28962e04733f4a3; 22/22 testy syntetyczne PASS, rzeczywisty MASTER_CONTEXT 899973 B zachowany bajt w bajt raz w próbnym wyniku, 107 sekcji 0–106, próbny wynik 108 sekcji. Dwa zmienione checkpointy, 3344 B dopisanej treści; nie jest to pomiar oszczędności limitu. Szczegóły SMART_DOCS.md. Nie aktywowano w instrukcjach; następny etap kontrolowane pierwsze użycie po akceptacji. Main/Vercel bez zmian, brak regresji aplikacji i agentów, brak dotykania Firebase. Odczyt startowy/końcowy pilota i potwierdzony tryb niepodane w chwili zapisu; prośba o odczyt po rozpoczęciu audytu, nie szacować. MASTER_CONTEXT nie regenerowano.
+
+## CLAUDE — TEST ŚRODOWISKA NR 5: MIGRACJA I VERCEL PREVIEW — PASS (odbiór mobilny) — 24.12.2026
+Dotyczy środowiska Claude; nie zmienia pomiarów ChatGPT ani instrukcji 3.6 ECO. Według właściciela wszystkie dotychczasowe testy Claude wykonano na darmowym planie. Tryb MEDIUM.
+
+- Migracja kontekstu do nowego czatu: PASS.
+- Preview: gałąź `preview/claude-env-offline` (bez historii aplikacji), commit d4b5360b19d0795b446a522c080c94626e57cd0f, tylko `public/index.html` i `vercel.json`. Nie scalać.
+- Wdrożenie `dpl_6MjzU4yaitfGE2EbL1BueFD8LiNU`: Preview, READY, SHA zgodny z commitem; bez instalacji i budowania aplikacji. Ustawień projektu i ochrony Preview nie zmieniano.
+- Tester offline V6.1 odbudowany z 2c7150c963381cc1275794680d7438a6f98d1310: SHA-256 1f4b71d9b84dc1992b3193fde742357fb7e4fb67fb728e1339088de93df5d653, zgodny z zatwierdzonym. Lokalnie w Chromium: brak żądań sieciowych i błędów JS, próba połączenia zewnętrznego zablokowana.
+- Odbiór właściciela na Androidzie: PASS (strona się otwiera, nawigacja i przełączanie ról działają).
+- Produkcja bez zmian przy teście: main 317ce9f16a76c5260baecf08820d9f7e26e7961f (ROZPISKI 2.0, nowsza baza niż w poprzedniej sekcji), alias na `dpl_4QNVCrQzjqd81JqP9Aq6XuSBaWSP`. Firebase nietknięty.
+- Nie powtarzano regresji; jedno wdrożenie Preview.
+
+### Niezweryfikowane i ryzyka
+- Nagłówki bezpieczeństwa wdrożonego Preview NIEZWERYFIKOWANE (sieć sesji blokuje adres); lokalny test nie obejmował nagłówków z `vercel.json`.
+- RYZYKO: środowisko Preview projektu Vercel ma dostęp do klucza konta usługi Firebase i kluczy Gemini. Statyczny tester ich nie używa; zwykły Preview aplikacji mógłby. Rozdzielenie: osobne zadanie, za zgodą właściciela.
+- TOKEN METER: przed testem 91% zużycia / 9% pozostałe (odczyt właściciela 23.12), test po odnowieniu; brak odczytu startowego i końcowego po odnowieniu. Bez porównań kosztu.
+- Test nie dowodzi działania backendu, uprawnień ani wdrożenia produkcyjnego.
+
+Status: TEST NR 5 ZAMKNIĘTY. Gałąź testowa i Preview pozostają.
