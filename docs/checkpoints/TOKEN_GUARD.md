@@ -137,3 +137,6 @@ Dotyczy środowiska Claude; nie zmienia pomiarów ChatGPT ani instrukcji 3.6 ECO
 - Test nie dowodzi działania backendu, uprawnień ani wdrożenia produkcyjnego.
 
 Status: TEST NR 5 ZAMKNIĘTY. Gałąź testowa i Preview pozostają.
+
+## 25.12.2026 — uzupełnienie końcowego pomiaru pilota SMART DOCS
+- Odczyt właściciela z poprzedniego czatu: 71/19 (5h/tydzień), MEDIUM, po pilotażu technicznym. Brak osobnego odczytu startowego i dokładnej godziny; nie szacować kosztu ani oszczędności. To nie jest start nowego projektu. Bez regeneracji MASTER_CONTEXT. Pierwsze rzeczywiste użycie dopiero na końcu normalnego projektu FAIR TRADE po odbiorze.
