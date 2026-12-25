@@ -1,0 +1,33 @@
+name: FAMILY TESTER ENGINE — REAL DATA MODE
+on:
+  push:
+    branches: ['preview/event-real-data-tester']
+permissions:
+  contents: read
+jobs:
+  offline:
+    runs-on: ubuntu-24.04
+    timeout-minutes: 15
+    steps:
+      - uses: actions/checkout@11bd71901bbe5b1630ceea73d27597364c9af683
+        with:
+          persist-credentials: false
+          fetch-depth: 0
+      - uses: actions/setup-node@v4
+        with:
+          node-version: '24'
+      - run: node scripts/family-tester-engine.cjs preflight
+      - run: node --test tests/family-tester-engine.test.cjs
+      - run: node --test tests/event-real-data-core.test.mjs
+      - run: npm install --ignore-scripts --no-package-lock --no-audit --no-fund
+      - run: node scripts/family-tester-engine.cjs build event-real-data
+      - run: npm install --no-save --package-lock=false --ignore-scripts playwright@1.56.1
+      - run: npx playwright install --with-deps chromium
+      - run: node --test tests/event-real-data-offline.test.mjs
+      - uses: actions/upload-artifact@v4
+        with:
+          name: family-real-data-tester
+          path: |
+            build-event-real-data-offline/FAMILY-REAL-DATA-TESTER.html
+            test-results/event-real-data-offline-*.png
+          if-no-files-found: error

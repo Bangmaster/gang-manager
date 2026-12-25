@@ -87,7 +87,8 @@
       "feature/family-smart-calendar": false,
       "feature/family-generators": false,
       "feature/event-fair-trade": false,
-      "fix/event-smart-balance": false
+      "fix/event-smart-balance": false,
+      "preview/event-real-data-tester": false
     }
   }
 }

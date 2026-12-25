@@ -1,0 +1,51 @@
+import test from 'node:test';
+import assert from 'node:assert/strict';
+import {testOffline} from './family-tester-browser.mjs';
+import {syntheticBackup} from './event-real-data-fixture.mjs';
+const file=b=>({name:'synthetic.json',mimeType:'application/json',buffer:Buffer.from(JSON.stringify(b))});
+const parity=async page=>{
+ await page.getByRole('button',{name:'Uruchom porównanie'}).click();
+ await page.getByText('PARYTET SHA — identyczne rozpiski V4',{exact:true}).waitFor({timeout:65000});
+ assert.ok(await page.getByText('V1: plan legalny wg wspólnego walidatora',{exact:true}).isVisible());
+};
+test('real-data tester offline: import, neutral, verified history, invalid input, replacement, reset and four viewports', {timeout:300000},async()=>{
+ await testOffline('event-real-data',async(page,width)=>{
+  assert.equal(await page.locator('meta[name=family-production]').getAttribute('content'),await page.locator('meta[name=family-candidate]').getAttribute('content'));
+  assert.match(await page.locator('meta[http-equiv=Content-Security-Policy]').getAttribute('content'),/worker-src blob:/);
+  await page.getByRole('button',{name:'Wczytaj próbkę syntetyczną'}).click();
+  await parity(page);
+  await page.getByRole('button',{name:'REAL DATA',exact:true}).click();
+  const input=page.locator('input[type=file]');
+  assert.equal(await page.getByText('Wyniki porównania',{exact:true}).count(),0);
+  await input.setInputFiles({name:'bad.json',mimeType:'application/json',buffer:Buffer.from('{"wrong":')});
+  await page.getByRole('alert').waitFor();
+  await input.setInputFiles(file(syntheticBackup()));
+  await page.getByText(/Backup poprawny strukturalnie/).waitFor();
+  await parity(page);
+  await page.getByRole('button',{name:'HISTORY',exact:true}).click();
+  await page.getByRole('button',{name:'Uruchom porównanie'}).click();
+  await page.getByRole('alert').waitFor();
+  const start=await page.evaluate(ms=>{const d=new Date(ms),z=n=>String(n).padStart(2,'0');return d.getFullYear()+'-'+z(d.getMonth()+1)+'-'+z(d.getDate())+'T'+z(d.getHours())+':'+z(d.getMinutes());},syntheticBackup().main.eventMembershipV1.approvals[0].seasonStart);
+  await page.getByLabel('Początek sezonu (czas lokalny)').fill(start);
+  await page.getByLabel('Potwierdzam datę sezonu i zapisane okresy członkostwa dla tego backupu.').check();
+  await parity(page);
+  assert.ok(await page.getByText(/Historia: 1 rund/).isVisible());
+  await page.screenshot({path:'test-results/event-real-data-offline-'+width+'.png',fullPage:true});
+  // Replacement invalidates results and old history state.
+  const missing=syntheticBackup();delete missing.historia;
+  await input.setInputFiles(file(missing));
+  await page.getByText(/Backup poprawny strukturalnie/).waitFor();
+  assert.equal(await page.getByText('Wyniki porównania',{exact:true}).count(),0);
+  await page.getByRole('button',{name:'HISTORY',exact:true}).click();
+  await page.getByLabel('Początek sezonu (czas lokalny)').fill(start);
+  await page.getByLabel('Potwierdzam datę sezonu i zapisane okresy członkostwa dla tego backupu.').check();
+  await page.getByRole('button',{name:'Uruchom porównanie'}).click();
+  await page.getByRole('alert').waitFor();assert.match(await page.getByRole('alert').innerText(),/Brak archiwum/);
+  await page.getByRole('button',{name:'Wyczyść wszystkie dane'}).click();
+  assert.equal(await page.getByText('Wyniki porównania',{exact:true}).count(),0);
+  assert.equal(await page.getByText(/Backup poprawny strukturalnie/).count(),0);
+  assert.equal(await input.inputValue(),'');
+  await page.evaluate(()=>{try{if(localStorage.length||sessionStorage.length)throw Error('Unexpected storage');}catch(e){if(e.name!=='SecurityError')throw e;}});
+  await page.reload();assert.equal(await page.getByText(/Backup poprawny strukturalnie/).count(),0);
+ });
+});
