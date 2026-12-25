@@ -1,0 +1,32 @@
+name: FAMILY TESTER ENGINE — FAIR TRADE
+on:
+  push:
+    branches: ['preview/event-fair-trade-tester']
+permissions:
+  contents: read
+jobs:
+  offline:
+    runs-on: ubuntu-24.04
+    timeout-minutes: 15
+    steps:
+      - uses: actions/checkout@11bd71901bbe5b1630ceea73d27597364c9af683
+        with:
+          persist-credentials: false
+          fetch-depth: 0
+      - uses: actions/setup-node@v4
+        with:
+          node-version: '24'
+      - run: node scripts/family-tester-engine.cjs preflight
+      - run: node --test tests/family-tester-engine.test.cjs
+      - run: npm install --ignore-scripts --no-package-lock --no-audit --no-fund
+      - run: node scripts/family-tester-engine.cjs build event-fair
+      - run: npm install --no-save --package-lock=false --ignore-scripts playwright@1.56.1
+      - run: npx playwright install --with-deps chromium
+      - run: node --test tests/event-fair-offline.test.mjs
+      - uses: actions/upload-artifact@v4
+        with:
+          name: family-fair-trade-tester
+          path: |
+            build-event-fair-offline/FAMILY-FAIR-TRADE-TESTER.html
+            test-results/event-fair-offline-*.png
+          if-no-files-found: error
