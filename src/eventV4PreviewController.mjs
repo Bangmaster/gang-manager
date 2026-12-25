@@ -1,6 +1,6 @@
 import {validateEventV4,compareEventScores} from './eventV4Priority.mjs';
 function controllerFactory(validate){
- function start(input,{workerFactory,timeoutMs=10000,maxStates=2500}={}){
+ function start(input,{workerFactory,timeoutMs=10000,maxStates=2500,waitStreak={}}={}){
   if(typeof workerFactory!=="function"||!Number.isFinite(timeoutMs)||timeoutMs<=0)throw Error("Invalid preview worker options");
   let worker,timer,settled=false,resolve;
   const snapshot=JSON.parse(JSON.stringify(input));
@@ -30,7 +30,7 @@ function controllerFactory(validate){
    worker.onerror=e=>finish("error",null,String(e.message||"Błąd workera."));
    worker.onmessageerror=()=>finish("error",null,"Nieprawidłowa wiadomość workera.");
    timer=setTimeout(()=>finish("timeout",null,"Przekroczono limit czasu obliczeń."),timeoutMs);
-   worker.postMessage({input:snapshot,maxStates});
+   worker.postMessage({input:snapshot,maxStates,waitStreak:snapshot.strategy==='balanced'?JSON.parse(JSON.stringify(waitStreak)): {}});
   }catch(e){finish("error",null,String(e.message||e))}
   return {promise,cancel:()=>finish("cancelled")};
  }

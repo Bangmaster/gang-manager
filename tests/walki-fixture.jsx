@@ -529,6 +529,23 @@ function EventV4LiveFixture(){
  </main>;
 }
 
+// Synthetic admin preview: no Firebase data, actual worker and generator.
+function EventFairTradeFixture(){
+ const [initial]=useState(()=>{
+  const d=demoFixture(),p=d.eventData.posiadaneEvent,dup=d.eventData.duplikatyEvent;
+  for(const key of Object.keys(p))delete p[key];for(const key of Object.keys(dup))delete dup[key];
+  for(const m of d.members)for(const t of d.eventData.talieEvent)for(const c of t.karty)p[m.id+'_'+t.id+'_'+c.nazwa]=true;
+  for(const [id,t,c] of [['P1',1,1],['P1',1,2],['P1',7,1],['P1',7,2],['P1',7,3],['P1',7,4]])delete p[id+'_T'+t+'_Karta '+c];
+  dup['P5_T1_Karta 1']=true;dup['P6_T1_Karta 2']=true;
+  return d;
+ });
+ const [role,setRole]=useState('admin'),[ready,setReady]=useState(true);
+ const source={seasonId:'synthetic-season',seasonStart:initial.seasonStart,now:initial.now,walki:initial.walki,ready:true};
+ const approvals=initial.members.map(p=>({memberId:p.id,nickname:p.nazwa,since:initial.seasonStart,seasonId:source.seasonId,seasonStart:source.seasonStart}));
+ const history=[1,2,3].map(i=>({idRozpiski:'fair-'+i,data:new Date(initial.seasonStart+i*86400000).toISOString(),typWymiany:'event',algorytm:'event-v4',eventEpoch:initial.eventData.eventEpoch,seasonId:source.seasonId,powodZamkniecia:'zamkniecie',eventPolicy:{receiverIds:initial.members.map(p=>p.id)},wymiany:[{rowId:'P8',donorId:'P8',receiverId:'P2',deckId:'T2',od:'TEST 8',do:'TEST 2',talia:'Talia 2',karta:'Karta '+i}],potwierdzone:{'TEST 8':true},potwierdzonychCount:1,lacznieWymian:1}));
+ return <main className="ev4-demo"><label>Rola<select value={role} onChange={e=>setRole(e.target.value)}><option value="admin">Admin</option><option value="zastepca">Zastępca</option></select></label><button onClick={()=>setReady(v=>!v)}>Stan historii</button><EventV4Live gangData={{czlonkowie:initial.members,walki:initial.walki}} eventData={initial.eventData} gangReady eventReady historySource={source} approvals={approvals} fairHistory={{history,ready}} fairAdmin={role==='admin'}/></main>;
+}
+
 function EventV4MemoryFixture(){
  const [initial]=useState(demoFixture);
  const storageKey='synthetic-membership-fixture-v1';
@@ -700,4 +717,4 @@ function V6Fixture(){
   {role==="admin"||role==="zastepca"?<TestyView tryb={mode} setTryb={setMode} zalogowany={user} isAdmin={true} dane={{czlonkowie:roster}} czlonkowie={roster} talie={[]} posiadane={{}} duplikaty={{}} walki={[]} historiaWymian={[]} />:<ResearchLab user={user}/>}
  </main>;
 }
-ReactDOM.createRoot(document.getElementById("root")).render(view==="family-v6"?<V6Fixture/>:view==="leadership"?<LeadershipFixture/>:view==="appearance"?<AppearanceFixture/>:view==="calendar"?<CalendarFixture/>:view==="history-season"?<HistorySeasonFixture/>:view==="report-visual"?<ReportVisualFixture/>:view==="security"?<SecurityFixture/>:view==="safehouse"?<SafehouseFixture/>:view==="replacement"?<ReplacementFixture/>:view==="smart-event-import"?<SmartEventImportFixture/>:view==="smart-main-import"?<SmartMainImportFixture/>:view==="eventv4history"?<EventV4HistoryFixture/>:view==="eventv4e2e"?<EventV4EndToEndFixture/>:view==="eventv4memory"?<EventV4MemoryFixture/>:view==="eventv4live"?<EventV4LiveFixture/>:view==="eventv4"?<EventV4Demo/>:view==="postep-collection"?<PostepCollectionFixture/>:view==="dashboard-elite"?<DashboardEliteFixture/>:view==="command"?<CommandFixture/>:view==="intelligence"?<IntelligenceFixture/>:view==="profile"?<PlayerProfileDemo/>:view==="clean"?<CleanFixture/>:view==="identity-management"?<IdentityManagementFixture/>:view==="members"?<MembersFixture/>:view==="identity-lab"?<IdentityLabFixture/>:view==="identities-war"?<IdentitiesWarFixture/>:view==="identities-profile"?<IdentitiesProfileFixture/>:view==="identities-dane"?<IdentitiesDaneFixture/>:view==="mirror"?<MirrorFixture/>:view==="gangi"?<GangiFixture/>:view==="talie"?<TalieFixture/>:view==="event"?<EventFixture/>:<Fixture/>);
+ReactDOM.createRoot(document.getElementById("root")).render(view==="family-v6"?<V6Fixture/>:view==="leadership"?<LeadershipFixture/>:view==="appearance"?<AppearanceFixture/>:view==="calendar"?<CalendarFixture/>:view==="history-season"?<HistorySeasonFixture/>:view==="report-visual"?<ReportVisualFixture/>:view==="security"?<SecurityFixture/>:view==="safehouse"?<SafehouseFixture/>:view==="replacement"?<ReplacementFixture/>:view==="smart-event-import"?<SmartEventImportFixture/>:view==="smart-main-import"?<SmartMainImportFixture/>:view==="eventv4fair"?<EventFairTradeFixture/>:view==="eventv4history"?<EventV4HistoryFixture/>:view==="eventv4e2e"?<EventV4EndToEndFixture/>:view==="eventv4memory"?<EventV4MemoryFixture/>:view==="eventv4live"?<EventV4LiveFixture/>:view==="eventv4"?<EventV4Demo/>:view==="postep-collection"?<PostepCollectionFixture/>:view==="dashboard-elite"?<DashboardEliteFixture/>:view==="command"?<CommandFixture/>:view==="intelligence"?<IntelligenceFixture/>:view==="profile"?<PlayerProfileDemo/>:view==="clean"?<CleanFixture/>:view==="identity-management"?<IdentityManagementFixture/>:view==="members"?<MembersFixture/>:view==="identity-lab"?<IdentityLabFixture/>:view==="identities-war"?<IdentitiesWarFixture/>:view==="identities-profile"?<IdentitiesProfileFixture/>:view==="identities-dane"?<IdentitiesDaneFixture/>:view==="mirror"?<MirrorFixture/>:view==="gangi"?<GangiFixture/>:view==="talie"?<TalieFixture/>:view==="event"?<EventFixture/>:<Fixture/>);
