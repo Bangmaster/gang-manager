@@ -48,7 +48,7 @@ test('EVENT V4 live preview: readiness, filters, names, stale epoch, no write UI
   await click('Gotowość historii');assert.equal(await result.count(),0);await page.getByText(/Zaangażowanie neutralne/).waitFor();
   await page.goto(base+'/?view=eventv4fair');
   const fair=page.getByTestId('event-fair-trade'),near=fair.locator('.ev4-fair-row').filter({hasText:'TEST 1'});
-  await fair.waitFor();assert.ok((await near.textContent()).includes('3 bez kart'));assert.ok((await near.textContent()).includes('Brakuje 6 kart'));
+  await fair.waitFor();await fair.getByText(/SMART BALANCE chroni liczbę domknięć/).waitFor();assert.ok((await near.textContent()).includes('3 bez kart'));assert.ok((await near.textContent()).includes('Brakuje 6 kart'));
   await run();await near.getByText(/krąg przygotowany w podglądzie/).waitFor();
   assert.ok((await near.textContent()).includes('Przydzielono 2'));
   assert.ok(await page.evaluate(()=>document.documentElement.scrollWidth<=innerWidth+1),width+'px FAIR TRADE overflow');

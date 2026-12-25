@@ -87,6 +87,7 @@ function FairTradePanel({input,data,fairTrade,result}){
   .sort((a,b)=>(streak[b.id]??0)-(streak[a.id]??0)||a.missing-b.missing||a.id.localeCompare(b.id));
  return <div className="ev4-fair" aria-label="FAIR TRADE" data-testid="event-fair-trade">
   <h3>⚖️ FAIR TRADE · SMART CIRCLE</h3>
+  <p>SMART BALANCE chroni liczbę domknięć na każdym poziomie powyżej 4k względem planu bazowego. Dodatkowy przygotowany krąg może kosztować najwyżej jedno domknięcie do 4k. Historia rozstrzyga równoważne wyniki.</p>
   <p>{fairTrade?.ready?`${fairTrade.rounds} zakończonych wymian EVENT w dostępnej historii.`:fairTrade?.reason??'Brak potwierdzonej historii.'} Licznik oznacza rundy bez potwierdzonej wysyłki do gracza, nie liczbę zmarnowanych okazji.</p>
   {rows.length===0&&<p>Brak rozpoznanych pomijanych graczy lub kręgów do przygotowania.</p>}
   {rows.map(p=>{const n=received.get(p.id)??0,near=!input.lastRound&&[5,6].includes(p.missing);return <div className="ev4-fair-row" key={p.id}>

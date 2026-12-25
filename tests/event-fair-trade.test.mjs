@@ -15,19 +15,40 @@ const dup=(f,p,t,c)=>f.duplikatyEvent[`${p}_T${t}_C${c}`]=true;
 const gaps=(f,p,n,t=7)=>{for(let i=1;i<=n;i++)gap(f,p,t,i);};
 const run=(f,waitStreak={})=>{const out=solveEventV4(f,{waitStreak});assert.deepEqual(validateEventV4(f,out.rows),out.score);return out;};
 const count=(r,id)=>r.score.received.find(x=>x.memberId===id)?.count??0;
-function near(n=5){const f=fixture();gap(f,'A',2,1);gaps(f,'A',n-1);gap(f,'B',1,1);gaps(f,'B',8);dup(f,'D1',2,1);dup(f,'D1',1,1);if(n===6)dup(f,'D2',7,1);return f;}
-test('SMART CIRCLE 5→4 may beat a 12000 deck; final round preserves deck priority',()=>{
- const f=near(),r=run(f);assert.equal(count(r,'A'),1);assert.equal(count(r,'B'),0);assert.equal(r.score.closures[0].priority,11000);
- const fin=run({...f,lastRound:true});assert.equal(count(fin,'B'),1);assert.equal(fin.score.closures[0].priority,12000);
+// A near circle competing with a one-card 4k closure; no circle can close yet.
+function near(n=5){const f=fixture();gaps(f,'A',n);gap(f,'B',4,1);gaps(f,'B',8,6);dup(f,'D1',7,1);dup(f,'D1',4,1);if(n===6)dup(f,'D2',7,2);return f;}
+test('SMART BALANCE protects 12k, 11k, 10k and any tier above 4k even with waiting history',()=>{
+ for(const t of [1,2,3,4]){
+  const f=fixture();if(t===4)f.talieEvent[3].nagroda_amunicja=5000;
+  gaps(f,'A',5);gap(f,'B',t,1);gaps(f,'B',8,6);dup(f,'D1',7,1);dup(f,'D1',t,1);
+  for(const lastRound of [false,true])for(const waiting of [{},{A:50}]){
+   const r=run({...f,lastRound},waiting);assert.equal(count(r,'A'),0);assert.equal(count(r,'B'),1);assert.equal(r.score.closures[0].priority,f.talieEvent[t-1].nagroda_amunicja);
+  }
+ }
+});
+test('regression from audit: competing 11k closure plus 5→4 cannot replace 12k',()=>{
+ const f=fixture();gap(f,'A',2,1);gaps(f,'A',4);gap(f,'B',1,1);gaps(f,'B',8);
+ dup(f,'D1',2,1);dup(f,'D1',1,1);
+ for(const waiting of [{},{A:50}]){
+  const r=run(f,waiting);assert.equal(count(r,'A'),0);assert.equal(count(r,'B'),1);assert.equal(r.score.closures[0].priority,12000);
+ }
+});
+test('SMART CIRCLE 5→4 may spend one 4k closure; final round preserves it',()=>{
+ const f=near(),r=run(f);assert.equal(count(r,'A'),1);assert.equal(count(r,'B'),0);assert.equal(r.score.closures.length,0);assert.equal(r.score.sends,1);
+ const fin=run({...f,lastRound:true});assert.equal(count(fin,'B'),1);assert.equal(fin.score.closures[0].priority,4000);
 });
 test('6→4 then four distinct donors close the entire circle next round',()=>{
  const f=near(6),r=run(f);assert.equal(count(r,'A'),2);assert.equal(r.score.sends,2);
  for(const row of r.rows)f.posiadaneEvent[`${row.receiverId}_${row.deckId}_${row.card}`]=true;
- f.duplikatyEvent={};for(let i=2;i<=5;i++)dup(f,'D'+(i-1),7,i);
+ f.duplikatyEvent={};for(let i=3;i<=6;i++)dup(f,'D'+(i-2),7,i);
  const next=run(f);assert.equal(count(next,'A'),4);assert.deepEqual(next.score.circleRecipients,['A']);
 });
-test('seven gaps do not activate SMART CIRCLE; 6 with one donor cannot sacrifice 12000',()=>{
- for(const f of [near(7),near(6)]){delete f.duplikatyEvent.D2_T7_C1;assert.equal(count(run(f),'B'),1);}
+test('one additional prepared circle cannot spend two low-tier closures',()=>{
+ const f=near(6);gap(f,'Z',5,1);gaps(f,'Z',8,6);dup(f,'D2',5,1);
+ const r=run(f,{A:50});assert.equal(count(r,'B'),1);assert.equal(count(r,'Z'),1);assert.equal(count(r,'A'),0);assert.deepEqual(r.score.closures.map(c=>c.priority).sort((a,b)=>b-a),[4000,3000]);
+});
+test('seven gaps do not activate SMART CIRCLE; 6 with one donor cannot sacrifice 4k',()=>{
+ for(const f of [near(7),near(6)]){delete f.duplikatyEvent.D2_T7_C2;assert.equal(count(run(f),'B'),1);}
 });
 test('prepare with the best available deck combination rather than a cheap partial',()=>{
  const f=fixture();gap(f,'A',1,1);gap(f,'A',1,2);gap(f,'A',4,1);gaps(f,'A',3);dup(f,'D1',1,1);dup(f,'D2',1,2);dup(f,'D1',4,1);dup(f,'D2',7,1);
@@ -41,6 +62,17 @@ test('historical waiting wins comparable partial opportunities, not a 12000 clos
  const f=fixture();gaps(f,'A',9);gaps(f,'Z',9);dup(f,'D1',7,1);const neutral=run(f);assert.equal(neutral.score.sends,1);
  const r=run(f,{Z:3});assert.equal(count(r,'Z'),1);
  gap(f,'B',1,1);gaps(f,'B',8,6);dup(f,'D1',1,1);assert.equal(count(run(f,{Z:3}),'B'),1);
+});
+test('waiting may exchange an equivalent high-tier closure, never reduce the tier count',()=>{
+ const f=fixture();for(const id of ['A','Z']){gap(f,id,2,1);gaps(f,id,8,7);}
+ dup(f,'D1',2,1);const neutral=run(f),waiting=neutral.rows[0].receiverId==='A'?'Z':'A';
+ const r=run(f,{[waiting]:3});assert.equal(r.rows[0].receiverId,waiting);
+ assert.deepEqual(r.score.closedByPriority,neutral.score.closedByPriority);assert.equal(r.score.sends,neutral.score.sends);assert.equal(r.score.receivers,neutral.score.receivers);
+});
+test('waiting may exchange equivalent 5→4 preparations without changing strategic results',()=>{
+ const f=fixture();for(const id of ['A','Z'])gaps(f,id,5);dup(f,'D1',7,1);
+ const neutral=run(f),waiting=neutral.rows[0].receiverId==='A'?'Z':'A',r=run(f,{[waiting]:3});
+ assert.equal(r.rows[0].receiverId,waiting);assert.deepEqual(r.score.closedByPriority,neutral.score.closedByPriority);assert.equal(r.score.sends,1);assert.equal(r.score.receivers,1);
 });
 test('MAX PROFIT and FAIR PLAY ignore waiting; same output with or without history',()=>{
  for(const strategy of ['max-profit','fair-play']){const f={...near(6),strategy};assert.deepEqual(run(f,{A:5}),run(f));}

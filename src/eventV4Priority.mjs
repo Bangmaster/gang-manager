@@ -208,12 +208,15 @@ function engineFactory(){
   }};
  }
  // BALANCED only. Start from the unchanged, validated BALANCED plan. Existing
- // complete circles and manual quotas are protected; only reaching 4 from 5/6
- // can justify a lower deck-tier result. Ordinary fairness cannot do so.
+ // complete circles, manual quotas and each reward tier above 4k are protected.
+ // Only additional 5/6→4 preparations may spend low-tier closures (one per
+ // additional prepared circle). History is evaluated after strategy, never
+ // used to order the strategic search.
  function fairBalanced(m,baseline,{edges,caps,targets,priority,waitStreak={}}){
   if(!object(waitStreak)||Object.entries(waitStreak).some(([p,n])=>!m.groupMap.has(p)||!Number.isSafeInteger(n)||n<0||n>50))fail("Invalid EVENT waiting history");
   const baselineCounts=countRows(baseline),slotsOf=r=>new Set(r.map(x=>x[2])),locksOf=r=>new Set(r.map(([,p,k])=>slotKey(p,k)));
   const baselineSlots=slotsOf(baseline),baseScore=score(m,baselineSlots),baseTiers=baseScore.closedByPriority.map(t=>t.count);
+  const protectedTierCount=m.weights.filter(w=>w>4000).length;
   const baseCircleIds=new Set(baseScore.circleRecipients),circleLocks=new Set(baseline.filter(([,p])=>baseCircleIds.has(p)).map(([,p,k])=>slotKey(p,k)));
   // Preserve the existing cap-two behaviour; a previously legal third/fourth
   // card or an explicit manual limit may be retained, not newly granted here.
@@ -229,15 +232,24 @@ function engineFactory(){
   const legalPlan=r=>{try{validateModel(m,r.map(([donorId,receiverId,k])=>({donorId,receiverId,deckId:m.slots.get(k).deck,card:m.slots.get(k).card})));return true;}catch{return false;}};
   const valid=r=>{const locked=locksOf(r),counts=countRows(r);return r.length>=baseline.length&&legalPlan(r)&&[...circleLocks].every(k=>locked.has(k))&&Object.keys(targets).every(p=>Math.min(targets[p],counts[p]??0)>=Math.min(targets[p],baselineCounts[p]??0));};
   let best=baseline,bestM=metrics(baseline);
-  const vector=x=>[x.s.circles,x.p.length,...x.ownTiers,...x.tiers,x.fairness,x.s.receivers,x.s.sends,...x.s.vector];
+  const strategyVector=x=>[x.s.circles,...x.tiers.slice(0,protectedTierCount),x.p.length,...x.tiers,...x.ownTiers,x.s.receivers,x.s.sends];
+  const withinBudget=x=>{
+   if(x.tiers.some((n,i)=>i<protectedTierCount&&n<baseTiers[i]))return false;
+   // Count lost closures per tier, not net totals: a cheap gain must not hide
+   // a more valuable loss. No additional preparation means no spending.
+   const lost=x.tiers.reduce((sum,n,i)=>sum+Math.max(0,baseTiers[i]-n),0);
+   return lost<=Math.max(0,x.p.length-basePrepared);
+  };
   function consider(r,required,fairOnly=false){
    const selected=locksOf(r);if(![...required].every(k=>selected.has(k))||!valid(r))return;
    const x=metrics(r);
-   if(x.p.length<=basePrepared&&compareVector(x.tiers,baseTiers)<0)return;
-   // Historic waiting alone never spends closures or reduces the breadth of
-   // the already chosen strategic plan, including the final EVENT round.
-   if(fairOnly&&(x.p.length<bestM.p.length||compareVector(x.tiers,bestM.tiers)<0||compareVector(x.ownTiers,bestM.ownTiers)<0||x.s.receivers<bestM.s.receivers))return;
-   if(compareVector(vector(x),vector(bestM))>0){best=r;bestM=x;}
+   if(!withinBudget(x))return;
+   const difference=compareVector(strategyVector(x),strategyVector(bestM));
+   // History may only break a strategic tie: same circles, reward tiers,
+   // preparations, prepared players' closure tiers, breadth and sends.
+   const better=fairOnly?difference===0&&x.fairness>bestM.fairness:
+    difference>0||(difference===0&&compareVector(x.s.vector,bestM.s.vector)>0);
+   if(better){best=r;bestM=x;}
   }
   const strategicLocks=()=>{
    const s=slotsOf(best),p=new Set(bestM.p),locks=new Set(circleLocks);
@@ -257,7 +269,7 @@ function engineFactory(){
   };
   if(!m.lastRound){
    const candidates=m.groups.filter(g=>[5,6].includes(g.missing.length)&&g.missing.length-4<=cap[g.id])
-    .sort((a,b)=>(waitStreak[b.id]??0)-(waitStreak[a.id]??0)||a.missing.length-b.missing.length||cmp(a.id,b.id));
+    .sort((a,b)=>a.missing.length-b.missing.length||cmp(a.id,b.id));
    // Per-recipient bounded alternatives; two passes allow compatible circle
    // preparations to accumulate. Search is heuristic, not a global optimum.
    for(const keep of [true,false])for(const g of candidates){
@@ -274,9 +286,15 @@ function engineFactory(){
   for(const g of m.groups.filter(g=>(waitStreak[g.id]??0)>0&&cap[g.id]>0).sort((a,b)=>waitStreak[b.id]-waitStreak[a.id]||cmp(a.id,b.id))){
    if(countRows(best)[g.id])continue;
    const available=g.missing.filter(k=>m.slots.get(k).donors.length).sort((a,b)=>(priority.get(slotKey(g.id,b))??0)-(priority.get(slotKey(g.id,a))??0)||cmp(a,b));
-   for(const k of available.slice(0,4)){
-    const locks=strategicLocks();locks.add(slotKey(g.id,k));
-    if(locks.size<=20)consider(requestedFlow(locks),locks,true);
+   // Try preserving the exact strategic slots first. If that cannot help
+   // this recipient, a relaxed reroute may exchange equivalent closures or
+   // preparations, but consider() still demands an identical strategic vector.
+   for(const keep of [true,false]){
+    if(countRows(best)[g.id])break;
+    for(const k of available.slice(0,4)){
+     const locks=keep?strategicLocks():new Set(circleLocks);locks.add(slotKey(g.id,k));
+     if(locks.size<=20)consider(requestedFlow(locks),locks,true);
+    }
    }
   }
   return best;
