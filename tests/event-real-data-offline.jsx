@@ -1,7 +1,7 @@
 import React,{useEffect,useRef,useState} from 'react';
 import ReactDOM from 'react-dom/client';
 import ExchangeSummary from '../src/ExchangeSummary';
-import {loadRealBackup,makeComparison,compareReports} from './event-real-data-core.mjs';
+import {loadRealBackup,makeComparison,compareReports,suggestedSeasonStart} from './event-real-data-core.mjs';
 import {startComparison} from './event-real-data-workers.mjs';
 import {syntheticBackup} from './event-real-data-fixture.mjs';
 import {EVENT_BACKUP_MAX_BYTES} from '../src/eventV4Backup.mjs';
@@ -61,7 +61,7 @@ function App(){
   }catch(e){setBusy(false);setError(e.message);}
  };
  const cancel=()=>{seq.current++;job.current?.cancel();job.current=null;setBusy(false);setResult(null);setError('Obliczenia anulowane.');};
- const data=loaded?.prepared.data;
+ const data=loaded?.prepared.data,suggested=loaded?suggestedSeasonStart(loaded):null;
  return <main className="rd-main">
   <header className="rd-panel rd-head"><h1>🛡️ FAMILY SMART TESTER 2.0</h1><p>REAL DATA MODE · EVENT V4 BALANCED</p><p className="rd-ok">Offline · brak Firebase, publikacji i zapisu</p>
   <div className="rd-tabs">{[['synthetic','SYNTHETIC'],['real','REAL DATA']].map(([id,label])=><button key={id} type="button" aria-pressed={tab===id} onClick={()=>changeTab(id)}>{label}</button>)}</div></header>
@@ -78,7 +78,9 @@ function App(){
     <legend>Tryb danych</legend>
     <div className="rd-tabs"><button type="button" aria-pressed={mode==='neutral'} onClick={()=>change(()=>setMode('neutral'))}>NEUTRAL</button><button type="button" aria-pressed={mode==='history'} onClick={()=>change(()=>setMode('history'))}>HISTORY</button></div>
     {mode==='history'?<div className="rd-history"><p>Sezon: {loaded.seasonId??'brak'} · Archiwum: {loaded.history===null?'niedostępne':loaded.history.length+' wpisów'}</p>
-     <label>Początek sezonu (czas lokalny)<input type="datetime-local" value={start} onChange={e=>change(()=>{setStart(e.target.value);setConfirmed(false);})}/></label>
+     <label>Początek sezonu (czas lokalny)<input type="datetime-local" step="0.001" value={typeof start==='string'?start:''} onChange={e=>change(()=>{setStart(e.target.value);setConfirmed(false);})}/></label>
+     {suggested!==null&&<><button type="button" onClick={()=>change(()=>{setStart(suggested);setConfirmed(false);})}>Użyj dokładnej daty z backupu</button><p>Propozycja z zapisanych okresów: {new Date(suggested).toISOString()} (UTC). To nie jest potwierdzenie serwera.</p></>}
+     {typeof start==='number'&&<p className="rd-ok">Wybrano dokładny znacznik: {new Date(start).toISOString()} (UTC)</p>}
      <label className="rd-check"><input type="checkbox" checked={confirmed} onChange={e=>change(()=>setConfirmed(e.target.checked))}/>Potwierdzam datę sezonu i zapisane okresy członkostwa dla tego backupu.</label>
      <p>Brak lub konflikt historii blokuje ten tryb. Właściciel potwierdza dane tylko na urządzeniu, bez zgody serwerowej.</p>
     </div>:<p>Bez historii oczekiwania i zaangażowania. Neutralny wynik nie potwierdza całego FAIR TRADE.</p>}

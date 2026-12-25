@@ -25,8 +25,8 @@ test('real-data tester offline: import, neutral, verified history, invalid input
   await page.getByRole('button',{name:'HISTORY',exact:true}).click();
   await page.getByRole('button',{name:'Uruchom porównanie'}).click();
   await page.getByRole('alert').waitFor();
-  const start=await page.evaluate(ms=>{const d=new Date(ms),z=n=>String(n).padStart(2,'0');return d.getFullYear()+'-'+z(d.getMonth()+1)+'-'+z(d.getDate())+'T'+z(d.getHours())+':'+z(d.getMinutes());},syntheticBackup().main.eventMembershipV1.approvals[0].seasonStart);
-  await page.getByLabel('Początek sezonu (czas lokalny)').fill(start);
+  await page.getByRole('button',{name:'Użyj dokładnej daty z backupu'}).click();
+  assert.ok(await page.getByText(/Wybrano dokładny znacznik:.*\.123Z/).isVisible());
   await page.getByLabel('Potwierdzam datę sezonu i zapisane okresy członkostwa dla tego backupu.').check();
   await parity(page);
   assert.ok(await page.getByText(/Historia: 1 rund/).isVisible());
@@ -37,7 +37,7 @@ test('real-data tester offline: import, neutral, verified history, invalid input
   await page.getByText(/Backup poprawny strukturalnie/).waitFor();
   assert.equal(await page.getByText('Wyniki porównania',{exact:true}).count(),0);
   await page.getByRole('button',{name:'HISTORY',exact:true}).click();
-  await page.getByLabel('Początek sezonu (czas lokalny)').fill(start);
+  await page.getByRole('button',{name:'Użyj dokładnej daty z backupu'}).click();
   await page.getByLabel('Potwierdzam datę sezonu i zapisane okresy członkostwa dla tego backupu.').check();
   await page.getByRole('button',{name:'Uruchom porównanie'}).click();
   await page.getByRole('alert').waitFor();assert.match(await page.getByRole('alert').innerText(),/Brak archiwum/);

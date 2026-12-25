@@ -3,7 +3,7 @@ import assert from 'node:assert/strict';
 import vm from 'node:vm';
 import manifest from '../scripts/family-tester-config.cjs';
 import {syntheticBackup} from './event-real-data-fixture.mjs';
-import {strictJSON,loadRealBackup,historyContext,makeComparison,metrics,compareReports,eventBaselineParams,rowSignature} from './event-real-data-core.mjs';
+import {strictJSON,loadRealBackup,suggestedSeasonStart,historyContext,makeComparison,metrics,compareReports,eventBaselineParams,rowSignature} from './event-real-data-core.mjs';
 const backup=()=>syntheticBackup();
 const load=b=>loadRealBackup(JSON.stringify(b??backup()));
 const approved=b=>({start:b.main.eventMembershipV1.approvals[0].seasonStart,confirmed:true});
@@ -64,4 +64,11 @@ test('report comparison surfaces lost tier and differing assignments without cla
  const p={score:{closedByPriority:[{priority:12000,count:1},{priority:4000,count:1}]},rows:[],circles:1,sends:2};
  const c={score:{closedByPriority:[{priority:12000,count:0},{priority:4000,count:2}]},rows:[{donorId:'A',receiverId:'B',deckId:'T',card:'K'}],circles:0,sends:3};
  assert.deepEqual(compareReports(p,c),{same:false,regressions:[{priority:12000,loss:1}],circles:-1,sends:1});
+});
+
+test('exact millisecond start hint is not confirmation; conflicting start cannot be inferred',()=>{
+ const b=backup(),l=load(b),s=suggestedSeasonStart(l);assert.equal(s%1000,123);
+ assert.throws(()=>historyContext(l,{start:s,confirmed:false}));
+ assert.equal(historyContext(l,{start:s,confirmed:true}).source.seasonStart,s);
+ b.main.eventMembershipV1.approvals[1].seasonStart+=1;assert.equal(suggestedSeasonStart(load(b)),null);
 });

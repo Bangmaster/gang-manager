@@ -65,6 +65,11 @@ export function loadRealBackup(text){
  const activeId=typeof raw.main.aktywnaWymiana?.idRozpiski==='string'?raw.main.aktywnaWymiana.idRozpiski:null;
  return {prepared,seasonId,history,historyIssue,membership:memberMemory,activeId};
 }
+// A hint from backup membership, not trusted as server season metadata.
+export function suggestedSeasonStart(loaded){
+ const starts=[...new Set((loaded.membership?.approvals??[]).filter(a=>a.seasonId===loaded.seasonId).map(a=>a.seasonStart))];
+ const n=starts[0];return starts.length===1&&Number.isSafeInteger(n)&&n>0&&n<=Date.parse(loaded.prepared.date)?n:null;
+}
 export function historyContext(loaded,{start,confirmed}={}){
  if(!confirmed)throw Error('Potwierdź datę początku sezonu i zapisane okresy członkostwa.');
  if(!loaded.seasonId)throw Error('Brak wiarygodnego identyfikatora sezonu.');
