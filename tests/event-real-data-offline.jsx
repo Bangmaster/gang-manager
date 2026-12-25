@@ -78,7 +78,7 @@ function App(){
     <legend>Tryb danych</legend>
     <div className="rd-tabs"><button type="button" aria-pressed={mode==='neutral'} onClick={()=>change(()=>setMode('neutral'))}>NEUTRAL</button><button type="button" aria-pressed={mode==='history'} onClick={()=>change(()=>setMode('history'))}>HISTORY</button></div>
     {mode==='history'?<div className="rd-history"><p>Sezon: {loaded.seasonId??'brak'} · Archiwum: {loaded.history===null?'niedostępne':loaded.history.length+' wpisów'}</p>
-     <label>Początek sezonu (czas lokalny)<input type="datetime-local" step="0.001" value={typeof start==='string'?start:''} onChange={e=>change(()=>{setStart(e.target.value);setConfirmed(false);})}/></label>
+     <label>Ręczny początek sezonu (ISO ze strefą)<input type="text" placeholder="RRRR-MM-DDTHH:MM:SS.sssZ" value={typeof start==='string'?start:''} onChange={e=>change(()=>{setStart(e.target.value);setConfirmed(false);})}/></label>
      {suggested!==null&&<><button type="button" onClick={()=>change(()=>{setStart(suggested);setConfirmed(false);})}>Użyj dokładnej daty z backupu</button><p>Propozycja z zapisanych okresów: {new Date(suggested).toISOString()} (UTC). To nie jest potwierdzenie serwera.</p></>}
      {typeof start==='number'&&<p className="rd-ok">Wybrano dokładny znacznik: {new Date(start).toISOString()} (UTC)</p>}
      <label className="rd-check"><input type="checkbox" checked={confirmed} onChange={e=>change(()=>setConfirmed(e.target.checked))}/>Potwierdzam datę sezonu i zapisane okresy członkostwa dla tego backupu.</label>

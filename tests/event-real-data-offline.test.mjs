@@ -3,17 +3,19 @@ import assert from 'node:assert/strict';
 import {testOffline} from './family-tester-browser.mjs';
 import {syntheticBackup} from './event-real-data-fixture.mjs';
 const file=b=>({name:'synthetic.json',mimeType:'application/json',buffer:Buffer.from(JSON.stringify(b))});
-const parity=async page=>{
+const fit=async(page,width)=>assert.ok(await page.evaluate(w=>document.documentElement.scrollWidth<=w+1&&innerWidth<=w+1,width),width+'px active-state overflow');
+const parity=async (page,width)=>{
  await page.getByRole('button',{name:'Uruchom porównanie'}).click();
  await page.getByText('PARYTET SHA — identyczne rozpiski V4',{exact:true}).waitFor({timeout:65000});
  assert.ok(await page.getByText('V1: plan legalny wg wspólnego walidatora',{exact:true}).isVisible());
+ await fit(page,width);
 };
 test('real-data tester offline: import, neutral, verified history, invalid input, replacement, reset and four viewports', {timeout:300000},async()=>{
  await testOffline('event-real-data',async(page,width)=>{
   assert.equal(await page.locator('meta[name=family-production]').getAttribute('content'),await page.locator('meta[name=family-candidate]').getAttribute('content'));
   assert.match(await page.locator('meta[http-equiv=Content-Security-Policy]').getAttribute('content'),/worker-src blob:/);
   await page.getByRole('button',{name:'Wczytaj próbkę syntetyczną'}).click();
-  await parity(page);
+  await parity(page,width);
   await page.getByRole('button',{name:'REAL DATA',exact:true}).click();
   const input=page.locator('input[type=file]');
   assert.equal(await page.getByText('Wyniki porównania',{exact:true}).count(),0);
@@ -21,22 +23,23 @@ test('real-data tester offline: import, neutral, verified history, invalid input
   await page.getByRole('alert').waitFor();
   await input.setInputFiles(file(syntheticBackup()));
   await page.getByText(/Backup poprawny strukturalnie/).waitFor();
-  await parity(page);
-  await page.getByRole('button',{name:'HISTORY',exact:true}).click();
+  await parity(page,width);
+  await page.getByRole('button',{name:'HISTORY',exact:true}).click();await fit(page,width);
   await page.getByRole('button',{name:'Uruchom porównanie'}).click();
   await page.getByRole('alert').waitFor();
   await page.getByRole('button',{name:'Użyj dokładnej daty z backupu'}).click();
   assert.ok(await page.getByText(/Wybrano dokładny znacznik:.*\.123Z/).isVisible());
   await page.getByLabel('Potwierdzam datę sezonu i zapisane okresy członkostwa dla tego backupu.').check();
-  await parity(page);
+  await parity(page,width);
   assert.ok(await page.getByText(/Historia: 1 rund/).isVisible());
+  await fit(page,width);
   await page.screenshot({path:'test-results/event-real-data-offline-'+width+'.png',fullPage:true});
   // Replacement invalidates results and old history state.
   const missing=syntheticBackup();delete missing.historia;
   await input.setInputFiles(file(missing));
   await page.getByText(/Backup poprawny strukturalnie/).waitFor();
   assert.equal(await page.getByText('Wyniki porównania',{exact:true}).count(),0);
-  await page.getByRole('button',{name:'HISTORY',exact:true}).click();
+  await page.getByRole('button',{name:'HISTORY',exact:true}).click();await fit(page,width);
   await page.getByRole('button',{name:'Użyj dokładnej daty z backupu'}).click();
   await page.getByLabel('Potwierdzam datę sezonu i zapisane okresy członkostwa dla tego backupu.').check();
   await page.getByRole('button',{name:'Uruchom porównanie'}).click();
