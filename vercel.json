@@ -85,7 +85,8 @@
       "feature/family-v6-1-tools": false,
       "feature/gangi-colors": false,
       "feature/family-smart-calendar": false,
-      "feature/family-generators": false
+      "feature/family-generators": false,
+      "feature/family-tools-tiles": false
     }
   }
 }

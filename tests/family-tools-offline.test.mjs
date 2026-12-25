@@ -10,7 +10,7 @@ test("V6.1 tools offline: role-filtered menu, all routes, four favorites, persis
  const sha=execFileSync("git",["rev-parse","HEAD"],{encoding:"utf8"}).trim();
  assert.ok(html.includes(sha));assert.ok(html.includes("connect-src 'none'"));assert.doesNotMatch(html,/<script[^>]+src=|firebaseapp\.com|firestore\.googleapis\.com|firebaseio\.com/);
  const browser=await chromium.launch();
- try{for(const width of [320,393,430,900]){
+ try{for(const width of [320,360,393,430,900]){
   const page=await browser.newPage({viewport:{width,height:800},serviceWorkers:"block"}),errors=[],external=[];
   page.on("pageerror",e=>errors.push(e.message));page.on("request",r=>{if(/^https?:/.test(r.url()))external.push(r.url());});
   await page.goto(pathToFileURL(p).href);
@@ -31,6 +31,14 @@ test("V6.1 tools offline: role-filtered menu, all routes, four favorites, persis
   assert.equal(await menu.locator(".ft-favorites [data-tool]").count(),4);
   assert.ok(await menu.evaluate(e=>e.scrollWidth<=e.clientWidth+1&&e.getBoundingClientRect().right<=innerWidth+1));
   await page.screenshot({path:"test-results/family-tools-"+width+".png",fullPage:true});
+  assert.equal(await menu.locator("[data-tool] .ft-icon svg path[d]").count(),12);
+  for(const theme of ["gold","gangster","cyberpunk","purple","military","minimal","vice"]){
+   await page.getByLabel("Motyw").selectOption(theme);
+   assert.deepEqual(await menu.locator("[data-tool] strong").evaluateAll(es=>es.filter(e=>{const r=document.createRange();r.selectNodeContents(e);const lines=new Set([...r.getClientRects()].map(x=>Math.round(x.top))).size;return lines>e.textContent.split(" ").length;}).map(e=>e.textContent)),[],"word broken "+width+" "+theme);
+   assert.ok(await page.evaluate(()=>document.documentElement.scrollWidth<=innerWidth+1),"overflow "+width+" "+theme);
+   if(width===393)await page.screenshot({path:"test-results/family-tools-theme-"+theme+".png",fullPage:true});
+  }
+  await page.getByLabel("Motyw").selectOption("gold");
   await role.selectOption("czlonek");assert.equal(await nav.getByRole("button",{name:"Narzędzia",exact:true}).count(),0);
   await role.selectOption("guest");assert.equal(await menu.count(),0);assert.equal(await nav.getByRole("button",{name:"Narzędzia",exact:true}).count(),0);
   assert.deepEqual(errors,[]);assert.deepEqual(external,[]);await page.close();
