@@ -21,7 +21,7 @@ test('SMART BALANCE: real offline worker, twelve business scenarios, roles, fina
   await choose('five');await run();await player(1).getByText(/Przydzielono 1.*krąg przygotowany/).waitFor();
   assert.equal(await rows(1).count(),1);assert.equal(await rows(2).count(),0);
   await page.getByLabel('Ostatnia wymiana eventu').check();await panel.getByText(/przygotowanie kręgów wyłączone/).waitFor();await run();assert.equal(await rows(2).count(),1);
-  const tier=async(n,count)=>{const label=new RegExp(String(n).replace(/(\d+)(\d{3})$/,'$1\\s*$2'));const item=res.locator('.ev4-tiers > div').filter({hasText:label});assert.equal(await item.locator('strong').textContent(),count===1?'1 talia':'0 talii');};
+  const tier=async(n,count)=>{const label=new RegExp('^'+String(n).replace(/(\d+)(\d{3})$/,'$1\\s*$2')+'$');const cell=res.locator('.ev4-tiers > div > span').filter({hasText:label});assert.equal(await cell.count(),1);assert.equal(await cell.locator('..').locator('strong').textContent(),count===1?'1 talia':'0 talii');};
   for(const [kind,value] of [['protect12',12000],['protect11',11000],['protect10',10000]]){
    await choose(kind);await run();assert.equal(await rows(1).count(),0);assert.equal(await rows(2).count(),1);await tier(value,1);
   }
