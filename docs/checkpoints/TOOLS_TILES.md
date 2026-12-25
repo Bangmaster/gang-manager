@@ -13,3 +13,7 @@
 - W trakcie main zmienił się na 21d0e5270b638b808f29674af66570491b7ba587 (SMART BALANCE, inna sesja). Zmergowany do feature/family-tools-tiles bez force push; konflikty tylko listy gałęzi w workflow i vercel.json (oba wpisy zachowane).
 - Kandydat 6a8b4be4648aacae931b5b558e7f8a20f193c220: CI run 51864387885 SUCCESS, 814/814, 0 FAIL/SKIP. Test kalendarza tym razem PASS – możliwa niestabilność, obserwować.
 - Następne: odbiór testera na telefonie, potem HIGH i zgoda na dokładny SHA. Bez produkcji i Firebase.
+
+## 26.12.2026 00:41 — odbiór wyglądu przez właściciela
+- Właściciel: „Wygląda git” — wygląd w stylu Command Center zaakceptowany (kandydat 6a8b4be4648aacae931b5b558e7f8a20f193c220). To nie jest zgoda na produkcję.
+- Następne: właściciel przełącza na HIGH i daje zgodę na dokładny SHA; przed wydaniem ponownie sprawdzić main (mógł się zmienić), potem fast-forward bez force, CI main, Vercel SHA/READY/alias/version.json, aktualizacja, odbiór.
