@@ -4,8 +4,9 @@ import {StrategyPicker,PlayerDirectives} from './TradeStrategySettings';
 import EventV4Preview from './EventV4Preview';
 import {prepareLiveEventData,polishCount} from './eventV4LiveData.mjs';
 import './eventV4Preview.css';
+import {eventFairHistory} from './eventFairHistory.mjs';
 
-export function Controls({prepared,source='live',workerFactory,baselineWorkerFactory,historySource,approvals:externalApprovals,onApprovals,membership,publication}){
+export function Controls({prepared,source='live',workerFactory,baselineWorkerFactory,historySource,approvals:externalApprovals,onApprovals,membership,publication,fairHistory,fairAdmin=false}){
  const {data,ignored,active}=prepared;
  const [localApprovals,setLocalApprovals]=useState([]),[manualStart,setManualStart]=useState('');
  const [membershipBusy,setMembershipBusy]=useState(false);
@@ -19,6 +20,7 @@ export function Controls({prepared,source='live',workerFactory,baselineWorkerFac
  const toggle=(setter,id)=>setter(prev=>prev.includes(id)?prev.filter(x=>x!==id):[...prev,id]);
  const members=data.members,decks=data.eventData.talieEvent;
  const ids=members.map(p=>String(p.id));
+ const fairTrade=useMemo(()=>eventFairHistory({history:fairHistory?.history,ready:source==='live'&&fairHistory?.ready===true,source:engagementSource,members,approvals,eventEpoch:data.eventData.eventEpoch,activeId:fairHistory?.activeId}),[fairHistory,source,engagementSource,members,approvals,data.eventData.eventEpoch]);
  const input={...data,continuity:{source:engagementSource,approvals},receiverIds:ids.filter(id=>!excludedReceivers.includes(id)),donorIds:ids.filter(id=>!excludedDonors.includes(id)),activeDeckIds:decks.map(t=>String(t.id)).filter(id=>!excludedDecks.includes(id)),receiveLimits:limits,strategy,requestedCounts:limits};
  return <div className="ev4-live">
   <section className="ev4-preview">
@@ -41,10 +43,10 @@ export function Controls({prepared,source='live',workerFactory,baselineWorkerFac
     <button onClick={()=>{setReceivers([]);setDonors([]);setDecks([]);setLimits({});}}>Wyczyść filtry</button>
    </details>
   </section>
-  {membershipBusy?<section className="ev4-preview"><p role="status">Generowanie wstrzymane do zakończenia zapisu członkostwa.</p></section>:<EventV4Preview data={input} live source={source} workerFactory={workerFactory} baselineWorkerFactory={baselineWorkerFactory} publication={source==='live'&&!active&&engagementSource?publication:undefined}/>}
+  {membershipBusy?<section className="ev4-preview"><p role="status">Generowanie wstrzymane do zakończenia zapisu członkostwa.</p></section>:<EventV4Preview data={input} live source={source} fairTrade={fairTrade} fairAdmin={fairAdmin} workerFactory={workerFactory} baselineWorkerFactory={baselineWorkerFactory} publication={source==='live'&&!active&&engagementSource?publication:undefined}/>}
  </div>;
 }
-export default function EventV4Live({gangData,eventData,gangReady,eventReady,historySource,approvals,onApprovals,membership,onPublish}){
+export default function EventV4Live({gangData,eventData,gangReady,eventReady,historySource,approvals,onApprovals,membership,onPublish,fairHistory,fairAdmin=false}){
  let prepared;
  try{prepared=prepareLiveEventData({gangData,eventData,gangReady,eventReady});}
  catch(e){return <section className="ev4-preview"><h2>🃏 FAMILY EVENT V4 — LIVE PREVIEW</h2><p role="alert">{e.message}</p><p>Generowanie wstrzymane. Po odzyskaniu poprawnych danych filtry i wynik zostaną wyzerowane.</p></section>}
@@ -52,7 +54,7 @@ export default function EventV4Live({gangData,eventData,gangReady,eventReady,his
  const source=normalizeContinuitySource(historySource);
  const publication=onPublish&&source&&!prepared.active?{send:onPublish,source:{main:gangData,event:eventData,season:{seasonId:source.seasonId,seasonStart:source.seasonStart},signalAt:source.now,ready:true},revision:JSON.stringify([gangData.czlonkowie,gangData.eventMembershipV1??null,gangData.walki,source.seasonId,source.seasonStart])}:undefined;
  const scope=JSON.stringify([data.eventData.eventEpoch,data.members.map(p=>String(p.id)).sort(),data.eventData.talieEvent.map(t=>String(t.id)).sort()]);
- return <Controls key={scope} prepared={prepared} historySource={historySource} approvals={approvals} onApprovals={onApprovals} membership={membership} publication={publication}/>;
+ return <Controls key={scope} prepared={prepared} historySource={historySource} approvals={approvals} onApprovals={onApprovals} membership={membership} publication={publication} fairHistory={fairHistory?{...fairHistory,activeId:gangData.aktywnaWymiana?.idRozpiski}:null} fairAdmin={fairAdmin}/>;
 }
 
 function IdentityReview({members,source,approvals,setApprovals,evidence,membership,onBusy}){

@@ -86,7 +86,9 @@
       "feature/gangi-colors": false,
       "feature/family-smart-calendar": false,
       "feature/family-generators": false,
-      "feature/family-tools-tiles": false
+      "feature/family-tools-tiles": false,
+      "feature/event-fair-trade": false,
+      "fix/event-smart-balance": false
     }
   }
 }

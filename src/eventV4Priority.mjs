@@ -1,4 +1,4 @@
-import {STRATEGIES,exactTargets,slotKey,chooseStrategy} from './tradeStrategyCore.mjs';
+import {STRATEGIES,exactTargets,slotKey,chooseStrategy,matchStrategy,countRows,compareVector} from './tradeStrategyCore.mjs';
 // FAMILY EVENT V4 — isolated priority-engine core; no production wiring.
 function engineFactory(){
  const fail=m=>{throw Error(m)};
@@ -207,7 +207,99 @@ function engineFactory(){
    strategyGuard:{selected:useBaseline?"neutral-baseline":"engaged",baselineStates:neutral.search.states,engagedStates:engaged.search.states,totalStates:neutral.search.states+engaged.search.states,baselineVector:baselineScore.vector}
   }};
  }
- function solve(input,{maxStates=2500}={}){
+ // BALANCED only. Start from the unchanged, validated BALANCED plan. Existing
+ // complete circles, manual quotas and each reward tier above 4k are protected.
+ // Only additional 5/6→4 preparations may spend low-tier closures (one per
+ // additional prepared circle). History is evaluated after strategy, never
+ // used to order the strategic search.
+ function fairBalanced(m,baseline,{edges,caps,targets,priority,waitStreak={}}){
+  if(!object(waitStreak)||Object.entries(waitStreak).some(([p,n])=>!m.groupMap.has(p)||!Number.isSafeInteger(n)||n<0||n>50))fail("Invalid EVENT waiting history");
+  const baselineCounts=countRows(baseline),slotsOf=r=>new Set(r.map(x=>x[2])),locksOf=r=>new Set(r.map(([,p,k])=>slotKey(p,k)));
+  const baselineSlots=slotsOf(baseline),baseScore=score(m,baselineSlots),baseTiers=baseScore.closedByPriority.map(t=>t.count);
+  const protectedTierCount=m.weights.filter(w=>w>4000).length;
+  const baseCircleIds=new Set(baseScore.circleRecipients),circleLocks=new Set(baseline.filter(([,p])=>baseCircleIds.has(p)).map(([,p,k])=>slotKey(p,k)));
+  // Preserve the existing cap-two behaviour; a previously legal third/fourth
+  // card or an explicit manual limit may be retained, not newly granted here.
+  const cap=Object.fromEntries(m.groups.map(g=>[g.id,own(targets,g.id)?caps[g.id]:Math.min(caps[g.id],Math.max(2,baselineCounts[g.id]??0))]));
+  const prepared=(r)=>{const count=countRows(r);return m.lastRound?[]:m.groups.filter(g=>[5,6].includes(g.missing.length)&&(count[g.id]??0)>=g.missing.length-4).map(g=>g.id);};
+  const basePrepared=prepared(baseline).length;
+  const metrics=r=>{
+   const s=score(m,slotsOf(r)),p=prepared(r),pSet=new Set(p),counts=countRows(r);
+   const ownTiers=m.weights.map(w=>s.closures.filter(c=>c.priority===w&&pSet.has(c.memberId)).length);
+   const fairness=Object.entries(counts).reduce((sum,[id,n])=>sum+(n?Math.min(waitStreak[id]??0,10):0),0);
+   return {s,p,tiers:s.closedByPriority.map(t=>t.count),ownTiers,fairness};
+  };
+  const legalPlan=r=>{try{validateModel(m,r.map(([donorId,receiverId,k])=>({donorId,receiverId,deckId:m.slots.get(k).deck,card:m.slots.get(k).card})));return true;}catch{return false;}};
+  const valid=r=>{const locked=locksOf(r),counts=countRows(r);return r.length>=baseline.length&&legalPlan(r)&&[...circleLocks].every(k=>locked.has(k))&&Object.keys(targets).every(p=>Math.min(targets[p],counts[p]??0)>=Math.min(targets[p],baselineCounts[p]??0));};
+  let best=baseline,bestM=metrics(baseline);
+  const strategyVector=x=>[x.s.circles,...x.tiers.slice(0,protectedTierCount),x.p.length,...x.tiers,...x.ownTiers,x.s.receivers,x.s.sends];
+  const withinBudget=x=>{
+   if(x.tiers.some((n,i)=>i<protectedTierCount&&n<baseTiers[i]))return false;
+   // Count lost closures per tier, not net totals: a cheap gain must not hide
+   // a more valuable loss. No additional preparation means no spending.
+   const lost=x.tiers.reduce((sum,n,i)=>sum+Math.max(0,baseTiers[i]-n),0);
+   return lost<=Math.max(0,x.p.length-basePrepared);
+  };
+  function consider(r,required,fairOnly=false){
+   const selected=locksOf(r);if(![...required].every(k=>selected.has(k))||!valid(r))return;
+   const x=metrics(r);
+   if(!withinBudget(x))return;
+   const difference=compareVector(strategyVector(x),strategyVector(bestM));
+   // History may only break a strategic tie: same circles, reward tiers,
+   // preparations, prepared players' closure tiers, breadth and sends.
+   const better=fairOnly?difference===0&&x.fairness>bestM.fairness:
+    difference>0||(difference===0&&compareVector(x.s.vector,bestM.s.vector)>0);
+   if(better){best=r;bestM=x;}
+  }
+  const strategicLocks=()=>{
+   const s=slotsOf(best),p=new Set(bestM.p),locks=new Set(circleLocks);
+   for(const g of m.groups){
+    if(p.has(g.id))for(const k of g.missing.filter(k=>s.has(k)).slice(0,g.missing.length-4))locks.add(slotKey(g.id,k));
+    for(const d of g.decks)if(d.missing.length&&d.missing.every(k=>s.has(k)))for(const k of d.missing)locks.add(slotKey(g.id,k));
+   }
+   return locks;
+  };
+  const requestedFlow=(locks)=>matchStrategy({edges,caps:cap,targets,priorities:priority,locks,prefer:locksOf(best)});
+  const combinations=g=>{
+   const available=g.missing.filter(k=>m.slots.get(k).donors.length),need=g.missing.length-4,out=[];
+   if(need===1)for(const k of available)out.push([k]);
+   else for(let i=0;i<available.length;i++)for(let j=i+1;j<available.length;j++)out.push([available[i],available[j]]);
+   const rank=ks=>m.weights.map(w=>g.decks.filter(d=>d.weight===w&&d.missing.every(k=>ks.includes(k))).length);
+   return out.sort((a,b)=>compareVector(rank(b),rank(a))||cmp(a.join('|'),b.join('|')));
+  };
+  if(!m.lastRound){
+   const candidates=m.groups.filter(g=>[5,6].includes(g.missing.length)&&g.missing.length-4<=cap[g.id])
+    .sort((a,b)=>a.missing.length-b.missing.length||cmp(a.id,b.id));
+   // Per-recipient bounded alternatives; two passes allow compatible circle
+   // preparations to accumulate. Search is heuristic, not a global optimum.
+   for(const keep of [true,false])for(const g of candidates){
+    if(bestM.p.includes(g.id)&&keep)continue;
+    for(const combo of combinations(g).slice(0,5)){
+     const locks=keep?strategicLocks():new Set(circleLocks);
+     // During the relaxed pass still protect other completed preparations.
+     if(!keep){const s=slotsOf(best);for(const q of m.groups)if(q.id!==g.id&&bestM.p.includes(q.id))for(const k of q.missing.filter(x=>s.has(x)).slice(0,q.missing.length-4))locks.add(slotKey(q.id,k));}
+     for(const k of combo)locks.add(slotKey(g.id,k));
+     if(locks.size<=20)consider(requestedFlow(locks),locks);
+    }
+   }
+  }
+  for(const g of m.groups.filter(g=>(waitStreak[g.id]??0)>0&&cap[g.id]>0).sort((a,b)=>waitStreak[b.id]-waitStreak[a.id]||cmp(a.id,b.id))){
+   if(countRows(best)[g.id])continue;
+   const available=g.missing.filter(k=>m.slots.get(k).donors.length).sort((a,b)=>(priority.get(slotKey(g.id,b))??0)-(priority.get(slotKey(g.id,a))??0)||cmp(a,b));
+   // Try preserving the exact strategic slots first. If that cannot help
+   // this recipient, a relaxed reroute may exchange equivalent closures or
+   // preparations, but consider() still demands an identical strategic vector.
+   for(const keep of [true,false]){
+    if(countRows(best)[g.id])break;
+    for(const k of available.slice(0,4)){
+     const locks=keep?strategicLocks():new Set(circleLocks);locks.add(slotKey(g.id,k));
+     if(locks.size<=20)consider(requestedFlow(locks),locks,true);
+    }
+   }
+  }
+  return best;
+ }
+ function solve(input,{maxStates=2500,waitStreak={}}={}){
   if(input.strategy===undefined||(input.strategy==="max-profit"&&!Object.keys(input.requestedCounts??{}).length))return solveLegacy(input,{maxStates});
   const m=model(input),targets=exactTargets(input.requestedCounts??{},m.groups.map(g=>g.id),4);
   const old=solveLegacy(input,{maxStates}),edges=[],priority=new Map(),bundles=[],caps=Object.create(null);
@@ -229,7 +321,8 @@ function engineFactory(){
    baseEconomic=[triples(solveLegacy({...input,receiveLimits},{maxStates}).rows)];
   }
   const plan=chooseStrategy({strategy:input.strategy,edges,caps,targets,priority,bundles,economic:[triples(old.rows)],baseEconomic,balancedOrdinal:true,rank:r=>score(m,new Set(r.map(x=>x[2]))).vector,valid:r=>{try{validateModel(m,rows(r));return true;}catch{return false;}}});
-  const selected=rows(plan),verified=validateModel(m,selected);
+  const chosen=input.strategy==="balanced"?fairBalanced(m,plan,{edges,caps,targets,priority,waitStreak}):plan;
+  const selected=rows(chosen),verified=validateModel(m,selected);
   return {rows:selected,score:verified,search:{states:old.search.states,maxStates,truncated:true,globalOptimalityProven:false,method:"strategy-matching",strategyApplied:input.strategy}};
  }
  return {solveEventV4:solve,validateEventV4:validate,compareEventScores:compare,prepareEventV4Validator:prepareValidator};

@@ -17,3 +17,5 @@
    shared view inherits the existing FAMILY theme and native button styling. */
 .ev4-demo .event-v1-active{--card:rgba(255,215,0,.06);--border:rgba(255,215,0,.18);--accent:#ffd700;--muted:#666;--text:#f0e6d3;font-family:Georgia,serif;color:var(--text);overflow-wrap:anywhere;min-width:0}
 .ev4-demo .event-v1-active button{min-height:0;margin:0;font-family:inherit}
+
+.ev4-fair{border:1px solid #62522b;border-radius:10px;padding:10px;margin:10px 0;background:#17171b;min-width:0}.ev4-fair h3{margin:0;color:#e6c46e}.ev4-fair-row{display:grid;grid-template-columns:minmax(0,1fr) auto;gap:4px 8px;padding:8px 0;border-top:1px solid #35353e;font-size:13px}.ev4-fair-row small{display:block;color:#b9b6ae;margin-top:3px}.ev4-fair-row>span{align-self:start;padding:4px 6px;border-radius:5px;background:#3c3425;color:#f1d88a}.ev4-fair-row>span.ev4-fair-warn{background:#522b2b;color:#ffb6b6}.ev4-fair-row .ev4-fair-result{grid-column:1/-1;color:#69d998}

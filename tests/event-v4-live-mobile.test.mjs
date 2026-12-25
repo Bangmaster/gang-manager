@@ -46,6 +46,16 @@ test('EVENT V4 live preview: readiness, filters, names, stale epoch, no write UI
   await click('Potwierdzam ciągłość (1)');await page.getByText(/Uwzględnione zapisy WALK: 2\./).waitFor();await run();
   await click('Nowa walka');await page.getByText(/Uwzględnione zapisy WALK: 3\./).waitFor();assert.equal(await result.count(),0);await run();
   await click('Gotowość historii');assert.equal(await result.count(),0);await page.getByText(/Zaangażowanie neutralne/).waitFor();
+  await page.goto(base+'/?view=eventv4fair');
+  const fair=page.getByTestId('event-fair-trade'),near=fair.locator('.ev4-fair-row').filter({hasText:'TEST 1'});
+  await fair.waitFor();await fair.getByText(/SMART BALANCE chroni liczbę domknięć/).waitFor();assert.ok((await near.textContent()).includes('3 bez kart'));assert.ok((await near.textContent()).includes('Brakuje 6 kart'));
+  await run();await near.getByText(/krąg przygotowany w podglądzie/).waitFor();
+  assert.ok((await near.textContent()).includes('Przydzielono 2'));
+  assert.ok(await page.evaluate(()=>document.documentElement.scrollWidth<=innerWidth+1),width+'px FAIR TRADE overflow');
+  await page.screenshot({path:'test-results/event-fair-trade-'+width+'.png',fullPage:true});
+  await page.getByLabel('Ostatnia wymiana eventu').check();assert.equal(await result.count(),0);await fair.getByText(/przygotowanie kręgów wyłączone/).waitFor();
+  await page.getByLabel('Rola',{exact:true}).selectOption('zastepca');assert.equal(await fair.count(),0);
+  await page.getByLabel('Rola',{exact:true}).selectOption('admin');await fair.waitFor();await click('Stan historii');await fair.getByText(/Brak potwierdzonej historii/).waitFor();
   assert.deepEqual(errors,[]);assert.deepEqual(external,[]);await page.close();
  }
  }finally{if(browser)await browser.close();await new Promise(r=>server.close(r))}

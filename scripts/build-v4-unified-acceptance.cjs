@@ -15,7 +15,7 @@ const exact=(s,a,b)=>{if(s.split(a).length!==2)throw Error('Unexpected offline w
 const core=exact(read('src/eventV4Priority.mjs'),'export const {solveEventV4,validateEventV4,compareEventScores,prepareEventV4Validator}=engineFactory();','const {solveEventV4,validateEventV4,compareEventScores,prepareEventV4Validator}=engineFactory();');
 const handler=exact(read('src/eventV4Preview.worker.js'),"import {solveEventV4} from './eventV4Priority.mjs';",'');
 const strategy=read('src/tradeStrategyCore.mjs').replace(/^export /gm,'');
-const worker=strategy+'\n'+exact(core,"import {STRATEGIES,exactTargets,slotKey,chooseStrategy} from './tradeStrategyCore.mjs';",'')+'\n'+handler;
+const worker=strategy+'\n'+exact(core,"import {STRATEGIES,exactTargets,slotKey,chooseStrategy,matchStrategy,countRows,compareVector} from './tradeStrategyCore.mjs';",'')+'\n'+handler;
 const version=execFileSync('git',['rev-parse','--short=12','HEAD'],{cwd:root,encoding:'utf8'}).trim();
 const tmp=fs.mkdtempSync(path.join(os.tmpdir(),'family-event-acceptance-'));
 const hash=s=>createHash('sha256').update(s).digest('base64');
