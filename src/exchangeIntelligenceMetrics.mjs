@@ -19,10 +19,10 @@ function validPlan(p,kind){
 export function normalizeExchangeSummary(r){
  if(!keys(r,FIELDS)||!token(r.roundId)||!KINDS.has(r.kind)||!(r.seasonId===null||token(r.seasonId))||
     !(r.eventEpoch===null||token(r.eventEpoch))||(r.kind!=='event'&&r.eventEpoch!==null)||
-    !int(r.publishedAt)||r.publishedAt===0||!(r.closedAt===null||int(r.closedAt)&&r.closedAt>=r.publishedAt)||
+    !int(r.publishedAt)||r.publishedAt===0||!(r.closedAt===null||(int(r.closedAt)&&r.closedAt>=r.publishedAt))||
     !(r.plan===null||validPlan(r.plan,r.kind)))return null;
  const f=r.final;
- if(!(f===null||keys(f,FINAL)&&int(f.sends,20)&&int(f.confirmed,f.sends)&&int(f.unknown,f.sends-f.confirmed)))return null;
+ if(!(f===null||(keys(f,FINAL)&&int(f.sends,20)&&int(f.confirmed,f.sends)&&int(f.unknown,f.sends-f.confirmed))))return null;
  if(r.closedAt===null&&f!==null)return null;
  return {roundId:r.roundId,kind:r.kind,seasonId:r.seasonId,eventEpoch:r.eventEpoch,publishedAt:r.publishedAt,closedAt:r.closedAt,
   plan:r.plan===null?null:Object.fromEntries(PLAN.map(k=>[k,r.plan[k]])),
@@ -31,7 +31,7 @@ export function normalizeExchangeSummary(r){
 // Scope is applied only after identity conflicts are quarantined. No last-write-wins.
 export function summarizeExchanges(records,{kind,seasonId,eventEpoch}={}){
  if(!KINDS.has(kind)||!(seasonId===undefined||token(seasonId))||
-   !(eventEpoch===undefined||kind==='event'&&token(eventEpoch)))throw Error('Nieprawidłowy zakres wymian.');
+   !(eventEpoch===undefined||(kind==='event'&&token(eventEpoch))))throw Error('Nieprawidłowy zakres wymian.');
  if(!Array.isArray(records))throw Error('Brak archiwum wymian.');
  const groups=new Map();
  let invalid=0,duplicates=0,conflicts=0;
