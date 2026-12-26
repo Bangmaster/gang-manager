@@ -1,8 +1,9 @@
 import {prepare,evaluate,reward} from './evaluator.mjs';
 import {STRATEGIES,exactTargets,slotKey,chooseStrategy,targetReport,fulfilled} from './strategy-core.mjs';
 import {runV4} from './run.mjs';
+import {smartAmmoBalance} from './smart-ammo.mjs';
 const deck=k=>Number(k.split(':')[0]);
-export function strategicOrdinary(c,baseline,{strategy,targets={},budgetMs=2200}={}){
+export function strategicOrdinary(c,baseline,{strategy,targets={},budgetMs=2200,waitStreak={}}={}){
  if(!STRATEGIES.includes(strategy))throw Error('Nieprawidłowa strategia.');
  const s=prepare(c),requested=exactTargets(targets,s.players),caps=Object.fromEntries(s.players.map(p=>[p,Math.min(s.limit(p),requested[p]??20)]));
  const original=runV4(c,baseline,{budgetMs:strategy==='balanced'?budgetMs*.55:budgetMs});
@@ -26,6 +27,8 @@ export function strategicOrdinary(c,baseline,{strategy,targets={},budgetMs=2200}
  }
  const metrics=r=>evaluate(s,r);
  const rank=r=>{const m=metrics(r);return [m.priority_circles,m.ammo,m.prepared,m.diamonds,m.sends,m.receivers,-m.concentration];};
- const plan=chooseStrategy({strategy,edges:s.edges,caps,targets:requested,priority,bundles,economic:[original.plan,baseline],baseEconomic,rank,valid:r=>metrics(r).valid});
+ const chosen=chooseStrategy({strategy,edges:s.edges,caps,targets:requested,priority,bundles,economic:[original.plan,baseline],baseEconomic,rank,valid:r=>metrics(r).valid});
+ const improved=strategy==='balanced'?smartAmmoBalance(s,chosen,{caps,targets:requested,priority,waitStreak}):null;
+ const plan=improved?.plan??chosen;
  return {plan,metrics:metrics(plan),requested:targetReport(requested,plan),fulfilled:fulfilled(requested,plan),optimal:false};
 }

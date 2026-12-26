@@ -165,3 +165,83 @@ for(const kind of ['złote','diamentowe','event']){
   assert.deepEqual([r.decks,r.receivers,r.sends,r.received.R,r.received.S,r.received.T??0],[3,2,4,3,1,0]);
  });
 }
+
+// SMART AMMO: test the improvement layer against an explicit legal plan.
+// The existing integration tests above exercise the actual worker and V1.
+import {prepare as ammoPrepare,evaluate as ammoEvaluate} from '../public/v4/evaluator.mjs';
+import {smartAmmoBalance,smartAmmoReport} from '../public/v4/smart-ammo.mjs';
+const akey=(n,c=1)=>n+':'+c;
+function ammoFixture(kind,{missing,dup,rewardsByPlayer={},limits={},excluded=[]}){
+ const ids=[...new Set([...Object.keys(missing),...Object.keys(dup)])];
+ const s=ammoPrepare({kind,missing:Object.fromEntries(ids.map(p=>[p,missing[p]??[]])),
+  dup,cardTypes:Object.fromEntries(Array.from({length:135},(_,i)=>[akey(1+Math.floor(i/9),1+i%9),kind])),
+  thresholds:{},rewardsByPlayer,rewards:{},limits,exclude_receivers:excluded});
+ const caps=Object.fromEntries(ids.map(p=>[p,limits[p]??20]));
+ return {s,caps};
+}
+function ammoImprove(f,base,options={}){
+ const x=smartAmmoBalance(f.s,base,{caps:f.caps,...options});
+ assert.equal(ammoEvaluate(f.s,x.plan).valid,true);
+ return x;
+}
+const filler=['11:1','12:1','13:1','14:1','15:1','15:2','15:3'];
+const noClosure=(k)=>[k,k.split(':')[0]+':2',...filler];
+for(const kind of ['G','D']){
+ test(kind+' SMART AMMO 5→4 prepares with equal economics and same number of sends',()=>{
+  const k=akey(1),f=ammoFixture(kind,{missing:{A:noClosure(k),B:[k,'1:2','11:1','12:1','13:1']},dup:{D:[k]}});
+  const base=[['D','A',k]],x=ammoImprove(f,base);
+  assert.equal(x.report.prepared,1);assert.deepEqual(x.plan,[['D','B',k]]);
+ });
+ test(kind+' SMART AMMO 6→4 requires two distinct legal senders, never imaginary cards',()=>{
+  const k=akey(1),j=akey(2),f=ammoFixture(kind,{missing:{A:noClosure(k),B:[k,j,'1:2','2:2','11:1','12:1']},dup:{D1:[k],D2:[j]}});
+  const base=[['D1','A',k],['D2','B',j]],x=ammoImprove(f,base);
+  // Cannot reduce breadth simply to prepare B.
+  assert.equal(x.report.prepared,0);assert.equal(x.plan.length,2);
+  const g=ammoFixture(kind,{missing:{A:[k,j,'1:2','2:2',...filler],B:[k,j,'1:2','2:2','11:1','12:1']},dup:{D1:[k],D2:[j]}});
+  const y=ammoImprove(g,[['D1','A',k],['D2','A',j]]);
+  assert.equal(y.report.prepared,1);
+  const h=ammoFixture(kind,{missing:{B:[k,j,'1:2','2:2','11:1','12:1']},dup:{D1:[k,j]}});
+  assert.equal(ammoImprove(h,[['D1','B',k]]).report.prepared,0);
+ });
+ test(kind+' SMART AMMO never swaps valuable closure for a preparation even with waiting history',()=>{
+  const k=akey(1),f=ammoFixture(kind,{missing:{A:[k,...filler],B:[k,'1:2','11:1','12:1','13:1']},dup:{D:[k]},rewardsByPlayer:{A:{1:25000}}});
+  const base=[['D','A',k]],x=ammoImprove(f,base,{waitStreak:{B:20}});
+  assert.deepEqual(x.plan,base);assert.equal(x.report.prepared,0);
+  assert.deepEqual(x.report.closedByReward,[{reward:25000,count:1}]);
+ });
+ test(kind+' SMART AMMO protects lower reward tier too, not just AMMO sum',()=>{
+  const k=akey(1),f=ammoFixture(kind,{missing:{A:[k,...filler],B:[k,'1:2','11:1','12:1','13:1']},dup:{D:[k]},rewardsByPlayer:{A:{1:2000}}});
+  const base=[['D','A',k]];
+  assert.deepEqual(ammoImprove(f,base).plan,base);
+ });
+ test(kind+' SMART AMMO improves distribution without history when closures and preparation are unchanged',()=>{
+  const k=akey(1),j=akey(2),f=ammoFixture(kind,{missing:{A:[k,j,'1:2','2:2',...filler],B:noClosure(k)},dup:{D1:[k],D2:[j]}});
+  const x=ammoImprove(f,[['D1','A',k],['D2','A',j]]);const metrics=ammoEvaluate(f.s,x.plan);assert.equal(metrics.receivers,2);assert.equal(metrics.concentration,0);assert.equal(metrics.sends,2);
+ });
+ test(kind+' SMART AMMO waiting history breaks equal strategy tie, neutral/invalid does not invent waits',()=>{
+  const k=akey(1),f=ammoFixture(kind,{missing:{A:noClosure(k),B:noClosure(k)},dup:{D:[k]}});
+  const base=[['D','A',k]],x=ammoImprove(f,base,{waitStreak:{A:1,B:5}});
+  assert.deepEqual(x.plan,[['D','B',k]]);assert.equal(x.report.fairness,5);
+  for(const waitStreak of [{},{B:-1},{B:51},{X:9},{B:'5'}])assert.deepEqual(ammoImprove(f,base,{waitStreak}).plan,base);
+ });
+ test(kind+' SMART AMMO does not override manual target or exclusions',()=>{
+  const k=akey(1),f=ammoFixture(kind,{missing:{A:noClosure(k),B:noClosure(k),C:noClosure(k)},dup:{D:[k]},limits:{A:1,B:0},excluded:['C']});
+  const base=[['D','A',k]];
+  assert.deepEqual(ammoImprove(f,base,{targets:{A:1,B:0},waitStreak:{B:9,C:10}}).plan,base);
+ });
+ test(kind+' SMART AMMO full circle and donor limit preserved',()=>{
+  const k=akey(1),j=akey(2),f=ammoFixture(kind,{missing:{A:[k,j],B:noClosure(k)},dup:{D1:[k],D2:[j]}});
+  const base=[['D1','A',k],['D2','A',j]],x=ammoImprove(f,base,{waitStreak:{B:15}});
+  assert.equal(ammoEvaluate(f.s,x.plan).circles,1);
+  assert.equal(x.plan.length,2);assert.equal(new Set(x.plan.map(r=>r[0])).size,2);
+ });
+ test(kind+' SMART AMMO upgrades a cheaper closure to a higher actual reward without losing sends or closures',()=>{
+  const k=akey(1),f=ammoFixture(kind,{missing:{A:[k,...filler],B:[k,...filler]},dup:{D:[k]},rewardsByPlayer:{A:{1:2000},B:{1:26000}}});
+  const x=ammoImprove(f,[['D','A',k]]);assert.deepEqual(x.plan,[['D','B',k]]);assert.deepEqual(x.report.closedByReward,[{reward:26000,count:1}]);
+ });
+ test(kind+' SMART AMMO scores by real per-player tier, including zero reward',()=>{
+  const k=akey(1),f=ammoFixture(kind,{missing:{A:[k,...filler],B:[k,...filler]},dup:{D:[k]},rewardsByPlayer:{A:{1:0},B:{1:26000}}});
+  assert.deepEqual(smartAmmoReport(f.s,[['D','A',k]]).closedByReward,[{reward:0,count:1}]);
+  assert.deepEqual(smartAmmoReport(f.s,[['D','B',k]]).closedByReward,[{reward:26000,count:1}]);
+ });
+}
