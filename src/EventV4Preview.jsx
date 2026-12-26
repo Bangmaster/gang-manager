@@ -8,13 +8,15 @@ import {RequestedCards,strategyNames} from './TradeStrategySettings';
 import ExchangeSummary from './ExchangeSummary';
 import EventV1Comparison from './EventV1Comparison';
 import {eventReport} from './exchangeSummary.mjs';
+import {analyticsPlan,analyticsComparison} from './exchangeIntelligenceCapture.mjs';
 import {polishCount} from './eventV4LiveData.mjs';
 import {eventFairPlayers} from './eventFairHistory.mjs';
 const makeWorker=()=>new Worker(new URL('./eventV4Preview.worker.js',import.meta.url),{type:'module'});
 function Result({data,prepared,live=false,workerFactory=makeWorker,baselineWorkerFactory,publication,fairTrade,fairAdmin}){
  const names=new Map(data.members.map(p=>[String(p.id),p.nazwa])),decks=new Map(data.eventData.talieEvent.map(t=>[String(t.id),t.nazwa]));
  const [status,setStatus]=useState('idle'),[result,setResult]=useState(null),[error,setError]=useState('');
- const job=useRef(null),publishing=useRef(false);
+ const job=useRef(null),publishing=useRef(false),baseline=useRef(null);
+ const onBaselineReport=useCallback(report=>{baseline.current=report;},[]);
  const [request,setRequest]=useState(null),[publishError,setPublishError]=useState(''),[busy,setBusy]=useState(false),[published,setPublished]=useState(false),[expired,setExpired]=useState(false);
  useEffect(()=>{
   if(!request)return;
@@ -27,7 +29,7 @@ function Result({data,prepared,live=false,workerFactory=makeWorker,baselineWorke
   if(!window.confirm('Opublikować tę rozpiskę EVENT V4 dla całego gangu?'))return;
   publishing.current=true;setBusy(true);setPublishError('');
   try{
-   if(await publication.send(request)!==true)throw Error('Nie udało się potwierdzić publikacji.');
+   if(await publication.send(request,{algorithm:'event-v4',plan:analyticsPlan(summary,'event'),comparison:analyticsComparison(baseline.current,summary,'event')})!==true)throw Error('Nie udało się potwierdzić publikacji.');
    setPublished(true);setRequest(null);
   }catch(e){setRequest(null);setPublishError((e?.message||'Nie udało się opublikować.')+' Sprawdź aktywną wymianę i wygeneruj nowy podgląd przed ponowieniem.');}
   finally{publishing.current=false;setBusy(false);}
@@ -36,7 +38,7 @@ function Result({data,prepared,live=false,workerFactory=makeWorker,baselineWorke
  useLayoutEffect(()=>invalidate,[invalidate]);
  const start=()=>{
   if(job.current||publishing.current)return;
-  setResult(null);setError('');setRequest(null);setPublishError('');setExpired(false);setPublished(false);
+  baseline.current=null;setResult(null);setError('');setRequest(null);setPublishError('');setExpired(false);setPublished(false);
   // Capture the exact source at worker start, never reconstruct from later state.
   const frozen=publication?JSON.parse(JSON.stringify(publication.source)):null;
   const frozenInput=JSON.parse(JSON.stringify(prepared.input));
@@ -68,7 +70,7 @@ function Result({data,prepared,live=false,workerFactory=makeWorker,baselineWorke
    {result.search.strategyGuard&&<p className="ev4-gold">Ochrona priorytetów: porównano wariant neutralny i z zaangażowaniem.{result.search.strategyGuard.selected==='neutral-baseline'?' Zachowano lepszy wariant neutralny.':''}</p>}
    <h3>Priorytety nagród</h3><div className="ev4-tiers">{s.closedByPriority.map(t=><div key={t.priority}><span>{t.priority.toLocaleString('pl-PL')}</span><strong>{polishCount(t.count,'talia','talie','talii')}</strong></div>)}</div>
    {summaryError?<p role="alert">Podsumowanie niedostępne: {summaryError}</p>:<ExchangeSummary report={summary}/>}
-   {summary&&(workerFactory===makeWorker||baselineWorkerFactory)&&<EventV1Comparison key={JSON.stringify(result.rows)} data={data} input={prepared.input} current={summary} workerFactory={baselineWorkerFactory}/>}
+   {summary&&(workerFactory===makeWorker||baselineWorkerFactory)&&<EventV1Comparison key={JSON.stringify(result.rows)} data={data} input={prepared.input} current={summary} workerFactory={baselineWorkerFactory} onReport={onBaselineReport}/>}
    {publication&&<div className="ev4-publish">
     <button disabled={!request||busy||expired||published} onClick={publish}>{busy?'Publikowanie…':'Opublikuj EVENT V4'}</button>
     {expired&&<p role="alert">Podgląd wygasł. Wygeneruj go ponownie.</p>}

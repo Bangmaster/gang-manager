@@ -4,6 +4,7 @@ import {repairDeadline,repairContext,createImportRepairSessions,planImportRepair
 import {planEventImport,selectEventImport,eventImportManifest,assertEventImportManifest,verifyEventImportServer} from "./smartImportEvent.mjs";
 import {applyAttendancePatches} from "./walkiAttendance.mjs";
 import {createIdentityWriteAdapter,identityFeatureMode,identityWriterTarget} from "./identityWriteAdapter.mjs";
+import {captureExchangeAfterCommit,finalizeExchangeAfterCommit} from "./exchangeIntelligenceCapture.mjs";
 import {WAR_IDENTITY_FIELD,preserveRosterIdentities,rosterIdentityChanged,pruneIdentityEvidence,stripRestoredIdentities} from "./identityLifecycle.mjs";
 import {validCircle,rewardFields} from "./circleRewards.mjs";
 import {zmienDecyzjeNickow} from "./gangiLogika.js";
@@ -796,10 +797,10 @@ export function brakujaceLogiRozpiski(w) {
     return !ostatni || ostatni.typ!=="potwierdzenie" || !czas || ostatni.czas!==czas;
   });
 }
-export async function zapiszRozpiske(wartosc, ocz, kto) {
+export async function zapiszRozpiske(wartosc, ocz, kto, analytics) {
   const logId=auditId(),noweId=auditId(),calendarTiming=publicationTiming();
   try {
-    return await runTransaction(db,async tx=>{
+    const result=await runTransaction(db,async tx=>{
       const snap=await tx.get(GANG_DOC),w=snap.data()?.aktywnaWymiana;
       if(isGuardedEventPlan(w)||isGuardedEventPlan(wartosc)) return "brak";
       if(w ? !pasujeRozpiska(w,ocz) : !!ocz) return "brak";
@@ -815,12 +816,17 @@ export async function zapiszRozpiske(wartosc, ocz, kto) {
       tx.update(GANG_DOC,"aktywnaWymiana",next);
       return true;
     });
+    if(result===true){
+      if(wartosc)captureExchangeAfterCommit(noweId,wartosc.wymiany,false,analytics);
+      if(ocz?.id)finalizeExchangeAfterCommit(ocz.id);
+    }
+    return result;
   } catch(e) { console.error("Błąd publikacji/zamknięcia rozpiski:",e); return false; }
 }
 
 // EVENT V4 staged publication API. Do not expose a production UI action until
 // the dedicated edit/confirm/close lifecycle has passed its own regression.
-export async function zapiszRozpiskeEventV4(request,kto){
+export async function zapiszRozpiskeEventV4(request,kto,analytics){
   if(typeof kto!=="string"||!kto.trim()||kto.length>200)throw Error("Brak operatora publikacji.");
   // A server-only preflight blocks the SDK's offline path; transaction reads
   // below are the sole authority for the atomic validation and write.
@@ -841,6 +847,7 @@ export async function zapiszRozpiskeEventV4(request,kto){
     tx.update(GANG_DOC,"aktywnaWymiana",next);
     return true;
   });
+  if(result===true)captureExchangeAfterCommit(noweId,request.rows,true,analytics);
   await cleanupAutoBackups();
   return result;
 }
@@ -883,15 +890,15 @@ export async function zmienRozpiskeEventV4(request,actor){
     }
     tx.update(GANG_DOC,...args);return true;
   });
-  if(closing&&result===true)await cleanupAutoBackups();
+  if(closing&&result===true){finalizeExchangeAfterCommit(request.id);await cleanupAutoBackups();}
   return result;
 }
 
 // V4-only publication: check the exact collection and season in the same transaction.
-export async function zapiszRozpiskeV4(request,kto) {
+export async function zapiszRozpiskeV4(request,kto,analytics) {
   const logId=auditId(),noweId=auditId(),calendarTiming=publicationTiming();
   try {
-    return await runTransaction(db,async tx=>{
+    const result=await runTransaction(db,async tx=>{
       const snap=await tx.get(GANG_DOC),seasonSnap=await tx.get(SEZONY_GANGOW_DOC);
       if(!snap.exists())return "Brak danych gangu.";
       const data=snap.data(),season=odczytSezonow(seasonSnap);
@@ -907,6 +914,8 @@ export async function zapiszRozpiskeV4(request,kto) {
       tx.update(GANG_DOC,"aktywnaWymiana",next);
       return true;
     });
+    if(result===true)captureExchangeAfterCommit(noweId,request.rows,false,analytics);
+    return result;
   } catch(e) { console.error("Błąd publikacji V4:",e); return e.message||false; }
 }
 
@@ -1503,7 +1512,7 @@ export async function zapiszDecyzjeNickow(id,sezon,archiwalny,przed,a,b,typ){
 export async function resetSezonAtomowo(oczekiwany, kto) {
   const nowyId = doc(collection(db,"gang")).id;
   const data = Date.now(), dzien = new Date(data).toLocaleDateString("pl-PL");
-  return runTransaction(db, async tx => {
+  const result=await runTransaction(db, async tx => {
     const main = await tx.get(GANG_DOC);
     const index = odczytSezonow(await tx.get(SEZONY_GANGOW_DOC));
     if (!main.exists() || !Array.isArray(main.data().talie)) throw new Error("Brak wiarygodnych danych głównych.");
@@ -1543,8 +1552,10 @@ export async function resetSezonAtomowo(oczekiwany, kto) {
     tx.update(GANG_DOC,fields);
     tx.set(sezonRef(nowyId),{gangi:{}});
     tx.set(SEZONY_GANGOW_DOC,{aktywny:nowyId,historia,rozpoczeto:data});
-    return nowyId;
+    return {nowyId,closedId:w?idRozpiski(w):null};
   });
+  if(result.closedId)finalizeExchangeAfterCommit(result.closedId);
+  return result.nowyId;
 }
 
 

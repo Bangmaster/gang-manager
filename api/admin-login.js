@@ -7,6 +7,7 @@
 //   ADMIN_NOTIF_KEY      — klucz do wysyłania powiadomień push (ten sam, którego używa api/send-notification.js)
 
 import crypto from "crypto";
+import {analyticsEnabled,validAnalyticsOrigin,makeAnalyticsSession,analyticsCookie} from "../server/exchangeIntelligenceSession.mjs";
 
 function rowne(a, b) {
   const ha = crypto.createHash("sha256").update(String(a)).digest();
@@ -40,5 +41,12 @@ export default async function handler(req, res) {
     await new Promise(r => setTimeout(r, 800));
     return res.status(401).json({ ok: false, error: "Błędne hasło admina." });
   }
+  // Optional, separate analytics session; never changes the existing login result.
+  try {
+    if(analyticsEnabled(process.env)&&validAnalyticsOrigin(req)) {
+      const session=makeAnalyticsSession(login,process.env.EXCHANGE_INTELLIGENCE_SECRET);
+      if(session)res.setHeader("Set-Cookie",analyticsCookie(session));
+    }
+  } catch {}
   return res.status(200).json({ ok: true, login, rola: login, adminKey: notifKey });
 }

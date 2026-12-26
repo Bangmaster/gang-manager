@@ -1,0 +1,23 @@
+.ei-wrapper{margin:12px 0;min-width:0;color:var(--text,#eee)}
+.ei-open,.ei-panel button{color:inherit;border:1px solid var(--border,#5a4a28);background:var(--card,#201d18);border-radius:8px;cursor:pointer;font:inherit;padding:10px}
+.ei-open{width:100%;display:flex;justify-content:space-between;align-items:center;color:var(--accent,#d4af37);text-align:left}
+.ei-panel{border:1px solid var(--border,#5a4a28);margin-top:8px;padding:12px;border-radius:12px;background:var(--card,#171613);min-width:0;overflow-wrap:anywhere}
+.ei-panel header{display:flex;align-items:center;justify-content:space-between;gap:8px;flex-wrap:wrap}
+.ei-panel h3{margin:0 0 6px;color:var(--accent,#d4af37);font-size:15px}
+.ei-panel p,.ei-panel small{color:var(--muted,#aaa);font-size:12px;line-height:1.45}
+.ei-panel p{margin:8px 0}
+.ei-switch{display:grid;grid-template-columns:repeat(3,minmax(0,1fr));gap:5px;margin:9px 0}
+.ei-switch button{font-size:12px;padding:8px 3px;min-width:0;overflow-wrap:anywhere}
+.ei-switch button[aria-pressed=true]{border-color:var(--accent,#d4af37);color:var(--accent,#d4af37)}
+.ei-grid{display:grid;grid-template-columns:repeat(2,minmax(0,1fr));gap:7px;margin:8px 0}
+.ei-stat,.ei-block{border:1px solid var(--border,#5a4a28);border-radius:8px;padding:9px;min-width:0}
+.ei-stat{display:flex;flex-direction:column;gap:4px}
+.ei-stat span{font-size:12px;color:var(--muted,#aaa)}
+.ei-stat strong{font-size:clamp(16px,5vw,24px);font-variant-numeric:tabular-nums;color:var(--accent,#d4af37);line-height:1.2}
+.ei-block{margin:9px 0}
+.ei-compare{display:grid;grid-template-columns:minmax(0,1.3fr) repeat(2,minmax(0,1fr));gap:6px;align-items:center;font-size:12px}
+.ei-compare b,.ei-compare strong{text-align:right;font-variant-numeric:tabular-nums}
+.ei-block summary{cursor:pointer;color:var(--accent,#d4af37);font-size:14px;font-weight:600}
+.ei-history{display:flex;flex-direction:column;gap:3px;padding:8px 0;border-bottom:1px solid var(--border,#5a4a28);font-size:12px}
+.ei-history:last-child{border-bottom:0}
+.ei-foot{color:var(--muted,#aaa)}

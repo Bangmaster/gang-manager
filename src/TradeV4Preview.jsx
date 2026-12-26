@@ -4,6 +4,7 @@ import './tradeV4Preview.css';
 import TradeV4Analysis from './TradeV4Analysis';
 import ExchangeSummary from './ExchangeSummary';
 import {ordinaryReport} from './exchangeSummary.mjs';
+import {analyticsPlan,analyticsComparison} from './exchangeIntelligenceCapture.mjs';
 import {unknownRewards} from './circleRewards.mjs';
 import {StrategyPicker,PlayerDirectives,RequestedCards,strategyNames} from './TradeStrategySettings';
 import {comparisonInput,snapshotKey,publicationPayload} from './v4Safety.mjs';
@@ -38,7 +39,7 @@ export default function TradeV4Preview({talie,czlonkowie,posiadane,duplikaty,typ
  const publish=async()=>{if((choice==='v1'&&!v1Allowed)||missingRewards.length||publishLock.current||!onPublish||!rows?.length||status!=='done'||activeExchange||result?.key!==current.current)return;
   try{publicationPayload({data:source,expected:prepared.expected,kind:typWymiany,rows,algorithm:choice,policy:prepared.input.policy});}catch(e){setNotice(e.message);return;}
   if(!window.confirm('Opublikować '+choice.toUpperCase()+'? '+rows.length+' wysyłek dla gangu.'))return;
-  publishLock.current=true;setPublishing(true);setNotice('');try{const message=await onPublish({expected:prepared.expected,kind:typWymiany,rows,algorithm:choice,policy:prepared.input.policy,signal:signal??null,signalAt:signalAt??null});setNotice(message||'Zapisano.');}catch(e){setNotice(e.message||'Nie udało się zapisać.');}finally{publishLock.current=false;setPublishing(false);}
+  publishLock.current=true;setPublishing(true);setNotice('');try{const message=await onPublish({expected:prepared.expected,kind:typWymiany,rows,algorithm:choice,policy:prepared.input.policy,signal:signal??null,signalAt:signalAt??null},{algorithm:choice,plan:analyticsPlan(summary?.[choice],typWymiany),comparison:analyticsComparison(summary?.v1,summary?.v4,typWymiany)});setNotice(message||'Zapisano.');}catch(e){setNotice(e.message||'Nie udało się zapisać.');}finally{publishLock.current=false;setPublishing(false);}
  };
  return <section className="fgm-v4"><h2>🛡️ FAMILY V4.2 <small>{currentDirectives.strategy==='balanced'?'SMART AMMO 1.1':'STRATEGY EDITION'}</small></h2><p>V1 priorytetowy kontra wybrana strategia V4. Jedna wysyłka na dawcę. {onPublish?"Wybierz rozpiskę po porównaniu.":"Nie publikuje ani nie zmienia danych."}</p>
  {activeExchange&&<p className="fgm-v4-warning">Trwa aktywna rozpiska. Wyniki są wyłącznie symulacją, nie zastępują jej.</p>}

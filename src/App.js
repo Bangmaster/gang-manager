@@ -38,6 +38,7 @@ import {IntelligenceEntry,IntelligenceDialog} from "./FamilyIntelligence";
 import {ResearchLab} from "./ResearchLab";
 import {ToolsPanel} from "./FamilyTools";
 import {GeneratorsPanel,GeneratorToolbar} from "./FamilyGenerators";
+import {logoutExchangeAnalytics} from "./exchangeIntelligenceCapture.mjs";
 import {GENERATORS_HOME,isGeneratorTab,generatorNavTab,generatorDestination} from "./familyGenerators.mjs";
 import {TOOLS_HOME,toolMode} from "./familyTools.mjs";
 import {ownDossier,canResearch} from "./familyV6.mjs";
@@ -883,11 +884,11 @@ function App() {
     return ok === true;
   };
 
-  const zapiszStrukture = async (pole, wartosc) => {
+  const zapiszStrukture = async (pole, wartosc, analytics) => {
     setStatusZapisu("⏳ Zapisywanie...");
     const aktualna=dane?.aktywnaWymiana;
     const ocz=aktualna?{id:aktualna.idRozpiski||aktualna.data,wersja:Number(aktualna.wersjaRozpiski||0)}:null;
-    const ok = pole==="aktywnaWymiana" ? await zapiszRozpiske(wartosc,ocz,zalogowany?.login) : await setStructure(pole, wartosc,pole==="czlonkowie"&&rosterReady?membershipExpectation(dane):undefined);
+    const ok = pole==="aktywnaWymiana" ? await zapiszRozpiske(wartosc,ocz,zalogowany?.login,analytics) : await setStructure(pole, wartosc,pole==="czlonkowie"&&rosterReady?membershipExpectation(dane):undefined);
     if(pole==="aktywnaWymiana" && ok!==true) {
       setStatusZapisu("❌ Błąd");
       throw new Error(ok==="brak"?"Rozpiska zmieniła się. Odśwież widok i spróbuj ponownie.":"Nie udało się zapisać rozpiski.");
@@ -1145,7 +1146,7 @@ function App() {
             return nowy;
           })} className={"gm-action gm-action-exchange gm-exchange-"+(typWymiany==="złote"?"gold":typWymiany==="diamentowe"?"diamond":"event")}>{typWymiany==="złote"?"⭐ ZŁOTE":typWymiany==="diamentowe"?"💎 DIAMENTOWE":"🎉 EVENT"}</button>
           <button onClick={()=>setZakładka("wyglad")} className="gm-action gm-action-settings" aria-label="Ustawienia wyglądu" aria-pressed={zakładka==="wyglad"}>⚙︎</button>
-          <FamilySessionActions isAdmin={isAdmin} onBackup={openBackup} onLogout={()=>{if(attendanceQueue.isBusy()){alert("Zakończ zapis lub rozwiąż błąd obecności przed wylogowaniem.");return;}setEventReviewStarted(false);setV6Page(null);setPlayerProfile(null);setZalogowany(null);}}/>
+          <FamilySessionActions isAdmin={isAdmin} onBackup={openBackup} onLogout={()=>{if(attendanceQueue.isBusy()){alert("Zakończ zapis lub rozwiąż błąd obecności przed wylogowaniem.");return;}logoutExchangeAnalytics();setEventReviewStarted(false);setV6Page(null);setPlayerProfile(null);setZalogowany(null);}}/>
       </>}/>
       {wyglad.uklad==="top"&&<FamilyNavigation tabs={tabs} activeTab={generatorNavTab(zakładka)} onSelect={selectTab} position="top" hidden={navHidden} hasActiveExchange={!!dane?.aktywnaWymiana}/>}
       </div>
@@ -1224,7 +1225,7 @@ function App() {
           duplikaty={typWymiany==="event" ? (daneEvent?.duplikatyEvent||{}) : (dane.duplikaty||{})}
           typWymiany={typWymiany} wynik={wynik} setWynik={setWynik}
           trybWymiany={trybWymiany} setTrybWymiany={setTrybWymiany}
-          zapiszAktywna={(w)=>zapiszStrukture("aktywnaWymiana",w)}
+          zapiszAktywna={(w,analytics)=>zapiszStrukture("aktywnaWymiana",w,analytics)}
           przejdzDoAktywnej={()=>setZakładka("aktywna")}
           historiaWymian={historiaWymian}
           paczkiDiament={paczkiDiament} setPaczkiDiament={setPaczkiDiament}
@@ -1237,12 +1238,12 @@ function App() {
           duplikaty={typWymiany==="event" ? (daneEvent?.duplikatyEvent||{}) : (dane.duplikaty||{})}
           typWymiany={typWymiany} wynik={wynikV3} setWynik={setWynikV3}
           trybWymiany={trybV3} setTrybWymiany={setTrybV3}
-          zapiszAktywna={(w)=>zapiszStrukture("aktywnaWymiana",w)}
+          zapiszAktywna={(w,analytics)=>zapiszStrukture("aktywnaWymiana",w,analytics)}
           przejdzDoAktywnej={()=>setZakładka("aktywna")}
           historiaWymian={historiaWymian}
           paczkiDiament={paczkiDiament} setPaczkiDiament={setPaczkiDiament}
         />}
-        {zakładka==="wynikV4"&&isAdmin&&(typWymiany==="event"?<EventV4Live gangData={dane} eventData={daneEvent} gangReady={intelGangReady} eventReady={eventReady} fairHistory={{history:historiaWymian,ready:intelHistoryReady&&rosterReady&&intelGangReady}} fairAdmin={zalogowany.rola==="admin"} historySource={eventSeason?{...eventSeason,now:eventSignalAt,walki:dane.walki,ready:intelGangReady}:null} membership={{expected:membershipExpectation(dane),approvals:readMembership(dane,eventSeason?{...eventSeason,now:eventSignalAt,walki:dane.walki,ready:intelGangReady}:null),change:request=>withProtectedOperation(()=>zapiszCzlonkostwoEvent(request))}} onPublish={async request=>{if(!isAdmin)throw Error("Brak uprawnień.");const ok=await withProtectedOperation(()=>zapiszRozpiskeEventV4(request,zalogowany.login));if(ok===true)setZakładka("aktywna");return ok;}}/>:<TradeV4Live data={dane} talie={talieSorted} typWymiany={typWymiany} login={zalogowany.login} onPublished={()=>setZakładka("aktywna")}/>)}
+        {zakładka==="wynikV4"&&isAdmin&&(typWymiany==="event"?<EventV4Live gangData={dane} eventData={daneEvent} gangReady={intelGangReady} eventReady={eventReady} fairHistory={{history:historiaWymian,ready:intelHistoryReady&&rosterReady&&intelGangReady}} fairAdmin={zalogowany.rola==="admin"} historySource={eventSeason?{...eventSeason,now:eventSignalAt,walki:dane.walki,ready:intelGangReady}:null} membership={{expected:membershipExpectation(dane),approvals:readMembership(dane,eventSeason?{...eventSeason,now:eventSignalAt,walki:dane.walki,ready:intelGangReady}:null),change:request=>withProtectedOperation(()=>zapiszCzlonkostwoEvent(request))}} onPublish={async (request,analytics)=>{if(!isAdmin)throw Error("Brak uprawnień.");const ok=await withProtectedOperation(()=>zapiszRozpiskeEventV4(request,zalogowany.login,analytics));if(ok===true)setZakładka("aktywna");return ok;}}/>:<TradeV4Live data={dane} talie={talieSorted} typWymiany={typWymiany} login={zalogowany.login} onPublished={()=>setZakładka("aktywna")}/>)}
         {zakładka==="edycja"&&isAdmin&&<EdycjaTalii
           talie={dane.talie} zapisz={(noweTalie)=>zapiszStrukture("talie",noweTalie)}
           talieEvent={daneEvent?.talieEvent||[]} eventEpoch={epokaEventu(daneEvent)}
@@ -2768,7 +2769,7 @@ function WynikView({wersja="v1",talie,czlonkowie,posiadane,duplikaty,typWymiany,
               potwierdzone: {},
             }));
             try {
-              await measurePerformance("rozpiska.publikacja",()=>zapiszAktywna(aktywna));
+              await measurePerformance("rozpiska.publikacja",()=>zapiszAktywna(aktywna,{algorithm:wersja}));
             } catch(e) {
               setPublikowanie(false);
               alert("❌ Nie udało się opublikować rozpiski: "+e.message);

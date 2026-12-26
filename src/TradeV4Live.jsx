@@ -8,8 +8,8 @@ export default function TradeV4Live({data,talie,typWymiany,login,onPublished}){
  useEffect(()=>subscribeSezonyGangow(s=>setSeason({id:s.aktywny,start:s.rozpoczeto??null}),()=>setSeason(null)),[]);
  // No persistent opportunity tracking; only existing, sufficiently reliable readings.
  const {signal,at}=useMemo(()=>{const at=Date.now();return {at,signal:signals(data.czlonkowie,data.walki,season?.start,at)};},[data.czlonkowie,data.walki,season]);
- const publish=async request=>{
-  const ok=await withProtectedOperation(()=>measurePerformance('rozpiska.v4.publikacja',()=>zapiszRozpiskeV4({...request,seasonId:season?.id??null,seasonStart:season?.start??null},login),x=>x===true));
+ const publish=async (request,analytics)=>{
+  const ok=await withProtectedOperation(()=>measurePerformance('rozpiska.v4.publikacja',()=>zapiszRozpiskeV4({...request,seasonId:season?.id??null,seasonStart:season?.start??null},login,analytics),x=>x===true));
   if(ok!==true)throw Error(typeof ok==='string'?ok:'Nie udało się opublikować rozpiski.');
   void startProtectedBackup('rozpiska.backup',()=>zapiszAutoBackup('publikacja_wymiany'),()=>window.alert('Rozpiska opublikowana, ale backup nieudany. Nie publikuj ponownie.'));
   onPublished();return 'Rozpiska opublikowana.';

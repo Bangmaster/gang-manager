@@ -3,7 +3,7 @@ import {eventBaselineParams,baselineRows,eventReport} from './exchangeSummary.mj
 import ExchangeSummary from './ExchangeSummary';
 import {compareEventScores} from './eventV4Priority.mjs';
 const defaultWorker=()=>new Worker('/algorytmWorker.js?v=20261206-event-circles');
-export default function EventV1Comparison({data,input,current,workerFactory=defaultWorker}){
+export default function EventV1Comparison({data,input,current,workerFactory=defaultWorker,onReport}){
  const [state,setState]=useState({status:'idle'}),job=useRef(null);
  const stop=()=>{const j=job.current;if(j){job.current=null;clearTimeout(j.timer);j.worker.terminate();}};
  useEffect(()=>()=>{const j=job.current;if(j){job.current=null;clearTimeout(j.timer);j.worker.terminate();}},[]);
@@ -25,6 +25,7 @@ export default function EventV1Comparison({data,input,current,workerFactory=defa
   }catch(e){stop();setState({status:'error',error:e.message});}
  };
  const b=state.report;
+ useEffect(()=>{onReport?.(b??null);},[b,onReport]);
  const cmp=b?compareEventScores(current.score.vector,b.score.vector):0;
  const difference=b?(current.circles!==b.circles?'Różnica kręgów: '+(current.circles-b.circles)+'.':current.score.closedByPriority.find(t=>t.count!==(b.score.closedByPriority.find(x=>x.priority===t.priority)?.count??0))):null;
  return <section className="unified-receivers"><h3>⚔️ V1 vs EVENT V4</h3>
