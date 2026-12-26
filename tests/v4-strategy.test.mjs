@@ -30,7 +30,7 @@ function execute(kind,settings,opts={}){
  }
  const input=comparisonInput(d,kind,null,policy),r=comparePlans(input,V1(input.params),()=>{},150);
  assert.equal(r.v4.valid,true);
- return {...r.v4,rows:r.rows4,input,d};
+ return {...r.v4,rows:r.rows4,input,d,tradeoff:r.smartAmmoTradeoff};
 }
 test('mirrored browser and bundled strategy core remain byte identical',()=>assert.equal(readFileSync(new URL('../src/tradeStrategyCore.mjs',import.meta.url),'utf8'),readFileSync(new URL('../public/v4/strategy-core.mjs',import.meta.url),'utf8')));
 for(const kind of ['złote','diamentowe','event']){
@@ -171,11 +171,11 @@ for(const kind of ['złote','diamentowe','event']){
 import {prepare as ammoPrepare,evaluate as ammoEvaluate} from '../public/v4/evaluator.mjs';
 import {smartAmmoBalance,smartAmmoReport} from '../public/v4/smart-ammo.mjs';
 const akey=(n,c=1)=>n+':'+c;
-function ammoFixture(kind,{missing,dup,rewardsByPlayer={},limits={},excluded=[]}){
+function ammoFixture(kind,{missing,dup,rewardsByPlayer={},limits={},excluded=[],thresholds={}}){
  const ids=[...new Set([...Object.keys(missing),...Object.keys(dup)])];
  const s=ammoPrepare({kind,missing:Object.fromEntries(ids.map(p=>[p,missing[p]??[]])),
   dup,cardTypes:Object.fromEntries(Array.from({length:135},(_,i)=>[akey(1+Math.floor(i/9),1+i%9),kind])),
-  thresholds:{},rewardsByPlayer,rewards:{},limits,exclude_receivers:excluded});
+  thresholds,rewardsByPlayer,rewards:{},limits,exclude_receivers:excluded});
  const caps=Object.fromEntries(ids.map(p=>[p,limits[p]??20]));
  return {s,caps};
 }
@@ -243,5 +243,165 @@ for(const kind of ['G','D']){
   const k=akey(1),f=ammoFixture(kind,{missing:{A:[k,...filler],B:[k,...filler]},dup:{D:[k]},rewardsByPlayer:{A:{1:0},B:{1:26000}}});
   assert.deepEqual(smartAmmoReport(f.s,[['D','A',k]]).closedByReward,[{reward:0,count:1}]);
   assert.deepEqual(smartAmmoReport(f.s,[['D','B',k]]).closedByReward,[{reward:26000,count:1}]);
+ });
+}
+
+// SMART AMMO 1.1: explicit counterexamples from the real-data HOLD audit,
+// with independently computed expected metrics rather than comparisons
+// to the same heuristic. Synthetic only, for both ordinary card types.
+function richFive(kind,value=15000){
+ const a=akey(1),b=akey(1,2),c=akey(2),d=akey(3);
+ const missing={R:[a,b,...filler],A:[c,...filler],B:[d,...filler]};
+ const dup={D1:[a,c],D2:[b,d]};
+ const base=[['D1','A',c],['D2','B',d]],alternative=[['D1','R',a],['D2','R',b]];
+ for(let i=0;i<3;i++){
+  const k=akey(4,i+1),p='P'+i,donor='X'+i;
+  missing[p]=[k,...filler];dup[donor]=[k];base.push([donor,p,k]);alternative.push([donor,p,k]);
+ }
+ const f=ammoFixture(kind,{missing,dup,rewardsByPlayer:{R:{1:value}}});
+ return {f,base,alternative};
+}
+function realisticSeventeen(kind){
+ const missing={P0:['1:1','1:2','1:3',...filler]},dup={},base=[],alternative=[];
+ for(let i=0;i<17;i++){
+  const donor='P'+(i+3),receiver='P'+(i<13?i+1:i-9);
+  const k=i<3?akey(2+i):i<12?akey(5,i-2):i===12?akey(6):akey(7,i-12);
+  (missing[receiver]??=[...filler]).push(k);dup[donor]=[k];
+  base.push([donor,receiver,k]);
+  if(i<3){const high=akey(1,i+1);dup[donor].push(high);alternative.push([donor,'P0',high]);}
+  else alternative.push([donor,receiver,k]);
+ }
+ return {f:ammoFixture(kind,{missing,dup,rewardsByPlayer:{P0:{1:15000}}}),base,alternative};
+}
+for(const kind of ['G','D']){
+ test(kind+' SMART AMMO 1.1 replaces two cheap closures with one valuable closure at equal breadth',()=>{
+  const f=ammoFixture(kind,{missing:{A:['2:1','3:1',...filler],R:['1:1','1:2',...filler]},
+   dup:{D1:['2:1','1:1'],D2:['3:1','1:2']},rewardsByPlayer:{R:{1:15000}}});
+  const base=[['D1','A','2:1'],['D2','A','3:1']],x=ammoImprove(f,base),r=ammoEvaluate(f.s,x.plan);
+  assert.deepEqual([r.ammo,r.decks,r.receivers,r.sends],[15000,1,1,2]);
+  assert.deepEqual([x.tradeoff.ammoGain,x.tradeoff.receiversDelta],[13000,0]);
+ });
+ test(kind+' SMART AMMO 1.1 one lost recipient requires at least 2000 additional deck and total AMMO',()=>{
+  for(const [value,expected] of [[3999,[5000,5]],[4000,[5000,5]],[4001,[7001,4]],[15000,[18000,4]]]){
+   const {f,base,alternative}=richFive(kind,value);
+   const x=ammoImprove(f,base),r=ammoEvaluate(f.s,x.plan);
+   assert.deepEqual([r.ammo,r.receivers],expected);
+   assert.equal(r.sends,5);assert.equal(x.tradeoff.receiverLossLimit,1);
+   // At the exact cost boundary the variant is admissible, but a tie
+   // in net AMMO keeps the additional recipient. Below it, inadmissible.
+   if(value<=4000)assert.equal(x.tradeoff.variants.some(v=>v.lost===1),value===4000);
+   assert.equal(ammoEvaluate(f.s,alternative).valid,true);
+  }
+ });
+ test(kind+' SMART AMMO 1.1 17 sends / 20 members: valuable third card can cost two of thirteen recipients',()=>{
+  const {f,base,alternative}=realisticSeventeen(kind);
+  assert.equal(f.s.players.length,20);
+  assert.deepEqual([ammoEvaluate(f.s,base).ammo,ammoEvaluate(f.s,base).receivers],[17000,13]);
+  assert.equal(ammoEvaluate(f.s,alternative).valid,true);
+  const x=ammoImprove(f,base),r=ammoEvaluate(f.s,x.plan);
+  assert.deepEqual([r.ammo,r.receivers,r.sends,r.received.P0],[29000,11,17,3]);
+  assert.equal(x.tradeoff.receiverLossLimit,2);
+  assert.deepEqual([x.tradeoff.ammoGain,x.tradeoff.receiversDelta],[12000,-2]);
+  assert.ok(x.tradeoff.variants.some(v=>v.lost===0));
+  assert.ok(x.tradeoff.variants.some(v=>v.lost===2&&v.ammo===29000));
+ });
+ test(kind+' SMART AMMO 1.1 tiny populations cannot lose a disproportionate number of recipients',()=>{
+  const {f,base,alternative}=richFive(kind);
+  const x=ammoImprove(f,base.slice(0,2),{seeds:[alternative.slice(0,2)]});
+  assert.equal(x.tradeoff.receiverLossLimit,0);
+  assert.ok(ammoEvaluate(f.s,x.plan).receivers>=2);
+ });
+ test(kind+' SMART AMMO 1.1 never accepts a nonproductive extra third or noncircle fourth from V1 seeds',()=>{
+  const f=ammoFixture(kind,{missing:{R:['1:1','1:2','1:3','1:4',...filler],A:['2:1',...filler],B:['2:2',...filler],C:['2:3',...filler],E:['2:4',...filler]},
+   dup:{D1:['1:1','2:1'],D2:['1:2','2:2'],D3:['1:3','2:3'],D4:['1:4','2:4']},rewardsByPlayer:{R:{1:50000}}});
+  const base=[['D1','A','2:1'],['D2','B','2:2'],['D3','C','2:3'],['D4','E','2:4']];
+  const four=base.map(([d],i)=>[d,'R',akey(1,i+1)]);
+  assert.equal(ammoEvaluate(f.s,four).ammo,50000);
+  const x=ammoImprove(f,base,{seeds:[four]});
+  assert.ok((ammoEvaluate(f.s,x.plan).received.R??0)<=2);
+  assert.equal(ammoEvaluate(f.s,x.plan).sends,4);
+ });
+ test(kind+' SMART AMMO 1.1 per-player manual limit still blocks profitable extra third',()=>{
+  const {f,base,alternative}=realisticSeventeen(kind);
+  const x=ammoImprove(f,base,{caps:{...f.caps,P0:2},targets:{P0:2},seeds:[alternative]});
+  assert.ok((ammoEvaluate(f.s,x.plan).received.P0??0)<=2);
+ });
+ test(kind+' SMART AMMO 1.1 rejects higher deck AMMO if total AMMO would fall',()=>{
+  const f=ammoFixture(kind,{missing:{A:['2:1','3:1',...filler],R:['1:1','1:2',...filler,'15:4']},
+   dup:{D1:['2:1','1:1'],D2:['3:1','1:2']},rewardsByPlayer:{R:{1:3000}},
+   thresholds:{128:10000}});
+  const base=[['D1','A','2:1'],['D2','A','3:1']],alternative=[['D1','R','1:1'],['D2','R','1:2']];
+  assert.deepEqual([ammoEvaluate(f.s,base).ammo,ammoEvaluate(f.s,alternative).ammo],[12000,3000]);
+  const x=ammoImprove(f,base,{seeds:[alternative]});
+  assert.ok(ammoEvaluate(f.s,x.plan).ammo>=12000);
+ });
+ test(kind+' SMART AMMO 1.1 protected full circle survives even a huge legal economic seed',()=>{
+  const f=ammoFixture(kind,{missing:{A:['2:1','3:1'],R:['1:1','1:2',...filler]},
+   dup:{D1:['2:1','1:1'],D2:['3:1','1:2']},rewardsByPlayer:{R:{1:50000}}});
+  const base=[['D1','A','2:1'],['D2','A','3:1']],alternative=[['D1','R','1:1'],['D2','R','1:2']];
+  const x=ammoImprove(f,base,{seeds:[alternative]});
+  assert.equal(ammoEvaluate(f.s,x.plan).circles,1);
+  assert.deepEqual(x.plan,base);
+ });
+}
+for(const kind of ['G','D']){
+ test(kind+' SMART AMMO 1.1 evaluates incremental cost against the better no-loss alternative',()=>{
+  const {f,base,alternative}=richFive(kind,16000);
+  const c={...f.s.c,missing:{...f.s.c.missing,S:['8:1',...filler]},dup:{...f.s.c.dup,D1:[...f.s.c.dup.D1,'8:1']},
+   rewardsByPlayer:{...f.s.c.rewardsByPlayer,S:{8:14000}}};
+  const g={s:ammoPrepare(c),caps:{...f.caps,S:20}},neutral=[['D1','S','8:1'],...base.slice(1)];
+  assert.deepEqual([ammoEvaluate(g.s,neutral).ammo,ammoEvaluate(g.s,alternative).ammo],[18000,19000]);
+  const x=ammoImprove(g,base,{seeds:[alternative,neutral]}),r=ammoEvaluate(g.s,x.plan);
+  assert.deepEqual([r.ammo,r.receivers],[18000,5]);
+  assert.ok(x.tradeoff.variants.some(v=>v.lost===1&&v.ammo===19000));
+ });
+ test(kind+' SMART AMMO 1.1 maximum loss applies to the whole plan, not each improvement',()=>{
+  const missing={},dup={},base=[],alternative=[],rewardsByPlayer={};
+  for(let i=0;i<10;i++){
+   const k=akey(4+Math.floor(i/9),i%9+1),p='P'+i,donor='P'+((i+3)%10);
+   missing[p]=[k,...filler];dup[donor]=[k];base.push([donor,p,k]);
+   if(i<6){
+    const high=akey(1+Math.floor(i/2),i%2+1),r='R'+Math.floor(i/2);
+    (missing[r]??=[...filler]).push(high);dup[donor].push(high);rewardsByPlayer[r]={[1+Math.floor(i/2)]:15000};
+    alternative.push([donor,r,high]);
+   }else alternative.push([donor,p,k]);
+  }
+  const f=ammoFixture(kind,{missing,dup,rewardsByPlayer});
+  assert.deepEqual([ammoEvaluate(f.s,alternative).ammo,ammoEvaluate(f.s,alternative).receivers],[49000,7]);
+  const x=ammoImprove(f,base,{seeds:[alternative]}),r=ammoEvaluate(f.s,x.plan);
+  assert.deepEqual([r.ammo,r.receivers,r.sends],[36000,8,10]);
+  assert.equal(x.tradeoff.receiverLossLimit,2);
+  assert.ok(x.tradeoff.variants.every(v=>v.lost<=2));
+ });
+ test(kind+' SMART AMMO 1.1 preserves existing per-player manual fulfillment, not just the sum',()=>{
+  const f=ammoFixture(kind,{missing:{A:['2:1',...filler],B:['1:1','1:2',...filler]},
+   dup:{D1:['2:1','1:1'],D2:['1:2']},rewardsByPlayer:{B:{1:50000}}});
+  const base=[['D1','A','2:1'],['D2','B','1:2']],alternative=[['D1','B','1:1'],['D2','B','1:2']];
+  const x=ammoImprove(f,base,{targets:{A:1,B:2},caps:{...f.caps,A:1,B:2},seeds:[alternative]});
+  assert.deepEqual([ammoEvaluate(f.s,x.plan).received.A,ammoEvaluate(f.s,x.plan).received.B],[1,1]);
+ });
+}
+
+for(const kind of ['G','D']){
+ test(kind+' SMART AMMO 1.1 rejects an extra third partial card even if two other cards close a valuable deck',()=>{
+  const {f,base,alternative}=realisticSeventeen(kind);
+  const c={...f.s.c,missing:{...f.s.c.missing,P0:['1:1','1:2','2:7','2:8',...filler]},
+   dup:{...f.s.c.dup,P5:['4:1','2:7']}};
+  const g={s:ammoPrepare(c),caps:f.caps};
+  const partial=alternative.map(([d,p,k])=>d==='P5'?[d,p,'2:7']:[d,p,k]);
+  assert.deepEqual([ammoEvaluate(g.s,partial).ammo,ammoEvaluate(g.s,partial).receivers,ammoEvaluate(g.s,partial).valid],[29000,11,true]);
+  const x=ammoImprove(g,base,{seeds:[partial]}),r=ammoEvaluate(g.s,x.plan);
+  assert.deepEqual([r.ammo,r.receivers,r.received.P0,r.sends],[30000,12,2,17]);
+ });
+}
+for(const kind of ['złote','diamentowe']){
+ test(kind+' SMART AMMO 1.1 actual worker reports baseline comparison only for BALANCED',()=>{
+  const b=execute(kind,{strategy:'balanced'});
+  assert.equal(b.tradeoff.baseAmmo+b.tradeoff.ammoGain,b.ammo);
+  assert.equal(b.tradeoff.baseDeckAmmo+b.tradeoff.deckAmmoGain,b.ammo_decks);
+  assert.equal(b.tradeoff.baseReceivers+b.tradeoff.receiversDelta,b.receivers);
+  assert.ok(b.tradeoff.variants.length>=1);
+  assert.equal(execute(kind,{strategy:'max-profit'}).tradeoff,undefined);
+  assert.equal(execute(kind,{strategy:'fair-play'}).tradeoff,undefined);
  });
 }

@@ -40,7 +40,7 @@ export default function TradeV4Preview({talie,czlonkowie,posiadane,duplikaty,typ
   if(!window.confirm('Opublikować '+choice.toUpperCase()+'? '+rows.length+' wysyłek dla gangu.'))return;
   publishLock.current=true;setPublishing(true);setNotice('');try{const message=await onPublish({expected:prepared.expected,kind:typWymiany,rows,algorithm:choice,policy:prepared.input.policy,signal:signal??null,signalAt:signalAt??null});setNotice(message||'Zapisano.');}catch(e){setNotice(e.message||'Nie udało się zapisać.');}finally{publishLock.current=false;setPublishing(false);}
  };
- return <section className="fgm-v4"><h2>🛡️ FAMILY V4.2 <small>{currentDirectives.strategy==='balanced'?'SMART AMMO BALANCE':'STRATEGY EDITION'}</small></h2><p>V1 priorytetowy kontra wybrana strategia V4. Jedna wysyłka na dawcę. {onPublish?"Wybierz rozpiskę po porównaniu.":"Nie publikuje ani nie zmienia danych."}</p>
+ return <section className="fgm-v4"><h2>🛡️ FAMILY V4.2 <small>{currentDirectives.strategy==='balanced'?'SMART AMMO 1.1':'STRATEGY EDITION'}</small></h2><p>V1 priorytetowy kontra wybrana strategia V4. Jedna wysyłka na dawcę. {onPublish?"Wybierz rozpiskę po porównaniu.":"Nie publikuje ani nie zmienia danych."}</p>
  {activeExchange&&<p className="fgm-v4-warning">Trwa aktywna rozpiska. Wyniki są wyłącznie symulacją, nie zastępują jej.</p>}
  {missingRewards.length>0&&<details className="fgm-v4-warning" open><summary>Brak nagród K6+ — porównanie niepełne</summary><p>AMMO zawiera tylko znane nagrody talii i progi według dotychczasowego modelu. Nieznane nagrody nie są szacowane na podstawie K5. Rekomendacja i publikacja zablokowane.</p><ul>{missingRewards.map((x,i)=><li key={i}>{x.player} • K{x.run} • {x.deck}</li>)}</ul></details>}
  {allowed&&prepared.input.allMembers.some(p=>p.krag>5)&&<p>Progi kart K6+ liczone według dotychczasowego modelu — wymagają potwierdzenia w grze.</p>}
@@ -53,6 +53,7 @@ export default function TradeV4Preview({talie,czlonkowie,posiadane,duplikaty,typ
  {result?.error&&<p className="fgm-v4-warning">{result.error}</p>}
  {r&&<><p>Strategia: {strategyNames[r.strategy??currentDirectives.strategy]}</p><RequestedCards members={czlonkowie} targets={currentDirectives.targets} received={choice==='v1'?r.v1.received:r.v4.received}/><p>{result.status==='done'?'Najlepszy znaleziony wynik, bez gwarancji optimum.':'Wynik częściowy, ostatnia poprawna rozpiska.'} V1: {(result.baselineMs/1000).toFixed(2)} s • Całość: {(result.wallMs/1000).toFixed(2)} s.</p>
  {r.v4.ammo<r.v1.ammo&&<p className="fgm-v4-warning">V4 traci {fmt(r.v1.ammo-r.v4.ammo)} AMMO względem V1. Oceń zysk strategiczny.</p>}
+ {r.smartAmmoTradeoff&&<p>SMART AMMO: {fmt(r.smartAmmoTradeoff.baseAmmo)} → {fmt(r.v4.ammo)} AMMO • odbiorcy {r.smartAmmoTradeoff.baseReceivers} → {r.v4.receivers} (względem bazowego BALANCED).</p>}
  {r.smartAmmo&&<p>Przygotowani do kręgu (5–6 braków → maks. 4): V1 {r.smartAmmo.v1.prepared} • V4 {r.smartAmmo.v4.prepared}.</p>}
  <nav className="fgm-v4-actions" aria-label="Porównanie">{[['metrics','Wyniki'],['players','Gracze'],['changes','Zmiany'],['plans','Rozpiski']].map(([id,label])=><button key={id} aria-pressed={tab===id} onClick={()=>setTab(id)}>{label}</button>)}</nav>
  <TradeV4Analysis key={result.key} input={prepared.input} result={r} WorkerClass={WorkerClass} incompleteRewards={missingRewards.length>0} hidden={tab!=='metrics'}/>

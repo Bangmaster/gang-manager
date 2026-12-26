@@ -1,6 +1,6 @@
 // Ordinary BALANCED only. No history or backend reads here.
-// Improve the existing legal plan, never exchange a protected reward tier for
-// preparation or spread. Bounded heuristic; does not prove a global optimum.
+// SMART AMMO 1.1: improve the existing legal plan with a bounded, explicit
+// AMMO/spread tradeoff. This is a heuristic, not a global optimum.
 import {evaluate,reward} from './evaluator.mjs';
 import {compareVector,countRows,matchStrategy,slotKey} from './strategy-core.mjs';
 
@@ -8,10 +8,11 @@ const deck=k=>Number(k.split(':')[0]);
 const slots=r=>new Set(r.map(([,p,k])=>slotKey(p,k)));
 const includes=(set,items)=>[...items].every(k=>set.has(k));
 const own=(o,k)=>Object.hasOwn(o,k);
+const waiting=(o,p)=>own(o,p)?o[p]:0;
 const cmp=(a,b)=>a<b?-1:a>b?1:0;
-// An upgrade may replace a cheaper closure with a more valuable one, but
-// never lose a closure at or above any reward threshold (including zero).
-const preservesTiers=(next,prev)=>{let n=0,p=0;return next.every((x,i)=>{n+=x;p+=prev[i];return n>=p;});};
+// Conservative acceptance policy. Small eligible populations must not lose
+// a disproportionate share of recipients; reward must justify each loss.
+export const SMART_AMMO_POLICY=Object.freeze({ammoPerLostReceiver:2000,maxLostReceivers:2,maxLostShare:0.2});
 
 function model(s){
  const legal=new Set(s.edges.map(([,p,k])=>slotKey(p,k)));
@@ -31,7 +32,7 @@ function checkedWait(s,raw){
  if(!raw||typeof raw!=='object'||Array.isArray(raw))return {};
  return Object.entries(raw).every(([p,n])=>s.players.includes(p)&&Number.isSafeInteger(n)&&n>=0&&n<=50)?raw:{};
 }
-function score(s,m,rows,wait){
+function score(s,m,rows,wait,metric=evaluate(s,rows)){
  const selected=slots(rows),counts=countRows(rows);
  const closed=m.groups.flatMap(g=>g.decks.filter(d=>includes(selected,d.keys)));
  const circles=m.groups.filter(g=>g.missing.length&&includes(selected,g.missing));
@@ -39,10 +40,8 @@ function score(s,m,rows,wait){
  const tierCounts=m.tiers.map(t=>closed.filter(d=>d.value===t).length);
  const owners=new Set(prepared.map(g=>g.p));
  const ownTiers=m.tiers.map(t=>closed.filter(d=>d.value===t&&owners.has(d.p)).length);
- const metric=evaluate(s,rows);
- const fairness=Object.entries(counts).reduce((n,[p,count])=>n+(count?Math.min(wait[p]??0,10):0),0);
- return {metric,closed,circles,prepared,tierCounts,ownTiers,fairness,
-  vector:[metric.circles,...tierCounts,prepared.length,...ownTiers,metric.prepared,metric.ammo,metric.diamonds,metric.receivers,metric.sends,-metric.concentration,fairness]};
+ const fairness=Object.entries(counts).reduce((n,[p,count])=>n+(count?Math.min(waiting(wait,p),10):0),0);
+ return {metric,closed,circles,prepared,tierCounts,ownTiers,fairness};
 }
 
 export function smartAmmoReport(s,rows,{waitStreak={}}={}){
@@ -50,55 +49,114 @@ export function smartAmmoReport(s,rows,{waitStreak={}}={}){
  return {prepared:x.prepared.length,closedByReward:m.tiers.map((reward,i)=>({reward,count:x.tierCounts[i]})).filter(x=>x.count),fairness:x.fairness};
 }
 
-export function smartAmmoBalance(s,baseline,{caps,targets={},priority=new Map(),waitStreak={},maxTrials=100,extraMs=1000}={}){
- const m=model(s),wait=checkedWait(s,waitStreak),base=score(s,m,baseline,wait);
- if(!base.metric.valid)throw Error('Nieprawidłowy plan bazowy SMART AMMO.');
+export function smartAmmoBalance(s,baseline,{caps,targets={},priority=new Map(),waitStreak={},seeds=[],maxTrials=120,extraMs=1000}={}){
+ const m=model(s),wait=checkedWait(s,waitStreak),base=score(s,m,baseline,wait),m0=base.metric;
+ if(!m0.valid)throw Error('Nieprawidłowy plan bazowy SMART AMMO.');
  const baseCounts=countRows(baseline),circleLocks=new Set(base.circles.flatMap(g=>g.missing));
  const cap=Object.fromEntries(s.players.map(p=>[p,own(targets,p)?caps[p]:Math.min(caps[p],Math.max(2,baseCounts[p]??0))]));
+ const maxLoss=Math.min(SMART_AMMO_POLICY.maxLostReceivers,Math.floor(m0.receivers*SMART_AMMO_POLICY.maxLostShare));
+ const loss=x=>Math.max(0,m0.receivers-x.metric.receivers),cost=x=>loss(x)*SMART_AMMO_POLICY.ammoPerLostReceiver;
+ // A lost recipient must buy real net deck AMMO, not just a collection
+ // threshold. The same charge also applies when comparing two improvements.
+ const vector=x=>[x.metric.ammo_decks-cost(x),-loss(x),x.metric.circles,x.prepared.length,
+  ...x.ownTiers,...x.tierCounts,x.metric.ammo,x.metric.prepared,x.metric.diamonds,x.metric.receivers,
+  x.metric.sends,-x.metric.concentration,x.fairness];
+ const better=(x,y)=>compareVector(vector(x),vector(y))>0;
  let best=baseline,bestScore=base,trials=0;
- const start=performance.now(),available=()=>trials<maxTrials&&performance.now()-start<extraMs;
- const strategicLocks=()=>{const selected=slots(best);return new Set([...circleLocks,...bestScore.circles.flatMap(g=>g.missing),...bestScore.closed.flatMap(d=>d.keys),...bestScore.prepared.flatMap(g=>g.missing.filter(k=>selected.has(k)))]);};
- function consider(rows,locks){
-  if(!includes(slots(rows),locks)||!includes(slots(rows),circleLocks))return;
-  const counts=countRows(rows),x=score(s,m,rows,wait),m0=base.metric,mm=x.metric;
-  if(!mm.valid||Object.keys(targets).some(p=>(counts[p]??0)<(baseCounts[p]??0)))return;
-  // Cumulative tier dominance permits a real reward upgrade, never a
-  // downgrade or fewer closures in exchange for preparation/spread.
-  if(!preservesTiers(x.tierCounts,bestScore.tierCounts)||
-   mm.circles<bestScore.metric.circles||mm.ammo_decks<bestScore.metric.ammo_decks||
-   mm.ammo<m0.ammo||mm.sends<m0.sends||mm.receivers<m0.receivers||
-   mm.priority_circles<m0.priority_circles||mm.prepared<m0.prepared||mm.diamonds<m0.diamonds)return;
-  if(compareVector(x.vector,bestScore.vector)>0){best=rows;bestScore=x;}
+ const frontier=new Map([[0,{rows:baseline,x:base}]]);
+ const start=performance.now(),available=(n=maxTrials,ms=extraMs)=>trials<Math.min(n,maxTrials)&&performance.now()-start<Math.min(ms,extraMs);
+ const withClosures=x=>new Set([...circleLocks,...x.circles.flatMap(g=>g.missing),
+  ...x.closed.filter(d=>d.value>0).flatMap(d=>d.keys)]);
+ function consider(rows,locks=circleLocks){
+  const selected=slots(rows);
+  const metric=evaluate(s,rows);
+  if(!includes(selected,locks)||!includes(selected,circleLocks)||!metric.valid)return;
+  const counts=countRows(rows);
+  if(Object.entries(counts).some(([p,n])=>n>(caps[p]??0))||
+   Object.keys(targets).some(p=>(counts[p]??0)<(baseCounts[p]??0)))return;
+  const x=score(s,m,rows,wait,metric),mm=x.metric;
+  // A new third automatic card must be genuinely productive: every one
+  // of these three cards participates in a positive-value complete deck,
+  // or the whole circle closes. Existing allocations and manual aims
+  // remain possible; a new fourth automatic card is for circles only.
+  const closedSlots=new Set(x.closed.filter(d=>d.value>0).flatMap(d=>d.keys));
+  for(const [p,n] of Object.entries(counts)){
+   if(own(targets,p)||n<=(cap[p]??0))continue;
+   if(n<=4&&x.circles.some(g=>g.p===p))continue;
+   if(n!==3||rows.filter(([,r,k])=>r===p&&closedSlots.has(slotKey(r,k))).length!==3)return;
+  }
+  if(mm.circles<m0.circles||mm.sends<m0.sends||loss(x)>maxLoss||
+   mm.ammo_decks-m0.ammo_decks<cost(x)||mm.ammo-m0.ammo<cost(x))return;
+  const bucket=loss(x),prev=frontier.get(bucket);
+  if(!prev||better(x,prev.x))frontier.set(bucket,{rows,x});
+  if(better(x,bestScore)){best=rows;bestScore=x;}
  }
- function trial(keys,keep=true,override={}){
+ function trial(keys,{seed=best,keep=false,spread=true}={}){
   if(!available())return;
-  const locks=keep?strategicLocks():new Set(circleLocks);
+  const locks=keep?withClosures(seed===best?bestScore:score(s,m,seed,wait)):new Set(circleLocks);
   for(const k of keys)locks.add(k);
   if(locks.size>20)return;
-  const limits={...cap,...override},counts=Object.create(null);
+  const limits={...cap},counts=Object.create(null);
   for(const k of locks){const [p]=JSON.parse(k);counts[p]=(counts[p]??0)+1;}
-  if(Object.entries(counts).some(([p,n])=>n>(limits[p]??0)))return;
+  for(const [p,n] of Object.entries(counts)){
+   if(n>(caps[p]??0))return;
+   if(n<=limits[p])continue;
+   if(own(targets,p)||n>4)return;
+   if(n===4&&!m.groups.some(g=>g.p===p&&includes(locks,g.missing)))return;
+   limits[p]=n;
+  }
   trials++;
-  consider(matchStrategy({edges:s.edges,caps:limits,targets,priorities:priority,locks,prefer:slots(best)}),locks);
+  consider(matchStrategy({edges:s.edges,caps:limits,targets,priorities:priority,locks,prefer:slots(seed),spread}),locks);
  }
- // Complete circles first. Only these can request a new automatic 3rd/4th
- // card; eligible manual requests and baseline allocations remain bounded.
+ const bundles=m.groups.flatMap(g=>g.decks).filter(d=>d.value>0&&
+  d.keys.length<=(own(targets,d.p)?caps[d.p]:Math.min(caps[d.p],Math.max(3,cap[d.p])))&&includes(m.legal,d.keys))
+  .sort((a,b)=>b.value-a.value||a.keys.length-b.keys.length||cmp(a.p,b.p)||cmp(a.keys.join('|'),b.keys.join('|')));
+ // The production BALANCED seed, untouched V1 and existing economic solver
+ // are useful starting points. They do NOT bypass the acceptance guard.
+ // Also project their profitable bundles onto the stricter automatic caps.
+ for(const seed of seeds){
+  if(!available(12)||!evaluate(s,seed).valid)continue;
+  consider(seed);
+  const x=score(s,m,seed,wait),keys=new Set(circleLocks),counts=countRows(baseline);
+  const lockedCounts=Object.create(null);
+  for(const k of keys){const [p]=JSON.parse(k);lockedCounts[p]=(lockedCounts[p]??0)+1;}
+  for(const b of x.closed.filter(d=>d.value>0).sort((a,b)=>b.value-a.value||a.keys.length-b.keys.length)){
+   const additions=b.keys.filter(k=>!keys.has(k));
+   const n=(lockedCounts[b.p]??0)+additions.length;
+   const limit=own(targets,b.p)?caps[b.p]:Math.min(caps[b.p],Math.max(3,counts[b.p]??0));
+   if(n<=limit&&keys.size+additions.length<=20){for(const k of additions)keys.add(k);lockedCounts[b.p]=n;}
+  }
+  if(keys.size)trial(keys,{seed});
+ }
+ // Preserve already achieved full circles; explore newly possible circles
+ // without trading away the baseline AMMO or the manual allocation.
  for(const g of m.groups.filter(g=>g.missing.length&&g.missing.length<=4&&g.available.length===g.missing.length).sort((a,b)=>a.missing.length-b.missing.length||cmp(a.p,b.p))){
-  if(!available())break;
+  if(!available(24,extraMs*.30))break;
   if(includes(slots(best),g.missing)||g.missing.length>caps[g.p])continue;
-  const override=own(targets,g.p)?{}:{[g.p]:Math.max(cap[g.p],g.missing.length)};
-  for(const keep of [true,false])trial(g.missing,keep,override);
-  if(bestScore.circles.includes(g)&&!own(targets,g.p))cap[g.p]=Math.max(cap[g.p],g.missing.length);
+  trial(g.missing,{keep:true});trial(g.missing);
  }
- // High rewards, including player-specific circle reward values.
- const bundles=m.groups.flatMap(g=>g.decks).filter(d=>d.keys.length<=cap[d.p]&&includes(m.legal,d.keys))
-  .sort((a,b)=>b.value-a.value||a.keys.length-b.keys.length||cmp(a.p,b.p));
- for(const b of bundles.slice(0,20)){
-  if(!available())break;
-  if(!includes(slots(best),b.keys))for(const keep of [true,false])trial(b.keys,keep);
+ // Independent trials first, then accumulate across the found tradeoff
+ // frontier, and try pairs that can escape a locally attractive choice.
+ for(const b of bundles.slice(0,40)){
+  if(!available(60,extraMs*.60))break;
+  if(!includes(slots(best),b.keys))trial(b.keys);
  }
- // A real preparation is an actual transition from 5/6 total missing to
- // <=4 missing. The existing different 'prepared' metric stays unchanged.
+ for(const b of bundles.slice(0,32)){
+  if(!available(82,extraMs*.78))break;
+  if(!includes(slots(best),b.keys))trial(b.keys,{keep:true});
+  const neutral=frontier.get(0)?.rows;
+  if(neutral&&neutral!==best&&!includes(slots(neutral),b.keys)&&available(82,extraMs*.78))trial(b.keys,{seed:neutral,keep:true});
+ }
+ const top=bundles.slice(0,12);
+ for(let i=0;i<top.length&&available(94,extraMs*.85);i++){
+  for(let j=i+1;j<top.length&&available(94,extraMs*.85);j++){
+   const keys=[...top[i].keys,...top[j].keys];
+   if(!includes(slots(best),keys))trial(keys,{spread:false});
+  }
+ }
+ // The direct 5/6→4 preparation is genuinely achieved, not predicted.
+ // Keep profitable closure locks first; unrestricted attempts still face
+ // the same AMMO and breadth guard.
  for(const g of m.groups.filter(g=>[5,6].includes(g.missing.length)&&cap[g.p]>=g.missing.length-4).sort((a,b)=>a.missing.length-b.missing.length||cmp(a.p,b.p))){
   if(!available())break;
   if(bestScore.prepared.includes(g)||bestScore.circles.includes(g))continue;
@@ -110,21 +168,26 @@ export function smartAmmoBalance(s,baseline,{caps,targets={},priority=new Map(),
   const rank=ks=>m.tiers.map(t=>g.decks.filter(d=>d.value===t&&d.keys.every(k=>ks.includes(k))).length);
   out.sort((a,b)=>compareVector(rank(b),rank(a))||cmp(a.join('|'),b.join('|')));
   for(const keys of out.slice(0,5)){
-   for(const keep of [true,false])trial(keys,keep);
+   trial(keys,{keep:true});trial(keys);
    if(bestScore.prepared.includes(g)||!available())break;
   }
  }
- // Spread and history only after strategy. Try waiting/unserved recipients.
- // When history is unavailable every player has identical neutral weight.
- const order=m.groups.filter(g=>cap[g.p]>0&&g.available.length).sort((a,b)=>(wait[b.p]??0)-(wait[a.p]??0)||cmp(a.p,b.p));
+ // Prefer underserved recipients on genuine economic ties; neutral if
+ // verified history is unavailable. Never fabricate historical credit.
+ const order=m.groups.filter(g=>cap[g.p]>0&&g.available.length).sort((a,b)=>waiting(wait,b.p)-waiting(wait,a.p)||cmp(a.p,b.p));
  for(const g of order){
   if(!available())break;
   if(countRows(best)[g.p])continue;
   const choices=g.available.slice().sort((a,b)=>(priority.get(b)??0)-(priority.get(a)??0)||cmp(a,b));
   for(const key of choices.slice(0,3)){
-   for(const keep of [true,false])trial([key],keep);
+   trial([key],{keep:true});trial([key]);
    if(countRows(best)[g.p]||!available())break;
   }
  }
- return {plan:best,trials,report:smartAmmoReport(s,best,{waitStreak:wait})};
+ const tradeoff={baseAmmo:m0.ammo,baseDeckAmmo:m0.ammo_decks,baseReceivers:m0.receivers,
+  ammoGain:bestScore.metric.ammo-m0.ammo,deckAmmoGain:bestScore.metric.ammo_decks-m0.ammo_decks,
+  receiversDelta:bestScore.metric.receivers-m0.receivers,receiverLossLimit:maxLoss,
+  ammoPerLostReceiver:SMART_AMMO_POLICY.ammoPerLostReceiver,
+  variants:[...frontier].sort(([a],[b])=>a-b).map(([lost,{x}])=>({lost,ammo:x.metric.ammo,deckAmmo:x.metric.ammo_decks,receivers:x.metric.receivers}))};
+ return {plan:best,trials,report:smartAmmoReport(s,best,{waitStreak:wait}),tradeoff};
 }
