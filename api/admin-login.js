@@ -6,8 +6,8 @@
 //   ZASTEPCA_PASSWORD    — hasło konta "zastepca" (opcjonalne; domyślnie takie samo jak ADMIN_PASSWORD)
 //   ADMIN_NOTIF_KEY      — klucz do wysyłania powiadomień push (ten sam, którego używa api/send-notification.js)
 
-import crypto from "crypto";
-import {analyticsEnabled,validAnalyticsOrigin,makeAnalyticsSession,analyticsCookie} from "../server/exchangeIntelligenceSession.mjs";
+// Vercel loads .js entrypoints as CommonJS; import ESM only after login succeeds.
+const crypto = require("node:crypto");
 
 function rowne(a, b) {
   const ha = crypto.createHash("sha256").update(String(a)).digest();
@@ -15,7 +15,7 @@ function rowne(a, b) {
   return crypto.timingSafeEqual(ha, hb);
 }
 
-export default async function handler(req, res) {
+module.exports = async function handler(req, res) {
   res.setHeader("Content-Type", "application/json");
   res.setHeader("Cache-Control", "no-store");
   if (req.method !== "POST") return res.status(405).json({ ok: false, error: "Method not allowed" });
@@ -43,10 +43,11 @@ export default async function handler(req, res) {
   }
   // Optional, separate analytics session; never changes the existing login result.
   try {
+    const {analyticsEnabled,validAnalyticsOrigin,makeAnalyticsSession,analyticsCookie} = await import("../server/exchangeIntelligenceSession.mjs");
     if(analyticsEnabled(process.env)&&validAnalyticsOrigin(req)) {
       const session=makeAnalyticsSession(login,process.env.EXCHANGE_INTELLIGENCE_SECRET);
       if(session)res.setHeader("Set-Cookie",analyticsCookie(session));
     }
   } catch {}
   return res.status(200).json({ ok: true, login, rola: login, adminKey: notifKey });
-}
+};
