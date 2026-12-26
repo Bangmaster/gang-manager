@@ -33,7 +33,8 @@ export function analyticsComparison(v1,v4,kind){
  const a=analyticsPlan(v1,kind),b=analyticsPlan(v4,kind);
  return a&&b?{v1:a,v4:b}:null;
 }
-export async function exchangeAnalyticsRequest(body,{fetcher=globalThis.fetch,origin=globalThis.location?.origin}={}){
+const browser=()=>typeof window==='undefined'?null:window;
+export async function exchangeAnalyticsRequest(body,{fetcher=browser()?.fetch?.bind(browser()),origin=browser()?.location?.origin}={}){
  if(origin!==EXCHANGE_ORIGIN||typeof fetcher!=='function')return {ok:false,code:'unavailable'};
  const controller=new AbortController(),timer=setTimeout(()=>controller.abort(),8000);
  try{
@@ -45,9 +46,10 @@ export async function exchangeAnalyticsRequest(body,{fetcher=globalThis.fetch,or
 // Everything including argument processing is deferred beyond the successful write.
 export function captureExchangeAfterCommit(roundId,rows,eventV4,telemetry){
  void Promise.resolve().then(async()=>{
-  if(globalThis.location?.origin!==EXCHANGE_ORIGIN||!globalThis.crypto?.subtle)return;
+  const scope=browser();
+  if(scope?.location?.origin!==EXCHANGE_ORIGIN||!scope.crypto?.subtle)return;
   const signature=exchangeRowSignature(rows,eventV4);
-  const bytes=await globalThis.crypto.subtle.digest('SHA-256',new TextEncoder().encode(signature));
+  const bytes=await scope.crypto.subtle.digest('SHA-256',new TextEncoder().encode(signature));
   const digest=Array.from(new Uint8Array(bytes),b=>b.toString(16).padStart(2,'0')).join('');
   await exchangeAnalyticsRequest({action:'capture',roundId,digest,telemetry:telemetry??null,buildId:process.env.REACT_APP_BUILD_ID??null});
  }).catch(()=>{});

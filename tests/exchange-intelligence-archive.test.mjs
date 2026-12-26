@@ -136,19 +136,17 @@ test('reopened archived ID and conflicting final not silently overwritten',async
 });
 
 test('postcommit capture is detached; denied network does not reject trade caller',async()=>{
- const originalLocation=Object.getOwnPropertyDescriptor(globalThis,'location'),originalFetch=globalThis.fetch;
+ const originalWindow=Object.getOwnPropertyDescriptor(globalThis,'window');
  let calls=0;
  try{
-  Object.defineProperty(globalThis,'location',{value:{origin:ORIGIN},configurable:true});
-  globalThis.fetch=async()=>{calls++;throw Error('analytics network unavailable');};
+  Object.defineProperty(globalThis,'window',{value:{location:{origin:ORIGIN},crypto:globalThis.crypto,fetch:async()=>{calls++;throw Error('analytics network unavailable');}},configurable:true});
   assert.equal(captureExchangeAfterCommit(roundId,rows,false,body.telemetry),undefined);
   assert.equal(finalizeExchangeAfterCommit(roundId),undefined);
   assert.equal(calls,0);
   await new Promise(resolve=>setTimeout(resolve,30));
   assert.equal(calls,2);
  }finally{
-  globalThis.fetch=originalFetch;
-  if(originalLocation)Object.defineProperty(globalThis,'location',originalLocation);else delete globalThis.location;
+  if(originalWindow)Object.defineProperty(globalThis,'window',originalWindow);else delete globalThis.window;
  }
 });
 
