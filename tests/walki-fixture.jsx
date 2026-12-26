@@ -426,6 +426,28 @@ function DashboardEliteFixture(){
  {allowed&&tab==="command"&&<CommandCenter user={user} data={data} history={history} statusOnline={online} gangReady historyReady><AdminDashboard dane={data} talie={data.talie} historiaWymian={history} statusOnline={online} walki={data.walki}/></CommandCenter>}
  </main>;
 }
+function BossAssistantFixture(){
+ const now=Date.parse("2026-12-26T14:00:00Z");
+ const [role,setRole]=useState("admin"),[ready,setReady]=useState(true),[empty,setEmpty]=useState(false),[profile,setProfile]=useState("");
+ const data=useMemo(()=>{
+  const names=["ALFA","BRAVO","CHARLIE","BardzoDługiNickBezSpacjiDoTestuBossa"];
+  const row=(i,poziom)=>({nazwa:names[i],poziom,poziomNiepewny:false,obrazenia:100*(i+1),bylNaWalce:true});
+  const battle=(id,data,gracze)=>({id,data,nazwa:id,gracze});
+  return {czlonkowie:names.map((nazwa,i)=>({id:String(i),nazwa,krag:1})),walki:empty?[]:[
+   battle("old","2026-12-20T22:59:00Z",[row(0,100),row(1,50)]),
+   battle("start","2026-12-20T23:00:00Z",[row(0,110),row(1,80),row(2,100)]),
+   battle("middle","2026-12-23T12:00:00Z",[row(0,115),row(1,84),row(2,100)]),
+   battle("end","2026-12-26T12:00:00Z",[row(0,120),row(1,90),row(2,100),row(3,500)])
+  ],talie:[],posiadane:{},duplikaty:{}};
+ },[empty]);
+ return <main style={{padding:8,background:"#0b0c0e",minHeight:"100vh",color:"#ddd"}}>
+  <label>Rola Bossa<select value={role} onChange={e=>setRole(e.target.value)}><option value="admin">Admin</option><option value="zastepca">Zastępca</option><option value="czlonek">Członek</option></select></label>
+  <button type="button" onClick={()=>setReady(v=>!v)}>Gotowość składu</button>
+  <button type="button" onClick={()=>setEmpty(v=>!v)}>Puste walki</button>
+  <output data-testid="boss-profile">{profile}</output>
+  <CommandCenter user={{rola:role,login:"Demo"}} data={data} history={[]} statusOnline={{}} gangReady rosterReady={ready} historyReady clock={()=>now} onOpenProfile={setProfile}/>
+ </main>;
+}
 function CommandFixture(){
  const [role,setRole]=useState("admin"),[ready,setReady]=useState(true),[profile,setProfile]=useState(null),[route,setRoute]=useState(["command"]);
  const user={rola:role,login:"Dowódca testowy"},isAdmin=commandLeader(user);
@@ -717,4 +739,4 @@ function V6Fixture(){
   {role==="admin"||role==="zastepca"?<TestyView tryb={mode} setTryb={setMode} zalogowany={user} isAdmin={true} dane={{czlonkowie:roster}} czlonkowie={roster} talie={[]} posiadane={{}} duplikaty={{}} walki={[]} historiaWymian={[]} />:<ResearchLab user={user}/>}
  </main>;
 }
-ReactDOM.createRoot(document.getElementById("root")).render(view==="family-v6"?<V6Fixture/>:view==="leadership"?<LeadershipFixture/>:view==="appearance"?<AppearanceFixture/>:view==="calendar"?<CalendarFixture/>:view==="history-season"?<HistorySeasonFixture/>:view==="report-visual"?<ReportVisualFixture/>:view==="security"?<SecurityFixture/>:view==="safehouse"?<SafehouseFixture/>:view==="replacement"?<ReplacementFixture/>:view==="smart-event-import"?<SmartEventImportFixture/>:view==="smart-main-import"?<SmartMainImportFixture/>:view==="eventv4fair"?<EventFairTradeFixture/>:view==="eventv4history"?<EventV4HistoryFixture/>:view==="eventv4e2e"?<EventV4EndToEndFixture/>:view==="eventv4memory"?<EventV4MemoryFixture/>:view==="eventv4live"?<EventV4LiveFixture/>:view==="eventv4"?<EventV4Demo/>:view==="postep-collection"?<PostepCollectionFixture/>:view==="dashboard-elite"?<DashboardEliteFixture/>:view==="command"?<CommandFixture/>:view==="intelligence"?<IntelligenceFixture/>:view==="profile"?<PlayerProfileDemo/>:view==="clean"?<CleanFixture/>:view==="identity-management"?<IdentityManagementFixture/>:view==="members"?<MembersFixture/>:view==="identity-lab"?<IdentityLabFixture/>:view==="identities-war"?<IdentitiesWarFixture/>:view==="identities-profile"?<IdentitiesProfileFixture/>:view==="identities-dane"?<IdentitiesDaneFixture/>:view==="mirror"?<MirrorFixture/>:view==="gangi"?<GangiFixture/>:view==="talie"?<TalieFixture/>:view==="event"?<EventFixture/>:<Fixture/>);
+ReactDOM.createRoot(document.getElementById("root")).render(view==="boss-assistant"?<BossAssistantFixture/>:view==="family-v6"?<V6Fixture/>:view==="leadership"?<LeadershipFixture/>:view==="appearance"?<AppearanceFixture/>:view==="calendar"?<CalendarFixture/>:view==="history-season"?<HistorySeasonFixture/>:view==="report-visual"?<ReportVisualFixture/>:view==="security"?<SecurityFixture/>:view==="safehouse"?<SafehouseFixture/>:view==="replacement"?<ReplacementFixture/>:view==="smart-event-import"?<SmartEventImportFixture/>:view==="smart-main-import"?<SmartMainImportFixture/>:view==="eventv4fair"?<EventFairTradeFixture/>:view==="eventv4history"?<EventV4HistoryFixture/>:view==="eventv4e2e"?<EventV4EndToEndFixture/>:view==="eventv4memory"?<EventV4MemoryFixture/>:view==="eventv4live"?<EventV4LiveFixture/>:view==="eventv4"?<EventV4Demo/>:view==="postep-collection"?<PostepCollectionFixture/>:view==="dashboard-elite"?<DashboardEliteFixture/>:view==="command"?<CommandFixture/>:view==="intelligence"?<IntelligenceFixture/>:view==="profile"?<PlayerProfileDemo/>:view==="clean"?<CleanFixture/>:view==="identity-management"?<IdentityManagementFixture/>:view==="members"?<MembersFixture/>:view==="identity-lab"?<IdentityLabFixture/>:view==="identities-war"?<IdentitiesWarFixture/>:view==="identities-profile"?<IdentitiesProfileFixture/>:view==="identities-dane"?<IdentitiesDaneFixture/>:view==="mirror"?<MirrorFixture/>:view==="gangi"?<GangiFixture/>:view==="talie"?<TalieFixture/>:view==="event"?<EventFixture/>:<Fixture/>);
