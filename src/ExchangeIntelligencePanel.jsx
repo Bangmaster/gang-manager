@@ -1,6 +1,7 @@
 import React,{useEffect,useMemo,useRef,useState} from 'react';
 import {exchangeAnalyticsRequest} from './exchangeIntelligenceCapture.mjs';
-import {summarizeExchanges} from './exchangeIntelligenceMetrics.mjs';
+import {prepareInsightRecords,selectInsightRecords,analyzeExchangeInsights} from './exchangeIntelligenceInsights.mjs';
+import ExchangeIntelligenceInsights from './ExchangeIntelligenceInsights';
 import {canUseGenerators} from './familyGenerators.mjs';
 import './exchangeIntelligence.css';
 const KINDS=[['złote','Złote'],['diamentowe','Diamentowe'],['event','EVENT']];
@@ -8,37 +9,15 @@ const PERIODS=[['7','7 wymian'],['30','30 wymian'],['season','Sezon']];
 const number=n=>n===null||n===undefined?'—':Number(n).toLocaleString('pl-PL');
 const percent=n=>n===null?'—':(100*n).toLocaleString('pl-PL',{maximumFractionDigits:1})+'%';
 const date=n=>new Date(n).toLocaleDateString('pl-PL',{timeZone:'Europe/Warsaw'});
-const core=r=>({roundId:r.roundId,kind:r.kind,seasonId:r.seasonId,eventEpoch:r.eventEpoch,publishedAt:r.publishedAt,closedAt:r.closedAt,plan:r.plan,final:r.final});
 function Stat({name,value,detail}){
  return <div className="ei-stat"><span>{name}</span><strong>{value}</strong><small>{detail}</small></div>;
 }
-function Comparison({records,kind}){
- const pairs=records.filter(r=>r.comparison?.v1&&r.comparison?.v4).map(r=>r.comparison);
- const keys=kind==='event'?[['circles','Kręgi'],['decks','Talie'],['receivers','Odbiorcy']]:[['ammo','AMMO'],['decks','Talie'],['circles','Kręgi'],['receivers','Odbiorcy']];
- const metrics=keys.map(([key,label])=>{
-  const sample=pairs.filter(p=>Number.isSafeInteger(p.v1[key])&&Number.isSafeInteger(p.v4[key]));
-  return {key,label,count:sample.length,a:sample.reduce((n,p)=>n+p.v1[key],0),b:sample.reduce((n,p)=>n+p.v4[key],0),
-   wins1:sample.filter(p=>p.v1[key]>p.v4[key]).length,wins4:sample.filter(p=>p.v4[key]>p.v1[key]).length};
- });
- const ammo=metrics.find(m=>m.key==='ammo');
- const compared=records.filter(r=>r.comparison);
- const mixed=new Set(compared.map(r=>r.strategy??'unknown')).size>1||compared.some(r=>!r.strategy);
- return <section className="ei-block"><h3>V1 kontra V4</h3>
-  <p>{pairs.length} / {records.length} rozpisek z porównaniem na wspólnych danych.</p>
-  {!pairs.length?<p>Za mało danych — brak oceny algorytmu.</p>:<>
-   <div className="ei-compare"><span></span><strong>V1</strong><strong>V4</strong>{metrics.map(m=><React.Fragment key={m.key}><span>{m.label} <small>({m.count})</small></span><b>{m.count?number(m.a):'—'}</b><b>{m.count?number(m.b):'—'}</b></React.Fragment>)}</div>
-   {kind==='event'?<p>EVENT: priorytety nagród nie są AMMO; te metryki nie przesądzają o najlepszej strategii.</p>
-   :mixed?<p>Porównania obejmują różne lub nieznane strategie. Nie wyciągaj wspólnego wniosku.</p>:ammo?.count>=3?<p>{ammo.wins1>ammo.wins4?'Warto sprawdzić, dlaczego V1 częściej daje więcej przewidywanego AMMO.':ammo.wins4>ammo.wins1?'V4 częściej daje więcej przewidywanego AMMO w tej próbce.':'Brak przewagi liczby porównań AMMO.'} Sprawdź również odbiorców i kręgi.</p>:<p>Mała próbka — wstrzymaj ocenę strategii.</p>}
-  </>}
- </section>;
-}
 export function ExchangeAnalyticsContent({data}){
  const [kind,setKind]=useState('złote'),[period,setPeriod]=useState('30');
- const records=useMemo(()=>{
-  const rows=(Array.isArray(data.records)?data.records:[]).filter(r=>r.kind===kind).slice().sort((a,b)=>b.publishedAt-a.publishedAt);
-  return period==='season'?(data.seasonId?rows.filter(r=>r.seasonId===data.seasonId):[]):rows.slice(0,Number(period));
- },[data,kind,period]);
- const summary=useMemo(()=>summarizeExchanges(records.map(core),{kind}),[records,kind]);
+ const prepared=useMemo(()=>prepareInsightRecords(data.records),[data.records]);
+ const records=useMemo(()=>selectInsightRecords(prepared,{kind,period,seasonId:data.seasonId}),[prepared,kind,period,data.seasonId]);
+ const analysis=useMemo(()=>analyzeExchangeInsights(records,kind),[records,kind]);
+ const {summary}=analysis;
  const {realization:r,planned:p}=summary;
  const value=(m)=>number(m.total);
  return <div className="ei-content">
@@ -50,6 +29,7 @@ export function ExchangeAnalyticsContent({data}){
   {data.truncated&&<p role="status">Wyświetlono ostatnie maks. 200 zapisów. Starsze pozostają w archiwum.</p>}
   {period==='season'&&!data.seasonId&&<p role="status">Brak potwierdzonego sezonu. Wybierz 7 lub 30 wymian.</p>}
   {(data.rejected>0||data.conflicts>0||data.pending>0)&&<p role="status">Archiwum: {number(data.rejected)} odrzuconych, {number(data.conflicts)} konfliktów, {number(data.pending)} oczekujących na zgodny zapis zakończenia. To nie są zera.</p>}
+  {(prepared.invalid>0||prepared.duplicates>0||prepared.conflicts>0)&&<p role="status">Lokalna walidacja całego archiwum: {prepared.invalid} nieprawidłowych, {prepared.duplicates} powtórzeń, {prepared.conflicts} konfliktów ID. Pominięto je przed filtrowaniem.</p>}
   {!summary.rounds?<p>Nie zgromadzono jeszcze danych w wybranym zakresie.</p>:<>
    <p>{summary.rounds} rozpisek · {summary.closed} zakończonych · {summary.open} w toku</p>
    <div className="ei-grid">
@@ -61,7 +41,7 @@ export function ExchangeAnalyticsContent({data}){
     <Stat name="Przygotowane do 4 braków" value={value(p.prepared)} detail={p.prepared.covered+' / '+p.prepared.rounds+' planów'}/>
    </div>
    <p>Potwierdzenia: {number(r.unknown)} nieznanych, {number(r.unconfirmed)} niepotwierdzonych. Dane końcowe: {r.covered} / {r.closed} zakończonych. Korzyści z planów nie oznaczają odebranych nagród.</p>
-   <Comparison records={records} kind={kind}/>
+   <ExchangeIntelligenceInsights key={kind+period} analysis={analysis}/>
    <details className="ei-block"><summary>Historia rozpisek ({records.length})</summary>
     {records.map(x=><div className="ei-history" key={x.roundId}><strong>{date(x.publishedAt)} · {x.algorithm?.toUpperCase()??'Wersja nieznana'}</strong>
      <span>{x.closedAt===null?'W toku / brak zakończenia':x.final?x.final.confirmed+'/'+x.final.sends+' potwierdzonych':'Brak danych końcowych'}</span>
@@ -85,7 +65,7 @@ function Panel({loader}){
   }catch{if(current.current===token){setData(null);setStatus('unavailable');}}
  };
  return <div className="ei-panel">
-  <header><div><h3>Analiza wymian</h3><small>EXCHANGE INTELLIGENCE</small></div>
+  <header><div><h3>Analiza wymian</h3><small>EXCHANGE INTELLIGENCE 2.0</small></div>
    <button type="button" onClick={load} disabled={status==='loading'}>{status==='ready'?'Odśwież':'Pobierz dane'}</button>
   </header>
   {status==='idle'&&<p>Pobierz dane, aby sprawdzić skuteczność rozpisek.</p>}

@@ -91,7 +91,8 @@
       "feature/ordinary-smart-ammo": false,
       "feature/family-boss-assistant": false,
       "feature/exchange-intelligence-data-core": false,
-      "fix/exchange-intelligence-vercel-runtime": false
+      "fix/exchange-intelligence-vercel-runtime": false,
+      "feature/exchange-intelligence-2-0": false
     }
   }
 }
