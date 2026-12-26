@@ -1,6 +1,7 @@
 // Server-only archive model. No raw player names, cards, collections or backups persisted.
 import {createHash} from 'node:crypto';
 import {exchangeRowSignature,exchangeRowCounts} from '../src/exchangeIntelligenceCapture.mjs';
+import {capturePlanDetail,captureComparisonDetail,observedFinalDetail,normalizeArchiveDetails} from '../src/exchangeIntelligenceDetails.mjs';
 import {normalizeExchangeSummary} from '../src/exchangeIntelligenceMetrics.mjs';
 import {historyTime,historyConfirmation} from '../src/historySeason.mjs';
 export const ARCHIVE_COLLECTION='family_exchange_intelligence_v1';
@@ -29,7 +30,7 @@ function basic(w,seasonIndex){
 function normalizedPlan(p,base){
  return normalizeExchangeSummary({...base,plan:p})?.plan??null;
 }
-export function captureArchiveRecord(active,seasonIndex,{roundId,digest,telemetry,buildId,serverSha}={}){
+export function captureArchiveRecord(active,seasonIndex,{roundId,digest,telemetry,buildId,serverSha,members}={}){
  if(active?.idRozpiski!==roundId||active?.wersjaRozpiski!==0||!validHash(digest))return null;
  const base=basic(active,seasonIndex);if(!base)return null;
  let sig;try{sig=exchangeRowSignature(active.wymiany,isEventV4(active));}catch{return null;}
@@ -50,8 +51,11 @@ export function captureArchiveRecord(active,seasonIndex,{roundId,digest,telemetr
   const selected=algorithm==='v1'?a:b;
   if(a&&b&&selected&&JSON.stringify(selected)===JSON.stringify(plan))comparison={v1:a,v4:b};
  }
+ const policy=isEventV4(active)?active.eventPolicy:active.replacementPolicy;
+ const planDetail=capturePlanDetail({signature:sig,policy,eventV4:isEventV4(active),members,plan,preview:guard&&sameCounts(measured,counts)?telemetry?.details?.selected:null,kind:base.kind});
+ const details={plan:planDetail,previewComparison:captureComparisonDetail(telemetry?.details?.comparison,comparison,base.kind,algorithm,planDetail),final:null};
  return {...base,plan,algorithm,strategy:strategies.has(strategy)?strategy:null,buildId:build(buildId),serverSha:sha(serverSha),
-  comparison,planDigest:digest,finalDigest:null,schema:1};
+  comparison,planDigest:digest,finalDigest:null,schema:2,details};
 }
 export function findClosedRound(history,active,roundId){
  if(!validRoundId(roundId)||!Array.isArray(history)||history.length>50||active?.idRozpiski===roundId)return null;
@@ -63,7 +67,7 @@ function finalMetric(row){
  let sig;try{sig=exchangeRowSignature(row.wymiany,isEventV4(row));}catch{return null;}
  const statuses=row.wymiany.map(r=>historyConfirmation(row,r.od));
  const final={sends:statuses.length,confirmed:statuses.filter(v=>v===true).length,unknown:statuses.filter(v=>v===null).length};
- return {final,digest:hash(JSON.stringify([sig,statuses,row.id]))};
+ return {final,digest:hash(JSON.stringify([sig,statuses,row.id])),sig};
 }
 export function closeArchiveRecord(existing,row,serverSha){
  const base=basic(row,null),closedAt=historyTime(row?.id);
@@ -74,21 +78,24 @@ export function closeArchiveRecord(existing,row,serverSha){
   if(existing.roundId!==base.roundId||existing.kind!==base.kind||existing.publishedAt!==base.publishedAt||
     (existing.seasonId&&base.seasonId&&existing.seasonId!==base.seasonId)||(existing.eventEpoch&&base.eventEpoch&&existing.eventEpoch!==base.eventEpoch))return null;
   if(existing.closedAt!==null)return existing.finalDigest===metric.digest?existing:null;
-  return {...existing,closedAt,final:metric.final,finalDigest:metric.digest};
+  const previous=publicArchiveRecord(existing).details;
+  const changed=validHash(existing.planDigest)?existing.planDigest!==hash(metric.sig):null;
+  const details={plan:previous?.plan??null,previewComparison:previous?.previewComparison??null,final:observedFinalDetail(metric.sig,row,changed)};
+  return {...existing,closedAt,final:metric.final,finalDigest:metric.digest,schema:2,details};
  }
  return {...base,closedAt,final:metric.final,finalDigest:metric.digest,algorithm:algos.has(row.algorytm)?row.algorytm:null,
-  strategy:null,buildId:null,serverSha:sha(serverSha),comparison:null,planDigest:null,schema:1};
+  strategy:null,buildId:null,serverSha:sha(serverSha),comparison:null,planDigest:null,schema:2,details:{plan:null,previewComparison:null,final:observedFinalDetail(metric.sig,row,null)}};
 }
 // Explicit whitelist for all API responses, even if a stored document is malformed.
 export function publicArchiveRecord(record){
- if(record?.schema!==1)return null;
+ if(![1,2].includes(record?.schema))return null;
  const base=normalizeExchangeSummary(Object.fromEntries(summaryKeys.map(k=>[k,record[k]])));
  if(!base)return null;
  const a=normalizedPlan(record.comparison?.v1,base),b=normalizedPlan(record.comparison?.v4,base);
  const selected=record.algorithm==='v1'?a:b;
  const comparison=a&&b&&base.plan&&selected&&JSON.stringify(selected)===JSON.stringify(base.plan)?{v1:a,v4:b}:null;
  return {...base,algorithm:algos.has(record.algorithm)?record.algorithm:null,strategy:strategies.has(record.strategy)?record.strategy:null,
-  buildId:build(record.buildId),serverSha:sha(record.serverSha),comparison};
+  buildId:build(record.buildId),serverSha:sha(record.serverSha),comparison,details:record.schema===2?normalizeArchiveDetails(record.details,base,comparison,record.algorithm):null};
 }
 export function parseExchangeHistory(raw){
  if(typeof raw!=='string'||raw.length>1100000)return null;

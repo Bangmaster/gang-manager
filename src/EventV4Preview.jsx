@@ -8,7 +8,7 @@ import {RequestedCards,strategyNames} from './TradeStrategySettings';
 import ExchangeSummary from './ExchangeSummary';
 import EventV1Comparison from './EventV1Comparison';
 import {eventReport} from './exchangeSummary.mjs';
-import {analyticsPlan,analyticsComparison} from './exchangeIntelligenceCapture.mjs';
+import {analyticsPlan,analyticsComparison,analyticsDiagnostics} from './exchangeIntelligenceCapture.mjs';
 import {polishCount} from './eventV4LiveData.mjs';
 import {eventFairPlayers} from './eventFairHistory.mjs';
 const makeWorker=()=>new Worker(new URL('./eventV4Preview.worker.js',import.meta.url),{type:'module'});
@@ -29,7 +29,7 @@ function Result({data,prepared,live=false,workerFactory=makeWorker,baselineWorke
   if(!window.confirm('Opublikować tę rozpiskę EVENT V4 dla całego gangu?'))return;
   publishing.current=true;setBusy(true);setPublishError('');
   try{
-   if(await publication.send(request,{algorithm:'event-v4',plan:analyticsPlan(summary,'event'),comparison:analyticsComparison(baseline.current,summary,'event')})!==true)throw Error('Nie udało się potwierdzić publikacji.');
+   if(await publication.send(request,{algorithm:'event-v4',plan:analyticsPlan(summary,'event'),comparison:analyticsComparison(baseline.current,summary,'event'),details:analyticsDiagnostics(baseline.current,summary,'event-v4','event',request.filters?.requestedCounts)})!==true)throw Error('Nie udało się potwierdzić publikacji.');
    setPublished(true);setRequest(null);
   }catch(e){setRequest(null);setPublishError((e?.message||'Nie udało się opublikować.')+' Sprawdź aktywną wymianę i wygeneruj nowy podgląd przed ponowieniem.');}
   finally{publishing.current=false;setBusy(false);}

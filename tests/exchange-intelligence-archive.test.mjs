@@ -1,7 +1,7 @@
 import test from 'node:test';
 import assert from 'node:assert/strict';
 import {createHash} from 'node:crypto';
-import {exchangeRowSignature,exchangeRowCounts,analyticsPlan,analyticsComparison,exchangeAnalyticsRequest,captureExchangeAfterCommit,finalizeExchangeAfterCommit} from '../src/exchangeIntelligenceCapture.mjs';
+import {exchangeRowSignature,exchangeRowCounts,analyticsPlan,analyticsComparison,analyticsDiagnostics,exchangeAnalyticsRequest,captureExchangeAfterCommit,finalizeExchangeAfterCommit} from '../src/exchangeIntelligenceCapture.mjs';
 import {analyticsEnabled,validAnalyticsOrigin,makeAnalyticsSession,readAnalyticsSession,analyticsCookie,ORIGIN} from '../server/exchangeIntelligenceSession.mjs';
 import {captureArchiveRecord,closeArchiveRecord,findClosedRound,publicArchiveRecord,parseExchangeHistory,ARCHIVE_COLLECTION} from '../server/exchangeIntelligenceArchive.mjs';
 import {createExchangeArchiveService} from '../server/exchangeIntelligenceService.mjs';
@@ -124,7 +124,9 @@ test('missed close reconciled on panel read, never refills unknown historic plan
  await service.perform(body);values.set('gang/main',{aktywnaWymiana:null});
  const old=final({idRozpiski:'old-round',id:at+1000});values.set('gang/historia',{historia:JSON.stringify([final(),old])});
  const list=await service.perform({action:'list'});
- assert.equal(list.records[0].final.confirmed,1);assert.equal(list.recentUntracked,1);assert.equal(writes.length,2);
+ assert.equal(list.records[0].final.confirmed,1);assert.equal(list.recentUntracked,0);assert.equal(list.recovered,1);assert.equal(writes.length,3);
+ const recovered=list.records.find(r=>r.roundId==='old-round');assert.equal(recovered.plan,null);assert.equal(recovered.comparison,null);assert.deepEqual(recovered.details.final.loads,[2]);
+ assert.equal((await service.perform({action:'list'})).recovered,0);assert.equal(writes.length,3);
 });
 test('reopened archived ID and conflicting final not silently overwritten',async()=>{
  const {db,values,writes}=init(),service=createExchangeArchiveService(db);
@@ -137,15 +139,16 @@ test('reopened archived ID and conflicting final not silently overwritten',async
 
 test('postcommit capture is detached; denied network does not reject trade caller',async()=>{
  const originalWindow=Object.getOwnPropertyDescriptor(globalThis,'window');
- let calls=0;
+ let calls=0,resolveBoth,timer;const both=new Promise(resolve=>{resolveBoth=resolve;});
  try{
-  Object.defineProperty(globalThis,'window',{value:{location:{origin:ORIGIN},crypto:globalThis.crypto,fetch:async()=>{calls++;throw Error('analytics network unavailable');}},configurable:true});
+  Object.defineProperty(globalThis,'window',{value:{location:{origin:ORIGIN},crypto:globalThis.crypto,fetch:async()=>{calls++;if(calls===2)resolveBoth();throw Error('analytics network unavailable');}},configurable:true});
   assert.equal(captureExchangeAfterCommit(roundId,rows,false,body.telemetry),undefined);
   assert.equal(finalizeExchangeAfterCommit(roundId),undefined);
   assert.equal(calls,0);
-  await new Promise(resolve=>setTimeout(resolve,30));
+  await Promise.race([both,new Promise((_,reject)=>{timer=setTimeout(()=>reject(Error('Detached calls not observed')),2000);})]);
   assert.equal(calls,2);
  }finally{
+  clearTimeout(timer);
   if(originalWindow)Object.defineProperty(globalThis,'window',originalWindow);else delete globalThis.window;
  }
 });
@@ -174,4 +177,91 @@ test('HTTP session renews after authorized capture and absolute expiry remains e
  assert.equal(readAnalyticsSession(res.headers['Set-Cookie'],secret,at+8*24*3600000),'zastepca');
  assert.equal(readAnalyticsSession(analyticsCookie(makeAnalyticsSession('admin',secret,at+29*24*3600000,at)),secret,at+30*24*3600000),null);
  res=response();await handler({method:'POST',headers,body:{action:'logout'}},res);assert.match(res.headers['Set-Cookie'],/Max-Age=0/);
+});
+
+test('1.1 observed distribution distinguishes identical 1.0 totals, no player or card data',()=>{
+ const make=loads=>loads.flatMap((n,i)=>Array.from({length:n},(_,j)=>({od:`PrivateDonor${i}-${j}`,do:`PrivateReceiver${i}`,talia:'PrivateDeck',karta:`PrivateCard${j}`})));
+ const collect=loads=>{const wymiany=make(loads);return captureArchiveRecord(makeActive({wymiany}),season,{roundId,digest:hash(exchangeRowSignature(wymiany))});};
+ const a=collect([4,4,1,1]),b=collect([4,2,2,2]);assert.deepEqual(a.plan,b.plan);
+ assert.deepEqual(a.details.plan.loads,[4,4,1,1]);assert.deepEqual(b.details.plan.loads,[4,2,2,2]);
+ assert.doesNotMatch(JSON.stringify([a,b]),/PrivateDonor|PrivateReceiver|PrivateDeck|PrivateCard/);
+ assert.equal(a.details.plan.targets,null);assert.equal(a.details.plan.previewTiers,null);assert.equal(a.schema,2);
+});
+test('1.1 guarded ordinary targets are observed via roster; zeros, partial and unserved kept distinct',()=>{
+ const members=[{id:'a',nazwa:'Synthetic A'},{id:'b',nazwa:'Synthetic B'},{id:'c',nazwa:'Synthetic C'},{id:'d',nazwa:'Synthetic D'},{id:'e',nazwa:'Synthetic E'}];
+ const policy={strategy:'balanced',donorIds:['a','c'],receiverIds:['b','d','e'],requestedCounts:{b:3,d:2,e:0}};
+ const source=makeActive({replacementPolicy:policy});
+ const a=captureArchiveRecord(source,season,{...body,members});
+ assert.deepEqual(a.details.plan.targets,{players:2,cards:5,fulfilled:0,allocated:2,zeroLimits:1});
+ assert.equal(a.details.plan.scope.allowedDonors,2);assert.equal(a.details.plan.scope.allowedReceivers,3);
+ const empty=captureArchiveRecord({...source,replacementPolicy:{...policy,requestedCounts:{}}},season,{...body,members});assert.deepEqual(empty.details.plan.targets,{players:0,cards:0,fulfilled:0,allocated:0,zeroLimits:0});
+ assert.equal(captureArchiveRecord(source,season,{...body,members:[...members,{id:'x',nazwa:'Synthetic B'}]}).details.plan.targets,null);
+ assert.equal(captureArchiveRecord(source,season,body).details.plan.targets,null);
+});
+test('1.1 paired previews are anonymous, aligned to observed distribution and manual totals',()=>{
+ const members=[{id:'a',nazwa:'Synthetic A'},{id:'b',nazwa:'Synthetic B'},{id:'c',nazwa:'Synthetic C'}];
+ const policy={strategy:'balanced',donorIds:['a','c'],receiverIds:['b'],requestedCounts:{b:2}};
+ const report=ammo=>({sends:2,receivers:1,maxReceived:2,circles:0,closures:[{}],players:[{id:'b',cards:[{},{}],total:63,before:57,after:59}],knownAmmo:ammo,unknownAmmo:false});
+ const details=analyticsDiagnostics(report(4000),report(7000),'v4','diamentowe',policy.requestedCounts);
+ const a=captureArchiveRecord(makeActive({replacementPolicy:policy}),season,{...body,members,telemetry:{...body.telemetry,details}});
+ assert.deepEqual(a.details.plan.targets,{players:1,cards:2,fulfilled:1,allocated:2,zeroLimits:0});
+ assert.deepEqual(a.details.previewComparison.v1.loads,[2]);assert.equal(a.details.previewComparison.v4.targets.fulfilled,1);
+ const bad={...details,comparison:{...details.comparison,v4:{...details.comparison.v4,loads:[1,1]}}};
+ assert.equal(captureArchiveRecord(makeActive({replacementPolicy:policy}),season,{...body,members,telemetry:{...body.telemetry,details:bad}}).details.previewComparison,null);
+});
+test('1.1 EVENT priority bins are preview-only, distinct from AMMO and preserve final-mode context',()=>{
+ const input=[{donorId:'d',receiverId:'p',deckId:'t',card:'K'}],wymiany=[{...input[0],od:'Private D',do:'Private P',talia:'Private T',karta:'K'}];
+ const report={sends:1,receivers:1,maxReceived:1,circles:0,closures:[{}],players:[{id:'p',cards:[{}],total:63,before:55,after:56}],score:{closedByPriority:[{priority:12000,count:1},{priority:4000,count:0}]}};
+ const p=analyticsPlan(report,'event'),details=analyticsDiagnostics(report,report,'event-v4','event',{p:1});
+ const a=makeActive({typWymiany:'event',algorytm:'event-v4',eventEpoch:'ep1',wymiany,eventPolicy:{receiverIds:['p'],donorIds:['d'],activeDeckIds:['t'],lastRound:true,requestedCounts:{p:1},strategy:'balanced'}});
+ const meta={roundId,digest:hash(exchangeRowSignature(input,true)),telemetry:{plan:p,comparison:{v1:p,v4:p},details}};
+ const rec=captureArchiveRecord(a,season,meta);assert.equal(rec.plan.ammo,null);assert.deepEqual(rec.details.plan.previewTiers,[{priority:12000,count:1},{priority:4000,count:0}]);
+ assert.equal(rec.details.plan.scope.eventLastRound,true);assert.equal(rec.details.plan.scope.activeEventDecks,1);assert.equal(rec.details.plan.targets.fulfilled,1);assert.deepEqual(rec.details.previewComparison.v1.tiers,details.selected.tiers);
+ const wrong={...details,selected:{...details.selected,tiers:[{priority:12000,count:2}]}};
+ assert.equal(captureArchiveRecord(a,season,{...meta,telemetry:{...meta.telemetry,details:wrong}}).details.plan.previewTiers,null);
+});
+test('1.1 closure records final distribution and logged operations, not reward realization',()=>{
+ const rec=captureArchiveRecord(makeActive(),season,body);
+ const row=final({wymiany:[rows[0]],logiPotwierdzen:[{typ:'publikacja',nick:'Private A'},{typ:'podmiana',nick:'Private B'},{typ:'usuniecie_pozycji'},{typ:'cofniecie'},{typ:'potwierdzenie'}]});
+ const closed=closeArchiveRecord(rec,row);assert.deepEqual(closed.details.final,{loads:[1],logged:{confirmations:1,reversals:1,replacements:1,removals:1},signatureChanged:true});
+ assert.deepEqual(closed.details.plan.loads,[2]);assert.equal(closed.plan.ammo,7000);assert.equal(closed.final.ammo,undefined);assert.doesNotMatch(JSON.stringify(closed),/Private [AB]/);
+ assert.equal(closeArchiveRecord(rec,final()).details.final.logged,null);assert.equal(closeArchiveRecord(rec,final()).details.final.signatureChanged,false);
+ assert.equal(closeArchiveRecord(null,final()).details.final.signatureChanged,null);
+ assert.equal(closeArchiveRecord(rec,final({logiPotwierdzen:[{typ:'publikacja'},{typ:'unknown'}]})).details.final.logged,null);
+});
+test('1.1 legacy schema readable; close upgrades only observed final; public nested whitelist',()=>{
+ const rec=captureArchiveRecord(makeActive(),season,body),v1={...rec,schema:1};delete v1.details;
+ assert.equal(publicArchiveRecord(v1).details,null);const closed=closeArchiveRecord(v1,final());assert.equal(closed.schema,2);assert.equal(closed.details.plan,null);assert.deepEqual(closed.details.final.loads,[2]);
+ const forged={...rec,details:{...rec.details,extra:'Private data',plan:{...rec.details.plan,loads:[2],extra:'Private data',scope:{allowedDonors:2,allowedReceivers:1,secret:'Private data'}},final:{loads:[2],secret:'Private data'}}};
+ const out=publicArchiveRecord(forged);assert.doesNotMatch(JSON.stringify(out),/Private data/);assert.equal(out.details.final,null);
+ assert.equal(publicArchiveRecord({...rec,details:{...rec.details,plan:{loads:[1,1]}}}).details.plan,null);
+});
+test('1.1 recovery shares five-write budget, never archives conflicts, manual copies or active round',async()=>{
+ const {db,values,writes}=init(),service=createExchangeArchiveService(db);
+ await service.perform(body);const hist=[final(),...Array.from({length:6},(_,i)=>final({idRozpiski:`recover-${i}`,data:new Date(at+i*1000).toISOString(),id:at+86400000+i*1000})),final({idRozpiski:'conflict'}),final({idRozpiski:'conflict'}),final({idRozpiski:'manual',powodZamkniecia:undefined}),final({idRozpiski:'active'}),final({idRozpiski:'invalid',wymiany:[rows[0],rows[0]]})];
+ values.set('gang/main',{aktywnaWymiana:makeActive({idRozpiski:'active'})});values.set('gang/historia',{historia:JSON.stringify(hist)});
+ const a=await service.perform({action:'list'});assert.equal(a.recovered,4);assert.equal(a.recentUntracked,4);assert.equal(a.conflicts,1);assert.equal(a.rejected,1);assert.equal(writes.length,6);
+ const b=await service.perform({action:'list'});assert.equal(b.recovered,2);assert.equal(b.recentUntracked,2);assert.equal(writes.length,8);
+ assert.equal((await service.perform({action:'list'})).recovered,0);assert.equal(writes.length,8);assert.ok(writes.every(p=>p.startsWith(ARCHIVE_COLLECTION+'/')));
+ for(const row of b.records.filter(r=>r.roundId.startsWith('recover-'))){assert.equal(row.plan,null);assert.equal(row.comparison,null);assert.equal(row.details.plan,null);assert.equal(row.final.confirmed,1);}
+});
+test('1.1 list does not recover old rows outside truncated window, returns max 200',async()=>{
+ const {db,values,writes}=init(),service=createExchangeArchiveService(db);values.set('gang/main',{aktywnaWymiana:null});
+ for(let i=0;i<201;i++){const id='stored-'+i;const old=final({idRozpiski:id,data:new Date(at+i*1000).toISOString(),id:at+86400000+i*1000});values.set(ARCHIVE_COLLECTION+'/'+id,closeArchiveRecord(null,old));}
+ values.set('gang/historia',{historia:JSON.stringify([final({idRozpiski:'before-window',data:new Date(at-2000).toISOString()}),final({idRozpiski:'new-missing',data:new Date(at+300000).toISOString()})])});
+ const a=await service.perform({action:'list'});assert.equal(a.truncated,true);assert.equal(a.records.length,200);assert.equal(a.recovered,1);assert.equal(a.records[0].roundId,'new-missing');assert.equal(writes.length,1);
+});
+
+test('1.1 server takes target roster from committed main rather than request payload',async()=>{
+ const {db,values}=init(),service=createExchangeArchiveService(db);
+ const policy={strategy:'balanced',donorIds:['a','c'],receiverIds:['b'],requestedCounts:{b:2}};
+ values.set('gang/main',{aktywnaWymiana:makeActive({replacementPolicy:policy}),czlonkowie:[{id:'a',nazwa:'Synthetic A'},{id:'b',nazwa:'Synthetic B'},{id:'c',nazwa:'Synthetic C'}]});
+ await service.perform({...body,members:[{id:'b',nazwa:'Synthetic C'}]});
+ const record=values.get(ARCHIVE_COLLECTION+'/'+roundId);assert.equal(record.details.plan.targets.fulfilled,1);assert.equal(record.details.plan.targets.allocated,2);
+});
+test('1.1 bounded worst-case EVENT preview fits existing HTTP body cap',()=>{
+ const report={sends:1,receivers:1,maxReceived:1,circles:0,closures:[{}],players:[{id:'p',cards:[{}],total:63,before:55,after:56}],score:{closedByPriority:Array.from({length:140},(_,i)=>({priority:1000000-i,count:i===0?1:0}))}};
+ const p=analyticsPlan(report,'event'),details=analyticsDiagnostics(report,report,'event-v4','event',{p:1});
+ const body={action:'capture',roundId:'r'.repeat(128),digest:'a'.repeat(64),buildId:'b'.repeat(100),telemetry:{algorithm:'event-v4',plan:p,comparison:{v1:p,v4:p},details}};
+ assert.equal(details.selected.tiers.length,140);assert.ok(JSON.stringify(body).length<16000);
 });

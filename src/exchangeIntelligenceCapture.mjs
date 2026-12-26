@@ -1,4 +1,5 @@
 // Read-only capture adapter. Never awaits analytics in a trade transaction.
+import {previewDetail} from './exchangeIntelligenceDetails.mjs';
 export const EXCHANGE_ORIGIN='https://gang-manager-beta.vercel.app';
 const text=v=>typeof v==='string'&&v.trim()===v&&v.length>0&&v.length<=200;
 const int=(v,max=Number.MAX_SAFE_INTEGER)=>Number.isSafeInteger(v)&&v>=0&&v<=max;
@@ -32,6 +33,13 @@ export function analyticsPlan(report,kind){
 export function analyticsComparison(v1,v4,kind){
  const a=analyticsPlan(v1,kind),b=analyticsPlan(v4,kind);
  return a&&b?{v1:a,v4:b}:null;
+}
+// Build optional anonymous diagnostics from the already calculated reports only.
+export function analyticsDiagnostics(v1,v4,choice,kind,requests){
+ try{
+  const a=previewDetail(v1,analyticsPlan(v1,kind),kind,requests),b=previewDetail(v4,analyticsPlan(v4,kind),kind,requests);
+  return {selected:choice==='v1'?a:b,comparison:a&&b?{v1:a,v4:b}:null};
+ }catch{return null;}
 }
 const browser=()=>typeof window==='undefined'?null:window;
 export async function exchangeAnalyticsRequest(body,{fetcher=browser()?.fetch?.bind(browser()),origin=browser()?.location?.origin}={}){

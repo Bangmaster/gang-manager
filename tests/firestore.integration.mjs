@@ -2135,3 +2135,13 @@ test("CALENDAR failed EVENT V4 publication produces no calendar event",async()=>
  const before=await read(mainRef);await assert.rejects(api.zapiszRozpiskeEventV4(request,"tester"));
  assert.deepEqual(await read(mainRef),before);assert.deepEqual(await calendar(),{});assert.equal((await backups()).length,0);
 });
+
+// The emulator fixture must deny direct client access to the server-only archive.
+// This does not certify the actual production rules.
+test("Exchange Intelligence archive denies direct emulator client read, list and write",async()=>{
+  const ref=doc(db,"family_exchange_intelligence_v1","synthetic-denied");
+  const denied=e=>e?.code==="permission-denied";
+  await assert.rejects(getDocFromServer(ref),denied);
+  await assert.rejects(getDocs(collection(db,"family_exchange_intelligence_v1")),denied);
+  await assert.rejects(setDoc(ref,{schema:2,roundId:"synthetic-denied"}),denied);
+});

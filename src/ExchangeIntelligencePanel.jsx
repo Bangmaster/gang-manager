@@ -45,7 +45,8 @@ export function ExchangeAnalyticsContent({data}){
   <div className="ei-switch" role="group" aria-label="Typ wymiany">{KINDS.map(([id,label])=><button type="button" key={id} aria-pressed={kind===id} onClick={()=>setKind(id)}>{label}</button>)}</div>
   <div className="ei-switch" role="group" aria-label="Okres analizy">{PERIODS.map(([id,label])=><button type="button" key={id} aria-pressed={period===id} onClick={()=>setPeriod(id)}>{label}</button>)}</div>
   {data.recentUntracked===null&&<p role="status">Brak dostępu do wiarygodnej historii pomocniczej; pokrycie archiwum nieznane.</p>}
-  {data.recentUntracked>0&&<p role="status">{data.recentUntracked} zakończonych rozpisek z ostatniej historii jest poza dziennikiem (mogą pochodzić sprzed uruchomienia).</p>}
+  {data.recovered>0&&<p role="status">Odzyskano {data.recovered} zakończeń z historii. Pierwotne plany pozostają nieznane.</p>}
+  {data.recentUntracked>0&&<p role="status">{data.recentUntracked} zakończonych rozpisek z ostatniej historii nadal jest poza dziennikiem.</p>}
   {data.truncated&&<p role="status">Wyświetlono ostatnie maks. 200 zapisów. Starsze pozostają w archiwum.</p>}
   {period==='season'&&!data.seasonId&&<p role="status">Brak potwierdzonego sezonu. Wybierz 7 lub 30 wymian.</p>}
   {(data.rejected>0||data.conflicts>0||data.pending>0)&&<p role="status">Archiwum: {number(data.rejected)} odrzuconych, {number(data.conflicts)} konfliktów, {number(data.pending)} oczekujących na zgodny zapis zakończenia. To nie są zera.</p>}
@@ -65,6 +66,7 @@ export function ExchangeAnalyticsContent({data}){
     {records.map(x=><div className="ei-history" key={x.roundId}><strong>{date(x.publishedAt)} · {x.algorithm?.toUpperCase()??'Wersja nieznana'}</strong>
      <span>{x.closedAt===null?'W toku / brak zakończenia':x.final?x.final.confirmed+'/'+x.final.sends+' potwierdzonych':'Brak danych końcowych'}</span>
      <span>Plan: {number(x.plan?.sends)} wysyłek · {number(x.plan?.receivers)} odbiorców{kind!=='event'?' · '+number(x.plan?.ammo)+' AMMO':''}</span>
+     {x.plan===null&&x.final&&<small>Z historii — brak pierwotnego planu.</small>}
      {x.strategy&&<small>Strategia: {x.strategy}</small>}
     </div>)}
    </details>
