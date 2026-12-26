@@ -1,0 +1,33 @@
+name: FAMILY EXCHANGE INTELLIGENCE offline tester
+on:
+  push:
+    branches: ['preview/exchange-intelligence-1-1-offline']
+permissions:
+  contents: read
+jobs:
+  offline:
+    runs-on: ubuntu-24.04
+    timeout-minutes: 15
+    steps:
+      - uses: actions/checkout@11bd71901bbe5b1630ceea73d27597364c9af683
+        with:
+          persist-credentials: false
+          fetch-depth: 0
+      - uses: actions/setup-node@v4
+        with:
+          node-version: '24'
+      - run: node scripts/family-tester-engine.cjs preflight
+      - run: node --test tests/family-tester-engine.test.cjs
+      - run: npm install --ignore-scripts --no-package-lock --no-audit --no-fund
+      - run: node scripts/family-tester-engine.cjs build generators
+      - run: npm install --no-save --package-lock=false --ignore-scripts playwright@1.56.1
+      - run: npx playwright install --with-deps chromium
+      - run: node --test tests/family-generators-offline.test.mjs
+      - uses: actions/upload-artifact@v4
+        with:
+          name: exchange-intelligence-1-1-offline
+          path: |
+            build-family-generators-offline/FAMILY-EXCHANGE-INTELLIGENCE-1.1-TESTER.html
+            test-results/generators-*.png
+          if-no-files-found: error
+

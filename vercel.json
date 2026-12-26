@@ -90,7 +90,8 @@
       "fix/event-smart-balance": false,
       "feature/ordinary-smart-ammo": false,
       "feature/family-boss-assistant": false,
-      "feature/exchange-intelligence-data-core": false
+      "feature/exchange-intelligence-data-core": false,
+      "preview/exchange-intelligence-1-1-offline": false
     }
   }
 }
