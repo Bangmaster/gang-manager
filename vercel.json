@@ -89,7 +89,8 @@
       "feature/event-fair-trade": false,
       "fix/event-smart-balance": false,
       "feature/ordinary-smart-ammo": false,
-      "feature/family-boss-assistant": false
+      "feature/family-boss-assistant": false,
+      "feature/exchange-intelligence-data-core": false
     }
   }
 }
