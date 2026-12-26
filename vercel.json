@@ -88,7 +88,8 @@
       "feature/family-generators": false,
       "feature/event-fair-trade": false,
       "fix/event-smart-balance": false,
-      "feature/ordinary-smart-ammo": false
+      "feature/ordinary-smart-ammo": false,
+      "feature/family-boss-assistant": false
     }
   }
 }
