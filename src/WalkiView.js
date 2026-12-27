@@ -10,6 +10,7 @@ import WarRoastReport from "./WarRoastReport";
 import { uporzadkujWalki, statystykiWarRoom, pozycjeWspolnychWalk, WAR_RANK_CRITERIA, formatWarDamage, archiveChronology, smartWarRanking, warCommandCenter, premiumWarAwards } from "./walkiSeason";
 import WarSocialReport, {WarSummaryTables} from "./WarSocialReport";
 import {profileMember} from "./playerProfile.mjs";
+import {buildLevelSeason,levelStatsFor,levelStatsNote,levelProvisional} from "./levelProgress.mjs";
 import { WarComparison, WarCommand, WarBadge, WarBadgeGallery } from "./WarRoomPremium";
 import { WAR_ROOM_STYLES } from "./walkiSeasonStyles";
 import {WarIdentityEmblem,WarMvpCard,WAR_IDENTITY_STYLES} from "./WarIdentityVisual";
@@ -220,7 +221,7 @@ async function odczytajWalki(files,roster,aliases,activity,onProgress){
   return {rows,errors};
 }
 // Główny komponent
-export default function WalkiView({ czlonkowie, walki, zapiszWalki, isAdmin, archiwumWalk=[], talie=[], posiadane={}, duplikaty={}, aliases={}, dodajWalke, attendanceQueue, backupWalki=zapiszAutoBackup, onOpenProfile, initialHistory=false, initialBattleId, identityVisual, identityLab:providedIdentityLab, identityOwner=false }) {
+export default function WalkiView({ czlonkowie, walki, zapiszWalki, isAdmin, archiwumWalk=[], talie=[], posiadane={}, duplikaty={}, aliases={}, dodajWalke, attendanceQueue, backupWalki=zapiszAutoBackup, onOpenProfile, initialHistory=false, initialBattleId, identityVisual, identityLab:providedIdentityLab, identityOwner=false, levelReady=true }) {
   // UI permission only: a separate trusted write adapter is required before live activation.
   const identityLab=isAdmin&&identityOwner===true?providedIdentityLab:undefined;
   const [pliki, setPliki] = useState([]);
@@ -232,7 +233,7 @@ export default function WalkiView({ czlonkowie, walki, zapiszWalki, isAdmin, arc
   const [wynikWalki, setWynikWalki] = useState(null); // null=nieokreślony, true=wygrana, false=przegrana
   const [waznaWalka, setWaznaWalka] = useState(false);
   const [podglad, setPodglad] = useState(()=>isAdmin&&initialHistory?"historia":"ranking");
-  const podsumowanieSezonu = useMemo(() => podglad==="sezon"?obliczPodsumowanieSezonu(walki || [], czlonkowie):null, [walki, czlonkowie, podglad]);
+  const podsumowanieSezonu = useMemo(() => podglad==="sezon"?obliczPodsumowanieSezonu(walki || [], czlonkowie,{ready:levelReady}):null, [walki, czlonkowie, podglad,levelReady]);
   const [edytowanyGracz, setEdytowanyGracz] = useState(null);
   const [aktywnyScreen, setAktywnyScreen] = useState(0);
   const [zoomScreen,setZoomScreen]=useState(null);
@@ -662,7 +663,7 @@ export default function WalkiView({ czlonkowie, walki, zapiszWalki, isAdmin, arc
       )}
 
       {podglad === "archiwum" && (
-        <ArchiwumSezonow archiwum={archiwumWalk} czlonkowie={czlonkowie} />
+        <ArchiwumSezonow archiwum={archiwumWalk} />
       )}
     </div>
   );
@@ -1365,11 +1366,11 @@ function HistoriaWalk({ walki, usunWalke, isAdmin, zapiszWalki, attendanceQueue,
 }
 
 // Liczy statystyki sezonu z wszystkich walk
-function ArchiwumSezonow({ archiwum, czlonkowie }) {
+function ArchiwumSezonow({ archiwum }) {
   const [wybranyIdx, setWybranyIdx] = useState(0);
   const posortowane = archiveChronology(archiwum);
   const sezon = posortowane[wybranyIdx] || posortowane[0];
-  const podsumowanie = useMemo(() => sezon ? obliczPodsumowanieSezonu(sezon.walki || [], czlonkowie) : null,[sezon,czlonkowie]);
+  const podsumowanie = useMemo(() => sezon ? obliczPodsumowanieSezonu(sezon.walki || [], null) : null,[sezon]);
 
   if (!archiwum.length) return null;
 
@@ -1452,10 +1453,10 @@ function obliczOdznaki(wszyscy, walki, lacznaWalka) {
 
     // 🪱 Pasożyt eventu — wysoki lvl, niskie obrażenia
     const histLvl = g.historiaPoziomow || [];
-    if (histLvl.length >= 2) {
-      const przyrost = histLvl[histLvl.length-1].poziom - histLvl[0].poziom;
+    if (g.levelStats?.verified && histLvl.length >= 2) {
+      const przyrost = g.levelStats.delta;
       const medianLvl = [...wszyscy]
-        .map(x => (x.historiaPoziomow||[]).slice(-1)[0]?.poziom || 0)
+        .map(x => x.levelStats?.verified?x.levelStats.last:0)
         .filter(l=>l>0).sort((a,b)=>a-b);
       const median = medianLvl[Math.floor(medianLvl.length/2)] || 0;
       const lvlAkt = histLvl[histLvl.length-1].poziom;
@@ -1527,7 +1528,8 @@ function obliczOdznaki(wszyscy, walki, lacznaWalka) {
   return odznaki;
 }
 
-function obliczPodsumowanieSezonu(walki, czlonkowie) {
+function obliczPodsumowanieSezonu(walki, czlonkowie,{ready=true,now=Date.now()}={}) {
+  const levelReport=buildLevelSeason({walki,roster:czlonkowie,ready,now,includeRecorded:true});
   walki = uporzadkujWalki(walki);
   if (walki.length === 0) return null;
 
@@ -1561,12 +1563,6 @@ function obliczPodsumowanieSezonu(walki, czlonkowie) {
       s.miejsca.push(g.miejsce || 99);
       s.historiaObr.push({ data: w.data, obr: g.obrazenia, walkaId: w.id });
       s.historiaPozyc.push({ data: w.data, walkaId: w.id, obrazenia: g.obrazenia, pozycja: 1+rankingWalki.filter(x=>x.obrazenia>g.obrazenia).length });
-      // Zapisz poziom jeśli dostępny (z danych aktywności)
-      const poziomGracza = (!g.poziomAktNiepewny&&g.poziomAkt)||(!g.poziomNiepewny&&g.poziom)||null;
-      if (poziomGracza) {
-        if (!s.historiaPoziomow) s.historiaPoziomow = [];
-        s.historiaPoziomow.push({ data: w.data, poziom: poziomGracza });
-      }
       if(g.statusAktywnosci==="mozliwa")s.aktywnoscWProgu=(s.aktywnoscWProgu||0)+1;
       if(g.statusAktywnosci==="brak_oznak")s.aktywnoscPozaProgiem=(s.aktywnoscPozaProgiem||0)+1;
       // Obecność jest oddzielnym wskaźnikiem.
@@ -1578,6 +1574,10 @@ function obliczPodsumowanieSezonu(walki, czlonkowie) {
   });
 
   const wszyscy = Object.values(statystyki);
+  for(const g of wszyscy){
+    g.levelStats=levelStatsFor(levelReport,g.nazwa);
+    g.historiaPoziomow=g.levelStats.points.map(p=>({data:p.data,poziom:p.value}));
+  }
   wszyscy.sort((a, b) => b.obrazeniaLacznie - a.obrazeniaLacznie);
 
   // Pozycja w łącznym rankingu sezonu (indeks w posortowanej liście)
@@ -1632,19 +1632,12 @@ function obliczPodsumowanieSezonu(walki, czlonkowie) {
   // 3a. Awanse poziomów w sezonie
   const awansePoziomu = [];
   wszyscy.forEach(g => {
-    const hist = g.historiaPoziomow || [];
-    if (hist.length >= 2) {
-      const pierwszy = hist[0].poziom;
-      const ostatni = hist[hist.length - 1].poziom;
-      const roznica = ostatni - pierwszy;
-      if (roznica > 0) {
-        awansePoziomu.push({ nazwa: g.nazwa, pierwszy, ostatni, roznica });
-      }
-    }
+    const s=g.levelStats;
+    if(s?.delta>0)awansePoziomu.push({nazwa:g.nazwa,pierwszy:s.first,ostatni:s.last,roznica:s.delta,verified:s.verified});
   });
 
   awansePoziomu.sort((a, b) => b.roznica - a.roznica);
-  if (awansePoziomu.length > 0) {
+  if (awansePoziomu.length > 0 && awansePoziomu.filter(a=>a.roznica===awansePoziomu[0].roznica).every(a=>a.verified)) {
     const maxAwans = awansePoziomu[0];
     ciekawostki.push({
       ikona: "⬆️",
@@ -1652,7 +1645,7 @@ function obliczPodsumowanieSezonu(walki, czlonkowie) {
       opis: `${maxAwans.nazwa} — awansował z L${maxAwans.pierwszy} na L${maxAwans.ostatni} (+${maxAwans.roznica} lvl w sezonie)`
     });
     if (awansePoziomu.length > 1) {
-      const lista = awansePoziomu.slice(1, 5).map(a => `${a.nazwa.replace(/™FAM™|fAM™|FAM™/g,"")} +${a.roznica}`).join(", ");
+      const lista = awansePoziomu.slice(1, 5).map(a => `${a.nazwa.replace(/™FAM™|fAM™|FAM™/g,"")} +${a.roznica}${a.verified?"":" (wstępny)"}`).join(", ");
       ciekawostki.push({
         ikona: "📈",
         tytul: "Postęp poziomów sezonu",
@@ -1729,15 +1722,13 @@ function obliczPodsumowanieSezonu(walki, czlonkowie) {
 
   // Pasożyt eventu — stosunek obrażeń do zdobytych lvl
   const graczeZLvl = wszyscy.filter(g => {
-    const hist = g.historiaPoziomow || [];
-    return hist.length >= 2 && g.uczestnictwa >= Math.max(4,Math.ceil(lacznaWalka*.6)) && (hist[hist.length-1].poziom - hist[0].poziom) > 0;
+    return g.levelStats?.verified && g.uczestnictwa >= Math.max(4,Math.ceil(lacznaWalka*.6)) && g.levelStats.delta > 0;
   });
 
   if (graczeZLvl.length >= 2) {
     // Oblicz obrażenia/lvl dla każdego
     const stosunki = graczeZLvl.map(g => {
-      const hist = g.historiaPoziomow;
-      const przyrost = hist[hist.length-1].poziom - hist[0].poziom;
+      const przyrost = g.levelStats.delta;
       return { ...g, przyrostLvl: przyrost, obrNaLvl: g.obrazeniaLacznie / przyrost };
     });
 
@@ -2074,16 +2065,18 @@ function generujOsobistePodsuamowanie(g, wszyscy, lacznaWalka) {
 
   // Progres poziomów walka po walce
   const histLvl = g.historiaPoziomow || [];
-  if (histLvl.length >= 2) {
-    const lvlStart = histLvl[0].poziom;
-    const lvlEnd = histLvl[histLvl.length - 1].poziom;
-    const roznicaLvl = lvlEnd - lvlStart;
+  if(g.levelStats?.reason&&histLvl.length!==1){
+    linie.push("Progres LVL: "+g.levelStats.reason+".");
+  } else if (histLvl.length >= 2) {
+    const roznicaLvl = g.levelStats.delta;
     const sekwencja = histLvl.map((h, i) => {
       if (i === 0) return `L${h.poziom}`;
       const delta = h.poziom - histLvl[i-1].poziom;
       return `L${h.poziom}${delta > 0 ? `(+${delta})` : ""}`;
     }).join(" → ");
-    if (roznicaLvl > 0) {
+    if (!g.levelStats.verified) {
+      linie.push(`Zapisany progres LVL: ${sekwencja}. Łącznie +${roznicaLvl} lvl (wynik wstępny, odczyty bez flagi).`);
+    } else if (roznicaLvl > 0) {
       linie.push(`Progres lvl: ${sekwencja}. Łącznie +${roznicaLvl} lvl. ${
         roznicaLvl >= 50 ? "Intensywne granie. Widać zaangażowanie." :
         roznicaLvl >= 20 ? "Solidny progres. Gang to zauważa." :
@@ -2092,7 +2085,7 @@ function generujOsobistePodsuamowanie(g, wszyscy, lacznaWalka) {
       linie.push(`Progres lvl: ${sekwencja}. Bez zmian. Stabilizacja? Albo stagnacja. Cienka linia.`);
     }
   } else if (histLvl.length === 1) {
-    linie.push(`Aktualny poziom: L${histLvl[0].poziom}. Wgrywaj screeny aktywności regularnie żeby śledzić progres walka po walce.`);
+    linie.push(`Aktualny poziom: L${histLvl[0].poziom}${g.levelStats?.legacy?" (bez flagi pewności)":""}. Wgrywaj screeny aktywności regularnie żeby śledzić progres walka po walce.`);
   }
 
   // Zmiana pozycji
@@ -2106,16 +2099,16 @@ function generujOsobistePodsuamowanie(g, wszyscy, lacznaWalka) {
 
   // Stosunek obrażeń do zdobytych lvl
   const histLvlOsobisty = g.historiaPoziomow || [];
-  if (histLvlOsobisty.length >= 2) {
-    const lvlStart2 = histLvlOsobisty[0].poziom;
-    const lvlEnd2 = histLvlOsobisty[histLvlOsobisty.length-1].poziom;
-    const przyrostLvl = lvlEnd2 - lvlStart2;
+  if (g.levelStats?.verified && histLvlOsobisty.length >= 2) {
+    const lvlStart2 = g.levelStats.first;
+    const lvlEnd2 = g.levelStats.last;
+    const przyrostLvl = g.levelStats.delta;
     if (przyrostLvl > 0) {
       const obrNaLvl = Math.round(g.obrazeniaLacznie / przyrostLvl);
       // Oblicz medianę gangu dla porównania
       const stosunkiGangu = wszyscy
-        .filter(x => { const h=x.historiaPoziomow||[]; return h.length>=2 && (h[h.length-1].poziom-h[0].poziom)>0; })
-        .map(x => { const h=x.historiaPoziomow; return x.obrazeniaLacznie/(h[h.length-1].poziom-h[0].poziom); })
+        .filter(x => x.levelStats?.verified && x.levelStats.delta>0)
+        .map(x => x.obrazeniaLacznie/x.levelStats.delta)
         .sort((a,b)=>a-b);
       const medGangu = stosunkiGangu.length > 0 ? stosunkiGangu[Math.floor(stosunkiGangu.length/2)] : 0;
       const procMediany = medGangu > 0 ? Math.round(obrNaLvl/medGangu*100) : null;
@@ -2384,16 +2377,15 @@ Pisz konkretnie, z nickami, bez lania wody. Styl rzeczowy ale może być z lekki
       {/* Pełny ranking z edycją */}
       <details className="war-section"><summary>⚔️ Ranking sezonu</summary><div className="war-content">
         <label className="war-rank-label">Kryterium rankingu<select aria-label="Kryterium rankingu" value={criterion} onChange={e=>{setCriterion(e.target.value);setEdycjaGracza(null);}}>{WAR_RANK_CRITERIA.map(([id,label])=><option key={id} value={id}>{label}</option>)}</select></label>
-        <p className="war-note">Remisy mają wspólne miejsce; brak danych nie jest zerem. Frekwencja wyłącznie w rozstrzygniętych statusach.</p>
+        <p className="war-note">Remisy mają wspólne miejsce; brak danych nie jest zerem. * Przyrost wstępny (odczyty bez flagi). Frekwencja wyłącznie w rozstrzygniętych statusach.</p>
         {ranking.map(({g,value,rank}, i) => {
           const kolor = i === 0 ? "#ffd700" : i === 1 ? "#c0c0c0" : i === 2 ? "#cd7f32" : "#888";
           const sredniaObr = Math.round(g.obrazeniaLacznie / g.uczestnictwa);
           const sredniaTarcz = (g.tarczeLacznie / g.uczestnictwa).toFixed(1);
           const forma=formaPieciu(g.historiaObr);
           const edytuje = mozeEdytowac && edycjaGracza === g.nazwa;
-          const histLvlRank = g.historiaPoziomow || [];
-          const lvlStart = histLvlRank.length > 0 ? histLvlRank[0].poziom : null;
-          const lvlEnd = histLvlRank.length > 0 ? histLvlRank[histLvlRank.length-1].poziom : null;
+          const lvlEnd = g.levelStats?.last??null;
+          const levelDelta = g.levelStats?.delta??null;
 
           return (
             <div key={g.nazwa} className="war-ranked-player" data-player={g.nazwa} style={{
@@ -2432,13 +2424,13 @@ Pisz konkretnie, z nickami, bez lania wody. Styl rzeczowy ale może być z lekki
                     <span className="war-rank-entries">{g.uczestnictwa}/{lacznaWalka} wpisów</span>
                     {mozeEdytowac && <button aria-label={"Zmień nick "+g.nazwa} onClick={() => { setEdycjaGracza(g.nazwa); setNowyNick(g.nazwa); }} className="war-edit">✏️</button>}
                   </div>
-                  <div className="war-rank-value"><span>{WAR_RANK_CRITERIA.find(([id])=>id===criterion)?.[1]}</span><strong>{value===null?"—":criterion==="attendance"?value.toLocaleString("pl-PL",{maximumFractionDigits:1})+"%":criterion==="level"?(value>0?"+":"")+value:criterion==="shields"?value:formatWarDamage(value)}</strong>{criterion==="attendance"&&<small>{(g.obecnosciLacznie||0)+(g.nieobecnosciLacznie||0)} znanych statusów</small>}</div>
+                  <div className="war-rank-value"><span>{WAR_RANK_CRITERIA.find(([id])=>id===criterion)?.[1]}</span><strong>{value===null?"—":criterion==="attendance"?value.toLocaleString("pl-PL",{maximumFractionDigits:1})+"%":criterion==="level"?(value>0?"+":"")+value+(levelProvisional(g.levelStats)?"*":""):criterion==="shields"?value:formatWarDamage(value)}</strong>{criterion==="attendance"&&<small>{(g.obecnosciLacznie||0)+(g.nieobecnosciLacznie||0)} znanych statusów</small>}</div>
                   <div className="war-rank-grid">
                     <div className="war-rank-stat"><span>Łącznie</span><strong>{formatWarDamage(g.obrazeniaLacznie)}</strong></div>
                     <div className="war-rank-stat"><span>Średnio na wpis</span><strong>{formatWarDamage(sredniaObr)}</strong></div>
                     <div className="war-rank-stat"><span>Ostatnie 5 wpisów</span><strong>{forma?formatWarDamage(Math.round(forma.srednia)):"—"}</strong><small className={forma?.procent!=null?(forma.procent>=0?"war-positive":"war-negative"):""}>{forma?.procent!=null?(forma.procent>=0?"+":"")+forma.procent.toFixed(1)+"%":"—"}</small></div>
                     <div className="war-rank-stat"><span>Zdjęte tarcze</span><strong>{g.tarczeLacznie}</strong><small>Śr. {sredniaTarcz}</small></div>
-                    <div className="war-rank-stat war-rank-level"><span>Poziom / progres</span><strong>{lvlEnd!=null?"L"+lvlEnd:"—"} {lvlStart!=null&&lvlEnd!=null&&histLvlRank.length>=2&&<em className={lvlEnd>=lvlStart?"war-positive":"war-negative"}>{lvlEnd>=lvlStart?"+":""}{lvlEnd-lvlStart}</em>}</strong></div>
+                    <div className="war-rank-stat war-rank-level"><span>Poziom / progres</span><strong>{lvlEnd!=null?"L"+lvlEnd:"—"} {levelDelta!==null&&<em className="war-positive">{levelDelta>0?"+":""}{levelDelta}{levelProvisional(g.levelStats)?"*":""}</em>}</strong><small style={{gridColumn:"1/-1",overflowWrap:"anywhere"}}>{levelStatsNote(g.levelStats)}</small></div>
                   </div>
                 </>
               )}

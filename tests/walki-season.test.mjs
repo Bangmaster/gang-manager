@@ -1,6 +1,7 @@
 import test from "node:test";
 import assert from "node:assert/strict";
 import {readFile} from "node:fs/promises";
+import {buildLevelSeason,levelStatsFor} from "../src/levelProgress.mjs";
 const code=await readFile(new URL("../src/walkiSeason.js",import.meta.url),"utf8");
 const {uporzadkujWalki,statystykiWarRoom,pozycjeWspolnychWalk}=await import("data:text/javascript;base64,"+Buffer.from(code).toString("base64"));
 const rows=[{id:"b",data:"2026-12-02",wygrana:null,wazna:true,gracze:[{nazwa:"A",obrazenia:10,bylNaWalce:"U"},{nazwa:"A",obrazenia:3},{nazwa:"B",obrazenia:0}]},{id:"a",data:"2026-12-01",wygrana:true,gracze:[{nazwa:"A",obrazenia:20,bylNaWalce:true}]},{id:"c",data:"2026-12-03",wygrana:false,wazna:true,gracze:[{nazwa:"A",obrazenia:30,bylNaWalce:false}]}];
@@ -15,10 +16,10 @@ test("Season aggregate uses actual chronological levels and record holder",async
  const qualityModule=await import("data:text/javascript;base64,"+Buffer.from(quality).toString("base64"));
  const start=source.indexOf("function obliczPodsumowanieSezonu("),end=source.indexOf("function GraczRaport(",start);
  assert.ok(start>=0&&end>start);
- const summary=new Function("uporzadkujWalki","frekwencjaDane",source.slice(start,end)+";return obliczPodsumowanieSezonu;")(uporzadkujWalki,qualityModule.frekwencjaDane);
+ const summary=new Function("uporzadkujWalki","frekwencjaDane","buildLevelSeason","levelStatsFor",source.slice(start,end)+";return obliczPodsumowanieSezonu;")(uporzadkujWalki,qualityModule.frekwencjaDane,buildLevelSeason,levelStatsFor);
  const player=(nazwa,obrazenia,poziom)=>({nazwa,obrazenia,poziom,tarcze:0});
  const rows=[{id:"2",data:"2026-12-02",gracze:[player("Leader",800000,102),player("Record",1000000,201)]},{id:"1",data:"2026-12-01",gracze:[player("Leader",800000,100)]}];
- const s=summary(rows,[]);
+ const s=summary(rows,null,{now:Date.parse("2026-12-27T20:00Z")});
  assert.equal(s.wszyscy[0].nazwa,"Leader");
  assert.deepEqual(s.wszyscy[0].historiaPoziomow.map(x=>x.poziom),[100,102]);
  assert.match(s.ciekawostki.find(x=>x.tytul==="Absolutny psychopata walki").opis,/Record/);
@@ -45,7 +46,7 @@ test("Twenty unique badges and data-driven awards; no award from missing data",a
  const {WAR_BADGES}=await import("data:text/javascript;base64,"+Buffer.from(source).toString("base64"));
  const {premiumWarAwards}=await import("data:text/javascript;base64,"+Buffer.from(code).toString("base64"));
  assert.equal(Object.keys(WAR_BADGES).length,20);assert.equal(new Set(Object.values(WAR_BADGES).map(x=>x[2])).size,20);
- const a={nazwa:"A",uczestnictwa:3,obrazeniaLacznie:60,obecnosciLacznie:2,historiaPoziomow:[{poziom:100},{poziom:103}],historiaPozyc:[{pozycja:1},{pozycja:2},{pozycja:1}]};
+ const a={nazwa:"A",uczestnictwa:3,obrazeniaLacznie:60,obecnosciLacznie:2,levelStats:{delta:3,verified:true},historiaPoziomow:[{poziom:100},{poziom:103}],historiaPozyc:[{pozycja:1},{pozycja:2},{pozycja:1}]};
  const b={nazwa:"B",uczestnictwa:1,obrazeniaLacznie:1000,historiaPoziomow:[]};
  const awards=premiumWarAwards([a,b],{walki:3,wazne:[{},{}],priorytet:[{nazwa:"A",obrazenia:25,byl:2}]});
  assert.ok(awards.some(x=>x.tytul==="Gwardia FAMILY"&&x.nazwa==="A"));

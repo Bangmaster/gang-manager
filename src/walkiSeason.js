@@ -2,10 +2,10 @@
 const time=w=>{const t=new Date(w.data).getTime();return Number.isFinite(t)?t:Number.NEGATIVE_INFINITY;};
 const amount=n=>Number.isFinite(n)&&n>=0?n:0;
 export function uporzadkujWalki(walki=[]){
- return [...(walki||[])].sort((a,b)=>time(a)-time(b)||String(a.id).localeCompare(String(b.id))).map(w=>{
+ return (Array.isArray(walki)?walki.filter(w=>w&&typeof w==="object"&&!Array.isArray(w)):[]).sort((a,b)=>time(a)-time(b)||String(a.id).localeCompare(String(b.id))).map(w=>{
   const rows=new Map();
-  for(const g of w.gracze||[]){
-   if(typeof g.nazwa!=="string"||!g.nazwa)continue;
+  for(const g of Array.isArray(w.gracze)?w.gracze:[]){
+   if(typeof g?.nazwa!=="string"||!g.nazwa)continue;
    const prev=rows.get(g.nazwa);
    if(!prev||amount(g.obrazenia)>prev.obrazenia)rows.set(g.nazwa,{...g,obrazenia:amount(g.obrazenia),tarcze:amount(g.tarcze)});
   }
@@ -61,10 +61,7 @@ export function compareWarSeasons(current,previous){
  return {now,old,damage:now.walki&&old.walki?pct(now.obrazenia,old.obrazenia):null,average:pct(now.srednia,old.srednia),wins:pp(now.skutecznosc,old.skutecznosc),attendance:pp(now.frekwencja,old.frekwencja)};
 }
 export function warLevelProgress(g){
- const h=g.historiaPoziomow||[];
- if(h.length<2)return null;
- const first=Number(h[0].poziom),last=Number(h[h.length-1].poziom);
- return Number.isFinite(first)&&Number.isFinite(last)&&first>0&&last>0?last-first:null;
+ return g.levelStats?.delta??null;
 }
 export function smartWarRanking(players,criterion,priority=[]){
  const map=new Map(priority.map(g=>[g.nazwa,g]));
@@ -124,7 +121,10 @@ export function premiumWarAwards(players,war){
  };
  const p=new Map(war.priorytet.map(x=>[x.nazwa,x]));
  best("Mistrz ważnych walk","⭐",g=>p.get(g.nazwa)?.obrazenia,()=>war.wazne.length>0,n=>formatWarDamage(n)+" obrażeń w ważnych walkach.");
- best("Największy progres","⬆️",warLevelProgress,()=>true,n=>"+"+n+" poziomów między potwierdzonymi odczytami.");
+ const leaders=players.filter(g=>warLevelProgress(g)>0);
+ const maxGrowth=leaders.length?Math.max(...leaders.map(warLevelProgress)):null;
+ if(maxGrowth!==null&&leaders.filter(g=>warLevelProgress(g)===maxGrowth).every(g=>g.levelStats?.verified===true))
+  best("Największy progres","⬆️",warLevelProgress,g=>g.levelStats?.verified===true,n=>"+"+n+" poziomów między potwierdzonymi odczytami.");
  best("Snajper sezonu","🎯",g=>g.obrazeniaLacznie/g.uczestnictwa,g=>g.uczestnictwa>=3,n=>formatWarDamage(n)+" średnio na wpis (min. 3).");
  best("Elitarny żołnierz","🦁",g=>(g.historiaPozyc||[]).filter(h=>h.pozycja<=3).length,g=>g.uczestnictwa>=3,n=>n+" zapisanych miejsc w TOP 3.");
  best("Rakieta formy","⚡",recentWarTrend,g=>g.uczestnictwa>=6,n=>"+"+n.toFixed(1)+"% średnich obrażeń (ostatnie 3 vs poprzednie 3 wpisy).");

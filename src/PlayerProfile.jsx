@@ -6,6 +6,7 @@ import React,{useEffect,useRef,useState} from "react";
 import {CircleSelect} from "./CircleControls";
 import {profileWar,profileCollection,profileExchanges} from "./playerProfile.mjs";
 import {formatWarDamage} from "./walkiSeason";
+import {levelStatsNote,levelProvisional} from "./levelProgress.mjs";
 import "./playerProfile.css";
 import {FAMILY_HEADER_IMAGE} from "./FamilyHeader";
 import FamilyIdentityImage from "./FamilyIdentityImage";
@@ -33,20 +34,20 @@ function ProfileHero({portrait,monogram,children}){
   {children}
  </div>;
 }
-export default function PlayerProfile({member,roster,talie=[],posiadane={},duplikaty={},walki=[],historiaWymian=[],event=false,zalogowany={},zapiszStrukture,onClose,resolveFamilyIdentity,leadershipData,onOpenDamage}){
+export default function PlayerProfile({member,roster,talie=[],posiadane={},duplikaty={},walki=[],historiaWymian=[],event=false,zalogowany={},zapiszStrukture,onClose,resolveFamilyIdentity,leadershipData,onOpenDamage,levelReady=leadershipData?.ready??true}){
  const ref=useRef(null),[adminOpen,setAdminOpen]=useState(false);
  const portrait=resolveFamilyIdentity?.(member.id)?.portrait;
  const monogram=member.nazwa.replace(/[^\p{L}\p{N}]/gu,"").slice(0,1).toUpperCase()||"F";
  const admin=zalogowany.rola==="admin"||zalogowany.rola==="zastepca";
  const own=member.nazwa===zalogowany.login;
- const war=profileWar(walki,member.nazwa),c=profileCollection(member,talie,posiadane,duplikaty,event);
+ const war=profileWar(walki,member.nazwa,{roster,ready:levelReady}),c=profileCollection(member,talie,posiadane,duplikaty,event);
  const exchange=admin||own?profileExchanges(historiaWymian,member.nazwa):null;
  useEffect(()=>{const dialog=ref.current;dialog.showModal();return()=>{if(dialog.open)dialog.close();};},[]);
  return <dialog ref={ref} className="pp-dialog" aria-label={"Kartoteka gracza "+member.nazwa} onCancel={e=>{e.preventDefault();onClose();}} onClick={e=>{if(e.target===e.currentTarget)onClose();}}>
   <article className="pp-body" style={{"--pp-artwork":FAMILY_HEADER_IMAGE}}>
    <header className="pp-top"><span>♛ FAMILY · KARTOTEKA GRACZA</span><button type="button" className="pp-close" aria-label="Zamknij profil" onClick={onClose}>×</button></header>
    <ProfileHero key={portrait?.src||"neutral"} portrait={portrait} monogram={monogram}>
-    <div className="pp-identity"><h2>{member.nazwa}</h2><p>Członek FAMILY</p><strong>{war.level===null?"Poziom —":"L"+war.level}</strong><small>Ostatni znany odczyt: {date(war.levelDate)}</small></div>
+    <div className="pp-identity"><h2>{member.nazwa}</h2><p>Członek FAMILY</p><strong>{war.level===null?"Poziom —":"L"+war.level}</strong><small>Ostatni znany odczyt: {date(war.levelDate)}{war.levelStats.points.at(-1)?.verified===false?" · bez flagi":""}</small></div>
     {admin&&zapiszStrukture&&<button type="button" className="pp-menu" aria-label="Opcje administracyjne profilu" aria-expanded={adminOpen} onClick={()=>setAdminOpen(v=>!v)}>⋯</button>}
    </ProfileHero>
    {admin&&zapiszStrukture&&adminOpen&&<div className="pp-admin"><label>{event?"Krąg eventu":"Krąg kolekcji głównej"} <CircleSelect value={c.circle} label={"Krąg profilu "+member.nazwa} prefix={event?"🎉":""} onChange={k=>zapiszStrukture("czlonkowie",roster.map(p=>p.id===member.id?(event?{...p,kragEvent:k}:{...p,krag:k}):p))} style={{minHeight:44}}/></label><small>Dotychczasowy mechanizm zmiany kręgu.</small></div>}
@@ -54,8 +55,9 @@ export default function PlayerProfile({member,roster,talie=[],posiadane={},dupli
    {leadershipData&&<LeadershipProfile data={leadershipData} member={member} analysisVisible={admin||own}/>}
    {leadershipData&&<FamilyV5 data={leadershipData} user={zalogowany} member={member}/>}
    <Section title="⚔ WALKI · aktualny sezon">
-    <div className="pp-metrics"><Metric label="Frekwencja" value={percent(war.attendance.procent)}/><Metric label="Średnio na wpis" value={formatWarDamage(war.average)}/><Metric label="Łączne obrażenia" value={formatWarDamage(war.total)}/><Metric label="Rekord obrażeń" value={formatWarDamage(war.record)}/><Metric label="Przyrost poziomu" value={delta(war.progress)}/><Metric label="Zdjęte tarcze" value={fmt(war.shields)}/></div>
+    <div className="pp-metrics"><Metric label="Frekwencja" value={percent(war.attendance.procent)}/><Metric label="Średnio na wpis" value={formatWarDamage(war.average)}/><Metric label="Łączne obrażenia" value={formatWarDamage(war.total)}/><Metric label="Rekord obrażeń" value={formatWarDamage(war.record)}/><Metric label="Przyrost poziomu" value={delta(war.progress)+(levelProvisional(war.levelStats)?"*":"")}/><Metric label="Zdjęte tarcze" value={fmt(war.shields)}/></div>
     <p className="pp-note">Wpisy {war.entries}/{war.seasonBattles} · Był {war.attendance.byl} · Nie był {war.attendance.nieByl} · Usp. {war.attendance.usp} · Brak {war.attendance.brak}. Brak danych nie jest nieobecnością.</p>
+    <p className="pp-note">{levelStatsNote(war.levelStats)}{levelProvisional(war.levelStats)?" · * wynik wstępny":""}</p>
     <Trend history={war.history}/>
    </Section>
    <Section title={event?"🃏 KOLEKCJA EVENTOWA":"🃏 KOLEKCJA GŁÓWNA"}>

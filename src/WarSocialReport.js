@@ -1,6 +1,7 @@
 import {useState,useRef} from "react";
 import {smartWarRanking,formatWarDamage,warLevelProgress} from "./walkiSeason";
 import {frekwencjaDane} from "./walkiQuality";
+import {levelProvisional,levelStatsNote} from "./levelProgress.mjs";
 import {profileMember} from "./playerProfile.mjs";
 import "./playerProfile.css";
 import {WarIdentityEmblem} from "./WarIdentityVisual";
@@ -9,8 +10,8 @@ function reportData(players,war,mode,compact){
  const priority=new Map(war.priorytet.map(x=>[x.nazwa,x]));
  const headers=mode==="attendance"?["Był","Nie był","Usp.","Brak"]:mode==="priority"?["Obrażenia","Wpisy","Był"]:mode==="level"?["Poziom","Progres"]:mode==="damage"?["Obrażenia","Śr./wpis"]:["Obrażenia","Śr./wpis","Lvl +"];
  const rows=smartWarRanking(players,mode==="general"?"damage":mode,war.priorytet).map(({g,rank})=>{
-  const p=priority.get(g.nazwa),lvl=warLevelProgress(g),last=g.historiaPoziomow?.slice(-1)[0]?.poziom;
-  const sum=formatWarDamage(g.obrazeniaLacznie),avg=g.uczestnictwa?formatWarDamage(g.obrazeniaLacznie/g.uczestnictwa):"—",progress=lvl===null?"—":(lvl>0?"+":"")+lvl;
+  const p=priority.get(g.nazwa),lvl=warLevelProgress(g),last=g.levelStats?.last;
+  const sum=formatWarDamage(g.obrazeniaLacznie),avg=g.uczestnictwa?formatWarDamage(g.obrazeniaLacznie/g.uczestnictwa):"—",progress=lvl===null?"—":(lvl>0?"+":"")+lvl+(levelProvisional(g.levelStats)?"*":"");
   const cells=mode==="attendance"?[g.obecnosciLacznie||0,g.nieobecnosciLacznie||0,g.usprawiedliwieniaLacznie||0,Math.max(0,war.walki-(g.obecnosciLacznie||0)-(g.nieobecnosciLacznie||0)-(g.usprawiedliwieniaLacznie||0))]:mode==="priority"?[p?.wpisy?formatWarDamage(p.obrazenia):"—",p?.wpisy||0,p?.byl||0]:mode==="level"?[last==null?"—":"L"+last,progress]:mode==="damage"?[sum,avg]:[sum,avg,progress];
   return {rank:rank??"—",name:g.nazwa,cells};
  });
@@ -34,10 +35,10 @@ export function WarSummaryTables({players,war,roster=[],onOpenProfile,identityEm
    <table className="war-overview-table war-damage-table" aria-label="Obrażenia i przyrost poziomów">
     <thead><tr><th scope="col">#</th><th scope="col">Gracz</th><th scope="col" aria-sort={criterion==="damage"?"descending":"none"}>DMG</th><th scope="col">Śr./wpis</th><th scope="col" aria-sort={criterion==="level"?"descending":"none"}>Lvl +</th></tr></thead>
     <tbody>{ranking.map(({g,rank})=>{const progress=warLevelProgress(g);return <tr key={g.nazwa} data-player={g.nazwa}>
-      <td>{rank??"—"}</td><th scope="row">{nameCell(g)}</th><td className="war-damage-value">{formatWarDamage(g.obrazeniaLacznie)}</td><td>{g.uczestnictwa?formatWarDamage(g.obrazeniaLacznie/g.uczestnictwa):"—"}</td><td className={progress>0?"war-positive":progress<0?"war-negative":""}>{progress===null?"—":(progress>0?"+":"")+progress}</td>
+      <td>{rank??"—"}</td><th scope="row">{nameCell(g)}</th><td className="war-damage-value">{formatWarDamage(g.obrazeniaLacznie)}</td><td>{g.uczestnictwa?formatWarDamage(g.obrazeniaLacznie/g.uczestnictwa):"—"}</td><td className={progress>0?"war-positive":progress<0?"war-negative":""} title={levelStatsNote(g.levelStats)}>{progress===null?"—":(progress>0?"+":"")+progress+(levelProvisional(g.levelStats)?"*":"")}</td>
     </tr>;})}</tbody>
    </table>
-   <p className="war-note">{players.length} graczy z zapisanymi wpisami · Śr. na wpis, nie na obecność · — = brak danych.</p>
+   <p className="war-note">{players.length} graczy z zapisanymi wpisami · Śr. na wpis, nie na obecność · — = brak danych · * przyrost wstępny (bez flagi pewności).</p>
   </div>
  </section>
  <section className="war-section war-summary-attendance" aria-label="Aktywność na walkach">
@@ -79,7 +80,7 @@ async function renderReport(data,war,caption,title,mode){
  line(r.rank,35,y+rowHeight/2,28,color);line(r.name,100,y+rowHeight/2,27,"#eee","left",first-110);
  r.cells.forEach((value,j)=>line(value,first+col*(j+1)-10,y+rowHeight/2,27,j===0?"#e5c27b":"#ddd","right",col-12));});
  const bottom=top+data.rows.length*rowHeight;
- line("Pokazano "+data.rows.length+" / "+data.total+" graczy · "+(mode==="attendance"?"Brak ≠ nieobecność":"— = brak danych"),width/2,bottom+24,24,"#c5bdac","center",1000);
+ line("Pokazano "+data.rows.length+" / "+data.total+" graczy · "+(mode==="attendance"?"Brak ≠ nieobecność":"— = brak danych"+(["level","general"].includes(mode)?" · * przyrost wstępny":"")),width/2,bottom+24,24,"#c5bdac","center",1000);
  line("FAMILY · LOYALTY · POWER · RESPECT",width/2,bottom+63,24,"#c7a86c","center");
  return new Promise((resolve,reject)=>canvas.toBlob(blob=>blob?resolve(blob):reject(Error("Nie udało się wygenerować PNG")),"image/png"));
 }
@@ -97,7 +98,7 @@ export default function WarSocialReport({players,war,caption}){
  <div className="war-social-controls"><button type="button" aria-pressed={compact} onClick={()=>setCompact(true)}>Kompakt · TOP 12</button><button type="button" aria-pressed={!compact} onClick={()=>setCompact(false)}>Pełny · wszyscy</button></div>
  <div className="war-social-sheet"><header><img src="/static/walki-2-4/family.webp" alt="" width="42" height="42"/><h3>FAMILY WAR REPORT</h3><p>{caption} · {title}</p><b>{war.walki} walk · {war.wygrane}W / {war.przegrane}P · {formatWarDamage(war.obrazenia)}</b></header>
  <table><thead><tr><th>#</th><th>Gracz</th>{data.headers.map(h=><th key={h}>{h}</th>)}</tr></thead><tbody>{data.rows.map(r=><tr key={r.name}><td>{r.rank}</td><td>{r.name}</td>{r.cells.map((x,i)=><td key={i}>{x}</td>)}</tr>)}</tbody></table>
- <footer>Pokazano {data.rows.length}/{data.total} graczy · — = brak danych{mode==="attendance"?" · Brak ≠ nieobecność":""}<br/>FAMILY · LOYALTY · POWER · RESPECT</footer></div>
+ <footer>Pokazano {data.rows.length}/{data.total} graczy · — = brak danych{mode==="attendance"?" · Brak ≠ nieobecność":["level","general"].includes(mode)?" · * przyrost wstępny":""}<br/>FAMILY · LOYALTY · POWER · RESPECT</footer></div>
  <button type="button" className="war-social-save" onClick={save} disabled={busy}>{busy?"Generowanie…":"Zapisz raport PNG"}</button>{error&&<p role="alert">{error}</p>}
  <p className="war-note">Zapisany obraz możesz wysłać na Messengerze. Raport obejmuje wyłącznie statystyki sezonu; nie zawiera panelu administracji ani analizy AI.</p></div></details>;
 }
