@@ -28,71 +28,104 @@ export function ordinaryRoundMeta({kind,season,data,policy}={}){
  return {v:1,seasonId:s.id,seasonStart:s.start,receivers};
 }
 
+const norm=v=>String(v).trim().toLowerCase().normalize('NFD').replace(/\p{M}/gu,'').replace(/ł/g,'l');
+
+// A round published with receiver data is exact. An older one (no fairRound) is
+// read from nicknames and confirmations only, so its result is an estimate.
 function readRound(row){
- const m=row.fairRound;
- if(!obj(m)||m.v!==1||!Array.isArray(m.receivers)||m.receivers.length>20||!m.receivers.every(r=>text(r?.id)&&text(r?.nick)))return null;
- if(new Set(m.receivers.map(r=>r.id)).size!==m.receivers.length||new Set(m.receivers.map(r=>r.nick)).size!==m.receivers.length)return null;
+ const m=row.fairRound,old=m===undefined;
+ if(!old){
+  if(!obj(m)||m.v!==1||!Array.isArray(m.receivers)||m.receivers.length>20||!m.receivers.every(r=>text(r?.id)&&text(r?.nick)))return null;
+  if(new Set(m.receivers.map(r=>r.id)).size!==m.receivers.length||new Set(m.receivers.map(r=>r.nick)).size!==m.receivers.length)return null;
+ }
  if(!Array.isArray(row.wymiany)||row.wymiany.length>20||!row.wymiany.every(w=>text(w?.od)&&text(w?.do)))return null;
  if(!obj(row.potwierdzone)||Object.values(row.potwierdzone).some(v=>typeof v!=='boolean'))return null;
  if(new Set(row.wymiany.map(w=>w.od)).size!==row.wymiany.length)return null;
+ const confirmed=new Set(Object.keys(row.potwierdzone).filter(k=>row.potwierdzone[k]===true).map(norm));
  const received=new Set();let sent=0;
- for(const w of row.wymiany)if(own(row.potwierdzone,w.od)&&row.potwierdzone[w.od]===true){sent++;received.add(w.do);}
- return {season:m.seasonId,start:m.seasonStart,receivers:m.receivers,received,sent};
+ for(const w of row.wymiany)if(confirmed.has(norm(w.od))){sent++;received.add(norm(w.do));}
+ return old?{estimated:true,received,sent}:{estimated:false,season:m.seasonId,start:m.seasonStart,receivers:m.receivers,received,sent};
 }
 
-// Counts completed rounds of one kind, in the current season, in which an eligible
-// member got no confirmed card. Gold and diamond are counted separately.
-export function ordinaryFairHistory({history,ready,members,season,kind,activeId}={}){
- const neutral=reason=>({ready:false,reason,rounds:0,waitStreak:{}});
+// First trace of each nickname in this season (war rosters and exchanges). Old
+// rounds are not counted against someone before that trace.
+function firstSeen(history,walki,start){
+ const seen=new Map();
+ const mark=(nick,at)=>{if(!text(nick)||at===null||(start!==null&&at<start))return;const k=norm(nick);if(!seen.has(k)||at<seen.get(k))seen.set(k,at);};
+ // War dates may be date-only, which is precise enough for a first trace.
+ for(const w of Array.isArray(walki)?walki:[]){const v=w?.data,t=typeof v==='number'?v:Date.parse(v),at=Number.isFinite(t)?t:null;for(const g of Array.isArray(w?.gracze)?w.gracze:[])mark(g?.nazwa,at);}
+ for(const row of history){const at=historyTime(row?.data)??historyTime(row?.id);for(const x of Array.isArray(row?.wymiany)?row.wymiany:[]){mark(x?.od,at);mark(x?.do,at);}}
+ return seen;
+}
+
+// Counts completed rounds of one kind, in the current season, in which a member
+// got no confirmed card. Gold and diamond are counted separately.
+export function ordinaryFairHistory({history,ready,members,season,kind,activeId,walki}={}){
+ const neutral=reason=>({ready:false,reason,rounds:0,estimatedRounds:0,since:null,waitStreak:{},estimated:{}});
  const s=seasonKey(season);
  if(ready!==true||!s||!ORDINARY_KINDS[kind]||!Array.isArray(history)||history.length>50||!Array.isArray(members))return neutral('Brak potwierdzonej historii.');
  const rows=new Map();let cutoff=-Infinity;
  for(const row of history){
-  if(!obj(row)||row.typWymiany!==kind||(activeId&&row.idRozpiski===activeId))continue;
+  if(!obj(row)||(activeId&&row.idRozpiski===activeId))continue;
+  const other=row.typWymiany==='event'||(row.typWymiany!==kind&&!!ORDINARY_KINDS[row.typWymiany]);
+  if(other)continue;
   const at=historyTime(row.data)??historyTime(row.id);
   if(at===null)return neutral('Niejednoznaczna kolejność wymian w archiwum.');
   if(s.start!==null&&at<s.start)continue;
-  const round=text(row.idRozpiski)?readRound(row):null;
+  const round=row.typWymiany===kind?readRound(row):null;
+  // Very old entries have no plan ID: their publication time identifies them.
+  const planId=text(row.idRozpiski)?row.idRozpiski:round?.estimated?'at:'+at:null;
   // A round we cannot read may hide a delivered card: count only what came after it.
-  if(!round){cutoff=Math.max(cutoff,at);continue;}
-  if(round.season!==s.id||round.start!==s.start)continue;
-  const record={at,...round,signature:JSON.stringify([at,round.receivers,[...round.received].sort(),round.sent])};
-  const old=rows.get(row.idRozpiski);
+  if(!round||planId===null){cutoff=Math.max(cutoff,at);continue;}
+  if(!round.estimated&&(round.season!==s.id||round.start!==s.start))continue;
+  const record={at,...round,signature:JSON.stringify([at,round.receivers??null,[...round.received].sort(),round.sent])};
+  const old=rows.get(planId);
   if(old&&old.signature!==record.signature)return neutral('Sprzeczne kopie rozpiski w archiwum.');
-  rows.set(row.idRozpiski,record);
+  rows.set(planId,record);
  }
  const sorted=[...rows.values()].filter(r=>r.sent>0&&r.at>cutoff).sort((a,b)=>a.at-b.at);
- const waitStreak=Object.create(null);
+ const seenAt=firstSeen(history,walki,s.start),waitStreak=Object.create(null),estimated=Object.create(null);
  for(const p of members){
-  const id=String(p.id);let seen=false,n=0;
+  const id=String(p.id),key=norm(p.nazwa);
+  const unique=members.filter(q=>norm(q.nazwa)===key).length===1;
+  let seen=false,n=0,guess=false;
   for(const r of sorted){
-   const same=r.receivers.find(x=>x.id===id);
-   if(!same)continue;
-   // Another nickname under the same ID is not evidence about the current player.
-   if(same.nick!==p.nazwa){seen=false;n=0;continue;}
-   seen=true;n=r.received.has(same.nick)?0:n+1;
+   if(r.estimated){
+    if(!unique||!(seenAt.get(key)<=r.at))continue;
+   }else{
+    const same=r.receivers.find(x=>x.id===id);
+    if(!same)continue;
+    // Another nickname under the same ID is not evidence about the current player.
+    if(same.nick!==p.nazwa){seen=false;n=0;guess=false;continue;}
+   }
+   seen=true;
+   if(r.received.has(key)){n=0;guess=false;}else{n++;guess=guess||r.estimated;}
   }
-  if(seen)waitStreak[id]=n;
+  if(seen){waitStreak[id]=n;if(guess)estimated[id]=true;}
  }
- const reason=sorted.length?null:'Licznik ruszy po pierwszej nowej, zakończonej wymianie tego rodzaju.';
- return {ready:true,reason,rounds:sorted.length,waitStreak};
+ const reason=sorted.length?null:'Brak zakończonych wymian tego rodzaju z potwierdzonymi wysyłkami w tym sezonie.';
+ return {ready:true,reason,rounds:sorted.length,estimatedRounds:sorted.filter(r=>r.estimated).length,since:sorted[0]?.at??null,waitStreak,estimated};
 }
 
 // Current collections only. A circle needs gold and diamond cards, a round sends one kind.
-export function ordinaryTableRows({input,kind,waitStreak={}}){
+export function ordinaryTableRows({input,kind,waitStreak={},estimated={}}){
  const type=ORDINARY_KINDS[kind],{allDecks,allMembers,params:{posiadane,duplikaty},policy}=input;
  const receivers=new Set(policy?.receiverIds??allMembers.map(p=>String(p.id))),donors=new Set(policy?.donorIds??allMembers.map(p=>String(p.id)));
  return allMembers.map(p=>{
-  const id=String(p.id);let gold=0,diamond=0,available=0;
+  const id=String(p.id),cards=[];let gold=0,diamond=0,available=0;
   const open=receivers.has(id)&&(policy?.receiveLimits?.[id]??1)>0;
   for(const t of allDecks)for(const c of t.karty){
    const suffix=`_${t.id}_${c.nazwa}`;
    if(posiadane[p.id+suffix]===true)continue;
    if(c.typ==='złota')gold++;else diamond++;
-   if(c.typ===type&&open&&allMembers.some(d=>d!==p&&donors.has(String(d.id))&&posiadane[d.id+suffix]===true&&duplikaty[d.id+suffix]===true))available++;
+   if(c.typ!==type)continue;
+   const from=allMembers.filter(d=>d!==p&&donors.has(String(d.id))&&posiadane[d.id+suffix]===true&&duplikaty[d.id+suffix]===true).map(d=>d.nazwa);
+   if(open&&from.length)available++;
+   cards.push({deck:t.nazwa,card:c.nazwa,donors:from});
   }
   const missing=gold+diamond,streak=own(waitStreak,id)?waitStreak[id]:null;
-  return {id,name:p.nazwa,gold,diamond,missing,ofKind:type==='złota'?gold:diamond,available,streak,near:missing===5||missing===6};
- }).filter(r=>r.ofKind>0&&(r.streak>0||r.missing<=6))
-  .sort((a,b)=>(b.streak??-1)-(a.streak??-1)||a.missing-b.missing||a.name.localeCompare(b.name,'pl'));
+  return {id,name:p.nazwa,gold,diamond,missing,ofKind:type==='złota'?gold:diamond,available,open,cards,streak,estimated:estimated[id]===true,near:missing===5||missing===6};
+ }).filter(r=>r.ofKind>0)
+  // Closest to closing the circle first; longer waiting breaks a tie.
+  .sort((a,b)=>a.missing-b.missing||(b.streak??-1)-(a.streak??-1)||a.name.localeCompare(b.name,'pl'));
 }

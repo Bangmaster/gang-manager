@@ -22,17 +22,37 @@ test('gold and diamond are counted separately',()=>{
 test('unconfirmed send is not a received card; round without any confirmation is skipped',()=>{
  assert.deepEqual(streaks(run([round(1,['A','B'],{potwierdzone:{D0:true,D1:false}})])),{1:0,2:1,3:1});
  const none=run([round(1,['A'],{confirmed:false})]);
- assert.equal(none.rounds,0);assert.deepEqual(streaks(none),{});assert.match(none.reason,/po pierwszej/);
+ assert.equal(none.rounds,0);assert.deepEqual(streaks(none),{});assert.match(none.reason,/Brak zakończonych/);
 });
-test('old rounds without data give no history instead of guessed numbers',()=>{
- const r=run([round(1,['A'],{fairRound:null})]);
- assert.equal(r.ready,true);assert.equal(r.rounds,0);assert.deepEqual(streaks(r),{});
+const war=(at,...names)=>({data:new Date(at).toISOString(),gracze:names.map(nazwa=>({nazwa}))});
+test('old rounds are counted from nicknames and marked as estimates',()=>{
+ const old={fairRound:null};
+ const r=run([round(1,['A'],old),round(2,['B'],old)],{walki:[war(2000,'A','B','C')]});
+ assert.equal(r.rounds,2);assert.equal(r.estimatedRounds,2);assert.equal(r.since,10000);
+ assert.deepEqual(streaks(r),{1:1,2:0,3:2});
+ assert.deepEqual({...r.estimated},{1:true,3:true});
 });
-test('an unreadable round restarts counting after it',()=>{
- const r=run([round(1,[]),round(2,['B'],{fairRound:null}),round(3,['A'])]);
+test('old rounds are not counted before the first trace of a member',()=>{
+ const old={fairRound:null},history=[round(1,['A'],old),round(2,['A'],old)];
+ assert.deepEqual(streaks(run(history,{walki:[war(2000,'A','B'),war(15000,'C')]})),{1:0,2:2,3:1});
+ assert.deepEqual(streaks(run(history)),{1:0},'no trace at all means no history');
+ assert.deepEqual(streaks(run(history,{walki:[war(500,'C')]})),{1:0},'previous season is not a trace');
+});
+test('date-only war entry is a valid trace',()=>{
+ assert.deepEqual(streaks(run([round(1,['A'],{fairRound:null})],{season:{id:'s1',start:null},walki:[{data:'1970-01-01',gracze:[{nazwa:'C'}]}]})),{1:0,3:1});
+});
+test('old entry without plan ID is still counted',()=>{
+ const r=run([round(1,['A'],{fairRound:null,idRozpiski:undefined})],{walki:[war(2000,'B')]});
+ assert.equal(r.rounds,1);assert.deepEqual(streaks(r),{1:0,2:1});
+});
+test('old confirmation key with different letter case still counts as received',()=>{
+ const r=run([round(1,['a'],{fairRound:null,potwierdzone:{d0:true}})],{walki:[war(2000,'A')]});
+ assert.deepEqual(streaks(r),{1:0});
+});
+test('a broken round restarts counting after it',()=>{
+ const r=run([round(1,[]),round(2,['B'],{potwierdzone:'x'}),round(3,['A'])]);
  assert.equal(r.rounds,1);assert.deepEqual(streaks(r),{1:0,2:1,3:1});
- const broken=run([round(1,['A']),round(2,['B'],{potwierdzone:'x'})]);
- assert.equal(broken.rounds,0);
+ assert.equal(run([round(1,['A']),round(2,['B'],{kind:'?'})]).rounds,0);
 });
 test('other season, before season start, other kind, event and active round are ignored',()=>{
  const r=run([round(1,['A']),round(2,['B'],{fairRound:meta(undefined,{id:'old',start:1000})}),round(3,['B'],{kind:'event'}),round(4,['C'])],{activeId:'r4'});
@@ -67,13 +87,15 @@ test('round data lists only members who can receive this kind',()=>{
  assert.equal(ordinaryRoundMeta({kind:'złote',season:null,data}),null);
  assert.equal(ordinaryRoundMeta({kind:'złote',season,data:{...data,czlonkowie:[members[0],members[0]]}}),null);
 });
-test('table rows: split of missing cards, available of the current kind, filter and order',()=>{
+test('table rows: everyone missing this kind, closest to the circle first, with cards and donors',()=>{
  const five=['g0','g1','g2','g3','d0'];
  const posiadane={...owned(1,five),...owned(2,['d0','d1']),...owned(3,[])};
  const duplikaty={'3_t_g0':true,'3_t_g1':true,'3_t_d0':true};
- const input={allDecks:[deck],allMembers:members,params:{posiadane,duplikaty},policy:null};
+ const input={allDecks:[{...deck,nazwa:'T'}],allMembers:members,params:{posiadane,duplikaty},policy:null};
  const rows=ordinaryTableRows({input,kind:'złote',waitStreak:{2:4}});
  assert.equal(rows.length,1,'member with no missing gold is not listed in a gold exchange');
- assert.deepEqual(rows[0],{id:'1',name:'A',gold:4,diamond:1,missing:5,ofKind:4,available:2,streak:null,near:true});
- assert.deepEqual(ordinaryTableRows({input,kind:'diamentowe',waitStreak:{2:4}}).map(r=>[r.id,r.available,r.streak]),[['2',1,4],['1',1,null]]);
+ const {cards,...first}=rows[0];
+ assert.deepEqual(first,{id:'1',name:'A',gold:4,diamond:1,missing:5,ofKind:4,available:2,open:true,streak:null,estimated:false,near:true});
+ assert.deepEqual(cards.map(c=>[c.card,c.donors]),[['g0',['C']],['g1',['C']],['g2',[]],['g3',[]]]);
+ assert.deepEqual(ordinaryTableRows({input,kind:'diamentowe',waitStreak:{2:4}}).map(r=>[r.id,r.missing,r.available,r.streak]),[['2',2,1,4],['1',5,1,null]]);
 });

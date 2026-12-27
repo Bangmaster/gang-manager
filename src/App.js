@@ -3646,6 +3646,7 @@ export function AktywnaWymiana({aktywnaWymiana,zalogowany,czlonkowie,talie,posia
                   logiPotwierdzen:logiRozpiski(aktywnaWymiana),
                   potwierdzonychCount:Object.values(aktywnaWymiana.potwierdzone||{}).filter(Boolean).length,
                   lacznieWymian:(aktywnaWymiana.wymiany||[]).length,
+                  ...(aktywnaWymiana.fairRound?{fairRound:aktywnaWymiana.fairRound}:{}),
                 };
                 await zapiszHistorieWymian([wpis,...historia].slice(0,50));
                 alert("✅ Zarchiwizowano!");
@@ -3840,6 +3841,7 @@ function HistoriaWymian({aktywnaWymiana,czlonkowie=[],pokazLogi=false,historia=[
       logiPotwierdzen:logiRozpiski(aktywnaWymiana),
       potwierdzonychCount:Object.values(aktywnaWymiana.potwierdzone||{}).filter(Boolean).length,
       lacznieWymian:(aktywnaWymiana.wymiany||[]).length,
+      ...(aktywnaWymiana.fairRound?{fairRound:aktywnaWymiana.fairRound}:{}),
     };
     const nowaHistoria=[wpis,...historia].slice(0,50);
     await zapiszHistorieWymian(nowaHistoria);
