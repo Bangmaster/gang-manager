@@ -1,4 +1,4 @@
-import {StrategyPriority} from "./SeasonStrategy";
+import {StrategyPriority,CommandSeasonControl} from "./SeasonStrategy";
 import {buildStrategyContext} from "./strategyContext.mjs";
 import React,{useMemo,useState} from "react";
 import {buildCommandCenter,commandLeader,commandRoute} from "./commandCenter.mjs";
@@ -16,12 +16,12 @@ function AlertRow({alert:a,navigate}){
   <span><b>{a.title}</b><span>{a.detail}</span></span><span aria-hidden="true">›</span>
  </button>;
 }
-function Center({warStatistics,onRefreshStats,user,data,history,statusOnline,gangReady,rosterReady=gangReady,historyReady,onNavigate,onOpenProfile,onSaveCalendar,children,clock}){
+function Center({warStatistics,onRefreshStats,user,data,history,statusOnline,gangReady,rosterReady=gangReady,historyReady,onNavigate,onOpenProfile,onSaveCalendar,onSaveStrategy,children,clock}){
  const [calendarOpen,setCalendarOpen]=useState(false),[actionsOpen,setActionsOpen]=useState(false),[alertsOpen,setAlertsOpen]=useState(false);
  const [details,setDetails]=useState(false),[bossOpen,setBossOpen]=useState(false),[search,setSearch]=useState(""),[refresh,setRefresh]=useState(0);
  const ready=gangReady===true&&rosterReady===true;
  const report=useMemo(()=>buildCommandCenter({data,history,statusOnline,gangReady:ready,historyReady,now:clock(),refresh}),[data,history,statusOnline,ready,historyReady,clock,refresh]);
- const strategy=useMemo(()=>buildStrategyContext({strategyState:data?.warStrategyV1,walki:data?.walki,roster:data?.czlonkowie,ready,now:warStatistics?.now??clock(),refresh}),[data?.warStrategyV1,data?.walki,data?.czlonkowie,ready,warStatistics,clock,refresh]);
+ const strategy=useMemo(()=>buildStrategyContext({strategyState:data?.warStrategyV1,walki:data?.walki,roster:data?.czlonkowie,ready,now:Math.max(warStatistics?.now??0,clock()),refresh}),[data?.warStrategyV1,data?.walki,data?.czlonkowie,ready,warStatistics,clock,refresh]);
  const boss=useMemo(()=>bossOpen?buildBossAssistant({walki:data?.walki,roster:data?.czlonkowie,ready,now:clock(),refresh,statistics:warStatistics}):null,[bossOpen,data?.walki,data?.czlonkowie,ready,clock,refresh,warStatistics]);
  const navigate=key=>{const route=commandRoute(user,key);if(route){if(key==="war")onNavigate?.(route[0],route[1],report.wars?.latest?.id);else onNavigate?.(...route);}};
  const roster=ready&&Array.isArray(data?.czlonkowie)?data.czlonkowie:[];
@@ -33,6 +33,8 @@ function Center({warStatistics,onRefreshStats,user,data,history,statusOnline,gan
  const wars=report.wars,collection=data?.leadershipCollectionReady===false?null:report.collection;
  return <section className="cc-shell" aria-label="FAMILY COMMAND CENTER">
   <header className="cc-hero"><span aria-hidden="true">♛</span><h2>FAMILY <strong>COMMAND</strong></h2><button type="button" aria-label="Przelicz lokalnie" onClick={()=>{setRefresh(x=>x+1);onRefreshStats?.();}}>↻</button></header>
+
+  <CommandSeasonControl state={data?.warStrategyV1} ready={ready} canEdit={user?.rola==="admin"} onSave={onSaveStrategy}/>
 
   <section className="cc-block" aria-label="Centrum operacyjne">
    <div className="cc-section-head"><h3>WYMAGA UWAGI</h3><span className={"cc-attention"+(report.attention?" cc-attention-active":"")}>{report.attention}</span></div>

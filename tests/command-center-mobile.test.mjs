@@ -67,7 +67,19 @@ test("Command Center mobile, role routing, evidence links and local refresh",asy
   await page.getByRole("combobox",{name:"Strategia demo"}).selectOption("");
   await ranking.getByText(/Nieustalona/).waitFor();
   assert.equal(await ranking.locator(".cc-rank-row").count(),0);
-  await page.getByRole("combobox",{name:"Rola demo"}).selectOption("zastepca");await panel.waitFor();await page.getByRole("combobox",{name:"Rola demo"}).selectOption("czlonek");assert.equal(await panel.count(),0);assert.equal(await page.getByTestId("command-route").innerText(),"aktywna");
+  const config=panel.getByRole("region",{name:"Serwer i priorytet sezonu"});
+  await config.getByRole("button",{name:"Azja"}).click();await config.getByRole("button",{name:"LVL",exact:true}).click();
+  assert.equal(await config.getByRole("checkbox",{name:"Od początku bieżącego sezonu"}).isChecked(),true);await fit();
+  await page.getByRole("button",{name:"Symuluj błąd zapisu ustawień"}).click();await config.getByRole("button",{name:"Zapisz ustawienia"}).click();
+  await config.getByText("Testowy błąd zapisu ustawień.").waitFor();await fit();
+  await page.getByRole("button",{name:"Symuluj błąd zapisu ustawień"}).click();await config.getByRole("button",{name:"Zapisz ustawienia"}).click();
+  await ranking.getByRole("heading",{name:"TOP 5 · LVL"}).waitFor();
+  assert.equal(await config.getByRole("button",{name:"Azja"}).getAttribute("aria-pressed"),"true");
+  await config.getByRole("button",{name:"Europa"}).click();await config.getByRole("button",{name:"Zapisz ustawienia"}).click();
+  await config.getByText("Zapis potwierdzony.").waitFor();assert.equal(await config.getByRole("button",{name:"LVL",exact:true}).getAttribute("aria-pressed"),"true");
+  await panel.getByRole("button",{name:"Intelligence",exact:true}).click();await page.getByText(/Serwer: Europa · Priorytet: LVL/).waitFor();
+  await page.getByRole("button",{name:"Wróć do centrum"}).click();await fit();
+  await page.getByRole("combobox",{name:"Rola demo"}).selectOption("zastepca");assert.equal(await config.getByRole("button",{name:"Europa"}).isEnabled(),false);await panel.waitFor();await page.getByRole("combobox",{name:"Rola demo"}).selectOption("czlonek");assert.equal(await panel.count(),0);assert.equal(await page.getByTestId("command-route").innerText(),"aktywna");
   assert.deepEqual(errors,[]);assert.ok(!external.some(u=>/firestore|firebase|googleapis\.com\/.*generative/i.test(u)),"No live backend requests");await page.close();
  }
  }finally{if(browser)await browser.close();await new Promise(r=>server.close(r));}

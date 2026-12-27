@@ -1559,7 +1559,7 @@ export async function resetSezonAtomowo(oczekiwany, kto) {
     }
     const archiwumWalk = [...(d.archiwumWalk||[])];
     if ((d.walki||[]).length||d[WAR_STRATEGY_FIELD]?.changes?.length) archiwumWalk.push({sezon:dzien,data,walki:d.walki||[],...(d[WAR_STRATEGY_FIELD]!=null?{[WAR_STRATEGY_FIELD]:d[WAR_STRATEGY_FIELD]}:{})});
-    const fields={posiadane:{},duplikaty:{},aktywnaWymiana:null,walki:[],talie,archiwumWalk,[WAR_STRATEGY_FIELD]:emptyWarStrategy(nowyId)};
+    const fields={posiadane:{},duplikaty:{},aktywnaWymiana:null,walki:[],talie,archiwumWalk,[WAR_STRATEGY_FIELD]:{...emptyWarStrategy(nowyId),...(["asia","europe"].includes(d[WAR_STRATEGY_FIELD]?.region)?{region:d[WAR_STRATEGY_FIELD].region}:{})}};
     if(Object.prototype.hasOwnProperty.call(d,MEMBERSHIP_FIELD))fields[MEMBERSHIP_FIELD]=emptyMembership(d.czlonkowie,nowyId);
     if(Object.prototype.hasOwnProperty.call(d,WAR_IDENTITY_FIELD))fields[WAR_IDENTITY_FIELD]=deleteField();
     tx.update(GANG_DOC,fields);

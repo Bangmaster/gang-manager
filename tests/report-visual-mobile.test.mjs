@@ -33,11 +33,11 @@ test("REPORT visual uses existing results and controls on compact screens withou
    await page.screenshot({path:"test-results/report-visual-asia-"+width+".png",fullPage:true});
    const copy=report.getByRole("button",{name:/Kopiuj raport \(tekst do czatu\)/});
    await copy.click();let copied=await page.evaluate(()=>window.__reportCopied);assert.match(copied,/RAPORT GANGU/);assert.match(copied,/Mediana gangu: \+130 lvl/);
-   await report.getByRole("button",{name:/AZJA/}).click();
+   await report.getByRole("button",{name:/LVL · rozwój/}).click();
    await report.getByRole("button",{name:"7 dni",exact:true}).click();
    // The previous sample is 8 days old: a 7-day window has only one
    // measurement. The former borrowed baseline outside the range was misleading.
-   await report.getByText(/Za mało potwierdzonych danych/).waitFor();
+   await report.getByText(/Za mało zapisanych danych/).waitFor();
    assert.equal(await ranks.count(),0);
    await report.getByRole("button",{name:"14 dni",exact:true}).click();
    await ranks.first().waitFor();
@@ -45,12 +45,12 @@ test("REPORT visual uses existing results and controls on compact screens withou
    await report.getByRole("button",{name:"7 dni",exact:true}).click();
    await report.getByRole("button",{name:/Zwiększ liczbę Card Heistów/}).click();
    assert.equal(await report.locator(".fr-stepper output").innerText(),"1");
-   await report.getByRole("button",{name:/EUROPA/}).click();
+   await report.getByRole("button",{name:/DMG · walki/}).click();
    assert.equal(await ranks.count(),20);
    assert.match(await ranks.first().locator(".fr-detail").innerText(),/walk/);
    await checkWidth("europa");
    await page.screenshot({path:"test-results/report-visual-europa-"+width+".png",fullPage:true});
-   await page.reload();assert.equal(await report.getByRole("button",{name:/EUROPA/}).getAttribute("aria-pressed"),"true");assert.equal(await report.getByRole("button",{name:"7 dni",exact:true}).getAttribute("aria-pressed"),"true");assert.equal(await report.locator(".fr-stepper output").innerText(),"1");assert.equal(await report.getByRole("checkbox",{name:"Opisy z humorem"}).isChecked(),false);
+   await page.reload();assert.equal(await report.getByRole("button",{name:/DMG · walki/}).getAttribute("aria-pressed"),"true");assert.equal(await report.getByRole("button",{name:"7 dni",exact:true}).getAttribute("aria-pressed"),"true");assert.equal(await report.locator(".fr-stepper output").innerText(),"1");assert.equal(await report.getByRole("checkbox",{name:"Opisy z humorem"}).isChecked(),false);
    await report.getByRole("button",{name:/Zmniejsz liczbę Card Heistów/}).click();assert.equal(await report.locator(".fr-stepper output").innerText(),"0");
    await report.getByRole("checkbox",{name:"Opisy z humorem"}).check();
    await report.getByRole("combobox",{name:"Wybierz gracza"}).selectOption("TEST 02");assert.equal(await report.locator(".fr-profile").count(),1);
@@ -59,11 +59,12 @@ test("REPORT visual uses existing results and controls on compact screens withou
    await report.getByRole("button",{name:/Kopiuj wszystkie raporty/}).click();assert.match(await page.evaluate(()=>window.__reportCopied),/NOWY TEST/);
    await checkWidth("profiles");
    await report.getByRole("combobox",{name:"Wybierz gracza"}).selectOption("");
-   await report.getByRole("button",{name:/AZJA/}).click();
+   await report.getByRole("button",{name:/LVL · rozwój/}).click();
    await page.getByRole("combobox",{name:"Scenariusz demo"}).selectOption("legacy");
    await report.getByRole("button",{name:"cały sezon",exact:true}).click();
-   await report.getByText("Wstępne przyrosty (19)",{exact:true}).click();
-   assert.match(await report.locator(".fr-empty").innerText(),/\+300\*/);
+   await ranks.first().waitFor();
+   assert.equal(await ranks.count(),20);assert.match(await ranks.first().innerText(),/\+300\*/);
+   assert.match(await report.innerText(),/ostrzeżeniem jakości/);
    assert.equal(await report.locator(".fr-pod").count(),0);
    await checkWidth("legacy");
    await page.getByRole("combobox",{name:"Scenariusz demo"}).selectOption("flat");assert.equal(await report.locator(".fr-pod").count(),0);
@@ -77,9 +78,9 @@ test("REPORT visual uses existing results and controls on compact screens withou
    assert.match(await report.locator(".fr-trend").innerText(),/Zmiana LVL/);
    await checkWidth("progress Asia");
    await report.locator(".fr-progress").screenshot({path:"test-results/report-visual-progress-"+width+".png"});
-   for(const mode of ["AZJA","EUROPA"]){
-    await report.getByRole("button",{name:new RegExp(mode)}).click();
-    assert.match(await report.locator(".fr-progress-lead").innerText(),mode==="AZJA"?/300%/:/100%/);
+   for(const mode of ["LVL","DMG"]){
+    await report.getByRole("button",{name:mode==="LVL"?/LVL · rozwój/:/DMG · walki/}).click();
+    assert.match(await report.locator(".fr-progress-lead").innerText(),mode==="LVL"?/300%/:/100%/);
     await report.getByRole("button",{name:/Generuj raport graficzny/}).click();
     const modal=page.getByRole("dialog",{name:"Raport graficzny FAMILY"});
     assert.ok(await modal.isVisible());
@@ -103,8 +104,8 @@ test("REPORT visual uses existing results and controls on compact screens withou
    await checkWidth("progress Europa");
    if(width===393){
     const select=page.getByRole("combobox",{name:"Scenariusz demo"});
-    for(const mode of ["AZJA","EUROPA"]){
-     await report.getByRole("button",{name:new RegExp(mode)}).click();
+    for(const mode of ["LVL","DMG"]){
+     await report.getByRole("button",{name:mode==="LVL"?/LVL · rozwój/:/DMG · walki/}).click();
      for(const days of [7,14,30]){
       await report.getByRole("button",{name:days+" dni",exact:true}).click();
       await select.selectOption("history-current");

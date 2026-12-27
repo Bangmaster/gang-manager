@@ -6,12 +6,14 @@ import {recentWarTrend} from "./walkiSeason.js";
 const DAY=86400000;
 function evidence(snapshot,mode){
  const report=snapshot.levelReport;
- if(report.reason||report.unresolvedRows)return [];
- if(mode==="DMG")return snapshot.guarded?.excluded?[]:(snapshot.guarded?.members??[]).map(m=>({
-  id:m.id,name:m.name,value:m.invalid?null:m.total,verified:!m.invalid,samples:m.points.length,
-  points:m.invalid?[]:m.points.map(p=>({id:p.id,ts:p.ts,label:p.label,obr:p.damage}))
- }));
- return report.currentPlayers.map(m=>({id:m.id,name:m.name,value:m.delta,verified:m.verified&&!m.omitted,samples:m.samples,points:m.verified&&!m.omitted?m.points:[]}));
+ if(report.reason)return [];
+ if(mode==="DMG")return snapshot.recorded?.excluded?[]:(snapshot.recorded?.members??[]).map(m=>{
+  const guard=snapshot.guarded?.members.find(g=>g.id===m.id),level=report.currentPlayers.find(g=>g.id===m.id);
+  const contested=level?.omittedDetails.some(d=>d.reason==="identity-suggestion")||report.evidence.some(w=>w.gracze.some(g=>g.nazwa===m.name&&g.konfliktOdczytu));
+  return {id:m.id,name:m.name,value:m.total,verified:!report.unresolvedRows&&!!guard&&!m.invalid&&!guard.invalid&&!contested,samples:m.points.length,
+   points:m.invalid||contested||report.unresolvedRows?[]:m.points.map(p=>({id:p.id,ts:p.ts,label:p.label,obr:p.damage}))};
+ });
+ return report.currentPlayers.map(m=>({id:m.id,name:m.name,value:m.delta,verified:m.verified&&!report.unresolvedRows,samples:m.samples,points:m.delta!==null&&!report.unresolvedRows&&!m.omitted&&!m.points.some(p=>p.contested)?m.points:[]}));
 }
 function performance(row,mode){
  const points=row.points.slice(-INTEL_RULES.trendSample);
@@ -24,7 +26,7 @@ function performance(row,mode){
    if(Number.isFinite(before)&&before>0&&Number.isFinite(after))trend=100*(after/before-1);
   }
  }
- return {trend,metric:mode,damage:mode==="DMG"?points:[],levels:mode==="LVL"?points:[]};
+ return {trend,metric:mode,qualityWarning:!row.verified,damage:mode==="DMG"?points:[],levels:mode==="LVL"?points:[]};
 }
 export function buildStrategyContext({strategyState,walki,roster,ready=true,now}={}){
  const selection=readWarStrategy(strategyState,now,ready),brief=new Map();

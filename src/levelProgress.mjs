@@ -8,21 +8,23 @@ export const validLevelName=v=>typeof v==="string"&&v.trim()===v&&v.length>0;
 const ids=g=>["memberId","identityManualMemberId","identityOverlapMemberId"].filter(k=>g?.[k]!=null).map(k=>levelKey(g[k]));
 const same=(a,b)=>JSON.stringify(a)===JSON.stringify(b);
 
-// Explicitly uncertain/malformed readings never become measurements. Legacy
-// missing flags are observable values, not verified evidence. Prefer verified
-// sources (activity then ranking), then legacy sources in the same order.
+// Saved numerical values are observations even with an OCR warning. Retain
+// confidence for evidence and awards, not as a filter on recorded numbers.
 export function readLevel(g){
  const read=(field,flag,manual,source)=>{
   const value=poziomLiczba(g[field]),f=g[flag];
-  if(value===null||(f!==false&&f!==undefined))return null;
-  return {value,verified:f===false||g[manual]===true,source};
+  if(value===null)return null;
+  const verified=f===false||g[manual]===true;
+  return {value,verified,source,...(!verified&&f!==undefined?{uncertain:true,...(g[source==="activity"?"poziomAktOdczyty":"poziomOdczyty"]?.length>1?{contested:true}:{})}:{})};
  };
  const activity=read("poziomAkt","poziomAktNiepewny","poziomAktRecznie","activity");
  const ranking=read("poziom","poziomNiepewny","poziomRecznie","ranking");
- return activity?.verified?activity:ranking?.verified?ranking:activity??ranking;
+ // Activity is the saved later observation of the same battle. Its warning
+ // must not silently replace it with an older ranking number.
+ return activity??ranking;
 }
 export function emptyLevelStats(reason){
- return {from:null,to:null,first:null,last:null,samples:0,legacy:0,omitted:0,delta:null,verified:false,reason,points:[],omittedDetails:[]};
+ return {from:null,to:null,first:null,last:null,samples:0,legacy:0,uncertain:0,omitted:0,delta:null,verified:false,reason,points:[],omittedDetails:[]};
 }
 export function scanLevelBattles(walki,now){
  const scan=verifiedBattles(walki,now),raw=new Map();
@@ -88,8 +90,8 @@ export function collectLevelPeriod(rows,roster,sourceInvalid=0){
     p.conflict=true;continue;
    }
    const omit=reason=>{p.omitted++;p.omittedDetails.push({battleId:b.id,ts:b.ts,reason});};
-   if(g.sugestiaNicku||g.konfliktOdczytu||g.duplikatOdczytu){
-    omit(g.sugestiaNicku?"identity-suggestion":g.konfliktOdczytu?"reading-conflict":"duplicate-reading");continue;
+   if(g.sugestiaNicku){
+    omit("identity-suggestion");continue;
    }
    valid.push(g);
    const v=readLevel(g);
@@ -110,8 +112,8 @@ export function collectLevelPeriod(rows,roster,sourceInvalid=0){
   const corrected=points.some((point,i)=>i>0&&point.value<points[i-1].value);
   if(p.conflict)return {id:p.id,name:p.name,conflict:true,...emptyLevelStats("Konflikt tożsamości lub odczytów")};
   const reason=corrected?"Spadek LVL · sprawdź korektę":points.length<2?"Za mało pomiarów":null;
-  const legacy=points.filter(v=>!v.verified).length;
-  return {id:p.id,name:p.name,conflict:false,from:first?.ts??null,to:last?.ts??null,first:first?.value??null,last:last?.value??null,samples:points.length,legacy,omitted:p.omitted,delta:reason?null:last.value-first.value,verified:!reason&&legacy===0,reason,points,omittedDetails:p.omittedDetails};
+  const legacy=points.filter(v=>!v.verified&&!v.uncertain).length,uncertain=points.filter(v=>v.uncertain).length;
+  return {id:p.id,name:p.name,conflict:false,from:first?.ts??null,to:last?.ts??null,first:first?.value??null,last:last?.value??null,samples:points.length,legacy,uncertain,omitted:p.omitted,delta:reason?null:last.value-first.value,verified:!reason&&legacy===0&&uncertain===0&&p.omitted===0,reason,points,omittedDetails:p.omittedDetails};
  });
  return {reason:null,players:stats,evidence,unresolvedRows};
 }
@@ -143,7 +145,7 @@ const dates=new Intl.DateTimeFormat("pl-PL",{timeZone:"Europe/Warsaw",day:"2-dig
 export function levelStatsNote(s){
  if(!s)return "";
  const range=s.from!==null?[dates.format(s.from)+(s.from===s.to?"":" – "+dates.format(s.to)),s.samples+" pom."]:[];
- return [s.reason,...range,s.legacy?s.legacy+" bez flagi":null,s.omitted?"pominięto "+s.omitted:null].filter(Boolean).join(" · ");
+ return [s.reason,...range,s.legacy?s.legacy+" bez flagi":null,s.uncertain?s.uncertain+" z ostrzeżeniem OCR":null,s.omitted?"pominięto "+s.omitted:null].filter(Boolean).join(" · ");
 }
 export const levelProvisional=s=>Boolean(s&&s.delta!==null&&!s.verified);
 

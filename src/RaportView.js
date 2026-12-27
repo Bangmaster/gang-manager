@@ -1,4 +1,5 @@
 import { useState, useMemo } from "react";
+import {readWarStrategy} from "./warStrategy.mjs";
 import { obliczPodsumowanieSezonu, obliczDaneKartowe } from "./WalkiView";
 import * as R from "./raportLogika";
 import IntelligenceView from "./IntelligenceView";
@@ -40,7 +41,11 @@ function zbierzKarty(czlonkowie, talie, posiadane, duplikaty) {
 
 export default function RaportView({ strategyState, warStatistics, levelReady=true, czlonkowie = [], walki = [], archiwumWalk = [], talie = [], posiadane = {}, duplikaty = {}, initialIntelligenceOpen=false, intelligenceEnabled=false, intelligenceReady=false, historiaWymian=[], aktywnaWymiana=null, onOpenProfile }) {
   const [intelOpen,setIntelOpen]=useState(()=>intelligenceEnabled&&initialIntelligenceOpen);
-  const [tryb, setTryb] = useState(() => odczyt("raport_tryb", "azja"));
+  const selection=readWarStrategy(strategyState,Date.now(),levelReady);
+  const defaultMode=selection.mode==="DMG"?"europa":selection.mode==="LVL"?"azja":null;
+  const selectionKey=String(selection.from)+":"+String(selection.mode);
+  const [reportChoice,setReportChoice]=useState(null);
+  const tryb=reportChoice?.key===selectionKey?reportChoice.mode:defaultMode||odczyt("raport_tryb","azja");
   const [dni, setDni] = useState(() => Number(odczyt("raport_dni", "14")));
   const [skopiowano, setSkopiowano] = useState(false);
   const [heist, setHeist] = useState(() => Math.max(0, parseInt(odczyt("raport_heist_n", "0"), 10) || 0));
@@ -48,7 +53,7 @@ export default function RaportView({ strategyState, warStatistics, levelReady=tr
   const [skopiowanoInd, setSkopiowanoInd] = useState("");
   const [humor, setHumor] = useState(() => odczyt("raport_humor", "1") === "1");
 
-  const ustawTryb = (t) => { setTryb(t); zapis("raport_tryb", t); };
+  const ustawTryb = (t) => { setReportChoice({key:selectionKey,mode:t}); if(!defaultMode)zapis("raport_tryb", t); };
 
   const dane = useMemo(() => {
     const karty = zbierzKarty(czlonkowie, talie, posiadane, duplikaty).karty;
@@ -57,11 +62,11 @@ export default function RaportView({ strategyState, warStatistics, levelReady=tr
     if (tryb === "azja") {
       const { delty: przyrosty, szczegoly, observedDelty } = R.przyrostyZWalk(walki, czlonkowie, dni ? od : null,{ready:levelReady,statistics:dni?undefined:warStatistics});
       const ile = Object.keys(przyrosty).length;
-      return { raport: R.zbudujRaport({ tryb, czlonkowie, przyrosty, karty, heist }), szczegoly, observedDelty, okres, ileWalk: wybrane.length, brak: !walki.length ? "Brak zapisanych walk." : ile < 3 ? "Za mało potwierdzonych danych o poziomach graczy w tym okresie (co najmniej dwa odczyty, bez wyników wstępnych). Wybierz dłuższy okres." : null };
+      return { raport: R.zbudujRaport({ tryb, czlonkowie, przyrosty, karty, heist,provisional:Object.fromEntries(Object.entries(szczegoly).map(([n,s])=>[n,!s.verified])) }), szczegoly, observedDelty, okres, ileWalk: wybrane.length, brak: !walki.length ? "Brak zapisanych walk." : ile < 3 ? "Za mało zapisanych danych o poziomach graczy w tym okresie (co najmniej dwa odczyty na osobę). Wybierz dłuższy okres." : null };
     }
     const pod = wybrane.length ? obliczPodsumowanieSezonu(dni?wybrane:walki, czlonkowie,{ready:levelReady,statistics:dni?undefined:warStatistics}) : null;
     const obrazenia = {};
-    (pod?.wszyscy || []).forEach((g) => { obrazenia[g.nazwa] = { lacznie: g.obrazeniaLacznie, uczestnictwa: g.uczestnictwa, srednia: g.uczestnictwa ? g.obrazeniaLacznie / g.uczestnictwa : 0 }; });
+    (pod?.wszyscy || []).forEach((g) => { if(g.damageSamples)obrazenia[g.nazwa] = { lacznie: g.obrazeniaLacznie, uczestnictwa: g.damageSamples, srednia: g.obrazeniaLacznie / g.damageSamples }; });
     return { raport: R.zbudujRaport({ tryb, czlonkowie, obrazenia, lacznaWalka: wybrane.length, karty, heist }), okres, ileWalk: wybrane.length, brak: !wybrane.length ? "Brak walk w wybranym okresie." : null };
   }, [tryb, czlonkowie, talie, posiadane, duplikaty, walki, dni, heist,levelReady,warStatistics]);
 
@@ -72,11 +77,11 @@ export default function RaportView({ strategyState, warStatistics, levelReady=tr
     const pod = wybrane.length ? obliczPodsumowanieSezonu(dni?wybrane:walki, czlonkowie,{ready:levelReady,statistics:dni?undefined:warStatistics}) : null;
     const obrazenia = {}, maxObr = {}, lacznieObr = {};
     (pod?.wszyscy || []).forEach((g) => {
-      obrazenia[g.nazwa] = { lacznie: g.obrazeniaLacznie, uczestnictwa: g.uczestnictwa, srednia: g.uczestnictwa ? g.obrazeniaLacznie / g.uczestnictwa : 0 };
-      lacznieObr[g.nazwa] = g.obrazeniaLacznie;
-      maxObr[g.nazwa] = (g.historiaObr || []).reduce((m, h) => (h.obr > m ? h.obr : m), 0);
+      if(g.damageSamples)obrazenia[g.nazwa] = { lacznie: g.obrazeniaLacznie, uczestnictwa: g.damageSamples, srednia: g.obrazeniaLacznie / g.damageSamples };
+      if(g.damageSamples){lacznieObr[g.nazwa] = g.obrazeniaLacznie;
+       maxObr[g.nazwa] = g.historiaObr.reduce((m, h) => (h.obr > m ? h.obr : m), 0);}
     });
-    const rA = R.zbudujRaport({ tryb: "azja", czlonkowie, przyrosty, karty, heist });
+    const rA = R.zbudujRaport({ tryb: "azja", czlonkowie, przyrosty, karty, heist,provisional:Object.fromEntries(Object.entries(szczLvl).map(([n,s])=>[n,!s.verified])) });
     const rE = R.zbudujRaport({ tryb: "europa", czlonkowie, obrazenia, lacznaWalka: wybrane.length, karty, heist });
     const profile = R.zbudujProfile({ rA, rE, szczegolyLvl: szczLvl, dodatki: { maxObr, lacznieObr, zlote }, heist });
     return { profile, opisyInd: R.opisyIndywidualne(profile, rA, rE) };
@@ -87,7 +92,7 @@ export default function RaportView({ strategyState, warStatistics, levelReady=tr
   const progress = useMemo(() => biggestProgress(history, tryb, dni), [history, tryb, dni]);
   const { raport, okres, brak } = dane;
   const szczegoly = dane.szczegoly || {};
-  const wstepne = Object.entries(dane.observedDelty||{}).filter(([n])=>!Object.prototype.hasOwnProperty.call(szczegoly,n));
+  const wstepne = Object.entries(dane.observedDelty||{}).filter(([n])=>!szczegoly[n]?.verified);
   const wstepneMapa=Object.fromEntries(wstepne);
   const opis = okres ? `${new Date(okres.od).toLocaleDateString("pl-PL")} – ${new Date(okres.do).toLocaleDateString("pl-PL")}, ${dane.ileWalk} walk` : "";
   const opisy = useMemo(() => R.opisyHumoru(raport), [raport]);
@@ -144,9 +149,10 @@ export default function RaportView({ strategyState, warStatistics, levelReady=tr
         </header>
         <section className="fr-panel fr-config" aria-label="Ustawienia raportu">
           <h3>Ustawienia raportu</h3>
+          {defaultMode&&<small>Priorytet COMMAND: {selection.mode}. Poniżej możesz zmienić tylko podgląd raportu.</small>}
           <div className="fr-mode" role="group" aria-label="Tryb raportu">
-            <button type="button" className="fr-choice" aria-pressed={tryb === "azja"} onClick={() => ustawTryb("azja")}>🌏 AZJA · LVL</button>
-            <button type="button" className="fr-choice fr-europe" aria-pressed={tryb === "europa"} onClick={() => ustawTryb("europa")}>🇪🇺 EUROPA · LIGA</button>
+            <button type="button" className="fr-choice" aria-pressed={tryb === "azja"} onClick={() => ustawTryb("azja")}>LVL · rozwój</button>
+            <button type="button" className="fr-choice fr-europe" aria-pressed={tryb === "europa"} onClick={() => ustawTryb("europa")}>DMG · walki</button>
           </div>
           <span className="fr-label">Okres od ostatniej walki wstecz</span>
           <div className="fr-period" role="group" aria-label="Okres">
@@ -165,7 +171,7 @@ export default function RaportView({ strategyState, warStatistics, levelReady=tr
           </div>
         </section>
 
-        {brak ? <div className="fr-panel fr-empty"><p role="status">{brak}</p>{tryb==="azja"&&wstepne.length>0&&<details><summary>Wstępne przyrosty ({wstepne.length})</summary><ul style={{overflowWrap:"anywhere",paddingInlineStart:20}}>{wstepne.map(([n,v])=><li key={n}>{n}: +{fmt(v)}*</li>)}</ul><p>* Bez oceny i wyróżnień.</p></details>}</div> : (
+        {brak ? <div className="fr-panel fr-empty"><p role="status">{brak}</p>{tryb==="azja"&&wstepne.length>0&&<details><summary>Wstępne przyrosty ({wstepne.length})</summary><ul style={{overflowWrap:"anywhere",paddingInlineStart:20}}>{wstepne.map(([n,v])=><li key={n}>{n}: +{fmt(v)}*</li>)}</ul><p>* Zapisane wartości z ostrzeżeniem jakości.</p></details>}</div> : (
           <>
             <div className="fr-stats" aria-label="Podsumowanie raportu">
               <div><strong>{tryb === "azja" ? `+${fmt(raport.medGlowna)}` : fmt(raport.medGlowna)}</strong><small>Mediana · {jednostka}</small></div>
@@ -196,7 +202,7 @@ export default function RaportView({ strategyState, warStatistics, levelReady=tr
             </section>}
             <section className={`fr-panel ${raport.upomnienia.length ? "fr-alert" : ""}`}>
               <div className="fr-heading">
-                <h3 className={raport.upomnienia.length ? "fr-warn" : "fr-good"}>{raport.upomnienia.length ? "⚠️ Do poprawy" : "✅ Nikt nie odstaje"}</h3>
+                <h3 className={raport.upomnienia.length ? "fr-warn" : "fr-good"}>{raport.upomnienia.length ? "⚠️ Do poprawy" : wstepne.length?"Dane z ostrzeżeniami jakości":"✅ Nikt nie odstaje"}</h3>
               </div>
               {raport.upomnienia.map(w => <div className="fr-evaluation" key={w.nazwa}>
                 <div><b>{w.nazwa}</b><small>{w.flagi.map(f => f.tekst).join("; ")}</small>{humor && <p className="fr-comment">{opisy.upom[w.nazwa]}</p>}</div>
@@ -212,7 +218,7 @@ export default function RaportView({ strategyState, warStatistics, levelReady=tr
               <ol className="fr-rows" aria-label="Wszyscy po kolei">
                 {wiersze.map((w, i) => (
                   <li key={w.nazwa} className="fr-rank-row">
-                    <span className="fr-rank-no">{tryb==="azja"&&Object.prototype.hasOwnProperty.call(wstepneMapa,w.nazwa)?"—":i+1}</span><b className="fr-name">{w.nazwa}</b>
+                    <span className="fr-rank-no">{i+1}</span><b className="fr-name">{w.nazwa}</b>
                     <strong className={`fr-value ${kolorRatio(w.ratio)}`}>{tryb==="azja"&&Object.prototype.hasOwnProperty.call(wstepneMapa,w.nazwa)?"+"+fmt(wstepneMapa[w.nazwa])+"*":wartosc(w)}</strong>
                     <span className="fr-detail">
                       {tryb === "azja" && szczegoly[w.nazwa] && <>{szczegoly[w.nazwa].od} → {szczegoly[w.nazwa].do} <span title="data ostatniego poziomu zapisanego przy walce">({new Date(szczegoly[w.nazwa].tDo).toLocaleDateString("pl-PL", { day: "2-digit", month: "2-digit" })})</span></>}
@@ -225,7 +231,7 @@ export default function RaportView({ strategyState, warStatistics, levelReady=tr
                 ))}
               </ol>
               <p className="fr-note">Złota kreska = 100% mediany gangu. Poniżej 60% = odstaje, poniżej 35% = mocno odstaje. Brak danych nie jest oceną. Paski kończą się na 200%; liczby pokazują pełny wynik.</p>
-              {tryb==="azja"&&wstepne.length>0&&<p className="fr-note">* Wstępny przyrost z WALKI, bez oceny i wyróżnień.</p>}
+              {tryb==="azja"&&wstepne.length>0&&<p className="fr-note">* Zapisany przyrost z WALKI z ostrzeżeniem jakości — w rankingu, bez automatycznych wyróżnień i upomnień LVL.</p>}
               <p className="fr-note">Karty: ocena liczy zamknięte kręgi plus diamentowe karty w obecnym kręgu (złote zbierają się same), więc ktoś tuż po zamknięciu kręgu nie jest karany. Osoby bez danych (np. nowe) nie są oceniane.</p>
             </section>
           </>

@@ -21,7 +21,7 @@ export default function BossAssistant({report,onOpenProfile}){
     {top.length>2&&<small>+{top.length-2} ex aequo w rankingu</small>}
    </div>}
    {r.comparable===0&&<p className="ba-note">Brak porównywalnych pomiarów.</p>}
-   {r.provisional>0&&<small className="ba-note">* Wynik wstępny – odczyty bez flagi pewności.</small>}
+   {r.provisional>0&&<small className="ba-note">* Wynik wstępny — zapisany odczyt z ostrzeżeniem OCR lub bez flagi pewności.</small>}
    <button type="button" className="cc-disclosure ba-expand" aria-expanded={expanded} onClick={()=>setExpanded(v=>!v)}>{expanded?"Zwiń ranking":"Pokaż pełny ranking"}<span aria-hidden="true">{expanded?"−":"+"}</span></button>
    {expanded&&<div className="ba-details">
     <h4>Ranking przyrostów LVL</h4>

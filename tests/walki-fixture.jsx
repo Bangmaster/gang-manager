@@ -456,7 +456,7 @@ function BossAssistantFixture(){
 }
 function CommandFixture(){
  const [role,setRole]=useState("admin"),[ready,setReady]=useState(true),[profile,setProfile]=useState(null),[route,setRoute]=useState(["command"]);
- const [strategyMode,setStrategyMode]=useState("");
+ const [strategyMode,setStrategyMode]=useState(""),[savedStrategy,setSavedStrategy]=useState(null),[saveFails,setSaveFails]=useState(false);
  const user={rola:role,login:"Dowódca testowy"},isAdmin=commandLeader(user);
  const original=useMemo(()=>{const now=Date.now();return {czlonkowie:[{id:"a",nazwa:"ALFA",krag:1},{id:"b",nazwa:"BRAVO",krag:1},{id:"c",nazwa:"BardzoDługiNickBezSpacjiDoTestuDowodzenia",krag:1}],walki:[{id:"w1",nazwa:"Ważna walka DEMO",data:new Date(now-86400000).toISOString(),wazna:true,wygrana:true,gracze:[{nazwa:"ALFA",bylNaWalce:null,obrazenia:1000,poziom:100,tarcze:0},{nazwa:"BRAVO",bylNaWalce:"U",obrazenia:2000,poziom:100,tarcze:0}]}],talie:[{id:"d",numer:1,nazwa:"Talia demo",karty:[{nazwa:"Karta demo",typ:"złota"}]}],posiadane:{"a_d_Karta demo":true},duplikaty:{},aktywnaWymiana:{idRozpiski:"demo",data:new Date(now-1000).toISOString(),wymiany:[{od:"ALFA"},{od:"BRAVO"}],potwierdzone:{ALFA:true}}};},[]);
  const rankingDemo=useMemo(()=>{
@@ -465,15 +465,18 @@ function CommandFixture(){
   const walki=Array.from({length:3},(_,n)=>({id:"rank-war-"+n,nazwa:"Walka testowa "+n,data:new Date(now-(3-n)*86400000).toISOString(),...(n===1?{wygrana:false}:n===2?{wygrana:true}:{}),gracze:czlonkowie.map((m,i)=>({nazwa:m.nazwa,obrazenia:dmg[i],tarcze:0,poziom:100+n*growth[i],poziomNiepewny:i===6?undefined:false,bylNaWalce:true}))}));
   return {...original,czlonkowie,walki,warStrategyV1:strategyMode?{version:1,epoch:"rank-demo",changes:[{mode:strategyMode,at:now-4*86400000}]}:null};
  },[original,strategyMode]);
- const data=strategyMode?rankingDemo:original;
+ const source=strategyMode?rankingDemo:original;
+ const data=savedStrategy?{...source,warStrategyV1:savedStrategy}:source;
+ const save=async request=>{if(saveFails)throw Error("Testowy błąd zapisu ustawień.");const plan=planWarStrategyChange({...request,main:data,expected:data.warStrategyV1??null,role,now:Date.now(),newEpoch:"command-demo"});setSavedStrategy(plan.next);return true;};
  const [tab,sub,battleId]=route;
  return <main style={{padding:8,background:"#0b0c0e",minHeight:"100vh",color:"#ddd","--accent":"#e6c27b","--text":"#ddd","--muted":"#aaa","--border":"#57451c","--card":"#17171e","--card-solid":"#17171e"}}>
  <label>Rola demo <select aria-label="Rola demo" value={role} onChange={e=>{const r=e.target.value;setRole(r);setProfile(null);setRoute([commandStartTab({rola:r},data.aktywnaWymiana)])}}><option value="admin">Admin</option><option value="zastepca">Zastępca</option><option value="czlonek">Członek</option></select></label>
  <button type="button" onClick={()=>setReady(v=>!v)}>Zmień gotowość danych</button>
- <label>Strategia demo <select aria-label="Strategia demo" value={strategyMode} onChange={e=>setStrategyMode(e.target.value)}><option value="">Brak</option><option value="DMG">DMG</option><option value="LVL">LVL</option></select></label>
+ <label>Strategia demo <select aria-label="Strategia demo" value={strategyMode} onChange={e=>{setStrategyMode(e.target.value);setSavedStrategy(null);}}><option value="">Brak</option><option value="DMG">DMG</option><option value="LVL">LVL</option></select></label>
+ <button type="button" onClick={()=>setSaveFails(v=>!v)}>Symuluj błąd zapisu ustawień</button>
  {isAdmin&&<button type="button" onClick={()=>setRoute(["command"])}>Wróć do centrum</button>}
  <output data-testid="command-route">{route.join("|")}</output>
- {tab==="command"&&<CommandCenter user={user} data={data} history={[]} statusOnline={{ALFA:Date.now()-1000}} gangReady={ready} historyReady={ready} onNavigate={(...args)=>setRoute(args)} onOpenProfile={name=>setProfile(profileMember(data.czlonkowie,name))}>{ready?<AdminDashboard dane={data} talie={data.talie} historiaWymian={[]} statusOnline={{ALFA:Date.now()-1000}} walki={data.walki}/>:<p>Statystyki szczegółowe oczekują na synchronizację.</p>}</CommandCenter>}
+ {tab==="command"&&<CommandCenter onSaveStrategy={save} user={user} data={data} history={[]} statusOnline={{ALFA:Date.now()-1000}} gangReady={ready} historyReady={ready} onNavigate={(...args)=>setRoute(args)} onOpenProfile={name=>setProfile(profileMember(data.czlonkowie,name))}>{ready?<AdminDashboard dane={data} talie={data.talie} historiaWymian={[]} statusOnline={{ALFA:Date.now()-1000}} walki={data.walki}/>:<p>Statystyki szczegółowe oczekują na synchronizację.</p>}</CommandCenter>}
  {tab==="raport"&&isAdmin&&<RaportView strategyState={data.warStrategyV1} initialIntelligenceOpen={sub==="intelligence"} intelligenceEnabled intelligenceReady={ready} czlonkowie={data.czlonkowie} walki={data.walki} talie={data.talie} posiadane={data.posiadane} />}
  {tab==="walki"&&<WalkiView strategyState={data.warStrategyV1} initialHistory={sub==="history"} initialBattleId={battleId} czlonkowie={data.czlonkowie} walki={data.walki} isAdmin={isAdmin} zapiszWalki={()=>{throw Error("Demo read only")}}/>}
  {profile&&isAdmin&&<PlayerProfile member={profile} roster={data.czlonkowie} walki={data.walki} historiaWymian={[]} talie={data.talie} posiadane={data.posiadane} zalogowany={user} onClose={()=>setProfile(null)}/>}

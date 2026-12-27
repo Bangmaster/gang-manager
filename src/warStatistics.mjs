@@ -4,20 +4,27 @@ import {timestamp} from "./intelligence.mjs";
 import {weekKey} from "./familyV5.mjs";
 import {uporzadkujWalki} from "./walkiSeason.js";
 import {buildLevelReport,levelStatsFor} from "./levelProgress.mjs";
-import {summarize} from "./leadership.mjs";
+import {summarize,verifiedBattles} from "./leadership.mjs";
+export const recordedDamage=g=>!g.tylkoAktywnosc&&Number.isFinite(g.obrazenia)&&g.obrazenia>=0;
 
 export function buildWarStatistics({walki,roster,ready=true,now=Date.now(),period="season",from=null,to=null}={}){
  const at=timestamp(now);
  const scope=b=>period==="week"?weekKey(b.ts)===weekKey(at):
   period==="range"?(from==null||b.ts>=from)&&(to==null||b.ts<=to):true;
  const levelReport=buildLevelReport({walki,roster,ready,now:at,includeRecorded:true,select:scope});
- const rows=uporzadkujWalki(period==="season"?walki:(Array.isArray(walki)?walki.filter(w=>{
-  const ts=timestamp(w?.data);return ts!==null&&at!==null&&ts<=at&&scope({ts});
- }):[]));
+ const sourceRows=verifiedBattles(walki,at).rows.filter(scope).map(b=>b.w);
+ const rawById=new Map(sourceRows.map(w=>[String(w.id),w]));
+ const rows=uporzadkujWalki(sourceRows).map(w=>{
+  const raw=rawById.get(String(w.id)),known=new Map();
+  for(const g of raw.gracze)if(recordedDamage(g??{})&&(!known.has(g.nazwa)||known.get(g.nazwa)<g.obrazenia))known.set(g.nazwa,g.obrazenia);
+  return {...w,gracze:w.gracze.map(g=>({...g,damageKnown:known.has(g.nazwa),obrazenia:known.get(g.nazwa)??0}))};
+ });
  const wszyscy=recordedStats(rows,levelReport);
  const eligible=levelReport.currentPlayers.filter(p=>!p.conflict).map(p=>({id:p.id,nazwa:p.name}));
- const guarded=levelReport.reason||levelReport.unresolvedRows?null:summarize(levelReport.evidence,eligible,at);
- return {period,now:at,rows,wszyscy,byName:new Map(wszyscy.map(g=>[g.nazwa,g])),levelReport,guarded,
+ const usable=!levelReport.reason&&!levelReport.unresolvedRows;
+ const guarded=usable?summarize(levelReport.evidence,eligible,at):null;
+ const recorded=!levelReport.reason?summarize(levelReport.evidence,eligible,at,{independentAttendance:true,damageOk:recordedDamage}):null;
+ return {period,now:at,rows,wszyscy,byName:new Map(wszyscy.map(g=>[g.nazwa,g])),levelReport,guarded,recorded,
   source:{walki,roster,ready,from,to}};
 }
 
@@ -49,6 +56,7 @@ function recordedStats(walki,levelReport){
           obrazeniaLacznie: 0,
           tarczeLacznie: 0,
           uczestnictwa: 0,
+          damageSamples: 0,
           miejsca: [],
           historiaObr: [],
           historiaPozyc: [], // pozycja w rankingu per walka
@@ -59,8 +67,11 @@ function recordedStats(walki,levelReport){
       s.tarczeLacznie += g.tarcze;
       s.uczestnictwa++;
       s.miejsca.push(g.miejsce || 99);
-      s.historiaObr.push({ data: w.data, obr: g.obrazenia, walkaId: w.id });
-      s.historiaPozyc.push({ data: w.data, walkaId: w.id, obrazenia: g.obrazenia, pozycja: 1+rankingWalki.filter(x=>x.obrazenia>g.obrazenia).length });
+      if(g.damageKnown){
+       s.damageSamples++;
+       s.historiaObr.push({ data: w.data, obr: g.obrazenia, walkaId: w.id });
+       s.historiaPozyc.push({ data: w.data, walkaId: w.id, obrazenia: g.obrazenia, pozycja: 1+rankingWalki.filter(x=>x.damageKnown&&x.obrazenia>g.obrazenia).length });
+      }
       if(g.statusAktywnosci==="mozliwa")s.aktywnoscWProgu=(s.aktywnoscWProgu||0)+1;
       if(g.statusAktywnosci==="brak_oznak")s.aktywnoscPozaProgiem=(s.aktywnoscPozaProgiem||0)+1;
       // Obecność jest oddzielnym wskaźnikiem.
@@ -73,10 +84,11 @@ function recordedStats(walki,levelReport){
 
   const wszyscy = Object.values(statystyki);
   for(const g of wszyscy){
+    g.damageTotal=g.damageSamples?g.obrazeniaLacznie:null;
     g.levelStats=levelStatsFor(levelReport,g.nazwa);
     g.historiaPoziomow=g.levelStats.points.map(p=>({data:p.data,poziom:p.value}));
   }
-  wszyscy.sort((a, b) => b.obrazeniaLacznie - a.obrazeniaLacznie);
+  wszyscy.sort((a, b) => (b.damageTotal??-1) - (a.damageTotal??-1));
 
   // Pozycja w łącznym rankingu sezonu (indeks w posortowanej liście)
   wszyscy.forEach((g, i) => { g.pozycjaSezonu = i + 1; });

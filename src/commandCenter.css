@@ -57,3 +57,13 @@
 .cc-shell .cc-calendar[hidden]{display:none}
 .cc-shell>footer{margin:8px 0 0}
 @media(min-width:650px){.cc-shell{padding:14px 18px}.cc-shell .cc-hero h2{font-size:21px}}
+
+/* COMMAND season controls: two independent, touch-sized choices with a single save. */
+.cc-season-switches{display:grid;grid-template-columns:repeat(2,minmax(0,1fr));gap:8px;min-width:0}
+.cc-season-switches>div{display:grid;gap:4px;min-width:0}
+.cc-segments{display:grid;grid-template-columns:repeat(2,minmax(0,1fr));gap:3px;min-width:0}
+.cc-segments button,.cc-season-save{min-height:44px;min-width:0;border:1px solid #55462d;border-radius:6px;padding:4px;font-size:12px;background:#1a1815;color:#e5dfd4;white-space:normal}
+.cc-segments button[aria-pressed=true]{background:#e2c47f;color:#241b0b;border-color:#e2c47f;font-weight:700}
+.cc-segments button:disabled{opacity:.65}.cc-segments button[aria-pressed=true]:disabled{opacity:1}
+.cc-season-save{background:#e2c47f;color:#241b0b;font-weight:700;width:100%}.cc-season-save:disabled{opacity:.6}
+.cc-season-initial{display:flex;align-items:center;gap:6px;font-size:12px;min-height:32px}.cc-season-initial input{flex:0 0 auto}

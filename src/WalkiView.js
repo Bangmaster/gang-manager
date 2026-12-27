@@ -236,7 +236,7 @@ export default function WalkiView({ czlonkowie, walki, zapiszWalki, isAdmin, arc
   const [wynikWalki, setWynikWalki] = useState(null); // null=nieokreślony, true=wygrana, false=przegrana
   const [waznaWalka, setWaznaWalka] = useState(false);
   const [podglad, setPodglad] = useState(()=>isAdmin&&initialHistory?"historia":"ranking");
-  const strategy=useMemo(()=>podglad==="sezon"?buildStrategyContext({strategyState,walki,roster:czlonkowie,ready:levelReady,now:warStatistics?.now??Date.now()}):null,[strategyState,walki,czlonkowie,levelReady,warStatistics,podglad]);
+  const strategy=useMemo(()=>podglad==="sezon"?buildStrategyContext({strategyState,walki,roster:czlonkowie,ready:levelReady,now:Math.max(warStatistics?.now??0,Date.now())}):null,[strategyState,walki,czlonkowie,levelReady,warStatistics,podglad]);
   const podsumowanieSezonu = useMemo(() => podglad==="sezon"?obliczPodsumowanieSezonu(walki || [], czlonkowie,{ready:levelReady,statistics:warStatistics}):null, [walki, czlonkowie, podglad,levelReady,warStatistics]);
   const [edytowanyGracz, setEdytowanyGracz] = useState(null);
   const [aktywnyScreen, setAktywnyScreen] = useState(0);
@@ -2336,7 +2336,7 @@ Pisz konkretnie, z nickami, bez lania wody. Styl rzeczowy ale może być z lekki
         <p className="war-note">Remisy mają wspólne miejsce; brak danych nie jest zerem. * Przyrost wstępny (odczyty bez flagi). Frekwencja wyłącznie w rozstrzygniętych statusach.</p>
         {ranking.map(({g,value,rank}, i) => {
           const kolor = i === 0 ? "#ffd700" : i === 1 ? "#c0c0c0" : i === 2 ? "#cd7f32" : "#888";
-          const sredniaObr = Math.round(g.obrazeniaLacznie / g.uczestnictwa);
+          const sredniaObr = g.damageSamples?Math.round(g.obrazeniaLacznie / g.damageSamples):null;
           const sredniaTarcz = (g.tarczeLacznie / g.uczestnictwa).toFixed(1);
           const forma=formaPieciu(g.historiaObr);
           const edytuje = mozeEdytowac && edycjaGracza === g.nazwa;
@@ -2382,7 +2382,7 @@ Pisz konkretnie, z nickami, bez lania wody. Styl rzeczowy ale może być z lekki
                   </div>
                   <div className="war-rank-value"><span>{WAR_RANK_CRITERIA.find(([id])=>id===criterion)?.[1]}</span><strong>{value===null?"—":criterion==="attendance"?value.toLocaleString("pl-PL",{maximumFractionDigits:1})+"%":criterion==="level"?(value>0?"+":"")+value+(levelProvisional(g.levelStats)?"*":""):criterion==="shields"?value:formatWarDamage(value)}</strong>{criterion==="attendance"&&<small>{(g.obecnosciLacznie||0)+(g.nieobecnosciLacznie||0)} znanych statusów</small>}</div>
                   <div className="war-rank-grid">
-                    <div className="war-rank-stat"><span>Łącznie</span><strong>{formatWarDamage(g.obrazeniaLacznie)}</strong></div>
+                    <div className="war-rank-stat"><span>Łącznie</span><strong>{formatWarDamage(g.damageTotal)}</strong></div>
                     <div className="war-rank-stat"><span>Średnio na wpis</span><strong>{formatWarDamage(sredniaObr)}</strong></div>
                     <div className="war-rank-stat"><span>Ostatnie 5 wpisów</span><strong>{forma?formatWarDamage(Math.round(forma.srednia)):"—"}</strong><small className={forma?.procent!=null?(forma.procent>=0?"war-positive":"war-negative"):""}>{forma?.procent!=null?(forma.procent>=0?"+":"")+forma.procent.toFixed(1)+"%":"—"}</small></div>
                     <div className="war-rank-stat"><span>Zdjęte tarcze</span><strong>{g.tarczeLacznie}</strong><small>Śr. {sredniaTarcz}</small></div>

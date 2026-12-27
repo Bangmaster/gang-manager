@@ -47,7 +47,7 @@ export default function PlayerProfile({warStatistics,member,roster,talie=[],posi
   <article className="pp-body" style={{"--pp-artwork":FAMILY_HEADER_IMAGE}}>
    <header className="pp-top"><span>♛ FAMILY · KARTOTEKA GRACZA</span><button type="button" className="pp-close" aria-label="Zamknij profil" onClick={onClose}>×</button></header>
    <ProfileHero key={portrait?.src||"neutral"} portrait={portrait} monogram={monogram}>
-    <div className="pp-identity"><h2>{member.nazwa}</h2><p>Członek FAMILY</p><strong>{war.level===null?"Poziom —":"L"+war.level}</strong><small>Ostatni znany odczyt: {date(war.levelDate)}{war.levelStats.points.at(-1)?.verified===false?" · bez flagi":""}</small></div>
+    <div className="pp-identity"><h2>{member.nazwa}</h2><p>Członek FAMILY</p><strong>{war.level===null?"Poziom —":"L"+war.level}</strong><small>Ostatni znany odczyt: {date(war.levelDate)}{war.levelStats.points.at(-1)?.uncertain?" · ostrzeżenie OCR":war.levelStats.points.at(-1)?.verified===false?" · bez flagi":""}</small></div>
     {admin&&zapiszStrukture&&<button type="button" className="pp-menu" aria-label="Opcje administracyjne profilu" aria-expanded={adminOpen} onClick={()=>setAdminOpen(v=>!v)}>⋯</button>}
    </ProfileHero>
    {admin&&zapiszStrukture&&adminOpen&&<div className="pp-admin"><label>{event?"Krąg eventu":"Krąg kolekcji głównej"} <CircleSelect value={c.circle} label={"Krąg profilu "+member.nazwa} prefix={event?"🎉":""} onChange={k=>zapiszStrukture("czlonkowie",roster.map(p=>p.id===member.id?(event?{...p,kragEvent:k}:{...p,krag:k}):p))} style={{minHeight:44}}/></label><small>Dotychczasowy mechanizm zmiany kręgu.</small></div>}

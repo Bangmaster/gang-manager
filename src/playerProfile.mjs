@@ -11,10 +11,10 @@ export function profileMember(roster,name){
 export function profileWar(walki,name,{roster,ready=true,now=Date.now(),statistics}={}){
  const snapshot=resolveWarStatistics(statistics,{walki,roster,ready,now});
  const rows=snapshot.rows,g=snapshot.byName.get(name);
- const history=rows.flatMap(w=>{const entry=w.gracze.find(x=>x.nazwa===name);return entry?[{id:w.id,data:w.data,name:w.nazwa,damage:entry.obrazenia}]:[];});
+ const history=rows.flatMap(w=>{const entry=w.gracze.find(x=>x.nazwa===name);return entry?.damageKnown?[{id:w.id,data:w.data,name:w.nazwa,damage:entry.obrazenia}]:[];});
  const levelStats=levelStatsFor(snapshot.levelReport,name);
- return {entries:g?.uczestnictwa??0,seasonBattles:rows.length,total:g?.obrazeniaLacznie??null,
-  average:g?.uczestnictwa?g.obrazeniaLacznie/g.uczestnictwa:null,
+ return {entries:g?.uczestnictwa??0,seasonBattles:rows.length,total:g?.damageTotal??null,
+  average:g?.damageSamples?g.obrazeniaLacznie/g.damageSamples:null,
   record:history.length?Math.max(...history.map(x=>x.damage)):null,shields:g?.tarczeLacznie??null,
   attendance:frekwencjaDane(g??{},rows.length),level:levelStats.last,levelDate:levelStats.points.at(-1)?.data??null,
   progress:levelStats.delta,levelStats,history:history.slice(-7)};

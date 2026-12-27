@@ -34,7 +34,7 @@ function PlayerCard({row,category,onOpenProfile}){
    <small className="fi-kicker">{icon} {title}</small>
    <h4>{row.name}</h4>
    {key==="priority"&&<><p>Ważne walki · nieobecności <b>{row.absences.length}</b></p><p>Niepotwierdzone sesje <b>{row.missed}/{row.sessions.length}</b></p></>}
-   {(key==="support"||key==="recognition")&&<><p>{row.metric==="LVL"?"Zmiana tempa LVL/dzień (3 vs 3 pomiary)":"Zmiana średnich obrażeń (3 vs 3 wpisy)"} <b>{delta(row.trend)}</b></p><Trend rows={row.damage}/><p>Frekwencja <b>{pct(row.attendance.pct)} ({row.attendance.present}/{row.attendance.known})</b></p></>}
+   {(key==="support"||key==="recognition")&&<><p>{row.metric==="LVL"?"Zmiana tempa LVL/dzień (3 vs 3 pomiary)":"Zmiana średnich obrażeń (3 vs 3 wpisy)"} <b>{delta(row.trend)}</b></p><Trend rows={row.damage}/>{row.qualityWarning&&<small>Ostrzeżenie jakości odczytów</small>}<p>Frekwencja <b>{pct(row.attendance.pct)} ({row.attendance.present}/{row.attendance.known})</b></p></>}
    {key==="recognition"&&<p>Potwierdzone sesje <b>{row.confirmed}/{row.sessions.length}</b></p>}
    {key==="guardian"&&<p className="fi-note">{row.notes[0]}</p>}
    <p className="fi-recommend">{recommend}</p>
@@ -50,7 +50,7 @@ export default function IntelligenceView({strategyState,roster,walki,history,act
   <header className="fi-hero"><span aria-hidden="true">♛</span><h2>FAMILY INTELLIGENCE</h2><p>CLASSIFIED · LEADERS ONLY</p><small>KNOWLEDGE IS POWER</small></header>
   <div className="fi-caption"><b>BRIEFING OPERACYJNY</b><span>{date(report.from)} – {date(report.to)}</span></div>
   <p className="fi-note">Bieżący sezon walk · archiwalne rozpiski z ostatnich 14 dni (maks. 50 w historii, bez aktywnej). Nie znamy pełnej historii członkostwa. Sygnały nie są wyrokami.</p>
-  <p className="fi-note">Priorytet: {report.strategy.mode||"nieustalony"}{report.strategyFrom?" · ocena wyników od "+date(report.strategyFrom):" · bez oceny wyników DMG/LVL"}. Obecność i wymiany niezależnie od strategii.</p>
+  <p className="fi-note">Serwer: {report.strategy.region==="asia"?"Azja":report.strategy.region==="europe"?"Europa":"nieustalony"} · Priorytet: {report.strategy.mode||"nieustalony"}{report.strategyFrom?" · ocena wyników od "+date(report.strategyFrom):" · bez oceny wyników DMG/LVL"}. Obecność i wymiany niezależnie od strategii.</p>
   {report.issues.length>0&&<div className="fi-alert" role="status">{report.issues.map(x=><p key={x}>{x}</p>)}</div>}
   {report.ready&&<>
   <div className="fi-totals" role="group" aria-label="Filtr rekomendacji">{categories.map(([key,,label])=><button key={key} type="button" className={"fi-count fi-"+key} aria-pressed={filter===key} onClick={()=>setFilter(f=>f===key?"all":key)}><strong>{report.groups[key].length}</strong><span>{label}</span></button>)}</div>
@@ -58,7 +58,7 @@ export default function IntelligenceView({strategyState,roster,walki,history,act
   <div className="fi-cards">{categories.filter(x=>filter==="all"||filter===x[0]).flatMap(category=>report.groups[category[0]].map(row=><PlayerCard key={category[0]+":"+String(row.id??row.name)} row={row} category={category} onOpenProfile={onOpenProfile}/>))}</div>
   {categories.filter(x=>filter==="all"||filter===x[0]).every(x=>!report.groups[x[0]].length)&&<p className="fi-note">Brak sygnałów w wybranej kategorii. To nie jest gwarancja braku problemów.</p>}
   </>}
-  <details className="fi-rules"><summary>Jak działają rekomendacje?</summary><p>Do rozmowy: ≥2 jawne nieobecności na ważnych walkach i ≥2 niepotwierdzone z ostatnich maks. 3 przypisanych, jednoznacznych sesji. Do wsparcia: spadek ≥25% i ≥80% frekwencji przy ≥4 znanych statusach. Wyróżnienie: wzrost ≥25%, taka sama frekwencja, 3/3 potwierdzone sesje i brak jawnej nieobecności na ważnej walce. Forma: 6 prawidłowych wyników od zmiany strategii; DMG porównuje średnie 3 vs 3, LVL tempo przyrostu na dzień w dwóch grupach 3 pomiarów, wyłącznie pewne dane. U, braki, nieprzypisane sesje i kopie aktywnej rozpiski nie są przewinieniem. Potwierdzenie nie dowodzi dostawy. Dane obu dokumentów mogą synchronizować się niezależnie; sprawdź źródła przed decyzją.</p></details>
+  <details className="fi-rules"><summary>Jak działają rekomendacje?</summary><p>Do rozmowy: ≥2 jawne nieobecności na ważnych walkach i ≥2 niepotwierdzone z ostatnich maks. 3 przypisanych, jednoznacznych sesji. Do wsparcia: spadek ≥25% i ≥80% frekwencji przy ≥4 znanych statusach. Wyróżnienie: wzrost ≥25%, taka sama frekwencja, 3/3 potwierdzone sesje i brak jawnej nieobecności na ważnej walce. Forma: 6 prawidłowych wyników od zmiany strategii; DMG porównuje średnie 3 vs 3, LVL tempo przyrostu na dzień w dwóch grupach 3 pomiarów, zapisane liczby, z ostrzeżeniem o jakości odczytów. U, braki, nieprzypisane sesje i kopie aktywnej rozpiski nie są przewinieniem. Potwierdzenie nie dowodzi dostawy. Dane obu dokumentów mogą synchronizować się niezależnie; sprawdź źródła przed decyzją.</p></details>
   <footer>LOYALTY · POWER · RESPECT</footer>
  </section>;
 }

@@ -2148,20 +2148,22 @@ test("Exchange Intelligence archive denies direct emulator client read, list and
 
 test("Strategy transaction is admin-only, stale-safe, archived on season reset",async()=>{
  const initial=await read(mainRef);
- const request={role:"admin",mode:"DMG",expected:null,expectedRestoreRevision:null};
+ const request={role:"admin",mode:"DMG",region:"asia",fromSeasonStart:true,expected:null,expectedRestoreRevision:null};
  await assert.rejects(api.saveWarStrategy({...request,role:"zastepca"}));
  assert.deepEqual(await read(mainRef),initial);
  assert.equal(await api.saveWarStrategy(request),true);
  const current=await read(mainRef),first=current.warStrategyV1;
- assert.equal(first.changes[0].mode,"DMG");
+ assert.equal(first.changes[0].mode,"DMG");assert.equal(first.region,"asia");
  const {warStrategyV1,...rest}=current;assert.deepEqual(rest,initial);
  assert.equal(await api.saveWarStrategy({...request,expected:warStrategyV1}),true);
  assert.deepEqual(await read(mainRef),current);
  await assert.rejects(api.saveWarStrategy({...request,mode:"LVL"}));
+ assert.equal(await api.saveWarStrategy({role:"admin",region:"europe",expected:first,expectedRestoreRevision:null}),true);
+ const region=(await read(mainRef)).warStrategyV1;assert.equal(region.region,"europe");assert.deepEqual(region.changes,first.changes);
  assert.equal(await api.setStructure("warStrategyV1",null),false);
  const next=await api.resetSezonAtomowo("legacy","tester");
  const reset=await read(mainRef);
- assert.deepEqual(reset.warStrategyV1,{version:1,epoch:next,changes:[]});
- assert.deepEqual(reset.archiwumWalk[0].warStrategyV1,first);
+ assert.deepEqual(reset.warStrategyV1,{version:1,epoch:next,changes:[],region:"europe"});
+ assert.deepEqual(reset.archiwumWalk[0].warStrategyV1,region);
  await assert.rejects(api.saveWarStrategy({...request,mode:"LVL",expected:first}));
 });

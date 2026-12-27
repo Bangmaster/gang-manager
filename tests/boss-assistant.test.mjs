@@ -32,9 +32,9 @@ test("readiness and empty season distinguish no samples from zero",()=>{
  assert.equal(build({ready:false}).week.ready,false);
  const r=build({walki:[]}).season;assert.equal(r.total,null);assert.equal(r.players.length,4);assert.ok(r.players.every(p=>p.delta===null));assert.equal(r.awards.length,0);
 });
-test("uncertain OCR excluded, legacy visible as provisional, verified activity preferred",()=>{
- const w=[battle("a","2026-12-22",[row("ALFA",100),row("BRAVO",100,{poziomNiepewny:undefined})]),battle("b","2026-12-23",[row("ALFA",180,{poziomNiepewny:true}),row("BRAVO",300,{poziomNiepewny:true})]),battle("c","2026-12-24",[row("ALFA",120,{poziomAkt:125,poziomAktNiepewny:false}),row("BRAVO",110)])];
- const r=build({walki:w}).week;assert.equal(byName(r,"ALFA").delta,25);assert.equal(byName(r,"ALFA").samples,2);assert.equal(byName(r,"BRAVO").delta,10);assert.equal(byName(r,"BRAVO").verified,false);assert.equal(byName(r,"BRAVO").legacy,1);
+test("OCR included as provisional; verified activity preferred; downward corrections remain blocked",()=>{
+ const w=[battle("a","2026-12-22",[row("ALFA",100),row("BRAVO",100,{poziomNiepewny:undefined})]),battle("b","2026-12-23",[row("ALFA",118,{poziomNiepewny:true}),row("BRAVO",105,{poziomNiepewny:true})]),battle("c","2026-12-24",[row("ALFA",120,{poziomAkt:125,poziomAktNiepewny:false}),row("BRAVO",110)])];
+ const r=build({walki:w}).week;assert.equal(byName(r,"ALFA").delta,25);assert.equal(byName(r,"ALFA").samples,3);assert.equal(byName(r,"ALFA").uncertain,1);assert.equal(byName(r,"BRAVO").delta,10);assert.equal(byName(r,"BRAVO").verified,false);assert.equal(byName(r,"BRAVO").legacy,1);
 });
 test("downward corrections, same timestamp conflicts and duplicate observations",()=>{
  const w=[battle("a","2026-12-22",[row("ALFA",100),row("BRAVO",100),row("CHARLIE",100)]),battle("b","2026-12-23",[row("ALFA",90),row("BRAVO",110),row("CHARLIE",100)]),battle("c","2026-12-23",[row("BRAVO",111),row("CHARLIE",100)]),battle("d","2026-12-24",[row("ALFA",120),row("BRAVO",120),row("CHARLIE",110)])];

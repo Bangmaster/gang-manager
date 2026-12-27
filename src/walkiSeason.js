@@ -68,12 +68,12 @@ export function smartWarRanking(players,criterion,priority=[]){
  const value=g=>{
   const p=map.get(g.nazwa),known=(g.obecnosciLacznie||0)+(g.nieobecnosciLacznie||0);
   switch(criterion){
-   case "average":return g.uczestnictwa?g.obrazeniaLacznie/g.uczestnictwa:null;
+   case "average":{const n=g.damageSamples??g.uczestnictwa;return n?g.obrazeniaLacznie/n:null;}
    case "priority":return p?.wpisy?p.obrazenia:null;
    case "attendance":return known?100*(g.obecnosciLacznie||0)/known:null;
    case "level":return warLevelProgress(g);
    case "shields":return g.tarczeLacznie;
-   default:return g.obrazeniaLacznie;
+   default:return Object.prototype.hasOwnProperty.call(g,"damageTotal")?g.damageTotal:g.obrazeniaLacznie;
   }
  };
  const rows=players.map((g,i)=>({g,value:value(g),i})).sort((a,b)=>(b.value??-Infinity)-(a.value??-Infinity)||a.i-b.i);

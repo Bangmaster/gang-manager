@@ -62,12 +62,27 @@ test("unset strategy is neutral, common attendance/trade signals remain",()=>{
  assert.equal(r.groups.support.length+r.groups.recognition.length,0);
  assert.equal(buildStrategyContext({...input,strategyState:null}).ranking.length,0);
 });
-test("LVL uncertainty, duplicate identity and zero baseline block advice",()=>{
+test("LVL warnings retain advice with quality note; duplicate identity and zero baseline block advice",()=>{
  const lvl={...strategyState,changes:[{mode:"LVL",at:now-7*86400000}]};
  const ws=walki.map((w,i)=>({...w,gracze:w.gracze.map(g=>({...g,poziom:[100,100,100,101,110,130][i],poziomNiepewny:false}))}));
  assert.equal(buildIntelligence({...input,strategyState:lvl,walki:ws}).groups.recognition.length,0);
  const suspect=ws.map((w,i)=>({...w,gracze:w.gracze.map(g=>g.nazwa==="CHARLIE"?{...g,poziom:[100,101,102,104,108,112][i],poziomNiepewny:i===0}:g)}));
- assert.equal(buildIntelligence({...input,strategyState:lvl,walki:suspect}).groups.recognition.length,0);
+ const warned=buildIntelligence({...input,strategyState:lvl,walki:suspect}).groups.recognition;assert.equal(warned.length,1);assert.match(warned[0].notes.join(" "),/ostrzeżeniami jakości/);
  const conflict=suspect.map(w=>({...w,gracze:w.gracze.map(g=>g.nazwa==="CHARLIE"?{...g,memberId:"wrong"}:g)}));
  assert.equal(buildStrategyContext({...input,strategyState:lvl,walki:conflict}).ranking.some(x=>x.name==="CHARLIE"),false);
+});
+
+test("region and priority independently saved; first strategy can span existing season, later changes cannot",()=>{
+ const base={main:{walki},expected:null,role:"admin",now,newEpoch:"test"};
+ const region=planWarStrategyChange({...base,region:"asia"}).next;
+ assert.equal(readWarStrategy(region,now).region,"asia");assert.equal(readWarStrategy(region,now).mode,null);
+ const first=planWarStrategyChange({...base,main:{walki,warStrategyV1:region},expected:region,mode:"LVL",fromSeasonStart:true}).next;
+ assert.equal(first.changes[0].at,Date.parse(walki[0].data));assert.equal(first.region,"asia");
+ const eu=planWarStrategyChange({...base,main:{walki,warStrategyV1:first},expected:first,region:"europe"}).next;
+ assert.deepEqual(eu.changes,first.changes);assert.equal(eu.region,"europe");
+ assert.throws(()=>planWarStrategyChange({...base,main:{warStrategyV1:eu},expected:first,mode:"DMG"}));
+ assert.throws(()=>planWarStrategyChange({...base,main:{warStrategyV1:eu},expected:eu,mode:"DMG",fromSeasonStart:true}));
+ const dmg=planWarStrategyChange({...base,main:{warStrategyV1:eu},expected:eu,mode:"DMG"}).next;
+ assert.equal(dmg.changes[1].at,now);assert.equal(dmg.region,"europe");
+ assert.throws(()=>planWarStrategyChange({...base,region:"mars"}));assert.throws(()=>planWarStrategyChange({...base,role:"zastepca",region:"asia"}));
 });

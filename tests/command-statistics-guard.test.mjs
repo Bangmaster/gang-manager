@@ -4,6 +4,7 @@ import {readFile} from "node:fs/promises";
 import {buildBossAssistant} from "../src/bossAssistant.mjs";
 import {profileWar} from "../src/playerProfile.mjs";
 import {przyrostyZWalk} from "../src/raportLogika.js";
+import {buildStrategyContext} from "../src/strategyContext.mjs";
 import {buildWarStatistics,resolveWarStatistics} from "../src/warStatistics.mjs";
 import {buildLevelSeason,levelStatsFor,readLevel,levelStatsNote,levelOmissionNote} from "../src/levelProgress.mjs";
 import {uporzadkujWalki,smartWarRanking,premiumWarAwards} from "../src/walkiSeason.js";
@@ -37,12 +38,12 @@ test("synthetic 27/22 mismatch now identical in COMMAND/profile/WALKI and provis
  assert.equal(premiumWarAwards(season.wszyscy,{walki:27,wazne:[],priorytet:[]}).some(a=>a.tytul==="Największy progres"),false);
  assert.equal(JSON.stringify(w),before);
 });
-test("confirmed activity preferred, confirmed ranking over legacy activity, explicit uncertainty excluded",()=>{
+test("saved activity preferred even with OCR warning; ranking is fallback",()=>{
  assert.deepEqual(readLevel(row(100,{poziomAkt:120,poziomAktNiepewny:false})),{value:120,verified:true,source:"activity"});
- assert.equal(readLevel(row(100,{poziomAkt:120})).value,100);
+ assert.equal(readLevel(row(100,{poziomAkt:120})).value,120);
  assert.equal(readLevel(row(100,{poziomNiepewny:true,poziomAkt:120,poziomAktRecznie:true})).verified,true);
- assert.equal(readLevel(row(100,{poziomNiepewny:true,poziomRecznie:true,poziomAkt:120,poziomAktNiepewny:true})),null);
- assert.equal(readLevel(row(100,{poziomNiepewny:null})),null);
+ assert.equal(readLevel(row(100,{poziomNiepewny:true,poziomRecznie:true,poziomAkt:120,poziomAktNiepewny:true})).value,120);
+ assert.equal(readLevel(row(100,{poziomNiepewny:null})).uncertain,true);
  assert.equal(readLevel(row(0)),null);
 });
 test("zero vs missing, exact duplicate at distinct time does not manufacture growth",()=>{
@@ -67,7 +68,7 @@ test("readiness, missing and malformed levels, uncertainty and provisional first
  const a=battle("a","2026-12-22",row(100)),b=battle("b","2026-12-24",row(120));
  assert.equal(read([a,b],{ready:false}).profile.progress,null);
  const mixed=read([a,b,battle("c","2026-12-25",row(130,{poziomNiepewny:true}))]);
- assert.equal(mixed.profile.progress,20);assert.equal(mixed.player.omitted,1);assert.equal(mixed.player.to,Date.parse("2026-12-24"));
+ assert.equal(mixed.profile.progress,30);assert.equal(mixed.player.omitted,0);assert.equal(mixed.player.uncertain,1);assert.equal(mixed.player.to,Date.parse("2026-12-25"));
 });
 test("verified leaders get award, provisional leader or tie does not; week and season separate",()=>{
  const w=[battle("a","2026-12-19", [row(100),row(100,{nazwa:"BRAVO",memberId:"b"})]),battle("b","2026-12-22",[row(120),row(130,{nazwa:"BRAVO",memberId:"b"})]),battle("c","2026-12-27",[row(150),row(150,{nazwa:"BRAVO",memberId:"b",poziomNiepewny:undefined})])];
@@ -128,25 +129,24 @@ test("same selected range has same endpoints; one in-window point does not borro
  assert.equal(noPair.observedDelty.ALFA,undefined);
 });
 
-test("five omitted readings retain individual reason evidence without guessing the missing growth",()=>{
+test("OCR, merged duplicate and damage conflict retain saved LVL; missing and unresolved identity stay diagnosable",()=>{
  const w=[battle("a","2026-12-19",row(100)),battle("b","2026-12-20",row(110)),
   battle("c","2026-12-21",row(120,{poziomNiepewny:true})),
   battle("d","2026-12-22",row(null)),battle("e","2026-12-23",row(140,{poziomNiepewny:null})),
   battle("f","2026-12-24",row(150,{duplikatOdczytu:true})),
-  battle("g","2026-12-25",row(160,{konfliktOdczytu:true}))];
+  battle("g","2026-12-25",row(160,{konfliktOdczytu:true})),battle("h","2026-12-26",row(170,{sugestiaNicku:"other"}))];
  const {profile,player}=read(w);
- assert.equal(profile.progress,10);assert.equal(player.omitted,5);
- assert.deepEqual(player.omittedDetails.map(x=>[x.battleId,x.reason]),[
-  ["c","uncertain-ocr"],["d","no-valid-level"],["e","invalid-confidence-flag"],["f","duplicate-reading"],["g","reading-conflict"]]);
- assert.match(levelOmissionNote(player),/niepewny OCR/);
- assert.equal(player.to,Date.parse("2026-12-20"));
+ assert.equal(profile.progress,60);assert.equal(player.omitted,2);assert.equal(player.uncertain,2);
+ assert.deepEqual(player.omittedDetails.map(x=>[x.battleId,x.reason]),[["d","no-valid-level"],["h","identity-suggestion"]]);
+ assert.match(levelOmissionNote(player),/brak prawidłowego LVL/);
+ assert.equal(player.to,Date.parse("2026-12-25"));
 });
 
-test("provisional observations match WALKI but cannot feed report assessments",()=>{
+test("saved observations match WALKI and report with explicit quality",()=>{
  const w=[battle("a","2026-12-21",row(100)),battle("b","2026-12-27",row(140,{poziomNiepewny:undefined}))];
  const statistics=buildWarStatistics({walki:w,roster,now});
  const r=przyrostyZWalk(w,roster,null,{now,statistics});
- assert.equal(r.observedDelty.ALFA,40);assert.equal(r.delty.ALFA,undefined);
+ assert.equal(r.observedDelty.ALFA,40);assert.equal(r.delty.ALFA,40);assert.equal(r.szczegoly.ALFA.verified,false);
  assert.equal(statistics.levelReport.players.get("ALFA").verified,false);
 });
 
@@ -168,4 +168,43 @@ test("production integration passes the same memoized snapshot to the intended v
   assert.ok(found,tag+" consumes current statistics");
  }
  assert.match(app,/needsWarStatistics\?buildWarStatistics\(/);
+});
+
+test("27 saved battles, five OCR flags: +481 LVL and 2700 DMG throughout; no disappearance from TOP",()=>{
+ const w=Array.from({length:27},(_,i)=>battle(String(i),new Date(Date.UTC(2026,11,i<22?4+i:26+Math.floor((i-22)/3),i<22?12:8+(i-22)%3)).toISOString(),row(1000+Math.round(i<=21?406*i/21:406+75*(i-21)/5),{poziomNiepewny:i>=22,obrazeniaNiepewne:i>=22,duplikatOdczytu:i===26,bylNaWalce:true})));
+ const before=JSON.stringify(w),{profile,player,season}=read(w);
+ assert.equal(player.delta,481);assert.equal(player.samples,27);assert.equal(player.uncertain,5);assert.equal(player.omitted,0);
+ const statistics=buildWarStatistics({walki:w,roster,now});
+ const r=przyrostyZWalk(w,roster,null,{statistics,now});assert.equal(r.delty.ALFA,481);
+ assert.equal(profile.total,2700);assert.equal(season.wszyscy[0].damageTotal,2700);assert.equal(statistics.recorded.members[0].total,2700);
+ assert.equal(profile.attendance.byl,27);
+ for(const [mode,expected] of [["DMG",2700],["LVL",481]]){
+  const ctx=buildStrategyContext({strategyState:{version:1,epoch:"demo",region:"asia",changes:[{mode,at:Date.parse("2026-12-04")}]},walki:w,roster,now});
+  assert.equal(ctx.ranking[0].value,expected);assert.equal(ctx.ranking[0].samples,27);assert.equal(ctx.ranking[0].verified,false);assert.equal(ctx.leaders.length,0);
+  assert.equal(ctx.brief.get("a").qualityWarning,true);
+ }
+ assert.equal(JSON.stringify(w),before);
+});
+test("valid zero distinct from missing and activity-only, duplicate battle does not inflate DMG or attendance",()=>{
+ const a=battle("a","2026-12-21",row(100,{obrazenia:0,bylNaWalce:true}));
+ const b=battle("b","2026-12-22",row(101,{obrazenia:0,tylkoAktywnosc:true,bylNaWalce:true}));
+ const c=battle("c","2026-12-23",row(102,{obrazenia:null,bylNaWalce:true}));
+ const d=battle("d","2026-12-24",row(103,{obrazenia:25,obrazeniaNiepewne:true,bylNaWalce:true}));
+ const s=buildWarStatistics({walki:[a,b,c,d,d],roster,now});
+ assert.equal(s.byName.get("ALFA").damageSamples,2);assert.equal(s.byName.get("ALFA").damageTotal,25);assert.equal(s.byName.get("ALFA").obecnosciLacznie,4);
+ assert.equal(profileWar([b,c],"ALFA",{roster,now}).total,null);assert.equal(profileWar([a],"ALFA",{roster,now}).total,0);
+ assert.equal(s.recorded.members[0].total,25);assert.equal(s.recorded.members[0].points.length,2);
+});
+
+test("single merged OCR damage conflict stays visible, actual conflicting duplicate is not silently selected by COMMAND",()=>{
+ const w=[battle("a","2026-12-21",row(100)),battle("b","2026-12-22",row(110,{konfliktOdczytu:true,duplikatOdczytu:true,obrazenia:150}))];
+ const inputs={strategyState:{version:1,epoch:"demo",changes:[{mode:"DMG",at:Date.parse("2026-12-21")}]},walki:w,roster,now};
+ const c=buildStrategyContext(inputs);assert.equal(c.ranking[0].value,250);assert.equal(c.ranking[0].verified,false);assert.equal(c.brief.get("a").damage.length,0);
+ const broken=[w[0],{...w[1],gracze:[row(110),row(120)]}];
+ assert.ok(!buildStrategyContext({...inputs,walki:broken}).ranking.some(r=>r.name==="ALFA"));
+});
+
+test("numeric activity observation is not replaced by an older confirmed ranking level",()=>{
+ const w=[battle("a","2026-12-21",row(100)),battle("b","2026-12-22",row(105,{poziomAkt:120,poziomAktNiepewny:true}))];
+ const {player,profile}=read(w);assert.equal(player.delta,20);assert.equal(profile.level,120);assert.equal(player.uncertain,1);assert.equal(player.points[1].source,"activity");
 });

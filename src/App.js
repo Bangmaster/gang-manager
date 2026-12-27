@@ -992,6 +992,11 @@ function App() {
   if (!dane) return <LoadingScreen/>;
 
   const isAdmin = zalogowany.rola === "admin" || zalogowany.rola === "zastepca";
+  const saveSeasonStrategy=request=>{
+    if(zalogowany.rola!=="admin"||!intelGangReady||!rosterReady)throw Error("Brak uprawnień lub potwierdzonych danych.");
+    const {mode,region,fromSeasonStart}=typeof request==="string"?{mode:request}:request;
+    return withProtectedOperation(()=>saveWarStrategy({role:zalogowany.rola,mode,region,fromSeasonStart,expected:dane.warStrategyV1??null,expectedRestoreRevision:dane.eventImportRestoreRevision??null}));
+  };
   const identityManagement=identityWriter&&zalogowany.rola==="admin"?{
     data:dane,ready:rosterReady,
     save:request=>withProtectedOperation(()=>identityWriter.save(request)),
@@ -1168,7 +1173,7 @@ function App() {
       </div>}
 
       <div className="gang-main-content" style={{padding:zakładka==="dane"?8:14,maxWidth:zakładka==="dane"?1600:900,margin:"0 auto"}}>
-        {zakładka==="command"&&isAdmin&&<CommandCenter warStatistics={warStatistics} onRefreshStats={()=>setWarStatisticsRefresh(n=>n+1)} user={zalogowany} data={dane} history={historiaWymian} statusOnline={statusOnline} gangReady={intelGangReady} rosterReady={rosterReady} historyReady={intelHistoryReady} onNavigate={commandNavigate} onOpenProfile={openWarProfile} onSaveCalendar={request=>saveCalendarEvent(request,zalogowany.rola)}>
+        {zakładka==="command"&&isAdmin&&<CommandCenter onSaveStrategy={saveSeasonStrategy} warStatistics={warStatistics} onRefreshStats={()=>setWarStatisticsRefresh(n=>n+1)} user={zalogowany} data={dane} history={historiaWymian} statusOnline={statusOnline} gangReady={intelGangReady} rosterReady={rosterReady} historyReady={intelHistoryReady} onNavigate={commandNavigate} onOpenProfile={openWarProfile} onSaveCalendar={request=>saveCalendarEvent(request,zalogowany.rola)}>
           {intelGangReady&&intelHistoryReady?<AdminDashboard dane={dane} talie={talieSorted} historiaWymian={historiaWymian} statusOnline={statusOnline} zapiszStrukture={zapiszStrukture} walki={dane.walki||[]} archiwumWalk={archiwumWalk}/>:<p>Statystyki szczegółowe oczekują na synchronizację.</p>}
         </CommandCenter>}
         {zakładka==="wyglad"&&<WygladView wyglad={wyglad} setWyglad={setWyglad} storageOk={appearanceStorageOk}/>}
@@ -1212,7 +1217,7 @@ function App() {
         {zakładka==="walki"&&<WalkiView
           initialHistory={isAdmin&&commandEntry?.tab==="walki"&&commandEntry?.sub==="history"} initialBattleId={isAdmin&&commandEntry?.tab==="walki"?commandEntry?.battleId:undefined}
           czlonkowie={dane.czlonkowie} walki={dane.walki||[]} warStatistics={warStatistics} levelReady={intelGangReady&&rosterReady}
-          strategyState={dane.warStrategyV1} canEditStrategy={zalogowany.rola==="admin"} onSaveStrategy={mode=>{if(zalogowany.rola!=="admin"||!intelGangReady||!rosterReady)throw Error("Brak uprawnień lub potwierdzonych danych.");return withProtectedOperation(()=>saveWarStrategy({role:zalogowany.rola,mode,expected:dane.warStrategyV1??null,expectedRestoreRevision:dane.eventImportRestoreRevision??null}));}}
+          strategyState={dane.warStrategyV1}
           aliases={dane.walkiAliasy||{}} dodajWalke={dodajWalkeAtomowo} attendanceQueue={attendanceQueue} onOpenProfile={openWarProfile}
           zapiszWalki={async(now)=>{if(!isAdmin)throw new Error("Brak uprawnień do edycji walk");const ok=await (identityWriter&&dane[WAR_IDENTITY_FIELD]?identityWriter.editBattles(dane.walki||[],now):edytujWalkiAtomowo(dane.walki||[],now));if(ok!==true){alert("Nie zapisano zmian walki. Dane mogły zmienić się na innym urządzeniu.");throw new Error("Nie zapisano zmian walki");}return true;}}
           archiwumWalk={archiwumWalk}

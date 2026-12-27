@@ -49,8 +49,7 @@ export function walkiZOkresu(walki, dni) {
   return { wybrane: z.filter((x) => x.t >= od).map((x) => x.w), od, do: doTs };
 }
 
-// Same within-period endpoints as WALKI. Provisional observations are available
-// for display but must not be used by the report's assessments.
+// Same within-period saved endpoints as WALKI; retain quality metadata.
 export function przyrostyZWalk(walki, czlonkowie, odTs, {ready=true,now=Date.now(),statistics}={}) {
   const snapshot=resolveWarStatistics(statistics,{walki,roster:czlonkowie,ready,now,
     period:odTs==null?"season":"range",from:odTs});
@@ -58,9 +57,8 @@ export function przyrostyZWalk(walki, czlonkowie, odTs, {ready=true,now=Date.now
   for(const x of snapshot.levelReport.currentPlayers){
     if(x.delta===null)continue;
     observedDelty[x.name]=x.delta;
-    if(!x.verified)continue;
     delty[x.name]=x.delta;
-    szczegoly[x.name]={od:x.first,do:x.last,tOd:x.from,tDo:x.to,punkty:x.samples};
+    szczegoly[x.name]={od:x.first,do:x.last,tOd:x.from,tDo:x.to,punkty:x.samples,verified:x.verified};
   }
   return {delty,szczegoly,observedDelty};
 }
@@ -76,7 +74,7 @@ const DOMYSLNE = { niskoRatio: 0.6, bardzoNiskoRatio: 0.35, wysokoRatio: 1.15, k
  *  lacznaWalka: liczba walk branych pod uwagę           (tryb europa)
  *  karty: {nazwa: {krag, procent}}
  */
-export function zbudujRaport({ tryb, czlonkowie, przyrosty = {}, obrazenia = {}, lacznaWalka = 0, karty = {}, prog = {}, heist = 0 }) {
+export function zbudujRaport({ tryb, czlonkowie, przyrosty = {}, obrazenia = {}, lacznaWalka = 0, karty = {}, prog = {}, heist = 0, provisional = {} }) {
   const P = { ...DOMYSLNE, ...prog };
   const nazwy = (czlonkowie || []).map((c) => c.nazwa);
   const glowna = {};
@@ -97,21 +95,20 @@ export function zbudujRaport({ tryb, czlonkowie, przyrosty = {}, obrazenia = {},
     const k = karty[n];
     const odchylKart = postep[n] != null ? postep[n] - medKarty : null;
     const flagi = [];
-    if (ratio != null) {
+    if (ratio != null && !provisional[n]) {
       if (ratio < P.bardzoNiskoRatio) flagi.push({ typ: "slabo", tekst: tryb === "azja" ? `lvl: tylko ${Math.round(ratio * 100)}% mediany gangu` : `obrażenia: tylko ${Math.round(ratio * 100)}% mediany gangu` });
       else if (ratio < P.niskoRatio) flagi.push({ typ: "odstaje", tekst: tryb === "azja" ? `lvl: ${Math.round(ratio * 100)}% mediany gangu` : `obrażenia: ${Math.round(ratio * 100)}% mediany gangu` });
     }
-    if (tryb === "europa" && lacznaWalka >= 3 && udzial != null && udzial < P.minUdzial) flagi.push({ typ: "odstaje", tekst: `obecny w ${obrazenia[n].uczestnictwa} z ${lacznaWalka} walk` });
-    if (tryb === "europa" && lacznaWalka >= 3 && !obrazenia[n]) flagi.push({ typ: "slabo", tekst: `brak w ostatnich ${lacznaWalka} walkach` });
+    if (tryb === "europa" && lacznaWalka >= 3 && udzial != null && udzial < P.minUdzial) flagi.push({ typ: "odstaje", tekst: `zapis DMG w ${obrazenia[n].uczestnictwa} z ${lacznaWalka} walk` });
     if (odchylKart != null && odchylKart <= -P.kartyDeficyt) flagi.push({ typ: "karty", tekst: `karty: ${(-odchylKart).toFixed(1)} kręgu za medianą (K${k.krag}, ${k.diamRazem ? `💎 ${k.diamPos}/${k.diamRazem}` : k.procent + "%"})` });
     return { nazwa: n, glowna: g ?? null, ratio, udzial, karty: k ? { krag: k.krag || 1, procent: k.procent || 0, diamPos: k.diamPos ?? null, diamRazem: k.diamRazem ?? null, postep: postep[n], odchylenie: odchylKart } : null, flagi };
   });
 
   const zDanymi = wiersze.filter((w) => w.glowna != null && w.glowna > 0 && w.ratio != null);
-  const pochwaly = [...zDanymi].filter((w) => w.ratio >= P.wysokoRatio).sort((a, b) => b.glowna - a.glowna).slice(0, 3);
+  const pochwaly = [...zDanymi].filter((w) => !provisional[w.nazwa] && w.ratio >= P.wysokoRatio).sort((a, b) => b.glowna - a.glowna).slice(0, 3);
   const kartyTop = wiersze.filter((w) => w.karty && w.karty.odchylenie != null && w.karty.odchylenie >= P.kartyPochwala).sort((a, b) => b.karty.odchylenie - a.karty.odchylenie).slice(0, 2);
   const upomnienia = wiersze.filter((w) => w.flagi.length).sort((a, b) => b.flagi.length - a.flagi.length || (a.ratio ?? 9) - (b.ratio ?? 9));
-  const bezDanych = wiersze.filter((w) => w.glowna == null && !(tryb === "europa" && lacznaWalka >= 3));
+  const bezDanych = wiersze.filter((w) => w.glowna == null);
   return { tryb, wiersze, pochwaly, kartyTop, upomnienia, bezDanych, medGlowna, medKarty, medKrag, lacznaWalka, heist };
 }
 
@@ -500,7 +497,6 @@ export function zbudujProfile({ rA, rE, szczegolyLvl = {}, dodatki = {}, heist =
     if (lvl && lvl.ratio != null) sily.push({ typ: "lvl", v: lvl.ratio - 1 });
     if (dmg && dmg.ratio != null) sily.push({ typ: "dmg", v: dmg.ratio - 1 });
     if (dmg && dmg.udzial != null && rE.lacznaWalka >= 3) sily.push({ typ: "obec", v: dmg.udzial - 0.8 });
-    else if (!dmg && rE.lacznaWalka >= 3) sily.push({ typ: "obec", v: -1 });
     if (karty && karty.odchylenie != null) sily.push({ typ: "karty", v: karty.odchylenie / 2 });
     const wyniki = sily.map((s) => (s.typ === "obec" ? 1 + s.v : 1 + s.v));
     const score = wyniki.length ? wyniki.reduce((x, y) => x + Math.max(0, Math.min(2, y)), 0) / wyniki.length : null;
@@ -517,8 +513,8 @@ export function faktyProfilu(p) {
   const f = [];
   if (p.lvl) f.push({ ikona: "📈", tekst: `Poziomy: ${p.lvl.od != null ? `${fmtL(p.lvl.od)} → ${fmtL(p.lvl.do)} ` : ""}(+${fmtL(p.lvl.delta)})${p.lvl.ratio != null ? `, ${Math.round(p.lvl.ratio * 100)}% mediany` : ""}${p.lvl.miejsce ? `, miejsce ${p.lvl.miejsce.m}/${p.lvl.miejsce.N}` : ""}` });
   else f.push({ ikona: "📈", tekst: "Poziomy: brak danych w tym okresie" });
-  if (p.dmg) f.push({ ikona: "⚔️", tekst: `Walki: śr. ${fmtL(p.dmg.srednia)} obrażeń${p.dmg.lacznie != null ? `, razem ${fmtL(p.dmg.lacznie)}` : ""}${p.dmg.max != null ? `, rekord ${fmtL(p.dmg.max)}` : ""}${p.dmg.walk != null ? `, obecność ${p.dmg.walk}/${p.dmg.lacznaWalka}` : ""}${p.dmg.miejsce ? `, miejsce ${p.dmg.miejsce.m}/${p.dmg.miejsce.N}` : ""}` });
-  else f.push({ ikona: "⚔️", tekst: `Walki: brak udziału w ${p.dmg === null && p.flagiE.length ? "ostatnich walkach" : "tym okresie"}` });
+  if (p.dmg) f.push({ ikona: "⚔️", tekst: `Walki: śr. ${fmtL(p.dmg.srednia)} obrażeń${p.dmg.lacznie != null ? `, razem ${fmtL(p.dmg.lacznie)}` : ""}${p.dmg.max != null ? `, rekord ${fmtL(p.dmg.max)}` : ""}${p.dmg.walk != null ? `, wpisy DMG ${p.dmg.walk}/${p.dmg.lacznaWalka}` : ""}${p.dmg.miejsce ? `, miejsce ${p.dmg.miejsce.m}/${p.dmg.miejsce.N}` : ""}` });
+  else f.push({ ikona: "⚔️", tekst: "Walki: brak danych DMG w tym okresie" });
   if (p.karty) f.push({ ikona: "🃏", tekst: `Karty: K${p.karty.krag}${p.karty.diamRazem ? `, 💎 ${p.karty.diamPos}/${p.karty.diamRazem}` : ""}${p.karty.zlote ? `, złote ${p.karty.zlote.pos}/${p.karty.zlote.razem}` : ""}${p.karty.miejsce ? `, miejsce ${p.karty.miejsce.m}/${p.karty.miejsce.N}` : ""}` });
   return f;
 }

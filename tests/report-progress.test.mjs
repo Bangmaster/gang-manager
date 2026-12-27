@@ -23,14 +23,14 @@ test("REPORT season and insufficient 30+30 history have honest no-comparison sta
  assert.equal(biggestProgress(hist(),"europa",30).reason,"history");
  assert.equal(biggestProgress(progressHistory([],members),"azja",14).reason,"history");
 });
-test("REPORT excludes uncertain levels and retains trustworthy fallback, no synthetic zero damage",()=>{
+test("REPORT includes saved activity and uncertain LVL, no synthetic zero damage",()=>{
  const h=progressHistory([
-  battle(0,[{nazwa:"ALFA",poziomAkt:9999,poziomAktNiepewny:true,poziom:123,obrazenia:null}]),
-  battle(1,[{nazwa:"ALFA",poziom:555,poziomNiepewny:true,obrazenia:0}]),
+  battle(0,[{nazwa:"ALFA",poziomAkt:124,poziomAktNiepewny:true,poziom:123,obrazenia:null}]),
+  battle(1,[{nazwa:"ALFA",poziom:125,poziomNiepewny:true,obrazenia:0}]),
   battle(2,[{nazwa:"ALFA",poziomAkt:125,obrazenia:"300"}]),
   battle(3,[{nazwa:"ALFA",poziom:126,obrazenia:-100}]),
  ],members);
- assert.deepEqual(progressSeries(h,"ALFA","azja",0).map(p=>p.v),[123,125,126]);
+ assert.deepEqual(progressSeries(h,"ALFA","azja",0).map(p=>p.v),[124,125,125,126]);
  assert.deepEqual(progressSeries(h,"ALFA","europa",0).map(p=>p.v),[0]);
  assert.deepEqual(progressSeries(h,"BRAVO","europa",0),[]);
 });

@@ -1,8 +1,8 @@
+import {readLevel} from "./levelProgress.mjs";
 // FAMILY REPORT 2.1: read-only calculations for the new features; existing ranking stays unchanged.
 import { norm } from "./raportLogika.js";
 
 export const DAY = 86400000;
-const positive = n => typeof n === "number" && Number.isFinite(n) && n > 0;
 const damage = n => typeof n === "number" && Number.isFinite(n) && n >= 0;
 const time = d => ((typeof d === "string" && d.trim()) || typeof d === "number" || d instanceof Date) ? new Date(d).getTime() : NaN;
 const average = points => points.reduce((sum,p) => sum + p.v, 0) / points.length;
@@ -64,12 +64,11 @@ export function progressHistory(walki = [], czlonkowie = []) {
     for (const g of Array.isArray(w.gracze) ? w.gracze : []) {
       if (!g || typeof g.nazwa !== "string" || !g.nazwa) continue;
       const n = matchLevel(g.nazwa);
-      const v = !g.poziomAktNiepewny && positive(g.poziomAkt) ? g.poziomAkt :
-        !g.poziomNiepewny && positive(g.poziom) ? g.poziom : null;
+      const v = readLevel(g)?.value??null;
       if (n && v != null && (!lv.has(n) || v > lv.get(n))) lv.set(n,v);
       // Match the existing European ranking's exact member names and max damage per battle.
       // Missing/invalid damage is not a recorded zero. Presence flags are a separate existing metric.
-      if (names.has(g.nazwa) && damage(g.obrazenia) && (!dm.has(g.nazwa) || g.obrazenia > dm.get(g.nazwa))) dm.set(g.nazwa,g.obrazenia);
+      if (!g.tylkoAktywnosc && names.has(g.nazwa) && damage(g.obrazenia) && (!dm.has(g.nazwa) || g.obrazenia > dm.get(g.nazwa))) dm.set(g.nazwa,g.obrazenia);
     }
     lv.forEach((v,n) => levels.get(n).push({t,v,idx}));
     dm.forEach((v,n) => damages.get(n).push({t,v,idx}));
