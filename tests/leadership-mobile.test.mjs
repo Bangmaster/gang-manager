@@ -26,7 +26,10 @@ test("LEADERSHIP public awards, private analysis, readiness, briefing and respon
    await dialog.getByRole("button",{name:"Zamknij profil"}).click();
    await page.getByLabel("Rola Leadership").selectOption("admin");
    const command=page.getByRole("region",{name:"FAMILY COMMAND CENTER"});await command.waitFor();
+   assert.equal(await command.getByText("Szansa na zamknięcie talii").count(),0,"informational alert collapsed initially");
+   await command.getByRole("button",{name:/Pokaż wszystkie alerty/}).click();
    assert.match(await command.innerText(),/Szansa na zamknięcie talii/);
+   assert.ok(await command.evaluate(e=>e.scrollWidth<=e.clientWidth+1),"expanded Leadership alerts fit");
    await page.getByRole("button",{name:"Profil ALFA"}).click();await dialog.waitFor();
    await dialog.getByRole("button",{name:/INTELLIGENCE 2.0/}).click();
    await dialog.getByText("Forma bojowa").waitFor();
@@ -36,6 +39,7 @@ test("LEADERSHIP public awards, private analysis, readiness, briefing and respon
    await page.getByRole("button",{name:"Zmień gotowość Leadership"}).click();
    await page.getByText("Oczekiwanie na potwierdzone dane.").waitFor();
    assert.equal(await command.getByText("Szansa na zamknięcie talii").count(),0);
+   assert.match(await command.innerText(),/Dane gangu niepotwierdzone/);
    assert.deepEqual(errors,[]);assert.deepEqual(external,[]);await page.close();
   }
  }finally{if(browser)await browser.close();await new Promise(r=>server.close(r));}

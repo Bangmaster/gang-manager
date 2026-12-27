@@ -14,3 +14,6 @@
 .cc-calendar{display:grid;gap:6px}.cc-search{display:grid;gap:6px;margin:5px 0;font-size:13px}.cc-search input{min-height:44px;width:100%;background:var(--family-surface,#171719);color:#eee;border:1px solid var(--family-line,#5b492d);border-radius:8px;padding:9px;font:inherit}.cc-profile{display:block;width:100%;text-align:left;margin:6px 0}.cc-shell>footer{text-align:center;font-size:10px;color:var(--family-muted,#aaa);line-height:1.4;margin:0 4px}
 .cc-legacy-stats{max-width:100%;overflow-x:auto}.cc-legacy-stats span{overflow-wrap:anywhere}
 @media(min-width:650px){.cc-shell{padding:16px}.cc-quick{grid-template-columns:repeat(4,minmax(0,1fr))}}
+
+/* Shared result markers retained for other FAMILY views. */
+.cc-results{display:flex;gap:3px}.cc-results span{flex:1;text-align:center;padding:5px 0;border-radius:3px;font-size:11px}.cc-result-win{background:#254c37;color:#a5e0b8}.cc-result-loss{background:#50282b;color:#f5aaaa}.cc-result-unknown{background:#353535;color:#ccc}
