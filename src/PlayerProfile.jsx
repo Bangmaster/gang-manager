@@ -6,7 +6,7 @@ import React,{useEffect,useRef,useState} from "react";
 import {CircleSelect} from "./CircleControls";
 import {profileWar,profileCollection,profileExchanges} from "./playerProfile.mjs";
 import {formatWarDamage} from "./walkiSeason";
-import {levelStatsNote,levelProvisional} from "./levelProgress.mjs";
+import {levelStatsNote,levelProvisional,levelOmissionNote} from "./levelProgress.mjs";
 import "./playerProfile.css";
 import {FAMILY_HEADER_IMAGE} from "./FamilyHeader";
 import FamilyIdentityImage from "./FamilyIdentityImage";
@@ -34,13 +34,13 @@ function ProfileHero({portrait,monogram,children}){
   {children}
  </div>;
 }
-export default function PlayerProfile({member,roster,talie=[],posiadane={},duplikaty={},walki=[],historiaWymian=[],event=false,zalogowany={},zapiszStrukture,onClose,resolveFamilyIdentity,leadershipData,onOpenDamage,levelReady=leadershipData?.ready??true}){
+export default function PlayerProfile({warStatistics,member,roster,talie=[],posiadane={},duplikaty={},walki=[],historiaWymian=[],event=false,zalogowany={},zapiszStrukture,onClose,resolveFamilyIdentity,leadershipData,onOpenDamage,levelReady=leadershipData?.ready??true}){
  const ref=useRef(null),[adminOpen,setAdminOpen]=useState(false);
  const portrait=resolveFamilyIdentity?.(member.id)?.portrait;
  const monogram=member.nazwa.replace(/[^\p{L}\p{N}]/gu,"").slice(0,1).toUpperCase()||"F";
  const admin=zalogowany.rola==="admin"||zalogowany.rola==="zastepca";
  const own=member.nazwa===zalogowany.login;
- const war=profileWar(walki,member.nazwa,{roster,ready:levelReady}),c=profileCollection(member,talie,posiadane,duplikaty,event);
+ const war=profileWar(walki,member.nazwa,{roster,ready:levelReady,statistics:warStatistics}),c=profileCollection(member,talie,posiadane,duplikaty,event);
  const exchange=admin||own?profileExchanges(historiaWymian,member.nazwa):null;
  useEffect(()=>{const dialog=ref.current;dialog.showModal();return()=>{if(dialog.open)dialog.close();};},[]);
  return <dialog ref={ref} className="pp-dialog" aria-label={"Kartoteka gracza "+member.nazwa} onCancel={e=>{e.preventDefault();onClose();}} onClick={e=>{if(e.target===e.currentTarget)onClose();}}>
@@ -57,7 +57,7 @@ export default function PlayerProfile({member,roster,talie=[],posiadane={},dupli
    <Section title="⚔ WALKI · aktualny sezon">
     <div className="pp-metrics"><Metric label="Frekwencja" value={percent(war.attendance.procent)}/><Metric label="Średnio na wpis" value={formatWarDamage(war.average)}/><Metric label="Łączne obrażenia" value={formatWarDamage(war.total)}/><Metric label="Rekord obrażeń" value={formatWarDamage(war.record)}/><Metric label="Przyrost poziomu" value={delta(war.progress)+(levelProvisional(war.levelStats)?"*":"")}/><Metric label="Zdjęte tarcze" value={fmt(war.shields)}/></div>
     <p className="pp-note">Wpisy {war.entries}/{war.seasonBattles} · Był {war.attendance.byl} · Nie był {war.attendance.nieByl} · Usp. {war.attendance.usp} · Brak {war.attendance.brak}. Brak danych nie jest nieobecnością.</p>
-    <p className="pp-note">{levelStatsNote(war.levelStats)}{levelProvisional(war.levelStats)?" · * wynik wstępny":""}</p>
+    <p className="pp-note">{levelStatsNote(war.levelStats)}{levelProvisional(war.levelStats)?" · * wynik wstępny":""}</p>{war.levelStats.omittedDetails?.length>0&&<details className="pp-note"><summary>Dlaczego pominięto odczyty?</summary>{levelOmissionNote(war.levelStats)}</details>}
     <Trend history={war.history}/>
    </Section>
    <Section title={event?"🃏 KOLEKCJA EVENTOWA":"🃏 KOLEKCJA GŁÓWNA"}>

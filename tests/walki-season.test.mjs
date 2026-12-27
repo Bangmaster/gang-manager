@@ -1,6 +1,7 @@
 import test from "node:test";
 import assert from "node:assert/strict";
 import {readFile} from "node:fs/promises";
+import {buildWarStatistics,resolveWarStatistics} from "../src/warStatistics.mjs";
 import {buildLevelSeason,levelStatsFor} from "../src/levelProgress.mjs";
 const code=await readFile(new URL("../src/walkiSeason.js",import.meta.url),"utf8");
 const {uporzadkujWalki,statystykiWarRoom,pozycjeWspolnychWalk}=await import("data:text/javascript;base64,"+Buffer.from(code).toString("base64"));
@@ -16,7 +17,7 @@ test("Season aggregate uses actual chronological levels and record holder",async
  const qualityModule=await import("data:text/javascript;base64,"+Buffer.from(quality).toString("base64"));
  const start=source.indexOf("function obliczPodsumowanieSezonu("),end=source.indexOf("function GraczRaport(",start);
  assert.ok(start>=0&&end>start);
- const summary=new Function("uporzadkujWalki","frekwencjaDane","buildLevelSeason","levelStatsFor",source.slice(start,end)+";return obliczPodsumowanieSezonu;")(uporzadkujWalki,qualityModule.frekwencjaDane,buildLevelSeason,levelStatsFor);
+ const summary=new Function("uporzadkujWalki","frekwencjaDane","resolveWarStatistics",source.slice(start,end)+";return obliczPodsumowanieSezonu;")(uporzadkujWalki,qualityModule.frekwencjaDane,resolveWarStatistics);
  const player=(nazwa,obrazenia,poziom)=>({nazwa,obrazenia,poziom,tarcze:0});
  const rows=[{id:"2",data:"2026-12-02",gracze:[player("Leader",800000,102),player("Record",1000000,201)]},{id:"1",data:"2026-12-01",gracze:[player("Leader",800000,100)]}];
  const s=summary(rows,null,{now:Date.parse("2026-12-27T20:00Z")});

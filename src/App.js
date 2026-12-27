@@ -33,6 +33,7 @@ import { withConfirmationWrite, withProtectedOperation, measurePerformance, star
 import {useEventSnapshot} from "./eventSync";
 import { resetEventAtomowo, epokaEventu, celTaliiSezonowej, polaNagrodTalii, zapiszTalieSezonowa, resetSezonAtomowo, subscribeSezonyGangow, zapiszCzlonkostwoEvent, zapiszRozpiskeEventV4, zmienRozpiskeEventV4, loadGangData, saveGangData, subscribeGangData, setCardField, setStructure, ustawPotwierdzenie, ustawWymianyAktywnej, zapiszRozpiske, logiRozpiski, brakujaceLogiRozpiski, dodajWalkeAtomowo, edytujWalkiAtomowo, zapiszObecnoscAtomowo, setOnline, setOffline, subscribeOnline, zmienKalendarz, subscribeKalendarz, zapiszLog, subscribeLogi, getFingerprint, pobierzFingerprinty, zapiszFingerprint, zapiszHistorieWymian, pobierzHistorieWymian, subscribeHistoria, zablokujUrządzenie, odblokujUrządzenie, pobierzZablokowane, subscribeZablokowane, zapiszArchiwumWalk, subscribeArchiwumWalk, zapiszWiadomosc, subscribeChat, pobierzPelnyBackup, przywrocPelnyBackup, zapiszAutoBackup, zapiszSmartImport, sprawdzSmartImport, naprawSmartImport, zapiszSmartImportEvent, sprawdzSmartImportEvent, pobierzListeBackupow, przywrocAutoBackup, zapiszPin, sprawdzPin, maPin, resetujPin, pobierzStatusyPinow, registerFCMToken, unregisterFCMToken, onForegroundMessage, loadEventData, setEventCardField, setEventStructure, subscribeEventData } from "./firebase"; // eslint-disable-line no-unused-vars
 import WalkiView from "./WalkiView";
+import {buildWarStatistics} from "./warStatistics.mjs";
 import PlayerProfile from "./PlayerProfile";
 import {IntelligenceEntry,IntelligenceDialog} from "./FamilyIntelligence";
 import {ResearchLab} from "./ResearchLab";
@@ -956,6 +957,9 @@ function App() {
   const posiadaneMemo = useMemo(() => dane?.posiadane || {}, [dane]);
   const duplikatyMemo = useMemo(() => dane?.duplikaty || {}, [dane]);
   const czlonkowieMemo = useMemo(() => dane?.czlonkowie || [], [dane]);
+  const [warStatisticsRefresh,setWarStatisticsRefresh]=useState(0);
+  const needsWarStatistics=!!zalogowany&&(["command","walki","raport"].includes(zakładka)||!!playerProfile);
+  const warStatistics=useMemo(()=>needsWarStatistics?buildWarStatistics({walki:dane?.walki,roster:czlonkowieMemo,ready:intelGangReady&&rosterReady,refresh:warStatisticsRefresh}):undefined,[needsWarStatistics,dane?.walki,czlonkowieMemo,intelGangReady,rosterReady,warStatisticsRefresh]);
   const resolveFamilyIdentity = useMemo(() => createFamilyIdentitySnapshotResolver(dane,rosterReady), [dane,rosterReady]);
   // W evencie obowiązuje osobny krąg gracza (kragEvent) — nagrody talii liczone wg niego
   const czlonkowieTyp = useMemo(
@@ -1162,7 +1166,7 @@ function App() {
       </div>}
 
       <div className="gang-main-content" style={{padding:zakładka==="dane"?8:14,maxWidth:zakładka==="dane"?1600:900,margin:"0 auto"}}>
-        {zakładka==="command"&&isAdmin&&<CommandCenter user={zalogowany} data={dane} history={historiaWymian} statusOnline={statusOnline} gangReady={intelGangReady} rosterReady={rosterReady} historyReady={intelHistoryReady} onNavigate={commandNavigate} onOpenProfile={openWarProfile} onSaveCalendar={request=>saveCalendarEvent(request,zalogowany.rola)}>
+        {zakładka==="command"&&isAdmin&&<CommandCenter warStatistics={warStatistics} onRefreshStats={()=>setWarStatisticsRefresh(n=>n+1)} user={zalogowany} data={dane} history={historiaWymian} statusOnline={statusOnline} gangReady={intelGangReady} rosterReady={rosterReady} historyReady={intelHistoryReady} onNavigate={commandNavigate} onOpenProfile={openWarProfile} onSaveCalendar={request=>saveCalendarEvent(request,zalogowany.rola)}>
           {intelGangReady&&intelHistoryReady?<AdminDashboard dane={dane} talie={talieSorted} historiaWymian={historiaWymian} statusOnline={statusOnline} zapiszStrukture={zapiszStrukture} walki={dane.walki||[]} archiwumWalk={archiwumWalk}/>:<p>Statystyki szczegółowe oczekują na synchronizację.</p>}
         </CommandCenter>}
         {zakładka==="wyglad"&&<WygladView wyglad={wyglad} setWyglad={setWyglad} storageOk={appearanceStorageOk}/>}
@@ -1202,10 +1206,10 @@ function App() {
         />)}
 
         {zakładka==="gangi"&&isAdmin&&<GangiDualView isAdmin={isAdmin}/>}
-        {zakładka==="raport"&&isAdmin&&<RaportView initialIntelligenceOpen={commandEntry?.tab==="raport"&&commandEntry?.sub==="intelligence"} czlonkowie={dane.czlonkowie} walki={dane.walki||[]} archiwumWalk={archiwumWalk} talie={dane.talie} posiadane={dane.posiadane} duplikaty={dane.duplikaty} intelligenceEnabled={isAdmin} intelligenceReady={intelGangReady&&intelHistoryReady} historiaWymian={historiaWymian} aktywnaWymiana={dane.aktywnaWymiana} onOpenProfile={openWarProfile}/>}
+        {zakładka==="raport"&&isAdmin&&<RaportView warStatistics={warStatistics} levelReady={intelGangReady&&rosterReady} initialIntelligenceOpen={commandEntry?.tab==="raport"&&commandEntry?.sub==="intelligence"} czlonkowie={dane.czlonkowie} walki={dane.walki||[]} archiwumWalk={archiwumWalk} talie={dane.talie} posiadane={dane.posiadane} duplikaty={dane.duplikaty} intelligenceEnabled={isAdmin} intelligenceReady={intelGangReady&&intelHistoryReady} historiaWymian={historiaWymian} aktywnaWymiana={dane.aktywnaWymiana} onOpenProfile={openWarProfile}/>}
         {zakładka==="walki"&&<WalkiView
           initialHistory={isAdmin&&commandEntry?.tab==="walki"&&commandEntry?.sub==="history"} initialBattleId={isAdmin&&commandEntry?.tab==="walki"?commandEntry?.battleId:undefined}
-          czlonkowie={dane.czlonkowie} walki={dane.walki||[]} levelReady={intelGangReady&&rosterReady}
+          czlonkowie={dane.czlonkowie} walki={dane.walki||[]} warStatistics={warStatistics} levelReady={intelGangReady&&rosterReady}
           aliases={dane.walkiAliasy||{}} dodajWalke={dodajWalkeAtomowo} attendanceQueue={attendanceQueue} onOpenProfile={openWarProfile}
           zapiszWalki={async(now)=>{if(!isAdmin)throw new Error("Brak uprawnień do edycji walk");const ok=await (identityWriter&&dane[WAR_IDENTITY_FIELD]?identityWriter.editBattles(dane.walki||[],now):edytujWalkiAtomowo(dane.walki||[],now));if(ok!==true){alert("Nie zapisano zmian walki. Dane mogły zmienić się na innym urządzeniu.");throw new Error("Nie zapisano zmian walki");}return true;}}
           archiwumWalk={archiwumWalk}
@@ -1281,7 +1285,7 @@ function App() {
       </div>
       </div>{/* koniec scroll div */}
       {v6Page&&<IntelligenceDialog page={v6Page} onPage={setV6Page} onClose={()=>setV6Page(null)} onOpenOwn={openOwnV6} ownAvailable={!!ownV6Member}/>}
-      {profileOsoba&&<PlayerProfile onOpenDamage={openV6Damage} leadershipData={leadershipData} key={String(profileOsoba.id)+profileEvent} member={profileOsoba} roster={czlonkowieMemo} resolveFamilyIdentity={resolveFamilyIdentity} event={profileEvent} talie={profileEvent?talieEventSorted:talieSorted} posiadane={profileEvent?posiadaneEventMemo:posiadaneMemo} duplikaty={profileEvent?duplikatyEventMemo:duplikatyMemo} walki={dane.walki||[]} historiaWymian={historiaWymian} zalogowany={zalogowany} zapiszStrukture={zapiszStrukture} onClose={()=>setPlayerProfile(null)}/>}
+      {profileOsoba&&<PlayerProfile warStatistics={warStatistics} onOpenDamage={openV6Damage} leadershipData={leadershipData} key={String(profileOsoba.id)+profileEvent} member={profileOsoba} roster={czlonkowieMemo} resolveFamilyIdentity={resolveFamilyIdentity} event={profileEvent} talie={profileEvent?talieEventSorted:talieSorted} posiadane={profileEvent?posiadaneEventMemo:posiadaneMemo} duplikaty={profileEvent?duplikatyEventMemo:duplikatyMemo} walki={dane.walki||[]} historiaWymian={historiaWymian} zalogowany={zalogowany} zapiszStrukture={zapiszStrukture} onClose={()=>setPlayerProfile(null)}/>}
       {wyglad.uklad==="bottom"&&<FamilyNavigation tabs={tabs} activeTab={generatorNavTab(zakładka)} onSelect={selectTab} position="bottom" hidden={navHidden} hasActiveExchange={!!dane?.aktywnaWymiana}/>}
     </div>
 

@@ -35,7 +35,14 @@ test("REPORT visual uses existing results and controls on compact screens withou
    await copy.click();let copied=await page.evaluate(()=>window.__reportCopied);assert.match(copied,/RAPORT GANGU/);assert.match(copied,/Mediana gangu: \+130 lvl/);
    await report.getByRole("button",{name:/AZJA/}).click();
    await report.getByRole("button",{name:"7 dni",exact:true}).click();
+   // The previous sample is 8 days old: a 7-day window has only one
+   // measurement. The former borrowed baseline outside the range was misleading.
+   await report.getByText(/Za mało potwierdzonych danych/).waitFor();
+   assert.equal(await ranks.count(),0);
+   await report.getByRole("button",{name:"14 dni",exact:true}).click();
+   await ranks.first().waitFor();
    assert.equal(await ranks.first().locator(".fr-value").innerText(),"+150");
+   await report.getByRole("button",{name:"7 dni",exact:true}).click();
    await report.getByRole("button",{name:/Zwiększ liczbę Card Heistów/}).click();
    assert.equal(await report.locator(".fr-stepper output").innerText(),"1");
    await report.getByRole("button",{name:/EUROPA/}).click();
@@ -53,6 +60,12 @@ test("REPORT visual uses existing results and controls on compact screens withou
    await checkWidth("profiles");
    await report.getByRole("combobox",{name:"Wybierz gracza"}).selectOption("");
    await report.getByRole("button",{name:/AZJA/}).click();
+   await page.getByRole("combobox",{name:"Scenariusz demo"}).selectOption("legacy");
+   await report.getByRole("button",{name:"cały sezon",exact:true}).click();
+   await report.getByText("Wstępne przyrosty (19)",{exact:true}).click();
+   assert.match(await report.locator(".fr-empty").innerText(),/\+300\*/);
+   assert.equal(await report.locator(".fr-pod").count(),0);
+   await checkWidth("legacy");
    await page.getByRole("combobox",{name:"Scenariusz demo"}).selectOption("flat");assert.equal(await report.locator(".fr-pod").count(),0);
    await page.getByRole("combobox",{name:"Scenariusz demo"}).selectOption("empty");assert.match(await report.locator(".fr-empty").innerText(),/Brak zapisanych walk/);assert.equal(await report.locator(".fr-stats").count(),0);assert.equal(await report.getByRole("combobox",{name:"Wybierz gracza"}).count(),1);
    await page.getByRole("combobox",{name:"Scenariusz demo"}).selectOption("progress");

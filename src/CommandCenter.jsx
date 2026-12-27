@@ -14,12 +14,12 @@ function AlertRow({alert:a,navigate}){
   <span><small>{a.level==="urgent"?"PILNE":a.level==="warning"?"UWAGA":"INFORMACJA"}</small><b>{a.title}</b><span>{a.detail}</span></span><span aria-hidden="true">›</span>
  </button>;
 }
-function Center({user,data,history,statusOnline,gangReady,rosterReady=gangReady,historyReady,onNavigate,onOpenProfile,onSaveCalendar,children,clock}){
+function Center({warStatistics,onRefreshStats,user,data,history,statusOnline,gangReady,rosterReady=gangReady,historyReady,onNavigate,onOpenProfile,onSaveCalendar,children,clock}){
  const [calendarOpen,setCalendarOpen]=useState(false),[actionsOpen,setActionsOpen]=useState(false),[alertsOpen,setAlertsOpen]=useState(false);
  const [details,setDetails]=useState(false),[search,setSearch]=useState(""),[refresh,setRefresh]=useState(0);
  const ready=gangReady===true&&rosterReady===true;
  const report=useMemo(()=>buildCommandCenter({data,history,statusOnline,gangReady:ready,historyReady,now:clock(),refresh}),[data,history,statusOnline,ready,historyReady,clock,refresh]);
- const boss=useMemo(()=>buildBossAssistant({walki:data?.walki,roster:data?.czlonkowie,ready,now:clock(),refresh}),[data?.walki,data?.czlonkowie,ready,clock,refresh]);
+ const boss=useMemo(()=>buildBossAssistant({walki:data?.walki,roster:data?.czlonkowie,ready,now:clock(),refresh,statistics:warStatistics}),[data?.walki,data?.czlonkowie,ready,clock,refresh,warStatistics]);
  const navigate=key=>{const route=commandRoute(user,key);if(route){if(key==="war")onNavigate?.(route[0],route[1],report.wars?.latest?.id);else onNavigate?.(...route);}};
  const roster=ready&&Array.isArray(data?.czlonkowie)?data.czlonkowie:[];
  const matches=search.trim()?roster.filter(m=>typeof m?.nazwa==="string"&&m.nazwa.toLowerCase().includes(search.trim().toLowerCase())).slice(0,8):[];
@@ -30,7 +30,7 @@ function Center({user,data,history,statusOnline,gangReady,rosterReady=gangReady,
  const wars=report.wars,collection=data?.leadershipCollectionReady===false?null:report.collection;
  return <section className="cc-shell" aria-label="FAMILY COMMAND CENTER">
   <header className="cc-hero"><span aria-hidden="true">♛</span><div><h2>FAMILY</h2><strong>COMMAND CENTER</strong></div></header>
-  <div className="cc-welcome"><h3>Witaj, {user.login||"Dowódco"}</h3><button type="button" onClick={()=>setRefresh(x=>x+1)}>Przelicz lokalnie</button></div>
+  <div className="cc-welcome"><h3>Witaj, {user.login||"Dowódco"}</h3><button type="button" onClick={()=>{setRefresh(x=>x+1);onRefreshStats?.();}}>Przelicz lokalnie</button></div>
 
   <section className="cc-block" aria-label="Centrum operacyjne">
    <div className="cc-section-head"><h3>WYMAGA UWAGI</h3><span className={"cc-attention"+(report.attention?" cc-attention-active":"")}>{report.attention}</span></div>

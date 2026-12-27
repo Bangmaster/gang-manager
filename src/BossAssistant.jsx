@@ -1,7 +1,7 @@
 import React,{useState} from "react";
 import {formatWarDamage} from "./walkiSeason";
 import "./bossAssistant.css";
-import {levelStatsNote,levelProvisional} from "./levelProgress.mjs";
+import {levelStatsNote,levelProvisional,levelOmissionNote} from "./levelProgress.mjs";
 
 const signed=n=>n>0?"+"+n:String(n);
 const unit=a=>a.unit==="damage"?formatWarDamage(a.value)+" DMG":a.unit==="pct"?"+"+a.value.toFixed(1)+"%":a.value+" walk";
@@ -26,7 +26,7 @@ export default function BossAssistant({report,onOpenProfile}){
    {expanded&&<div className="ba-details">
     <h4>Ranking przyrostów LVL</h4>
     {!r.players.length&&<p className="ba-note">Brak graczy w aktualnym składzie.</p>}
-    <div className="ba-list">{r.players.map((p,i)=><button type="button" className="ba-player" key={String(p.id)+":"+i} onClick={()=>onOpenProfile?.(p.name)}><span className="ba-place">{p.rank===null?"—":p.rank+"."}</span><span className="ba-player-info"><b>{p.name}</b><small>{levelStatsNote(p)}</small></span><strong className={p.delta===null?"ba-unknown":"ba-growth"}>{p.delta===null?"—":signed(p.delta)+" LVL"+(levelProvisional(p)?"*":"")}</strong></button>)}</div>
+    <div className="ba-list">{r.players.map((p,i)=><button type="button" className="ba-player" key={String(p.id)+":"+i} onClick={()=>onOpenProfile?.(p.name)}><span className="ba-place">{p.rank===null?"—":p.rank+"."}</span><span className="ba-player-info"><b>{p.name}</b><small>{levelStatsNote(p)}</small>{p.omittedDetails?.length>0&&<small>{levelOmissionNote(p)}</small>}</span><strong className={p.delta===null?"ba-unknown":"ba-growth"}>{p.delta===null?"—":signed(p.delta)+" LVL"+(levelProvisional(p)?"*":"")}</strong></button>)}</div>
     <small className="ba-note">Aktualny skład. Potrzeba dwóch odczytów w różnych momentach. Wynik między pokazanymi datami; wstępny nie daje tytułu. {period==="week"?"Poniedziałek–niedziela (Warszawa).":"Bieżący sezon walk."}</small>
    </div>}
    <button type="button" className="cc-disclosure ba-expand" aria-expanded={awardsOpen} onClick={()=>setAwardsOpen(v=>!v)}>{awardsOpen?"Zwiń wyróżnienia":"Wyróżnienia ("+r.awards.length+")"}<span aria-hidden="true">{awardsOpen?"−":"+"}</span></button>

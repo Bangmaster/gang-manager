@@ -10,7 +10,8 @@ import WarRoastReport from "./WarRoastReport";
 import { uporzadkujWalki, statystykiWarRoom, pozycjeWspolnychWalk, WAR_RANK_CRITERIA, formatWarDamage, archiveChronology, smartWarRanking, warCommandCenter, premiumWarAwards } from "./walkiSeason";
 import WarSocialReport, {WarSummaryTables} from "./WarSocialReport";
 import {profileMember} from "./playerProfile.mjs";
-import {buildLevelSeason,levelStatsFor,levelStatsNote,levelProvisional} from "./levelProgress.mjs";
+import {levelStatsNote,levelProvisional} from "./levelProgress.mjs";
+import {resolveWarStatistics} from "./warStatistics.mjs";
 import { WarComparison, WarCommand, WarBadge, WarBadgeGallery } from "./WarRoomPremium";
 import { WAR_ROOM_STYLES } from "./walkiSeasonStyles";
 import {WarIdentityEmblem,WarMvpCard,WAR_IDENTITY_STYLES} from "./WarIdentityVisual";
@@ -221,7 +222,7 @@ async function odczytajWalki(files,roster,aliases,activity,onProgress){
   return {rows,errors};
 }
 // Główny komponent
-export default function WalkiView({ czlonkowie, walki, zapiszWalki, isAdmin, archiwumWalk=[], talie=[], posiadane={}, duplikaty={}, aliases={}, dodajWalke, attendanceQueue, backupWalki=zapiszAutoBackup, onOpenProfile, initialHistory=false, initialBattleId, identityVisual, identityLab:providedIdentityLab, identityOwner=false, levelReady=true }) {
+export default function WalkiView({ czlonkowie, walki, zapiszWalki, isAdmin, archiwumWalk=[], talie=[], posiadane={}, duplikaty={}, aliases={}, dodajWalke, attendanceQueue, backupWalki=zapiszAutoBackup, onOpenProfile, initialHistory=false, initialBattleId, identityVisual, identityLab:providedIdentityLab, identityOwner=false, levelReady=true, warStatistics }) {
   // UI permission only: a separate trusted write adapter is required before live activation.
   const identityLab=isAdmin&&identityOwner===true?providedIdentityLab:undefined;
   const [pliki, setPliki] = useState([]);
@@ -233,7 +234,7 @@ export default function WalkiView({ czlonkowie, walki, zapiszWalki, isAdmin, arc
   const [wynikWalki, setWynikWalki] = useState(null); // null=nieokreślony, true=wygrana, false=przegrana
   const [waznaWalka, setWaznaWalka] = useState(false);
   const [podglad, setPodglad] = useState(()=>isAdmin&&initialHistory?"historia":"ranking");
-  const podsumowanieSezonu = useMemo(() => podglad==="sezon"?obliczPodsumowanieSezonu(walki || [], czlonkowie,{ready:levelReady}):null, [walki, czlonkowie, podglad,levelReady]);
+  const podsumowanieSezonu = useMemo(() => podglad==="sezon"?obliczPodsumowanieSezonu(walki || [], czlonkowie,{ready:levelReady,statistics:warStatistics}):null, [walki, czlonkowie, podglad,levelReady,warStatistics]);
   const [edytowanyGracz, setEdytowanyGracz] = useState(null);
   const [aktywnyScreen, setAktywnyScreen] = useState(0);
   const [zoomScreen,setZoomScreen]=useState(null);
@@ -1528,61 +1529,11 @@ function obliczOdznaki(wszyscy, walki, lacznaWalka) {
   return odznaki;
 }
 
-function obliczPodsumowanieSezonu(walki, czlonkowie,{ready=true,now=Date.now()}={}) {
-  const levelReport=buildLevelSeason({walki,roster:czlonkowie,ready,now,includeRecorded:true});
-  walki = uporzadkujWalki(walki);
+function obliczPodsumowanieSezonu(walki, czlonkowie,{ready=true,now=Date.now(),statistics}={}) {
+  const snapshot=resolveWarStatistics(statistics,{walki,roster:czlonkowie,ready,now});
+  walki=snapshot.rows;
   if (walki.length === 0) return null;
-
-  const statystyki = Object.create(null);
-  walki.forEach(w => {
-    // Deduplikuj graczy w ramach jednej walki (mogą być na 2 screenach)
-    const graczeWWalce = Object.create(null);
-    w.gracze.forEach(g => {
-      if (!graczeWWalce[g.nazwa] || g.obrazenia > graczeWWalce[g.nazwa].obrazenia) {
-        graczeWWalce[g.nazwa] = g;
-      }
-    });
-
-    const rankingWalki = Object.values(graczeWWalce).sort((a,b)=>b.obrazenia-a.obrazenia);
-    rankingWalki.forEach(g => {
-      if (!statystyki[g.nazwa]) {
-        statystyki[g.nazwa] = {
-          nazwa: g.nazwa,
-          obrazeniaLacznie: 0,
-          tarczeLacznie: 0,
-          uczestnictwa: 0,
-          miejsca: [],
-          historiaObr: [],
-          historiaPozyc: [], // pozycja w rankingu per walka
-        };
-      }
-      const s = statystyki[g.nazwa];
-      s.obrazeniaLacznie += g.obrazenia;
-      s.tarczeLacznie += g.tarcze;
-      s.uczestnictwa++;
-      s.miejsca.push(g.miejsce || 99);
-      s.historiaObr.push({ data: w.data, obr: g.obrazenia, walkaId: w.id });
-      s.historiaPozyc.push({ data: w.data, walkaId: w.id, obrazenia: g.obrazenia, pozycja: 1+rankingWalki.filter(x=>x.obrazenia>g.obrazenia).length });
-      if(g.statusAktywnosci==="mozliwa")s.aktywnoscWProgu=(s.aktywnoscWProgu||0)+1;
-      if(g.statusAktywnosci==="brak_oznak")s.aktywnoscPozaProgiem=(s.aktywnoscPozaProgiem||0)+1;
-      // Obecność jest oddzielnym wskaźnikiem.
-      if(g.bylNaWalce===true)s.obecnosciLacznie=(s.obecnosciLacznie||0)+1;
-      else if(g.bylNaWalce===false)s.nieobecnosciLacznie=(s.nieobecnosciLacznie||0)+1;
-      else if(g.bylNaWalce==="U")s.usprawiedliwieniaLacznie=(s.usprawiedliwieniaLacznie||0)+1;
-      s.maObecnoscDane=!!(s.obecnosciLacznie||s.nieobecnosciLacznie||s.usprawiedliwieniaLacznie);
-    });
-  });
-
-  const wszyscy = Object.values(statystyki);
-  for(const g of wszyscy){
-    g.levelStats=levelStatsFor(levelReport,g.nazwa);
-    g.historiaPoziomow=g.levelStats.points.map(p=>({data:p.data,poziom:p.value}));
-  }
-  wszyscy.sort((a, b) => b.obrazeniaLacznie - a.obrazeniaLacznie);
-
-  // Pozycja w łącznym rankingu sezonu (indeks w posortowanej liście)
-  wszyscy.forEach((g, i) => { g.pozycjaSezonu = i + 1; });
-
+  const wszyscy=snapshot.wszyscy;
   const lacznaWalka = walki.length;
   const ciekawostki = [];
 

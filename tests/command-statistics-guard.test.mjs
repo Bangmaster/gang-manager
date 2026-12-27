@@ -3,13 +3,15 @@ import assert from "node:assert/strict";
 import {readFile} from "node:fs/promises";
 import {buildBossAssistant} from "../src/bossAssistant.mjs";
 import {profileWar} from "../src/playerProfile.mjs";
-import {buildLevelSeason,levelStatsFor,readLevel,levelStatsNote} from "../src/levelProgress.mjs";
+import {przyrostyZWalk} from "../src/raportLogika.js";
+import {buildWarStatistics,resolveWarStatistics} from "../src/warStatistics.mjs";
+import {buildLevelSeason,levelStatsFor,readLevel,levelStatsNote,levelOmissionNote} from "../src/levelProgress.mjs";
 import {uporzadkujWalki,smartWarRanking,premiumWarAwards} from "../src/walkiSeason.js";
 import {frekwencjaDane} from "../src/walkiQuality.js";
 const source=await readFile(new URL("../src/WalkiView.js",import.meta.url),"utf8");
 const start=source.indexOf("function obliczPodsumowanieSezonu("),end=source.indexOf("function GraczRaport(",start);
 assert.ok(start>=0&&end>start);
-const summary=new Function("uporzadkujWalki","frekwencjaDane","buildLevelSeason","levelStatsFor",source.slice(start,end)+";return obliczPodsumowanieSezonu;")(uporzadkujWalki,frekwencjaDane,buildLevelSeason,levelStatsFor);
+const summary=new Function("uporzadkujWalki","frekwencjaDane","resolveWarStatistics",source.slice(start,end)+";return obliczPodsumowanieSezonu;")(uporzadkujWalki,frekwencjaDane,resolveWarStatistics);
 const now=Date.parse("2026-12-27T20:59Z");
 const roster=[{id:"a",nazwa:"ALFA"},{id:"b",nazwa:"BRAVO"}];
 const row=(value,extra={})=>({nazwa:"ALFA",memberId:"a",poziom:value,obrazenia:100,tarcze:0,poziomNiepewny:false,...extra});
@@ -81,4 +83,89 @@ test("archive uses recorded identities, former player not merged to reused curre
  const mixed=summary([...old,battle("c","2026-12-25",row(140))],roster,{now});
  assert.equal(mixed.wszyscy.find(g=>g.nazwa==="ALFA").levelStats.delta,null);
  assert.equal(mixed.wszyscy.find(g=>g.nazwa==="OLD").levelStats.delta,null);
+});
+
+
+test("one current WALKI snapshot feeds the actual summary, profile, COMMAND and report",()=>{
+ const w=[battle("a","2026-12-19",row(100)),battle("b","2026-12-21",row(120)),battle("c","2026-12-27",row(140))];
+ const before=JSON.stringify(w),statistics=buildWarStatistics({walki:w,roster,ready:true,now});
+ const season=summary(w,roster,{statistics,now});
+ const p=profileWar(w,"ALFA",{roster,statistics,now});
+ const c=buildBossAssistant({walki:w,roster,ready:true,now,statistics});
+ const r=przyrostyZWalk(w,roster,null,{statistics,now});
+ assert.equal(season.wszyscy,statistics.wszyscy);
+ assert.equal(p.levelStats,statistics.levelReport.players.get("ALFA"));
+ assert.equal(p.levelStats,season.wszyscy[0].levelStats);
+ assert.equal(c.season.players[0].points,p.levelStats.points);
+ assert.equal(c.season.players[0].delta,40);
+ assert.equal(c.week.players[0].delta,20);
+ assert.equal(r.delty.ALFA,40);
+ assert.equal(p.total,season.wszyscy[0].obrazeniaLacznie);
+ assert.equal(p.entries,season.wszyscy[0].uczestnictwa);
+ assert.equal(JSON.stringify(w),before);
+});
+
+test("data update, readiness and roster changes cannot reuse a stale shared snapshot",()=>{
+ const w=[battle("a","2026-12-21",row(100)),battle("b","2026-12-22",row(110))];
+ const statistics=buildWarStatistics({walki:w,roster,ready:true,now});
+ const saved=[...w,battle("c","2026-12-27",row(170))];
+ assert.equal(buildBossAssistant({walki:saved,roster,ready:true,now,statistics}).season.players[0].delta,70);
+ assert.equal(profileWar(saved,"ALFA",{roster,now,statistics}).progress,70);
+ assert.equal(profileWar(w,"ALFA",{roster,ready:false,now,statistics}).progress,null);
+ const replacement=[{id:"replacement",nazwa:"ALFA"}];
+ assert.equal(profileWar(w,"ALFA",{roster:replacement,now,statistics}).progress,null);
+});
+
+test("same selected range has same endpoints; one in-window point does not borrow an older level",()=>{
+ const w=[battle("a","2026-12-19",row(100)),battle("b","2026-12-21",row(120)),battle("c","2026-12-27",row(140))];
+ const from=Date.parse("2026-12-21");
+ const statistics=buildWarStatistics({walki:w,roster,now,period:"range",from});
+ const r=przyrostyZWalk(w,roster,from,{now,statistics});
+ assert.equal(r.delty.ALFA,20);assert.equal(r.szczegoly.ALFA.tOd,from);
+ assert.equal(statistics.levelReport.players.get("ALFA").delta,20);
+ const noPair=przyrostyZWalk(w,roster,Date.parse("2026-12-26"),{now,statistics});
+ assert.equal(noPair.delty.ALFA,undefined);
+ assert.equal(noPair.observedDelty.ALFA,undefined);
+});
+
+test("five omitted readings retain individual reason evidence without guessing the missing growth",()=>{
+ const w=[battle("a","2026-12-19",row(100)),battle("b","2026-12-20",row(110)),
+  battle("c","2026-12-21",row(120,{poziomNiepewny:true})),
+  battle("d","2026-12-22",row(null)),battle("e","2026-12-23",row(140,{poziomNiepewny:null})),
+  battle("f","2026-12-24",row(150,{duplikatOdczytu:true})),
+  battle("g","2026-12-25",row(160,{konfliktOdczytu:true}))];
+ const {profile,player}=read(w);
+ assert.equal(profile.progress,10);assert.equal(player.omitted,5);
+ assert.deepEqual(player.omittedDetails.map(x=>[x.battleId,x.reason]),[
+  ["c","uncertain-ocr"],["d","no-valid-level"],["e","invalid-confidence-flag"],["f","duplicate-reading"],["g","reading-conflict"]]);
+ assert.match(levelOmissionNote(player),/niepewny OCR/);
+ assert.equal(player.to,Date.parse("2026-12-20"));
+});
+
+test("provisional observations match WALKI but cannot feed report assessments",()=>{
+ const w=[battle("a","2026-12-21",row(100)),battle("b","2026-12-27",row(140,{poziomNiepewny:undefined}))];
+ const statistics=buildWarStatistics({walki:w,roster,now});
+ const r=przyrostyZWalk(w,roster,null,{now,statistics});
+ assert.equal(r.observedDelty.ALFA,40);assert.equal(r.delty.ALFA,undefined);
+ assert.equal(statistics.levelReport.players.get("ALFA").verified,false);
+});
+
+test("raw recorded DMG and guarded DMG evidence are explicitly distinct, zero and absence retained",()=>{
+ const w=[battle("a","2026-12-21",[row(100,{obrazenia:0}),row(50,{nazwa:"BRAVO",memberId:"b",obrazenia:12,obrazeniaNiepewne:true})]),
+  battle("b","2026-12-27",row(110,{obrazenia:100}))];
+ const stats=buildWarStatistics({walki:w,roster,now});
+ assert.equal(stats.byName.get("BRAVO").obrazeniaLacznie,12);
+ assert.equal(stats.guarded.members.find(m=>m.name==="BRAVO").total,null);
+ assert.deepEqual(stats.guarded.members.find(m=>m.name==="ALFA").points.map(p=>p.damage),[0,100]);
+ assert.equal(stats.levelReport.players.get("BRAVO").delta,null);
+ assert.equal(resolveWarStatistics(stats,{walki:w,roster,ready:true,now}),stats);
+});
+
+test("production integration passes the same memoized snapshot to the intended views",async()=>{
+ const app=await readFile(new URL("../src/App.js",import.meta.url),"utf8");
+ for(const tag of ["CommandCenter","WalkiView","RaportView","PlayerProfile"]){
+  const found=app.match(new RegExp("<"+tag+String.raw`(?=\s)[^>]*warStatistics=\{warStatistics\}`));
+  assert.ok(found,tag+" consumes current statistics");
+ }
+ assert.match(app,/needsWarStatistics\?buildWarStatistics\(/);
 });

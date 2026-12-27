@@ -38,7 +38,7 @@ function zbierzKarty(czlonkowie, talie, posiadane, duplikaty) {
   return { karty, zlote };
 }
 
-export default function RaportView({ czlonkowie = [], walki = [], archiwumWalk = [], talie = [], posiadane = {}, duplikaty = {}, initialIntelligenceOpen=false, intelligenceEnabled=false, intelligenceReady=false, historiaWymian=[], aktywnaWymiana=null, onOpenProfile }) {
+export default function RaportView({ warStatistics, levelReady=true, czlonkowie = [], walki = [], archiwumWalk = [], talie = [], posiadane = {}, duplikaty = {}, initialIntelligenceOpen=false, intelligenceEnabled=false, intelligenceReady=false, historiaWymian=[], aktywnaWymiana=null, onOpenProfile }) {
   const [intelOpen,setIntelOpen]=useState(()=>intelligenceEnabled&&initialIntelligenceOpen);
   const [tryb, setTryb] = useState(() => odczyt("raport_tryb", "azja"));
   const [dni, setDni] = useState(() => Number(odczyt("raport_dni", "14")));
@@ -55,21 +55,21 @@ export default function RaportView({ czlonkowie = [], walki = [], archiwumWalk =
     const { wybrane, od, do: doTs } = R.walkiZOkresu(walki, dni);
     const okres = od != null ? { od, do: doTs } : null;
     if (tryb === "azja") {
-      const { delty: przyrosty, szczegoly } = R.przyrostyZWalk(walki, czlonkowie, dni ? od : null);
+      const { delty: przyrosty, szczegoly, observedDelty } = R.przyrostyZWalk(walki, czlonkowie, dni ? od : null,{ready:levelReady,statistics:dni?undefined:warStatistics});
       const ile = Object.keys(przyrosty).length;
-      return { raport: R.zbudujRaport({ tryb, czlonkowie, przyrosty, karty, heist }), szczegoly, okres, ileWalk: wybrane.length, brak: !walki.length ? "Brak zapisanych walk." : ile < 3 ? "Za mało danych o poziomach graczy w walkach z tego okresu (potrzebne są poziomy zapisane przy co najmniej dwóch walkach). Wybierz dłuższy okres." : null };
+      return { raport: R.zbudujRaport({ tryb, czlonkowie, przyrosty, karty, heist }), szczegoly, observedDelty, okres, ileWalk: wybrane.length, brak: !walki.length ? "Brak zapisanych walk." : ile < 3 ? "Za mało potwierdzonych danych o poziomach graczy w tym okresie (co najmniej dwa odczyty, bez wyników wstępnych). Wybierz dłuższy okres." : null };
     }
-    const pod = wybrane.length ? obliczPodsumowanieSezonu(wybrane, czlonkowie) : null;
+    const pod = wybrane.length ? obliczPodsumowanieSezonu(dni?wybrane:walki, czlonkowie,{ready:levelReady,statistics:dni?undefined:warStatistics}) : null;
     const obrazenia = {};
     (pod?.wszyscy || []).forEach((g) => { obrazenia[g.nazwa] = { lacznie: g.obrazeniaLacznie, uczestnictwa: g.uczestnictwa, srednia: g.uczestnictwa ? g.obrazeniaLacznie / g.uczestnictwa : 0 }; });
     return { raport: R.zbudujRaport({ tryb, czlonkowie, obrazenia, lacznaWalka: wybrane.length, karty, heist }), okres, ileWalk: wybrane.length, brak: !wybrane.length ? "Brak walk w wybranym okresie." : null };
-  }, [tryb, czlonkowie, talie, posiadane, duplikaty, walki, dni, heist]);
+  }, [tryb, czlonkowie, talie, posiadane, duplikaty, walki, dni, heist,levelReady,warStatistics]);
 
   const indyw = useMemo(() => {
     const { karty, zlote } = zbierzKarty(czlonkowie, talie, posiadane, duplikaty);
     const { wybrane, od } = R.walkiZOkresu(walki, dni);
-    const { delty: przyrosty, szczegoly: szczLvl } = R.przyrostyZWalk(walki, czlonkowie, dni ? od : null);
-    const pod = wybrane.length ? obliczPodsumowanieSezonu(wybrane, czlonkowie) : null;
+    const { delty: przyrosty, szczegoly: szczLvl } = R.przyrostyZWalk(walki, czlonkowie, dni ? od : null,{ready:levelReady,statistics:dni?undefined:warStatistics});
+    const pod = wybrane.length ? obliczPodsumowanieSezonu(dni?wybrane:walki, czlonkowie,{ready:levelReady,statistics:dni?undefined:warStatistics}) : null;
     const obrazenia = {}, maxObr = {}, lacznieObr = {};
     (pod?.wszyscy || []).forEach((g) => {
       obrazenia[g.nazwa] = { lacznie: g.obrazeniaLacznie, uczestnictwa: g.uczestnictwa, srednia: g.uczestnictwa ? g.obrazeniaLacznie / g.uczestnictwa : 0 };
@@ -80,13 +80,15 @@ export default function RaportView({ czlonkowie = [], walki = [], archiwumWalk =
     const rE = R.zbudujRaport({ tryb: "europa", czlonkowie, obrazenia, lacznaWalka: wybrane.length, karty, heist });
     const profile = R.zbudujProfile({ rA, rE, szczegolyLvl: szczLvl, dodatki: { maxObr, lacznieObr, zlote }, heist });
     return { profile, opisyInd: R.opisyIndywidualne(profile, rA, rE) };
-  }, [czlonkowie, talie, posiadane, duplikaty, walki, dni, heist]);
+  }, [czlonkowie, talie, posiadane, duplikaty, walki, dni, heist,levelReady,warStatistics]);
 
   const rolling = Boolean(dni);
   const history = useMemo(() => progressHistory(rolling ? rollingProgressWalks(walki, archiwumWalk) : walki, czlonkowie), [walki, archiwumWalk, czlonkowie, rolling]);
   const progress = useMemo(() => biggestProgress(history, tryb, dni), [history, tryb, dni]);
   const { raport, okres, brak } = dane;
   const szczegoly = dane.szczegoly || {};
+  const wstepne = Object.entries(dane.observedDelty||{}).filter(([n])=>!Object.prototype.hasOwnProperty.call(szczegoly,n));
+  const wstepneMapa=Object.fromEntries(wstepne);
   const opis = okres ? `${new Date(okres.od).toLocaleDateString("pl-PL")} – ${new Date(okres.do).toLocaleDateString("pl-PL")}, ${dane.ileWalk} walk` : "";
   const opisy = useMemo(() => R.opisyHumoru(raport), [raport]);
   const tekst = humor ? R.tekstHumor(raport, opis) : R.tekstRaportu(raport, opis);
@@ -163,7 +165,7 @@ export default function RaportView({ czlonkowie = [], walki = [], archiwumWalk =
           </div>
         </section>
 
-        {brak ? <p className="fr-panel fr-empty" role="status">{brak}</p> : (
+        {brak ? <div className="fr-panel fr-empty"><p role="status">{brak}</p>{tryb==="azja"&&wstepne.length>0&&<details><summary>Wstępne przyrosty ({wstepne.length})</summary><ul style={{overflowWrap:"anywhere",paddingInlineStart:20}}>{wstepne.map(([n,v])=><li key={n}>{n}: +{fmt(v)}*</li>)}</ul><p>* Bez oceny i wyróżnień.</p></details>}</div> : (
           <>
             <div className="fr-stats" aria-label="Podsumowanie raportu">
               <div><strong>{tryb === "azja" ? `+${fmt(raport.medGlowna)}` : fmt(raport.medGlowna)}</strong><small>Mediana · {jednostka}</small></div>
@@ -210,8 +212,8 @@ export default function RaportView({ czlonkowie = [], walki = [], archiwumWalk =
               <ol className="fr-rows" aria-label="Wszyscy po kolei">
                 {wiersze.map((w, i) => (
                   <li key={w.nazwa} className="fr-rank-row">
-                    <span className="fr-rank-no">{i+1}</span><b className="fr-name">{w.nazwa}</b>
-                    <strong className={`fr-value ${kolorRatio(w.ratio)}`}>{wartosc(w)}</strong>
+                    <span className="fr-rank-no">{tryb==="azja"&&Object.prototype.hasOwnProperty.call(wstepneMapa,w.nazwa)?"—":i+1}</span><b className="fr-name">{w.nazwa}</b>
+                    <strong className={`fr-value ${kolorRatio(w.ratio)}`}>{tryb==="azja"&&Object.prototype.hasOwnProperty.call(wstepneMapa,w.nazwa)?"+"+fmt(wstepneMapa[w.nazwa])+"*":wartosc(w)}</strong>
                     <span className="fr-detail">
                       {tryb === "azja" && szczegoly[w.nazwa] && <>{szczegoly[w.nazwa].od} → {szczegoly[w.nazwa].do} <span title="data ostatniego poziomu zapisanego przy walce">({new Date(szczegoly[w.nazwa].tDo).toLocaleDateString("pl-PL", { day: "2-digit", month: "2-digit" })})</span></>}
                       {tryb === "europa" && <>{w.udzial == null ? "—" : `${Math.round(w.udzial * raport.lacznaWalka)}/${raport.lacznaWalka}`} walk</>}
@@ -223,6 +225,7 @@ export default function RaportView({ czlonkowie = [], walki = [], archiwumWalk =
                 ))}
               </ol>
               <p className="fr-note">Złota kreska = 100% mediany gangu. Poniżej 60% = odstaje, poniżej 35% = mocno odstaje. Brak danych nie jest oceną. Paski kończą się na 200%; liczby pokazują pełny wynik.</p>
+              {tryb==="azja"&&wstepne.length>0&&<p className="fr-note">* Wstępny przyrost z WALKI, bez oceny i wyróżnień.</p>}
               <p className="fr-note">Karty: ocena liczy zamknięte kręgi plus diamentowe karty w obecnym kręgu (złote zbierają się same), więc ktoś tuż po zamknięciu kręgu nie jest karany. Osoby bez danych (np. nowe) nie są oceniane.</p>
             </section>
           </>

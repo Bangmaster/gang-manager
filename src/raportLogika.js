@@ -1,3 +1,4 @@
+import {resolveWarStatistics} from "./warStatistics.mjs";
 // Czysta logika raportu „jak komu idzie” — bez Reacta i Firebase, żeby dało się ją przetestować.
 // Tryby: "azja" = liczy się przyrost poziomów, "europa" = liczą się obrażenia w walkach (liga).
 // Karty ocenia zawsze, z uwzględnieniem kręgu: postęp = zamknięte kręgi + odsetek zebranych kart w obecnym kręgu.
@@ -48,37 +49,20 @@ export function walkiZOkresu(walki, dni) {
   return { wybrane: z.filter((x) => x.t >= od).map((x) => x.w), od, do: doTs };
 }
 
-// Przyrost poziomu każdego gracza w okresie, z poziomów zapisanych przy walkach (poziomAkt / poziom) — tak samo jak
-// „Progres lvl” w podsumowaniu sezonu (pierwszy → ostatni poziom). Punkt startowy: ostatni znany poziom sprzed okresu
-// (jeśli jest), inaczej pierwszy w okresie. Zwraca {delty: {nazwa: przyrost}, szczegoly: {nazwa: {od, do, tOd, tDo, punkty}}}.
-export function przyrostyZWalk(walki, czlonkowie, odTs) {
-  const punkty = {};
-  const nazwyCzl = (czlonkowie || []).map((x) => x.nazwa);
-  (walki || []).forEach((w, idx) => {
-    const t = ts(w.data);
-    if (t == null) return;
-    const wWalce = {};      // jeden wpis na gracza w walce (ten sam gracz może być na dwóch screenach)
-    (w.gracze || []).forEach((g) => { if (!wWalce[g.nazwa] || (g.poziomAkt || g.poziom || 0) > (wWalce[g.nazwa].poziomAkt || wWalce[g.nazwa].poziom || 0)) wWalce[g.nazwa] = g; });
-    Object.values(wWalce).forEach((g) => {
-      const lvl = g.poziomAkt || g.poziom;
-      if (!lvl) return;
-      const c = nazwyCzl.includes(g.nazwa) ? g.nazwa : dopasujDoCzlonkow(g.nazwa, czlonkowie);
-      if (!c) return;
-      (punkty[c] = punkty[c] || []).push({ t, lvl, idx });
-    });
-  });
-  const delty = {}, szczegoly = {};
-  Object.entries(punkty).forEach(([c, arr]) => {
-    arr.sort((a, b) => a.t - b.t || a.idx - b.idx);
-    const koniec = arr[arr.length - 1];
-    const przed = odTs == null ? [] : arr.filter((x) => x.t < odTs);
-    const wOkr = odTs == null ? arr : arr.filter((x) => x.t >= odTs);
-    const start = przed.length ? przed[przed.length - 1] : wOkr[0];
-    if (!start || (start.t === koniec.t && start.idx === koniec.idx) || koniec.t < (odTs ?? 0)) return;
-    delty[c] = Math.max(0, koniec.lvl - start.lvl);
-    szczegoly[c] = { od: start.lvl, do: koniec.lvl, tOd: start.t, tDo: koniec.t, punkty: arr.length };
-  });
-  return { delty, szczegoly };
+// Same within-period endpoints as WALKI. Provisional observations are available
+// for display but must not be used by the report's assessments.
+export function przyrostyZWalk(walki, czlonkowie, odTs, {ready=true,now=Date.now(),statistics}={}) {
+  const snapshot=resolveWarStatistics(statistics,{walki,roster:czlonkowie,ready,now,
+    period:odTs==null?"season":"range",from:odTs});
+  const delty=Object.create(null),szczegoly=Object.create(null),observedDelty=Object.create(null);
+  for(const x of snapshot.levelReport.currentPlayers){
+    if(x.delta===null)continue;
+    observedDelty[x.name]=x.delta;
+    if(!x.verified)continue;
+    delty[x.name]=x.delta;
+    szczegoly[x.name]={od:x.first,do:x.last,tOd:x.from,tDo:x.to,punkty:x.samples};
+  }
+  return {delty,szczegoly,observedDelty};
 }
 
 const DOMYSLNE = { niskoRatio: 0.6, bardzoNiskoRatio: 0.35, wysokoRatio: 1.15, kartyDeficyt: 0.75, kartyPochwala: 0.5, minUdzial: 0.5 };

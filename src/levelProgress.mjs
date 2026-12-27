@@ -22,7 +22,7 @@ export function readLevel(g){
  return activity?.verified?activity:ranking?.verified?ranking:activity??ranking;
 }
 export function emptyLevelStats(reason){
- return {from:null,to:null,first:null,last:null,samples:0,legacy:0,omitted:0,delta:null,verified:false,reason,points:[]};
+ return {from:null,to:null,first:null,last:null,samples:0,legacy:0,omitted:0,delta:null,verified:false,reason,points:[],omittedDetails:[]};
 }
 export function scanLevelBattles(walki,now){
  const scan=verifiedBattles(walki,now),raw=new Map();
@@ -57,7 +57,7 @@ export function collectLevelPeriod(rows,roster,sourceInvalid=0){
   const reason=sourceInvalid?"Sprzeczne lub niepełne dane walk.":"Skład do weryfikacji.";
   return {reason,players:[],evidence:[],unresolvedRows:0};
  }
- const players=roster.map(m=>({id:m.id,name:m.nazwa,points:new Map(),conflict:false,omitted:0}));
+ const players=roster.map(m=>({id:m.id,name:m.nazwa,points:new Map(),conflict:false,omitted:0,omittedDetails:[]}));
  const byName=new Map(),byId=new Map();
  for(const p of players){
   const n=validLevelName(p.name)?canonical(p.name):null,i=levelKey(p.id);
@@ -87,10 +87,18 @@ export function collectLevelPeriod(rows,roster,sourceInvalid=0){
    if(p.name!==g.nazwa||explicit.some(i=>i===null||i!==memberId||rawIds.get(i)?.size>1)){
     p.conflict=true;continue;
    }
-   if(g.sugestiaNicku||g.konfliktOdczytu||g.duplikatOdczytu){p.omitted++;continue;}
+   const omit=reason=>{p.omitted++;p.omittedDetails.push({battleId:b.id,ts:b.ts,reason});};
+   if(g.sugestiaNicku||g.konfliktOdczytu||g.duplikatOdczytu){
+    omit(g.sugestiaNicku?"identity-suggestion":g.konfliktOdczytu?"reading-conflict":"duplicate-reading");continue;
+   }
    valid.push(g);
    const v=readLevel(g);
-   if(v===null){p.omitted++;continue;}
+   if(v===null){
+    const flags=[g.poziomAktNiepewny,g.poziomNiepewny];
+    const validValues=[poziomLiczba(g.poziomAkt),poziomLiczba(g.poziom)];
+    omit(validValues.every(x=>x===null)?"no-valid-level":
+     flags.some((flag,i)=>validValues[i]!==null&&flag===true)?"uncertain-ocr":"invalid-confidence-flag");continue;
+   }
    const prior=p.points.get(b.ts);
    if(prior&&prior.value!==v.value)p.conflict=true;
    else if(!prior||(!prior.verified&&v.verified))p.points.set(b.ts,{...v,ts:b.ts,data:b.w.data});
@@ -103,25 +111,30 @@ export function collectLevelPeriod(rows,roster,sourceInvalid=0){
   if(p.conflict)return {id:p.id,name:p.name,conflict:true,...emptyLevelStats("Konflikt tożsamości lub odczytów")};
   const reason=corrected?"Spadek LVL · sprawdź korektę":points.length<2?"Za mało pomiarów":null;
   const legacy=points.filter(v=>!v.verified).length;
-  return {id:p.id,name:p.name,conflict:false,from:first?.ts??null,to:last?.ts??null,first:first?.value??null,last:last?.value??null,samples:points.length,legacy,omitted:p.omitted,delta:reason?null:last.value-first.value,verified:!reason&&legacy===0,reason,points};
+  return {id:p.id,name:p.name,conflict:false,from:first?.ts??null,to:last?.ts??null,first:first?.value??null,last:last?.value??null,samples:points.length,legacy,omitted:p.omitted,delta:reason?null:last.value-first.value,verified:!reason&&legacy===0,reason,points,omittedDetails:p.omittedDetails};
  });
  return {reason:null,players:stats,evidence,unresolvedRows};
 }
 // Season consumers share exactly the same raw-battle and identity gates.
 // Former players/archives can be inspected separately as recorded history.
-export function buildLevelSeason({walki,roster,now=Date.now(),ready=true,includeRecorded=false}={}){
- const result=new Map();
- const ts=timestamp(now);
- if(!ready||!Array.isArray(walki)||ts===null)return {players:result,reason:"Dane gangu niepotwierdzone."};
- const scan=scanLevelBattles(walki,ts);
- const current=roster==null?recordedRoster(scan.rows):roster;
- const report=collectLevelPeriod(scan.rows,current,scan.invalid);
- for(const p of report.players)result.set(p.name,p);
+// A single period result is used by all consumers. The caller supplies the range
+// predicate after validating timestamps; invalid source records remain fail-closed.
+export function buildLevelReport({walki,roster,now=Date.now(),ready=true,includeRecorded=false,select=()=>true}={}){
+ const players=new Map(),ts=timestamp(now);
+ const empty=(reason,confirmed=false)=>({players,currentPlayers:[],reason,ready:confirmed,rows:[],evidence:[],unresolvedRows:0});
+ if(!ready||!Array.isArray(walki)||ts===null)return empty("Dane gangu niepotwierdzone.");
+ const scan=scanLevelBattles(walki,ts),rows=scan.rows.filter(select);
+ const current=roster==null?recordedRoster(rows):roster;
+ const report=collectLevelPeriod(rows,current,scan.invalid);
+ for(const p of report.players)players.set(p.name,p);
  if(includeRecorded&&roster!=null&&!report.reason){
-  const historical=collectLevelPeriod(scan.rows,recordedRoster(scan.rows),scan.invalid);
-  for(const p of historical.players)if(!result.has(p.name))result.set(p.name,p);
+  const historical=collectLevelPeriod(rows,recordedRoster(rows),scan.invalid);
+  for(const p of historical.players)if(!players.has(p.name))players.set(p.name,p);
  }
- return {players:result,reason:report.reason};
+ return {players,currentPlayers:report.players,reason:report.reason,ready:true,rows,evidence:report.evidence,unresolvedRows:report.unresolvedRows};
+}
+export function buildLevelSeason(options={}){
+ return buildLevelReport(options);
 }
 export function levelStatsFor(report,name){
  return report.players.get(name)??emptyLevelStats(report.reason??"Za mało pomiarów");
@@ -133,3 +146,14 @@ export function levelStatsNote(s){
  return [s.reason,...range,s.legacy?s.legacy+" bez flagi":null,s.omitted?"pominięto "+s.omitted:null].filter(Boolean).join(" · ");
 }
 export const levelProvisional=s=>Boolean(s&&s.delta!==null&&!s.verified);
+
+const omittedLabels=Object.freeze({
+ "identity-suggestion":"nick wymaga potwierdzenia","reading-conflict":"konflikt odczytu",
+ "duplicate-reading":"duplikat odczytu","no-valid-level":"brak prawidłowego LVL",
+ "uncertain-ocr":"niepewny OCR","invalid-confidence-flag":"nieprawidłowa flaga pewności"
+});
+export function levelOmissionNote(stats){
+ const counts=new Map();
+ for(const entry of stats?.omittedDetails||[])counts.set(entry.reason,(counts.get(entry.reason)||0)+1);
+ return [...counts].map(([reason,n])=>n+" × "+(omittedLabels[reason]||"do weryfikacji")).join(" · ");
+}
