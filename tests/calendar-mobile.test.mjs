@@ -49,6 +49,7 @@ test("Calendar mobile icons, stats, command form, backdate, edit/delete, failure
    await panel.getByRole("button",{name:/17\.12\.2026: brak wydarzeń/}).waitFor();
    await panel.getByRole("button",{name:/18\.12\.2026: Card Heist, Diamentowa wymiana/}).waitFor();
    await page.getByRole("button",{name:"COMMAND",exact:true}).click();
+   await page.getByRole("button",{name:"Pozostałe akcje"}).click();
    await page.getByRole("button",{name:"Zaplanuj wydarzenie"}).click();
    const form=page.getByRole("form",{name:"Dodaj wydarzenie"});
    await form.getByLabel("Rodzaj wydarzenia").selectOption("inne");

@@ -55,7 +55,8 @@ test("WAR ROOM current and archived season role controls and mobile layout",asyn
    assert.ok(await damage.isVisible()&&await attendance.isVisible());
    const layout=await war.evaluate(e=>[".war-summary-damage",".war-summary-attendance",".war-podium",".war-social"].map(s=>e.querySelector(s).getBoundingClientRect().top));
    assert.ok(layout.every((v,i)=>!i||v>layout[i-1]),"tables before podium and export");
-   assert.deepEqual(await damage.locator('tbody tr[data-player="MarTur"] td').allTextContents(),["1","19,92M","9,96M","+5"]);
+   assert.deepEqual(await damage.locator('tbody tr[data-player="MarTur"] td').allTextContents(),["1","19,92M","9,96M","+5*"]);
+   assert.match(await damage.innerText(),/przyrost wstępny/);
    assert.deepEqual(await attendance.locator('.war-attendance tbody tr[data-player="MarTur"] td').allTextContents(),["1","0","1","0","100%"]);
    assert.deepEqual(await attendance.locator('.war-attendance tbody tr[data-player="Krystian"] td').allTextContents(),["0","1","0","1","0%"]);
    assert.deepEqual(await attendance.locator('.war-attendance tbody tr[data-player="Ponton"] td').allTextContents(),["1","0","0","1","100%"]);
