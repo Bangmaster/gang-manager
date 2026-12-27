@@ -13,7 +13,7 @@ test("Command Center mobile, role routing, evidence links and local refresh",asy
   assert.equal(await panel.locator(".cc-alert").count(),3,"maximum 3 priority alerts initially");
   assert.equal(await panel.locator(".cc-info").count(),0,"info collapsed");
   assert.equal(await panel.locator(".ba-panel,.ba-player,.ba-award,.cc-legacy-stats,.cc-collection").count(),0,"details collapsed");
-  assert.match(await panel.getByRole("region",{name:"Priorytet sezonu"}).innerText(),/Nieustalona/);
+  assert.match(await panel.getByRole("region",{name:"Priorytet sezonu",exact:true}).innerText(),/Nieustalona/);
   assert.equal(await panel.locator(".cc-results").innerText(),"W");
   assert.equal(await panel.getByRole("button",{name:"Przygotuj rozpiskę V4"}).count(),0,"secondary actions collapsed");
   const expandAlerts=panel.getByRole("button",{name:/Pokaż wszystkie alerty/});
@@ -37,7 +37,7 @@ test("Command Center mobile, role routing, evidence links and local refresh",asy
   await panel.getByRole("button",{name:"Zwiń pozostałe akcje"}).click();
   // Same real UI with synthetic seven-member DMG/LVL evidence.
   await page.getByRole("combobox",{name:"Strategia demo"}).selectOption("DMG");
-  const ranking=panel.getByRole("region",{name:"Priorytet sezonu"});
+  const ranking=panel.getByRole("region",{name:"Priorytet sezonu",exact:true});
   await ranking.getByRole("heading",{name:"TOP 5 · DMG"}).waitFor();
   assert.equal(await ranking.locator(".cc-rank-row").count(),5);
   assert.match(await ranking.locator(".cc-rank-row").nth(0).innerText(),/1\.\s*ALFA/);

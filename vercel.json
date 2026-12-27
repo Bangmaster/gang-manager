@@ -96,7 +96,8 @@
       "feature/exchange-laboratory-3-0": false,
       "feature/command-statistics-guard": false,
       "feature/command-2-1-minimal": false,
-      "feature/command-2-2-recorded": false
+      "feature/command-2-2-recorded": false,
+      "feature/ordinary-fair-table": false
     }
   }
 }

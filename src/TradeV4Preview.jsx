@@ -2,6 +2,8 @@ import React,{useCallback,useLayoutEffect,useMemo,useRef,useState} from 'react';
 import {startComparison} from './v4Controller.mjs';
 import './tradeV4Preview.css';
 import TradeV4Analysis from './TradeV4Analysis';
+import OrdinaryFairTable from './OrdinaryFairTable';
+import {ordinaryFairHistory} from './ordinaryFairHistory.mjs';
 import ExchangeSummary from './ExchangeSummary';
 import {ordinaryReport} from './exchangeSummary.mjs';
 import {analyticsPlan,analyticsComparison,analyticsDiagnostics} from './exchangeIntelligenceCapture.mjs';
@@ -12,7 +14,7 @@ import {canExportLab,createLabTrial,downloadLabTrial} from './exchangeLaboratory
 const metrics=[['AMMO łącznie','ammo'],['AMMO z talii','ammo_decks'],['AMMO z progów','ammo_thresholds'],['AMMO / wysyłkę','ammo_per_send'],['Kręgi','circles'],['Kręgi priorytetowe (≤4 braki)','priority_circles'],['Przygotowane kręgi','prepared'],['Komplety diamentowe','diamonds'],['Zamknięte talie','decks'],['Próg 80','threshold80'],['Próg 60','threshold60'],['Wysyłki','sends'],['Odbiorcy','receivers'],['Niewykorzystani możliwi dawcy','unused_donors']];
 const fmt=n=>Math.round(Number(n)).toLocaleString('pl-PL');
 const deltaClass=(k,n)=>n===0?'':(k==='unused_donors'?-n:n)>0?'fgm-v4-up':'fgm-v4-down';
-export default function TradeV4Preview({talie,czlonkowie,posiadane,duplikaty,typWymiany,activeExchange,signal,signalAt,onPublish,WorkerClass,labEnabled=false,labSeasonId=null}){
+export default function TradeV4Preview({talie,czlonkowie,posiadane,duplikaty,typWymiany,activeExchange,signal,signalAt,onPublish,WorkerClass,labEnabled=false,labSeasonId=null,fairHistory,fairAdmin=false}){
  const [status,setStatus]=useState('idle'),[result,setResult]=useState(null),[tab,setTab]=useState('metrics');const job=useRef(null),generation=useRef(0),publishLock=useRef(false);const [choice,setChoice]=useState(''),[notice,setNotice]=useState(''),[publishing,setPublishing]=useState(false);
  const scope=JSON.stringify([typWymiany,czlonkowie.map(p=>String(p.id)).sort()]),[directives,setDirectives]=useState(null);
  const currentDirectives=directives?.scope===scope?directives:{scope,strategy:'balanced',receivers:[],donors:[],targets:{}};
@@ -28,6 +30,7 @@ export default function TradeV4Preview({talie,czlonkowie,posiadane,duplikaty,typ
  const invalidate=useCallback(()=>{generation.current++;const running=job.current;job.current=null;running?.cancel();},[]);
  useLayoutEffect(()=>{current.current=key;invalidate();setResult(null);setStatus('idle');setChoice('');setNotice('');setLabNotice('');return invalidate;},[key,invalidate]);
  const missingRewards=prepared.input?unknownRewards(prepared.input.allDecks,prepared.input.allMembers,prepared.input.params.posiadane):[];const allowed=!!prepared.input;const busy=status==='v1'||status==='v4';
+ const fair=useMemo(()=>ordinaryFairHistory({history:fairHistory?.history,ready:fairHistory?.ready===true,season:fairHistory?.season,members:czlonkowie,kind:typWymiany,activeId:activeExchange?.idRozpiski,walki:fairHistory?.walki}),[fairHistory,czlonkowie,typWymiany,activeExchange]);
  const start=()=>{if(!allowed||job.current||publishLock.current)return;const token=++generation.current,k=key,capturedAt=Date.now(),seasonId=labSeasonId;setResult(null);setChoice('');setNotice('');setLabNotice('');setStatus('v1');const fresh=()=>token===generation.current&&current.current===k;try{const j=startComparison(JSON.parse(k).input,{WorkerClass,onStage:s=>{if(fresh())setStatus(s);}});job.current=j;j.promise.then(out=>{if(!fresh())return;job.current=null;setStatus(out.status);setResult({...out,key:k,labCapturedAt:capturedAt,labSeasonId:seasonId});});}catch(e){if(fresh()){setStatus('error');setResult({key:k,error:String(e.message||e)});}}};
  const cancel=()=>{generation.current++;job.current?.cancel();job.current=null;setResult(null);setStatus('cancelled');};
  const r=result?.key===key?result.result:null;const eligible=new Set(r?.eligible||[]);
@@ -49,12 +52,13 @@ export default function TradeV4Preview({talie,czlonkowie,posiadane,duplikaty,typ
  {missingRewards.length>0&&<details className="fgm-v4-warning" open><summary>Brak nagród K6+ — porównanie niepełne</summary><p>AMMO zawiera tylko znane nagrody talii i progi według dotychczasowego modelu. Nieznane nagrody nie są szacowane na podstawie K5. Rekomendacja i publikacja zablokowane.</p><ul>{missingRewards.map((x,i)=><li key={i}>{x.player} • K{x.run} • {x.deck}</li>)}</ul></details>}
  {allowed&&prepared.input.allMembers.some(p=>p.krag>5)&&<p>Progi kart K6+ liczone według dotychczasowego modelu — wymagają potwierdzenia w grze.</p>}
  {!allowed&&<p className="fgm-v4-warning">{prepared.error||"Wybierz złoto lub diamenty."}</p>}
- <p>Zaangażowanie: {signal?.coverage>0?"częściowe dane WALKI/LVL • pokrycie "+Math.round(signal.coverage*100)+"%":"neutralne / brak wiarygodnych danych"}. Historia okazji: niedostępna.</p>
+ <p>Zaangażowanie: {signal?.coverage>0?"częściowe dane WALKI/LVL • pokrycie "+Math.round(signal.coverage*100)+"%":"neutralne / brak wiarygodnych danych"}. Historia nie wpływa na przydział.</p>
  <StrategyPicker strategy={currentDirectives.strategy} onStrategy={strategy=>edit({strategy})} disabled={publishing}/>
  <details><summary>Filtry wymiany ({settings.receiverIds.length} odbiorców / {settings.donorIds.length} nadawców)</summary><PlayerDirectives members={czlonkowie} excludedReceivers={currentDirectives.receivers} excludedDonors={currentDirectives.donors} targets={currentDirectives.targets} onReceiver={editReceiver} onDonor={id=>edit({donors:toggle(currentDirectives.donors,id)})} onTarget={editTarget} disabled={publishing}/><button disabled={publishing} onClick={()=>edit({receivers:[],donors:[],targets:{}})}>Wyczyść filtry</button></details>
  <div className="fgm-v4-actions"><button onClick={start} disabled={!allowed||busy||publishing}>Porównaj V1 i V4</button>{busy&&<button onClick={cancel}>Anuluj</button>}</div>
  <p role="status" aria-live="polite">{{idle:'Gotowy',v1:'Obliczam V1 w osobnym workerze…',v4:'Optymalizuję V4…',done:'Obliczenia zakończone',cancelled:'Anulowano',timeout:'Przekroczono limit czasu',error:'Błąd obliczeń'}[status]}</p>
  {result?.error&&<p className="fgm-v4-warning">{result.error}</p>}
+ {fairAdmin&&allowed&&currentDirectives.strategy==='balanced'&&<OrdinaryFairTable input={prepared.input} kind={typWymiany} history={fair} rows={r?(choice==='v1'?r.rows1:r.rows4):null}/>}
  {r&&<><p>Strategia: {strategyNames[r.strategy??currentDirectives.strategy]}</p><RequestedCards members={czlonkowie} targets={currentDirectives.targets} received={choice==='v1'?r.v1.received:r.v4.received}/><p>{result.status==='done'?'Najlepszy znaleziony wynik, bez gwarancji optimum.':'Wynik częściowy, ostatnia poprawna rozpiska.'} V1: {(result.baselineMs/1000).toFixed(2)} s • Całość: {(result.wallMs/1000).toFixed(2)} s.</p>
  {r.v4.ammo<r.v1.ammo&&<p className="fgm-v4-warning">V4 traci {fmt(r.v1.ammo-r.v4.ammo)} AMMO względem V1. Oceń zysk strategiczny.</p>}
  {r.smartAmmoTradeoff&&<p>SMART AMMO: {fmt(r.smartAmmoTradeoff.baseAmmo)} → {fmt(r.v4.ammo)} AMMO • odbiorcy {r.smartAmmoTradeoff.baseReceivers} → {r.v4.receivers} (względem bazowego BALANCED).</p>}

@@ -1255,7 +1255,7 @@ function App() {
           historiaWymian={historiaWymian}
           paczkiDiament={paczkiDiament} setPaczkiDiament={setPaczkiDiament}
         />}
-        {zakładka==="wynikV4"&&isAdmin&&(typWymiany==="event"?<EventV4Live gangData={dane} eventData={daneEvent} gangReady={intelGangReady} eventReady={eventReady} fairHistory={{history:historiaWymian,ready:intelHistoryReady&&rosterReady&&intelGangReady}} fairAdmin={zalogowany.rola==="admin"} historySource={eventSeason?{...eventSeason,now:eventSignalAt,walki:dane.walki,ready:intelGangReady}:null} membership={{expected:membershipExpectation(dane),approvals:readMembership(dane,eventSeason?{...eventSeason,now:eventSignalAt,walki:dane.walki,ready:intelGangReady}:null),change:request=>withProtectedOperation(()=>zapiszCzlonkostwoEvent(request))}} onPublish={async (request,analytics)=>{if(!isAdmin)throw Error("Brak uprawnień.");const ok=await withProtectedOperation(()=>zapiszRozpiskeEventV4(request,zalogowany.login,analytics));if(ok===true)setZakładka("aktywna");return ok;}}/>:<TradeV4Live data={dane} talie={talieSorted} typWymiany={typWymiany} login={zalogowany.login} onPublished={()=>setZakładka("aktywna")}/>)}
+        {zakładka==="wynikV4"&&isAdmin&&(typWymiany==="event"?<EventV4Live gangData={dane} eventData={daneEvent} gangReady={intelGangReady} eventReady={eventReady} fairHistory={{history:historiaWymian,ready:intelHistoryReady&&rosterReady&&intelGangReady}} fairAdmin={zalogowany.rola==="admin"} historySource={eventSeason?{...eventSeason,now:eventSignalAt,walki:dane.walki,ready:intelGangReady}:null} membership={{expected:membershipExpectation(dane),approvals:readMembership(dane,eventSeason?{...eventSeason,now:eventSignalAt,walki:dane.walki,ready:intelGangReady}:null),change:request=>withProtectedOperation(()=>zapiszCzlonkostwoEvent(request))}} onPublish={async (request,analytics)=>{if(!isAdmin)throw Error("Brak uprawnień.");const ok=await withProtectedOperation(()=>zapiszRozpiskeEventV4(request,zalogowany.login,analytics));if(ok===true)setZakładka("aktywna");return ok;}}/>:<TradeV4Live data={dane} talie={talieSorted} typWymiany={typWymiany} login={zalogowany.login} history={historiaWymian} historyReady={intelHistoryReady&&rosterReady&&intelGangReady} fairAdmin={zalogowany.rola==="admin"} onPublished={()=>setZakładka("aktywna")}/>)}
         {zakładka==="edycja"&&isAdmin&&<EdycjaTalii
           talie={dane.talie} zapisz={(noweTalie)=>zapiszStrukture("talie",noweTalie)}
           talieEvent={daneEvent?.talieEvent||[]} eventEpoch={epokaEventu(daneEvent)}
@@ -3658,6 +3658,7 @@ export function AktywnaWymiana({aktywnaWymiana,zalogowany,czlonkowie,talie,posia
                   logiPotwierdzen:logiRozpiski(aktywnaWymiana),
                   potwierdzonychCount:Object.values(aktywnaWymiana.potwierdzone||{}).filter(Boolean).length,
                   lacznieWymian:(aktywnaWymiana.wymiany||[]).length,
+                  ...(aktywnaWymiana.fairRound?{fairRound:aktywnaWymiana.fairRound}:{}),
                 };
                 await zapiszHistorieWymian([wpis,...historia].slice(0,50));
                 alert("✅ Zarchiwizowano!");
@@ -3852,6 +3853,7 @@ function HistoriaWymian({aktywnaWymiana,czlonkowie=[],pokazLogi=false,historia=[
       logiPotwierdzen:logiRozpiski(aktywnaWymiana),
       potwierdzonychCount:Object.values(aktywnaWymiana.potwierdzone||{}).filter(Boolean).length,
       lacznieWymian:(aktywnaWymiana.wymiany||[]).length,
+      ...(aktywnaWymiana.fairRound?{fairRound:aktywnaWymiana.fairRound}:{}),
     };
     const nowaHistoria=[wpis,...historia].slice(0,50);
     await zapiszHistorieWymian(nowaHistoria);
