@@ -69,3 +69,6 @@ Odbiór wyglądu przez właściciela. Opcjonalnie tester HTML. Scalenie i wdroż
 - Firebase dane/reguły bez zmian; api/server nie importują zmienionych plików. Okno aktualizacji na otwartej starej aplikacji niesprawdzone w przeglądarce.
 - Rollback: 734ae16 (dpl_FvWKCmTTnYNjGZEdQHWYyaWe7Uv2).
 - Następne: odbiór właściciela na telefonie (porównać licznik "≈" dla 2–3 graczy), potem MASTER_CONTEXT. Gałęzie COMMAND wymagają uzgodnienia z main 3ef54b3 przed wydaniem.
+
+## 28.12.2026 ok. 00:35 CET — odbiór właściciela
+- Po wdrożeniu 3ef54b3: "Ok git wszystko ok". Odbiór ogólny pozytywny; liczników "≈" dla konkretnych graczy osobno nie potwierdzano. Etap tabelki zamknięty, teraz SMART DOCS.
