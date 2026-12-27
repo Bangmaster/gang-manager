@@ -14,7 +14,10 @@ test("Boss Assistant real Command component, ranking periods and mobile interact
    const page=await browser.newPage({viewport:{width,height:800},isMobile:true,hasTouch:true,serviceWorkers:"block"}),errors=[],external=[];
    page.on("pageerror",e=>errors.push(e.message));await page.route("**/*",route=>{if(route.request().url().startsWith(base+"/"))return route.continue();external.push(route.request().url());return route.abort();});
    await page.goto(base+"/?view=boss-assistant");
-   const panel=page.getByRole("region",{name:"FAMILY BOSS ASSISTANT"});await panel.waitFor();
+   await page.getByRole("region",{name:"FAMILY COMMAND CENTER"}).waitFor();
+   const panel=page.getByRole("region",{name:"FAMILY BOSS ASSISTANT"});
+   assert.equal(await panel.count(),0,"informational assistant collapsed initially");
+   await page.getByRole("button",{name:"Rozwój LVL i wyróżnienia"}).click();await panel.waitFor();
    const fit=async()=>assert.ok(await panel.evaluate(e=>{const r=e.getBoundingClientRect();return e.scrollWidth<=e.clientWidth+1&&r.left>=0&&r.right<=innerWidth+1&&document.documentElement.scrollWidth<=innerWidth+1}),width+" overflow");
    assert.match(await panel.locator(".ba-winner").innerText(),/ALFA.*\+10 LVL/s);assert.match(await panel.locator(".ba-winner").innerText(),/BRAVO.*\+10 LVL/s);
    assert.match(await panel.locator(".ba-summary").innerText(),/\+20/);assert.match(await panel.locator(".ba-summary").innerText(),/3\/4/);await fit();

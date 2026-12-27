@@ -28,9 +28,29 @@ export function SeasonStrategyControl({state,ready,canEdit,onSave}){
   {selection.changes.length>1&&<details><summary>Historia strategii</summary>{selection.changes.map(c=><p key={c.at}>{date(c.at)} · {label(c.mode)}</p>)}</details>}
  </section>;
 }
-export function StrategyPriority({context,onOpenProfile}){
+export function StrategyPriority({context,onOpenProfile,compact=false}){
+ const [expanded,setExpanded]=useState(false);
  const s=context?.selection;
  if(!s)return null;
+ if(compact){
+  const ranked=context.ranking,visible=expanded?ranked:ranked.slice(0,5);
+  const title=s.mode==="DMG"?"TOP 5 · DMG":s.mode==="LVL"?"TOP 5 · LVL":"STRATEGIA SEZONU";
+  return <section className="cc-block cc-priority" aria-label="Priorytet sezonu">
+   <div className="cc-section-head"><h3>{expanded&&s.mode?"RANKING · "+s.mode:title}</h3>{s.mode&&<small>{s.mode==="DMG"?"Obrażenia":"Przyrost poziomu"}</small>}</div>
+   {!s.mode?<p className="cc-muted">{s.status==="unready"?"Synchronizacja danych.":s.status==="invalid"?"Strategia do weryfikacji.":"Nieustalona · wybierz w WALKI."}</p>:<>
+    <small>Od {date(s.from)} · {ranked.length} porównywalnych wyników</small>
+    {!ranked.length?<p className="cc-muted">Brak wystarczających danych.</p>:<div className="cc-ranking" role="list">{visible.map(r=>{
+     const position=ranked.findIndex(p=>p.value===r.value)+1;
+     const val=(s.mode==="DMG"?formatWarDamage(r.value):"+"+r.value+" LVL")+(!r.verified?"*":"");
+     const row=<><span className="cc-rank-place">{position}.</span><span className="cc-rank-name"><b>{r.name}</b>{expanded&&<small>{r.samples} {s.mode==="DMG"?"wyników":"pomiarów"}{s.mode==="DMG"?" · "+r.value.toLocaleString("pl-PL")+" DMG":""}</small>}</span><strong className={!r.verified?"cc-provisional":undefined}>{val}</strong></>;
+     return <div key={String(r.id)} role="listitem">{onOpenProfile?<button className="cc-rank-row" type="button" onClick={()=>onOpenProfile(r.name)}>{row}</button>:<div className="cc-rank-row">{row}</div>}</div>;
+    })}</div>}
+    {context.leaders.length>0&&<p className="cc-rank-leaders"><b>{s.mode==="DMG"?"Lider obrażeń":"Lider rozwoju"}:</b> {context.leaders.join(", ")}</p>}
+    {visible.some(r=>!r.verified)&&<small>* Pomiar niepełny lub wstępny — bez wyróżnienia.</small>}
+    {ranked.length>0&&<button type="button" className="cc-disclosure" aria-expanded={expanded} onClick={()=>setExpanded(x=>!x)}>{expanded?"Zwiń ranking priorytetu":"Pokaż pełny ranking priorytetu"}<span aria-hidden="true">{expanded?"−":"+"}</span></button>}
+   </>}
+  </section>;
+ }
  return <section style={style} aria-label="Priorytet sezonu">
   <strong>PRIORYTET SEZONU · {label(s.mode)}</strong>
   {s.from&&<div>Od {date(s.from)}</div>}

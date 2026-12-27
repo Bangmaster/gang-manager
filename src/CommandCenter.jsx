@@ -11,18 +11,18 @@ import {CalendarEventForm} from "./CalendarView";
 const quick=[["trade","⇄","Rozpiska"],["addWar","⚔","Walki"],["calendar","▦","Kalendarz"],["intel","♛","Intelligence"]];
 const more=[["generate","Przygotuj rozpiskę V4"],["gangs","Gangi"],["members","Członkowie"],["announcement","Przygotuj ogłoszenie"],["calendar","Zaplanuj wydarzenie"]];
 function AlertRow({alert:a,navigate}){
- return <button type="button" className={"cc-alert cc-"+a.level} onClick={()=>navigate(a.route)}>
+ return <button type="button" className={"cc-alert cc-"+a.level} aria-label={(a.level==="urgent"?"Pilne":a.level==="warning"?"Uwaga":"Informacja")+": "+a.title+" · "+a.detail} onClick={()=>navigate(a.route)}>
   <span className="cc-indicator" aria-hidden="true">{a.level==="urgent"?"!":a.level==="warning"?"◇":"✓"}</span>
-  <span><small>{a.level==="urgent"?"PILNE":a.level==="warning"?"UWAGA":"INFORMACJA"}</small><b>{a.title}</b><span>{a.detail}</span></span><span aria-hidden="true">›</span>
+  <span><b>{a.title}</b><span>{a.detail}</span></span><span aria-hidden="true">›</span>
  </button>;
 }
 function Center({warStatistics,onRefreshStats,user,data,history,statusOnline,gangReady,rosterReady=gangReady,historyReady,onNavigate,onOpenProfile,onSaveCalendar,children,clock}){
  const [calendarOpen,setCalendarOpen]=useState(false),[actionsOpen,setActionsOpen]=useState(false),[alertsOpen,setAlertsOpen]=useState(false);
- const [details,setDetails]=useState(false),[search,setSearch]=useState(""),[refresh,setRefresh]=useState(0);
+ const [details,setDetails]=useState(false),[bossOpen,setBossOpen]=useState(false),[search,setSearch]=useState(""),[refresh,setRefresh]=useState(0);
  const ready=gangReady===true&&rosterReady===true;
  const report=useMemo(()=>buildCommandCenter({data,history,statusOnline,gangReady:ready,historyReady,now:clock(),refresh}),[data,history,statusOnline,ready,historyReady,clock,refresh]);
  const strategy=useMemo(()=>buildStrategyContext({strategyState:data?.warStrategyV1,walki:data?.walki,roster:data?.czlonkowie,ready,now:warStatistics?.now??clock(),refresh}),[data?.warStrategyV1,data?.walki,data?.czlonkowie,ready,warStatistics,clock,refresh]);
- const boss=useMemo(()=>buildBossAssistant({walki:data?.walki,roster:data?.czlonkowie,ready,now:clock(),refresh,statistics:warStatistics}),[data?.walki,data?.czlonkowie,ready,clock,refresh,warStatistics]);
+ const boss=useMemo(()=>bossOpen?buildBossAssistant({walki:data?.walki,roster:data?.czlonkowie,ready,now:clock(),refresh,statistics:warStatistics}):null,[bossOpen,data?.walki,data?.czlonkowie,ready,clock,refresh,warStatistics]);
  const navigate=key=>{const route=commandRoute(user,key);if(route){if(key==="war")onNavigate?.(route[0],route[1],report.wars?.latest?.id);else onNavigate?.(...route);}};
  const roster=ready&&Array.isArray(data?.czlonkowie)?data.czlonkowie:[];
  const matches=search.trim()?roster.filter(m=>typeof m?.nazwa==="string"&&m.nazwa.toLowerCase().includes(search.trim().toLowerCase())).slice(0,8):[];
@@ -32,8 +32,7 @@ function Center({warStatistics,onRefreshStats,user,data,history,statusOnline,gan
  const tradeNote=!t?"Synchronizacja":t.state==="none"?"Brak rozpiski w toku":t.state==="unknown"?"Niepełne potwierdzenia":"Potwierdzenia nadawców";
  const wars=report.wars,collection=data?.leadershipCollectionReady===false?null:report.collection;
  return <section className="cc-shell" aria-label="FAMILY COMMAND CENTER">
-  <header className="cc-hero"><span aria-hidden="true">♛</span><div><h2>FAMILY</h2><strong>COMMAND CENTER</strong></div></header>
-  <div className="cc-welcome"><h3>Witaj, {user.login||"Dowódco"}</h3><button type="button" onClick={()=>{setRefresh(x=>x+1);onRefreshStats?.();}}>Przelicz lokalnie</button></div>
+  <header className="cc-hero"><span aria-hidden="true">♛</span><h2>FAMILY <strong>COMMAND</strong></h2><button type="button" aria-label="Przelicz lokalnie" onClick={()=>{setRefresh(x=>x+1);onRefreshStats?.();}}>↻</button></header>
 
   <section className="cc-block" aria-label="Centrum operacyjne">
    <div className="cc-section-head"><h3>WYMAGA UWAGI</h3><span className={"cc-attention"+(report.attention?" cc-attention-active":"")}>{report.attention}</span></div>
@@ -43,32 +42,32 @@ function Center({warStatistics,onRefreshStats,user,data,history,statusOnline,gan
   </section>
 
   <section className="cc-block" aria-label="Kondycja FAMILY">
-   <h3>KONDYCJA FAMILY</h3>
    <div className="cc-kpis">
     <div className="cc-kpi"><small>Rozpiska</small><strong>{tradeValue}</strong><span>{tradeNote}</span></div>
     <div className="cc-kpi"><small>Ostatnie maks. 10 walk</small><strong>{wars?.valid&&wars.results.length?wars.wins+" W · "+wars.losses+" P":"—"}{wars?.valid&&wars.undetermined>0?" · "+wars.undetermined+" ?":""}</strong><span>{!wars?.valid?"Dane do weryfikacji":!wars.results.length?"Brak zapisanych walk":"W — wygrane · P — porażki"+(wars.undetermined?" · ? — brak wyniku":"")}</span></div>
    </div>
-   <div className="cc-collection"><div><small>Kolekcja główna</small><b>{collection?collection.pct.toFixed(1)+"%":"—"}</b></div>{collection&&<progress max={100} value={collection.pct} aria-label="Postęp kolekcji"/>}</div>
+   {wars?.valid&&wars.results.length>0&&<div className="cc-results" role="list" aria-label="Wyniki ostatnich walk, od najnowszej">{wars.results.map((r,i)=><span key={i} role="listitem" aria-label={r==="W"?"Wygrana":r==="P"?"Porażka":"Brak wyniku"} className={r==="W"?"cc-result-win":r==="P"?"cc-result-loss":"cc-result-unknown"}>{r}</span>)}</div>}
   </section>
 
-  <StrategyPriority context={strategy} onOpenProfile={onOpenProfile}/>
-  <p className="cc-muted">Rozwój LVL i wyróżnienia historyczne · informacyjnie, niezależnie od priorytetu.</p>
-  <BossAssistant report={boss} onOpenProfile={onOpenProfile}/>
+  <StrategyPriority compact context={strategy} onOpenProfile={onOpenProfile}/>
 
   <section className="cc-block" aria-label="Akcje dowódcy">
    <h3>SZYBKI DOSTĘP</h3>
    <div className="cc-quick">{quick.map(([id,icon,label])=><button key={id} type="button" onClick={()=>navigate(id)}><span aria-hidden="true">{icon}</span>{label}</button>)}</div>
    <button type="button" className="cc-disclosure" aria-expanded={actionsOpen} onClick={()=>setActionsOpen(v=>!v)}>{actionsOpen?"Zwiń pozostałe akcje":"Pozostałe akcje"}<span aria-hidden="true">{actionsOpen?"−":"+"}</span></button>
    {actionsOpen&&<div className="cc-actions">{more.map(([id,label])=><button key={label} type="button" onClick={()=>id==="calendar"&&onSaveCalendar?setCalendarOpen(v=>!v):navigate(id)} aria-expanded={id==="calendar"&&onSaveCalendar?calendarOpen:undefined}>{label}<span aria-hidden="true">›</span></button>)}</div>}
-   {calendarOpen&&onSaveCalendar&&<div className="cc-calendar"><CalendarEventForm onSave={onSaveCalendar}/><button type="button" onClick={()=>setCalendarOpen(false)}>Zamknij formularz</button></div>}
+   {calendarOpen&&onSaveCalendar&&<div className="cc-calendar" hidden={!actionsOpen}><CalendarEventForm onSave={onSaveCalendar}/><button type="button" onClick={()=>setCalendarOpen(false)}>Zamknij formularz</button></div>}
    {actionsOpen&&<div>
     <label className="cc-search">Znajdź kartotekę gracza<input value={search} onChange={e=>setSearch(e.target.value)} placeholder="Wpisz nick" disabled={!ready}/></label>
     {matches.map((m,i)=><button className="cc-profile" key={i} type="button" onClick={()=>onOpenProfile?.(m.nazwa)}>Kartoteka {m.nazwa} ›</button>)}
    </div>}
   </section>
 
+  <button type="button" className="cc-disclosure cc-legacy" aria-expanded={bossOpen} onClick={()=>setBossOpen(x=>!x)}>Rozwój LVL i wyróżnienia <span aria-hidden="true">{bossOpen?"−":"+"}</span></button>
+  {bossOpen&&<div className="cc-secondary"><p className="cc-muted">Statystyki informacyjne, niezależnie od aktualnego priorytetu.</p><BossAssistant report={boss} onOpenProfile={onOpenProfile}/></div>}
+
   <button type="button" className="cc-disclosure cc-legacy" aria-expanded={details} onClick={()=>setDetails(x=>!x)}>Statystyki szczegółowe <span aria-hidden="true">{details?"−":"+"}</span></button>
-  {details&&<div className="cc-legacy-stats">{children??<p className="cc-muted">Szczegóły dostępne w Dashboardzie.</p>}</div>}
+  {details&&<div className="cc-legacy-stats"><div className="cc-collection"><div><small>Kolekcja główna</small><b>{collection?collection.pct.toFixed(1)+"%":"—"}</b></div>{collection&&<progress max={100} value={collection.pct} aria-label="Postęp kolekcji"/>}</div>{children??<p className="cc-muted">Szczegóły dostępne w Dashboardzie.</p>}</div>}
   <footer>Potwierdzenie nie dowodzi dostawy. Dane mogą synchronizować się niezależnie.</footer>
  </section>;
 }
