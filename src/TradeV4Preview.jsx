@@ -58,7 +58,7 @@ export default function TradeV4Preview({talie,czlonkowie,posiadane,duplikaty,typ
  <div className="fgm-v4-actions"><button onClick={start} disabled={!allowed||busy||publishing}>Porównaj V1 i V4</button>{busy&&<button onClick={cancel}>Anuluj</button>}</div>
  <p role="status" aria-live="polite">{{idle:'Gotowy',v1:'Obliczam V1 w osobnym workerze…',v4:'Optymalizuję V4…',done:'Obliczenia zakończone',cancelled:'Anulowano',timeout:'Przekroczono limit czasu',error:'Błąd obliczeń'}[status]}</p>
  {result?.error&&<p className="fgm-v4-warning">{result.error}</p>}
- {fairAdmin&&allowed&&currentDirectives.strategy==='balanced'&&<OrdinaryFairTable input={prepared.input} kind={typWymiany} history={fair} rows={r?(choice==='v1'?r.rows1:r.rows4):null} label={choice==='v1'?'V1':'V4'}/>}
+ {fairAdmin&&allowed&&currentDirectives.strategy==='balanced'&&<OrdinaryFairTable input={prepared.input} kind={typWymiany} history={fair} rows={r?(choice==='v1'?r.rows1:r.rows4):null}/>}
  {r&&<><p>Strategia: {strategyNames[r.strategy??currentDirectives.strategy]}</p><RequestedCards members={czlonkowie} targets={currentDirectives.targets} received={choice==='v1'?r.v1.received:r.v4.received}/><p>{result.status==='done'?'Najlepszy znaleziony wynik, bez gwarancji optimum.':'Wynik częściowy, ostatnia poprawna rozpiska.'} V1: {(result.baselineMs/1000).toFixed(2)} s • Całość: {(result.wallMs/1000).toFixed(2)} s.</p>
  {r.v4.ammo<r.v1.ammo&&<p className="fgm-v4-warning">V4 traci {fmt(r.v1.ammo-r.v4.ammo)} AMMO względem V1. Oceń zysk strategiczny.</p>}
  {r.smartAmmoTradeoff&&<p>SMART AMMO: {fmt(r.smartAmmoTradeoff.baseAmmo)} → {fmt(r.v4.ammo)} AMMO • odbiorcy {r.smartAmmoTradeoff.baseReceivers} → {r.v4.receivers} (względem bazowego BALANCED).</p>}

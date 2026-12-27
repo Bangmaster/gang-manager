@@ -87,15 +87,16 @@ test('round data lists only members who can receive this kind',()=>{
  assert.equal(ordinaryRoundMeta({kind:'złote',season:null,data}),null);
  assert.equal(ordinaryRoundMeta({kind:'złote',season,data:{...data,czlonkowie:[members[0],members[0]]}}),null);
 });
-test('table rows: everyone missing this kind, closest to the circle first, with cards and donors',()=>{
+test('table rows follow EVENT V4: skipped or nearly complete, longest waiting first',()=>{
  const five=['g0','g1','g2','g3','d0'];
  const posiadane={...owned(1,five),...owned(2,['d0','d1']),...owned(3,[])};
  const duplikaty={'3_t_g0':true,'3_t_g1':true,'3_t_d0':true};
  const input={allDecks:[{...deck,nazwa:'T'}],allMembers:members,params:{posiadane,duplikaty},policy:null};
- const rows=ordinaryTableRows({input,kind:'złote',waitStreak:{2:4}});
- assert.equal(rows.length,1,'member with no missing gold is not listed in a gold exchange');
- const {cards,...first}=rows[0];
- assert.deepEqual(first,{id:'1',name:'A',gold:4,diamond:1,missing:5,ofKind:4,available:2,open:true,streak:null,estimated:false,near:true});
- assert.deepEqual(cards.map(c=>[c.card,c.donors]),[['g0',['C']],['g1',['C']],['g2',[]],['g3',[]]]);
- assert.deepEqual(ordinaryTableRows({input,kind:'diamentowe',waitStreak:{2:4}}).map(r=>[r.id,r.missing,r.available,r.streak]),[['2',2,1,4],['1',5,1,null]]);
+ const pick=(kind,waitStreak)=>ordinaryTableRows({input,kind,waitStreak}).map(r=>[r.id,r.missing,r.available,r.streak,r.near]);
+ // Gold: only member 1 misses gold among the skipped or nearly complete.
+ assert.deepEqual(pick('złote',{2:4}),[['1',5,2,null,true]]);
+ // Diamond: longest waiting first; member 1 stays as 5 cards from a circle.
+ assert.deepEqual(pick('diamentowe',{2:4}),[['2',2,1,4,false],['1',5,1,null,true]]);
+ // A member who just received and is not near a circle is not listed.
+ assert.deepEqual(pick('diamentowe',{2:0}),[['1',5,1,null,true]]);
 });

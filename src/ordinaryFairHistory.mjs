@@ -107,25 +107,25 @@ export function ordinaryFairHistory({history,ready,members,season,kind,activeId,
  return {ready:true,reason,rounds:sorted.length,estimatedRounds:sorted.filter(r=>r.estimated).length,since:sorted[0]?.at??null,waitStreak,estimated};
 }
 
-// Current collections only. A circle needs gold and diamond cards, a round sends one kind.
+// Current collections only, same row rules as EVENT V4: members who were passed
+// over or are 5–6 cards from a circle. A round sends one kind of card.
 export function ordinaryTableRows({input,kind,waitStreak={},estimated={}}){
  const type=ORDINARY_KINDS[kind],{allDecks,allMembers,params:{posiadane,duplikaty},policy}=input;
  const receivers=new Set(policy?.receiverIds??allMembers.map(p=>String(p.id))),donors=new Set(policy?.donorIds??allMembers.map(p=>String(p.id)));
  return allMembers.map(p=>{
-  const id=String(p.id),cards=[];let gold=0,diamond=0,available=0;
+  const id=String(p.id);let missing=0,ofKind=0,available=0;
   const open=receivers.has(id)&&(policy?.receiveLimits?.[id]??1)>0;
   for(const t of allDecks)for(const c of t.karty){
    const suffix=`_${t.id}_${c.nazwa}`;
    if(posiadane[p.id+suffix]===true)continue;
-   if(c.typ==='złota')gold++;else diamond++;
+   missing++;
    if(c.typ!==type)continue;
-   const from=allMembers.filter(d=>d!==p&&donors.has(String(d.id))&&posiadane[d.id+suffix]===true&&duplikaty[d.id+suffix]===true).map(d=>d.nazwa);
-   if(open&&from.length)available++;
-   cards.push({deck:t.nazwa,card:c.nazwa,donors:from});
+   ofKind++;
+   if(open&&allMembers.some(d=>d!==p&&donors.has(String(d.id))&&posiadane[d.id+suffix]===true&&duplikaty[d.id+suffix]===true))available++;
   }
-  const missing=gold+diamond,streak=own(waitStreak,id)?waitStreak[id]:null;
-  return {id,name:p.nazwa,gold,diamond,missing,ofKind:type==='złota'?gold:diamond,available,open,cards,streak,estimated:estimated[id]===true,near:missing===5||missing===6};
- }).filter(r=>r.ofKind>0)
-  // Closest to closing the circle first; longer waiting breaks a tie.
-  .sort((a,b)=>a.missing-b.missing||(b.streak??-1)-(a.streak??-1)||a.name.localeCompare(b.name,'pl'));
+  const streak=own(waitStreak,id)?waitStreak[id]:null;
+  return {id,name:p.nazwa,missing,ofKind,available,streak,estimated:estimated[id]===true,near:missing===5||missing===6};
+ }).filter(r=>r.ofKind>0&&((r.streak??0)>0||r.near))
+  // Longest waiting first, then closest to closing the circle.
+  .sort((a,b)=>(b.streak??0)-(a.streak??0)||a.missing-b.missing||a.id.localeCompare(b.id));
 }
