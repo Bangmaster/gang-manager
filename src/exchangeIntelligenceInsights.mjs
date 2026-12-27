@@ -84,7 +84,7 @@ function metric(rows,descriptor,get=measure,isolated=false){
  const opposing=descriptors.filter(d=>d[0]!==key&&d[0]!=='targets'&&d[0]!=='targetCards').map(d=>{
   const n=samples.filter(x=>{
    const aa=measure(x.r,d[0],'v1'),bb=measure(x.r,d[0],'v4');
-   return aa!==null&&bb!==null&&(x.b>x.a&&bb<aa||x.b<x.a&&bb>aa);
+   return aa!==null&&bb!==null&&((x.b>x.a&&bb<aa)||(x.b<x.a&&bb>aa));
   }).length;
   return {label:d[1],count:n};
  }).filter(x=>x.count>0);
@@ -95,7 +95,7 @@ function pairContext(r){
  const lastRound=r.kind==='event'?scope?.eventLastRound??null:null;
  const activeDecks=r.kind==='event'?scope?.activeEventDecks??null:null;
  const complete=!!(r.strategy&&r.seasonId&&r.buildId&&r.serverSha&&
-  (r.kind!=='event'||r.eventEpoch&&lastRound!==null&&activeDecks!==null));
+  (r.kind!=='event'||(r.eventEpoch&&lastRound!==null&&activeDecks!==null)));
  // A missing provenance field cannot turn unrelated rounds into a trend.
  const key=complete?JSON.stringify([r.kind,r.strategy,r.seasonId,r.eventEpoch,r.buildId,r.serverSha,lastRound,activeDecks]):'single:'+r.roundId;
  return {key,complete,strategy:r.strategy,seasonId:r.seasonId,eventEpoch:r.eventEpoch,buildId:r.buildId,serverSha:r.serverSha,lastRound,activeDecks};
