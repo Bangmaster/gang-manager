@@ -52,3 +52,11 @@ Odbiór wyglądu przez właściciela. Opcjonalnie tester HTML. Scalenie i wdroż
 - Ograniczenia "≈": brak filtrów z dnia wymiany; zmiana nicku przerywa historię; gracz bez żadnego śladu w sezonie ma "brak historii".
 - CI run 52185005264 SUCCESS za pierwszym razem: 746 unit + 172 emulator + 68 browser = 986 PASS, 0 fail/skip/cancel. Widok 320/360/393/430 px z rozwiniętymi listami bez przewijania w poziomie i błędów JS (dane syntetyczne). Realnych danych nie czytano; zgodność licznika z rzeczywistą historią niepotwierdzona.
 - Następne: zgoda na exact SHA do wdrożenia, potem regresja main i weryfikacja Vercel; odbiór właściciela; MASTER_CONTEXT po odbiorze.
+
+## 28.12.2026 — tabelka 1:1 jak w EVENT V4
+- Właściciel: "Chyba jednak ma pokazywać tak samo jak w V4 event, ma być to samo i tak samo". Zastępuje kolejność i listę kart z 57fa93a. Brak zgody na wdrożenie.
+- feature/ordinary-fair-table 3ef54b3bbc84c46992df2b6f8545f46ba9f85242; main i produkcja bez zmian (734ae16).
+- Jak w EVENT: tytuł FAIR TRADE · SMART CIRCLE, tylko pomijani lub z 5–6 brakami, kolejność od najdłużej czekających, te same opisy wiersza. Usunięto "Czego brakuje".
+- Świadome różnice: licznik per złote/diamentowe; "≈" dla starych wymian; brak gracza bez braków wybranego rodzaju; brak opisu SMART BALANCE (dotyczy algorytmu EVENT).
+- CI run 52187136344 SUCCESS za pierwszym razem: 746 unit + 172 emulator + 68 browser = 986 PASS, 0 fail/skip/cancel. Widok 320/360/393/430 px bez przewijania w poziomie i błędów JS (dane syntetyczne).
+- Następne: zgoda na exact SHA, wdrożenie, regresja main, weryfikacja Vercel, odbiór, MASTER_CONTEXT.
