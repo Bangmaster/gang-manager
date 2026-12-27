@@ -27,3 +27,18 @@ Zgody właściciela: taka sama tabelka jak w EVENT V4, dotycząca wybranej wymia
 
 ### Następne
 Odbiór wyglądu przez właściciela. Opcjonalnie tester HTML. Scalenie i wdrożenie tylko po zgodzie na konkretny SHA, potem MASTER_CONTEXT.
+
+## 27.12.2026 ok. 23:30–23:40 CET — wdrożenie produkcyjne
+- Zgoda właściciela "No to wdrażaj" na pytanie o scalenie i wdrożenie 734ae16.
+- main: fast-forward fcff18dbe51e853a65c580e444c33daa5dfdd5c6 -> 734ae16683ecd8b09301bbd243e606f55f689541, bez force.
+- Vercel: dpl_FvWKCmTTnYNjGZEdQHWYyaWe7Uv2, target production, READY, exact SHA; alias gang-manager-beta.vercel.app przypięty.
+- version.json id a5d8de96-ab32-4f59-a7d5-c047b8ce4b49 zgodny z ID w serwowanym main.7a4e7569.js; bundle zawiera tabelkę. Komunikatu aktualizacji na otwartej starej wersji nie testowano w przeglądarce.
+- Regresja main: run 52181518737 SUCCESS za pierwszym razem, 982 PASS (742 unit + 172 emulator + 68 browser), 0 fail/skip/cancel.
+- Błędy runtime Vercel (ostatnia 1h tuż po wdrożeniu): brak. To krótkie okno i nie obejmuje błędów w przeglądarce.
+- Preview API smoke pominięty: api/ i server/ nie importują zmienionych modułów.
+- Reguł Firebase nie zmieniano; realnych danych nie odczytywano. Punkt powrotu: poprzednia produkcja fcff18d (dpl_DB6QfmpJNL3GNQn6kSum7Ge7JvnH).
+
+### Otwarte
+- Odbiór właściciela w aplikacji (tabelka w V4 złote i diamentowe), potem pierwsza zakończona wymiana i sprawdzenie licznika.
+- MASTER_CONTEXT do aktualizacji po odbiorze (obecny opisuje 45b1e76; od tego czasu także COMMAND/level growth z 07330d0..fcff18d).
+- Gałęzie COMMAND 2.x wyszły z fcff18d: przed ich wydaniem uzgodnić z main 734ae16 i ponowić regresję.
