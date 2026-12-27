@@ -42,3 +42,13 @@ Odbiór wyglądu przez właściciela. Opcjonalnie tester HTML. Scalenie i wdroż
 - Odbiór właściciela w aplikacji (tabelka w V4 złote i diamentowe), potem pierwsza zakończona wymiana i sprawdzenie licznika.
 - MASTER_CONTEXT do aktualizacji po odbiorze (obecny opisuje 45b1e76; od tego czasu także COMMAND/level growth z 07330d0..fcff18d).
 - Gałęzie COMMAND 2.x wyszły z fcff18d: przed ich wydaniem uzgodnić z main 734ae16 i ponowić regresję.
+
+## 27/28.12.2026 — poprawka: licznik ze starych wymian i lista od najbliższych kręgu
+- Właściciel po wdrożeniu: tabelka działa, ale chce historii z dotychczasowych wymian i najbliższych zamknięcia kręgu; po opisie sposobu "Tak jak miało być działaj". Przyjęto kolejność od najbliższych kręgu (nie jak w EVENT). Brak zgody na wdrożenie tej poprawki.
+- feature/ordinary-fair-table 57fa93aeff51e96c22bca0acc11a1c1f101810b7 (1 commit nad main 734ae16683ecd8b09301bbd243e606f55f689541). main i produkcja bez zmian.
+- Rundy bez fairRound: liczone po nickach i potwierdzeniach, od pierwszego śladu gracza w sezonie (walki lub wymiany), oznaczone "≈". Uszkodzona lub nierozpoznana runda nadal zeruje liczenie przed nią.
+- Lista: wszyscy z brakami wybranego rodzaju, rosnąco wg wszystkich braków; rozwijane brakujące karty i posiadacze duplikatów.
+- Naprawa przy okazji: ręczne archiwizowanie (2 miejsca w App.js) zachowuje fairRound.
+- Ograniczenia "≈": brak filtrów z dnia wymiany; zmiana nicku przerywa historię; gracz bez żadnego śladu w sezonie ma "brak historii".
+- CI run 52185005264 SUCCESS za pierwszym razem: 746 unit + 172 emulator + 68 browser = 986 PASS, 0 fail/skip/cancel. Widok 320/360/393/430 px z rozwiniętymi listami bez przewijania w poziomie i błędów JS (dane syntetyczne). Realnych danych nie czytano; zgodność licznika z rzeczywistą historią niepotwierdzona.
+- Następne: zgoda na exact SHA do wdrożenia, potem regresja main i weryfikacja Vercel; odbiór właściciela; MASTER_CONTEXT po odbiorze.
