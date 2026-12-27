@@ -1,6 +1,6 @@
 import test from 'node:test';
 import assert from 'node:assert/strict';
-import {prepareInsightRecords,selectInsightRecords,analyzeExchangeInsights} from '../src/exchangeIntelligenceInsights.mjs';
+import {prepareInsightRecords,selectInsightRecords,analyzeExchangeInsights,buildExchangeAdvice} from '../src/exchangeIntelligenceInsights.mjs';
 
 const a={sends:10,receivers:6,maxReceived:3,decks:4,circles:1,prepared:1,ammo:40000};
 const b={sends:10,receivers:7,maxReceived:2,decks:5,circles:2,prepared:0,ammo:45000};
@@ -145,4 +145,41 @@ test('unknown build never aggregates, malformed date dropped and input untouched
 test('200-record maximum archive remains deterministic and counts only selected rows',()=>{
  const input=Array.from({length:200},(_,i)=>row(i+1));const r=analyze(input);assert.equal(r.pairs,30);assert.equal(metric(r,'ammo').delta,150000);
  assert.deepEqual(r,analyze(input.reverse()));
+});
+
+test('advisor puts repeated weaknesses first, separates advantages and does not mutate evidence',()=>{
+ const g=analyze([row(1),row(2),row(3)]).groups[0], before=JSON.stringify(g);
+ const advice=buildExchangeAdvice(g);
+ assert.deepEqual(advice.issues.map(m=>m.key),['prepared']);
+ assert.equal(advice.visible[0].key,'prepared');
+ assert.ok(advice.good.some(m=>m.key==='ammo'));
+ assert.equal(JSON.stringify(g),before);
+});
+test('advisor never recommends changes from a single pair or missing provenance',()=>{
+ for(const g of [analyze([row()]).groups[0],analyze([row(1,{buildId:null}),row(2,{buildId:null})]).groups[0]]){
+  const advice=buildExchangeAdvice(g);
+  assert.equal(advice.incomplete,true);assert.equal(advice.issues.length,0);assert.equal(advice.good.length,0);
+  assert.ok(advice.watch.some(m=>m.key==='prepared'));
+ }
+});
+test('mixed results remain watch signals even when net values favor V4',()=>{
+ const g=analyze([row(1),row(2),pair(3,{...a,ammo:46000},b)]).groups[0];
+ const advice=buildExchangeAdvice(g);
+ assert.ok(advice.watch.some(m=>m.key==='ammo'));assert.ok(!advice.good.some(m=>m.key==='ammo'));
+});
+test('advisor caps primary alerts at three, only prioritizes repeated losses, keeps exact evidence',()=>{
+ const g=analyze([1,2,3].map(i=>pair(i,{...a,circles:3,prepared:2,decks:6,ammo:60000},{...b}))).groups[0];
+ const advice=buildExchangeAdvice(g);
+ assert.deepEqual(advice.visible.map(m=>m.key),['ammo','circles','decks']);
+ assert.equal(advice.issues.length,4);assert.equal(advice.visible[0],g.metrics.find(m=>m.key==='ammo'));
+});
+test('advisor handles no data, known zero and EVENT without inventing AMMO',()=>{
+ assert.equal(buildExchangeAdvice(undefined).incomplete,true);
+ assert.deepEqual(buildExchangeAdvice(undefined).visible,[]);
+ const g=analyze([event(1),event(2),event(3)],'event').groups[0];
+ const advice=buildExchangeAdvice(g);
+ assert.ok([...advice.issues,...advice.watch,...advice.good].every(m=>m.key!=='ammo'));
+ const z=analyze([1,2,3].map(i=>pair(i,{...a,ammo:null,prepared:0},{...b,ammo:0,prepared:0}))).groups[0];
+ assert.equal(buildExchangeAdvice(z).incomplete,true);
+ assert.ok(!buildExchangeAdvice(z).visible.some(m=>m.key==='ammo'||m.key==='prepared'));
 });

@@ -34,3 +34,15 @@
 .ei-insight-context{overflow-wrap:anywhere}
 .ei-insight-observed h4{margin-top:12px}
 .ei-insights details>summary{overflow-wrap:anywhere}
+/* Advisor-first layout: evidence remains available without dominating the phone screen. */
+.ei-advice-banner,.ei-advice-good{border:1px solid var(--border,#5a4a28);border-radius:8px;padding:10px;margin:9px 0;min-width:0}
+.ei-advice-banner>strong{font-size:14px;color:var(--accent,#d4af37)}
+.ei-advice-good{border-inline-start:3px solid #70a878}
+.ei-advice-good h4{color:var(--text,#eee)}
+.ei-advice-good-row{display:flex;align-items:baseline;justify-content:space-between;gap:8px;padding:5px 0;font-size:13px}
+.ei-advice-good-row b{text-align:right;font-variant-numeric:tabular-nums;min-width:0;overflow-wrap:anywhere}
+.ei-insight-numbers{grid-template-columns:repeat(2,minmax(0,1fr));gap:8px}
+.ei-insight-numbers span{border:1px solid var(--border,#5a4a28);border-radius:6px;padding:7px}
+.ei-insight-numbers b{font-size:clamp(16px,5vw,22px)}
+.ei-recommendation p,.ei-advice-banner p,.ei-advice-good p{font-size:13px;color:var(--text,#eee)}
+.ei-recommendation h4{font-size:16px}

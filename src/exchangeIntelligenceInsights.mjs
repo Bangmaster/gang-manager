@@ -153,3 +153,17 @@ export function analyzeExchangeInsights(records,kind){
  const groups=groupComparisons(records,kind);
  return {summary,groups,pairs:total(groups,g=>g.count),observed:observedDiagnostics(records)};
 }
+
+// Presentation only: use the existing evidence classes; do not score or change generators.
+export function buildExchangeAdvice(group){
+ const metrics=group?.metrics??[];
+ const order=['ammo','circles','decks','targets','receivers','prepared','targetCards','sends'];
+ const ranked=metrics.filter(m=>m.count>0).sort((a,b)=>order.indexOf(a.key)-order.indexOf(b.key));
+ const issues=ranked.filter(m=>m.status==='investigate');
+ const watch=ranked.filter(m=>m.status==='mixed'||(m.status==='observation'&&m.wins1>0));
+ const good=ranked.filter(m=>m.status==='positive');
+ const focus=[...issues,...watch];
+ const visible=focus.slice(0,3);
+ const incomplete=!group?.complete||group.count<3||metrics.some(m=>m.status==='missing'||m.status==='observation');
+ return {issues,watch,good,visible,incomplete};
+}

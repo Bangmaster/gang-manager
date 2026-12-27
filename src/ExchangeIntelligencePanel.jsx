@@ -32,6 +32,8 @@ export function ExchangeAnalyticsContent({data}){
   {(prepared.invalid>0||prepared.duplicates>0||prepared.conflicts>0)&&<p role="status">Lokalna walidacja całego archiwum: {prepared.invalid} nieprawidłowych, {prepared.duplicates} powtórzeń, {prepared.conflicts} konfliktów ID. Pominięto je przed filtrowaniem.</p>}
   {!summary.rounds?<p>Nie zgromadzono jeszcze danych w wybranym zakresie.</p>:<>
    <p>{summary.rounds} rozpisek · {summary.closed} zakończonych · {summary.open} w toku</p>
+   <ExchangeIntelligenceInsights key={kind+period} analysis={analysis}/>
+   <details className="ei-block"><summary>Statystyki wymian</summary>
    <div className="ei-grid">
     <Stat name="Potwierdzenia" value={percent(r.rate)} detail={r.covered?r.confirmed+' / '+(r.finalSends-r.unknown)+' ocenionych':'Brak zakończonych pomiarów'}/>
     <Stat name="Zaplanowane wysyłki" value={value(p.sends)} detail={p.sends.covered+' / '+p.sends.rounds+' rozpisek'}/>
@@ -41,7 +43,7 @@ export function ExchangeAnalyticsContent({data}){
     <Stat name="Przygotowane do 4 braków" value={value(p.prepared)} detail={p.prepared.covered+' / '+p.prepared.rounds+' planów'}/>
    </div>
    <p>Potwierdzenia: {number(r.unknown)} nieznanych, {number(r.unconfirmed)} niepotwierdzonych. Dane końcowe: {r.covered} / {r.closed} zakończonych. Korzyści z planów nie oznaczają odebranych nagród.</p>
-   <ExchangeIntelligenceInsights key={kind+period} analysis={analysis}/>
+   </details>
    <details className="ei-block"><summary>Historia rozpisek ({records.length})</summary>
     {records.map(x=><div className="ei-history" key={x.roundId}><strong>{date(x.publishedAt)} · {x.algorithm?.toUpperCase()??'Wersja nieznana'}</strong>
      <span>{x.closedAt===null?'W toku / brak zakończenia':x.final?x.final.confirmed+'/'+x.final.sends+' potwierdzonych':'Brak danych końcowych'}</span>
