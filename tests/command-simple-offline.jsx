@@ -75,17 +75,17 @@ function Demo(){
  return <main className="demo-shell">
   <div className="demo-controls">
    <strong>COMMAND 2.1 MINIMAL · TEST OFFLINE</strong>
-   <label>Tryb danych<select value={source} onChange={chooseSource}><option value="synthetic">SYNTHETIC · próbka</option><option value="real">REAL DATA · backup</option></select></label>
-   {source==="synthetic"?<label>Próbka<select value={sample} onChange={e=>{setSample(e.target.value);setProfile("");setRoute("");}}><option value="normal">Pewne przyrosty</option><option value="legacy">Odczyt bez flagi</option><option value="empty">Brak walk</option><option value="sync">Synchronizacja</option></select></label>:<>
-    <label>Backup FAMILY JSON<input ref={input} type="file" accept=".json,application/json" onChange={load}/></label>
+   <label>Tryb danych<select aria-label="Tryb danych" value={source} onChange={chooseSource}><option value="synthetic">SYNTHETIC · próbka</option><option value="real">REAL DATA · backup</option></select></label>
+   {source==="synthetic"?<label>Próbka<select aria-label="Próbka" value={sample} onChange={e=>{setSample(e.target.value);setProfile("");setRoute("");}}><option value="normal">Pewne przyrosty</option><option value="legacy">Odczyt bez flagi</option><option value="empty">Brak walk</option><option value="sync">Synchronizacja</option></select></label>:<>
+    <label>Backup FAMILY JSON<input aria-label="Backup FAMILY JSON" ref={input} type="file" accept=".json,application/json" onChange={load}/></label>
     <small>Wybierz plik na urządzeniu. Nie wysyłaj go tutaj ani na serwer. Import tylko do pamięci; reset usuwa dane.</small>
     {busy&&<p role="status">Odczyt pliku…</p>}{message&&<p role="status" data-testid="import-status">{message}</p>}
     <button type="button" onClick={reset}>Usuń dane i wróć do próbki</button>
    </>}
    {active&&<>
-    <label>Strategia<select value={mode} onChange={e=>{setMode(e.target.value);setRoute("");}}><option value="saved">Zapisana w danych (brak = neutralnie)</option><option value="DMG">Symulacja DMG · cały sezon</option><option value="LVL">Symulacja LVL · cały sezon</option><option value="none">Neutralna</option></select></label>
+    <label>Strategia<select aria-label="Strategia" value={mode} onChange={e=>{setMode(e.target.value);setRoute("");}}><option value="saved">Zapisana w danych (brak = neutralnie)</option><option value="DMG">Symulacja DMG · cały sezon</option><option value="LVL">Symulacja LVL · cały sezon</option><option value="none">Neutralna</option></select></label>
     <small>{mode==="DMG"||mode==="LVL"?"Symulacja lokalna, od pierwszej walki w backupie; nie zmienia zapisanej strategii.":"Brak strategii nie jest automatycznie DMG ani LVL."}</small>
-    <label>Rola<select value={role} onChange={e=>{setRole(e.target.value);setRoute("");setProfile("");}}><option value="admin">Admin</option><option value="zastepca">Zastępca</option><option value="czlonek">Członek</option></select></label>
+    <label>Rola<select aria-label="Rola" value={role} onChange={e=>{setRole(e.target.value);setRoute("");setProfile("");}}><option value="admin">Admin</option><option value="zastepca">Zastępca</option><option value="czlonek">Członek</option></select></label>
     <small>Stan: {date(active.now)} · {current.walki.length} walk · {current.czlonkowie.length} graczy{!active.historyReady?" · brak potwierdzonej historii wymian":""}</small>
    </>}
    <small>SHA kandydata: {__FAMILY_CANDIDATE_SHA__.slice(0,8)} · Widoki COMMAND i INTELLIGENCE rzeczywiste; WALKI i kartoteka: rzeczywiste obliczenia bez pełnych ekranów. Nawigacja i zapis kalendarza symulowane.</small>
