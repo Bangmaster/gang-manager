@@ -588,6 +588,26 @@ test("V4 atomic publication and simultaneous duplicate rejection",async()=>{
  assert.equal(results.filter(x=>x===true).length,1);const actual=await read(mainRef);
  assert.equal((await calendar())[warsawDay()][0].planId,actual.aktywnaWymiana.idRozpiski);assert.equal(actual.aktywnaWymiana.algorytm,'v4');assert.deepEqual(actual.aktywnaWymiana.wymiany,request.rows);assert.deepEqual(actual.posiadane,data.posiadane);assert.deepEqual(actual.duplikaty,data.duplikaty);assert.equal(actual.aktywnaWymiana.wersjaRozpiski,0);
 });
+test("Ordinary rounds keep receiver data through publication and closing (V4 and classic)",async()=>{
+ const data=v4Data();await setDoc(mainRef,data);
+ const expected={v:1,seasonId:'legacy',seasonStart:null,receivers:[{id:'a',nick:'A'},{id:'b',nick:'B'}]};
+ assert.equal(await api.zapiszRozpiskeV4(v4Request(data),'admin'),true);
+ const first=(await read(mainRef)).aktywnaWymiana;assert.deepEqual(first.fairRound,expected);
+ assert.equal(await api.ustawPotwierdzenie('A',true,{id:first.idRozpiski,wersja:0},'admin'),true);
+ const classic={data:'2026-01-02T10:00:00Z',typWymiany:'diamentowe',wymiany:[{od:'A',do:'B',talia:'T1',karta:'C9'}]};
+ assert.equal(await api.zapiszRozpiske(classic,{id:first.idRozpiski,wersja:0},'admin'),true);
+ const second=(await read(mainRef)).aktywnaWymiana;assert.deepEqual(second.fairRound,expected);
+ assert.equal(await api.zapiszRozpiske(null,{id:second.idRozpiski,wersja:0},'admin'),true);
+ const history=await api.pobierzHistorieWymian();
+ assert.deepEqual(history.map(h=>h.fairRound),[expected,expected]);
+});
+
+test("Event round published the classic way gets no ordinary receiver data",async()=>{
+ await setDoc(mainRef,v4Data());
+ assert.equal(await api.zapiszRozpiske({typWymiany:'event',wymiany:[]},null,'admin'),true);
+ assert.equal('fairRound' in (await read(mainRef)).aktywnaWymiana,false);
+});
+
 test("V4 stale collection cannot publish or change active data",async()=>{
  const data=v4Data(),request=v4Request(data);const changed={...data,posiadane:{...data.posiadane,b_t0_C1:true}};await setDoc(mainRef,changed);
  assert.notEqual(await api.zapiszRozpiskeV4(request,'admin'),true);assert.deepEqual(await read(mainRef),changed);

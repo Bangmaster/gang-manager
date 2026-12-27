@@ -4,6 +4,7 @@ import {repairDeadline,repairContext,createImportRepairSessions,planImportRepair
 import {planEventImport,selectEventImport,eventImportManifest,assertEventImportManifest,verifyEventImportServer} from "./smartImportEvent.mjs";
 import {applyAttendancePatches} from "./walkiAttendance.mjs";
 import {createIdentityWriteAdapter,identityFeatureMode,identityWriterTarget} from "./identityWriteAdapter.mjs";
+import {ordinaryRoundMeta} from "./ordinaryFairHistory.mjs";
 import {captureExchangeAfterCommit,finalizeExchangeAfterCommit} from "./exchangeIntelligenceCapture.mjs";
 import {WAR_IDENTITY_FIELD,preserveRosterIdentities,rosterIdentityChanged,pruneIdentityEvidence,stripRestoredIdentities} from "./identityLifecycle.mjs";
 import {validCircle,rewardFields} from "./circleRewards.mjs";
@@ -805,13 +806,18 @@ export async function zapiszRozpiske(wartosc, ocz, kto, analytics) {
       if(isGuardedEventPlan(w)||isGuardedEventPlan(wartosc)) return "brak";
       if(w ? !pasujeRozpiska(w,ocz) : !!ocz) return "brak";
       const calendar=wartosc?await planCalendarPublication(tx,wartosc.typWymiany,calendarTiming,noweId,w):null;
+      let fairRound=null;
+      if(wartosc&&(wartosc.typWymiany==="złote"||wartosc.typWymiany==="diamentowe")){
+        const seasonSnap=await tx.get(SEZONY_GANGOW_DOC);
+        try{const season=odczytSezonow(seasonSnap);fairRound=ordinaryRoundMeta({kind:wartosc.typWymiany,season:{id:season.aktywny,start:season.rozpoczeto??null},data:snap.data(),policy:wartosc.replacementPolicy});}catch{fairRound=null;}
+      }
       if(w) {
         const hs=await tx.get(HISTORIA_DOC);
         const historia=JSON.parse(hs.data()?.historia||"[]");
-        const wpis={id:Date.now(),idRozpiski:idRozpiski(w),data:w.data||new Date().toISOString(),typWymiany:w.typWymiany||"",wymiany:w.wymiany||[],potwierdzone:w.potwierdzone||{},potwierdzonychCount:Object.values(w.potwierdzone||{}).filter(Boolean).length,lacznieWymian:(w.wymiany||[]).length,logiPotwierdzen:logiRozpiski(w),zamknietaPrzez:String(kto||"nieznany"),powodZamkniecia:wartosc?"nowa_rozpiska":"zamkniecie"};
+        const wpis={id:Date.now(),idRozpiski:idRozpiski(w),data:w.data||new Date().toISOString(),typWymiany:w.typWymiany||"",wymiany:w.wymiany||[],potwierdzone:w.potwierdzone||{},potwierdzonychCount:Object.values(w.potwierdzone||{}).filter(Boolean).length,lacznieWymian:(w.wymiany||[]).length,logiPotwierdzen:logiRozpiski(w),zamknietaPrzez:String(kto||"nieznany"),powodZamkniecia:wartosc?"nowa_rozpiska":"zamkniecie",...(w.fairRound?{fairRound:w.fairRound}:{})};
         tx.set(HISTORIA_DOC,{historia:JSON.stringify([wpis,...historia.filter(x=>x.idRozpiski!==wpis.idRozpiski)].slice(0,50))});
       }
-      const next=wartosc?{...wartosc,idRozpiski:noweId,wersjaRozpiski:0,potwierdzone:{},potwierdzoneTs:{},logiPotwierdzen:{[logId]:auditEntry("publikacja",kto,"")}}:null;
+      const next=wartosc?{...wartosc,...(fairRound?{fairRound}:{}),idRozpiski:noweId,wersjaRozpiski:0,potwierdzone:{},potwierdzoneTs:{},logiPotwierdzen:{[logId]:auditEntry("publikacja",kto,"")}}:null;
       stageCalendarPublication(tx,calendar);
       tx.update(GANG_DOC,"aktywnaWymiana",next);
       return true;
@@ -909,7 +915,8 @@ export async function zapiszRozpiskeV4(request,kto,analytics) {
       if(JSON.stringify(signal)!==JSON.stringify(request.signal))return "Dane zaangażowania zmieniły się — przelicz rozpiski.";
       const payload=publicationPayload({...request,data});
       const calendar=await planCalendarPublication(tx,payload.typWymiany,calendarTiming,noweId,data.aktywnaWymiana);
-      const next={...payload,idRozpiski:noweId,wersjaRozpiski:0,potwierdzone:{},potwierdzoneTs:{},logiPotwierdzen:{[logId]:auditEntry("publikacja",kto,"")}};
+      const fairRound=ordinaryRoundMeta({kind:payload.typWymiany,season:{id:season.aktywny,start:season.rozpoczeto??null},data,policy:payload.replacementPolicy});
+      const next={...payload,...(fairRound?{fairRound}:{}),idRozpiski:noweId,wersjaRozpiski:0,potwierdzone:{},potwierdzoneTs:{},logiPotwierdzen:{[logId]:auditEntry("publikacja",kto,"")}};
       stageCalendarPublication(tx,calendar);
       tx.update(GANG_DOC,"aktywnaWymiana",next);
       return true;
@@ -1541,7 +1548,7 @@ export async function resetSezonAtomowo(oczekiwany, kto) {
     }
     if (w) {
       const poprzednie = JSON.parse(hs.data()?.historia||"[]");
-      const wpis={id:data,idRozpiski:idRozpiski(w),data:w.data||new Date(data).toISOString(),typWymiany:w.typWymiany||"",wymiany:w.wymiany||[],potwierdzone:w.potwierdzone||{},potwierdzonychCount:Object.values(w.potwierdzone||{}).filter(Boolean).length,lacznieWymian:(w.wymiany||[]).length,logiPotwierdzen:logiRozpiski(w),zamknietaPrzez:String(kto||"nieznany"),powodZamkniecia:"zamkniecie"};
+      const wpis={id:data,idRozpiski:idRozpiski(w),data:w.data||new Date(data).toISOString(),typWymiany:w.typWymiany||"",wymiany:w.wymiany||[],potwierdzone:w.potwierdzone||{},potwierdzonychCount:Object.values(w.potwierdzone||{}).filter(Boolean).length,lacznieWymian:(w.wymiany||[]).length,logiPotwierdzen:logiRozpiski(w),zamknietaPrzez:String(kto||"nieznany"),powodZamkniecia:"zamkniecie",...(w.fairRound?{fairRound:w.fairRound}:{})};
       tx.set(HISTORIA_DOC,{historia:JSON.stringify([wpis,...poprzednie.filter(x=>x.idRozpiski!==wpis.idRozpiski)].slice(0,50))});
     }
     const archiwumWalk = [...(d.archiwumWalk||[])];
