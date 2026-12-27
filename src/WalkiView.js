@@ -1,3 +1,5 @@
+import {SeasonStrategyControl,StrategyPriority} from "./SeasonStrategy";
+import {buildStrategyContext} from "./strategyContext.mjs";
 import { useState, useEffect, useRef, useLayoutEffect, useMemo } from "react";
 import {attendanceKey} from "./walkiAttendance.mjs";
 import {useAttendanceView} from "./walkiAttendanceUI";
@@ -222,7 +224,7 @@ async function odczytajWalki(files,roster,aliases,activity,onProgress){
   return {rows,errors};
 }
 // Główny komponent
-export default function WalkiView({ czlonkowie, walki, zapiszWalki, isAdmin, archiwumWalk=[], talie=[], posiadane={}, duplikaty={}, aliases={}, dodajWalke, attendanceQueue, backupWalki=zapiszAutoBackup, onOpenProfile, initialHistory=false, initialBattleId, identityVisual, identityLab:providedIdentityLab, identityOwner=false, levelReady=true, warStatistics }) {
+export default function WalkiView({ czlonkowie, walki, zapiszWalki, isAdmin, archiwumWalk=[], talie=[], posiadane={}, duplikaty={}, aliases={}, dodajWalke, attendanceQueue, backupWalki=zapiszAutoBackup, onOpenProfile, initialHistory=false, initialBattleId, identityVisual, identityLab:providedIdentityLab, identityOwner=false, levelReady=true, warStatistics, strategyState, canEditStrategy=false, onSaveStrategy }) {
   // UI permission only: a separate trusted write adapter is required before live activation.
   const identityLab=isAdmin&&identityOwner===true?providedIdentityLab:undefined;
   const [pliki, setPliki] = useState([]);
@@ -234,6 +236,7 @@ export default function WalkiView({ czlonkowie, walki, zapiszWalki, isAdmin, arc
   const [wynikWalki, setWynikWalki] = useState(null); // null=nieokreślony, true=wygrana, false=przegrana
   const [waznaWalka, setWaznaWalka] = useState(false);
   const [podglad, setPodglad] = useState(()=>isAdmin&&initialHistory?"historia":"ranking");
+  const strategy=useMemo(()=>podglad==="sezon"?buildStrategyContext({strategyState,walki,roster:czlonkowie,ready:levelReady,now:warStatistics?.now??Date.now()}):null,[strategyState,walki,czlonkowie,levelReady,warStatistics,podglad]);
   const podsumowanieSezonu = useMemo(() => podglad==="sezon"?obliczPodsumowanieSezonu(walki || [], czlonkowie,{ready:levelReady,statistics:warStatistics}):null, [walki, czlonkowie, podglad,levelReady,warStatistics]);
   const [edytowanyGracz, setEdytowanyGracz] = useState(null);
   const [aktywnyScreen, setAktywnyScreen] = useState(0);
@@ -419,6 +422,7 @@ export default function WalkiView({ czlonkowie, walki, zapiszWalki, isAdmin, arc
           <button onClick={naprawNicki} style={{ marginLeft: 10, padding: "4px 12px", borderRadius: 6, cursor: "pointer", fontSize: 12, fontWeight: "bold", background: "rgba(0,170,255,0.2)", border: "1px solid #0af", color: "#0af" }}>Napraw i scal</button>
         </div>
       )}
+      <SeasonStrategyControl state={strategyState} ready={levelReady} canEdit={canEditStrategy} onSave={onSaveStrategy}/>
       {/* Tabs — wgrywanie tylko dla admina */}
       <div style={{ display: "flex", gap: 6, marginBottom: 12, flexWrap: "wrap" }}>
         {[
@@ -655,8 +659,8 @@ export default function WalkiView({ czlonkowie, walki, zapiszWalki, isAdmin, arc
       )}
 
       {podglad === "sezon" && (
-        <PodsumowanieSezonu podsumowanie={podsumowanieSezonu} zapiszWalki={zapiszWalki} walki={walki || []}
-          isAdmin={isAdmin} czlonkowie={czlonkowie || []} talie={talie} posiadane={posiadane} duplikaty={duplikaty} previousSeason={archiveChronology(archiwumWalk)[0]} onOpenProfile={onOpenProfile} identityVisual={identityVisual} />
+        <><StrategyPriority context={strategy} onOpenProfile={onOpenProfile}/><PodsumowanieSezonu podsumowanie={podsumowanieSezonu} zapiszWalki={zapiszWalki} walki={walki || []}
+          isAdmin={isAdmin} czlonkowie={czlonkowie || []} talie={talie} posiadane={posiadane} duplikaty={duplikaty} previousSeason={archiveChronology(archiwumWalk)[0]} onOpenProfile={onOpenProfile} identityVisual={identityVisual} /></>
       )}
 
       {podglad === "liga" && (
@@ -1403,6 +1407,7 @@ function ArchiwumSezonow({ archiwum }) {
           <div style={{ fontSize: 12, color: "#888", marginBottom: 10, padding: "6px 12px", background: "rgba(255,215,0,0.05)", border: "1px solid #ffd70022", borderRadius: 6 }}>
             📅 Sezon: <strong style={{ color: "#ffd700" }}>{sezon?.sezon}</strong> · {(sezon?.walki || []).length} walk
           </div>
+          <SeasonStrategyControl state={sezon.warStrategyV1} ready={true}/>
           <PodsumowanieSezonu
             podsumowanie={podsumowanie}
             zapiszWalki={null}

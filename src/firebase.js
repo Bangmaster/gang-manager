@@ -1,3 +1,4 @@
+import {WAR_STRATEGY_FIELD,emptyWarStrategy,planWarStrategyChange} from "./warStrategy.mjs";
 import { initializeApp } from "firebase/app";
 import {validateSmartWrites,verifyMainImportServer} from "./smartImport.mjs";
 import {repairDeadline,repairContext,createImportRepairSessions,planImportRepair} from "./smartImportRepair.mjs";
@@ -674,7 +675,7 @@ export async function zapiszCzlonkostwoEvent(request){
 
 export async function setStructure(pole, wartosc, expected) {
   try {
-    if(pole===WAR_IDENTITY_FIELD)return false;
+    if(pole===WAR_IDENTITY_FIELD||pole===WAR_STRATEGY_FIELD)return false;
     if(pole==="aktywnaWymiana"){
       // Preserve the legacy merge behavior, but never let this generic path
       // mutate or create a versioned EVENT V4 plan.
@@ -1509,6 +1510,18 @@ export async function zapiszDecyzjeNickow(id,sezon,archiwalny,przed,a,b,typ){
 // Wszystkie dotychczasowe operacje resetu oraz przełączenie GANGI w jednej transakcji.
 // Nie używać stanu React jako źródła archiwum. Identyfikator oczekiwany blokuje ponowienie
 // operacji po sukcesie oraz reset z drugiego, nieodświeżonego widoku.
+// Only the dedicated transaction changes the current strategy; stale clients
+// cannot overwrite a newer choice, reset or restored backup.
+export async function saveWarStrategy(request){
+  const now=Date.now(),newEpoch=doc(collection(db,"gang")).id;
+  return runTransaction(db,async tx=>{
+    const snap=await tx.get(GANG_DOC);
+    if(!snap.exists())throw Error("Brak danych gangu.");
+    const plan=planWarStrategyChange({...request,main:snap.data(),now,newEpoch});
+    if(plan.changed)tx.update(GANG_DOC,{[WAR_STRATEGY_FIELD]:plan.next});
+    return true;
+  });
+}
 export async function resetSezonAtomowo(oczekiwany, kto) {
   const nowyId = doc(collection(db,"gang")).id;
   const data = Date.now(), dzien = new Date(data).toLocaleDateString("pl-PL");
@@ -1523,7 +1536,7 @@ export async function resetSezonAtomowo(oczekiwany, kto) {
     const d = main.data(), gangi = stary.data()?.gangi || {}, w = d.aktywnaWymiana;
     if(isGuardedEventPlan(w))throw Error("Najpierw zakończ EVENT V4 w dedykowanym module.");
     const hs = w ? await tx.get(HISTORIA_DOC) : null;
-    const maDane = Object.keys(gangi).length || (d.walki||[]).length || w ||
+    const maDane = Object.keys(gangi).length || (d.walki||[]).length || d[WAR_STRATEGY_FIELD]?.changes?.length || w ||
       Object.keys(d.posiadane||{}).length || Object.keys(d.duplikaty||{}).length ||
       d.talie.some(t => t.nazwa || (t.karty||[]).length);
     if (!maDane) throw new Error("Bieżący sezon jest pusty. Nie wykonano ponownego resetu.");
@@ -1545,8 +1558,8 @@ export async function resetSezonAtomowo(oczekiwany, kto) {
       tx.set(HISTORIA_DOC,{historia:JSON.stringify([wpis,...poprzednie.filter(x=>x.idRozpiski!==wpis.idRozpiski)].slice(0,50))});
     }
     const archiwumWalk = [...(d.archiwumWalk||[])];
-    if ((d.walki||[]).length) archiwumWalk.push({sezon:dzien,data,walki:d.walki});
-    const fields={posiadane:{},duplikaty:{},aktywnaWymiana:null,walki:[],talie,archiwumWalk};
+    if ((d.walki||[]).length||d[WAR_STRATEGY_FIELD]?.changes?.length) archiwumWalk.push({sezon:dzien,data,walki:d.walki||[],...(d[WAR_STRATEGY_FIELD]!=null?{[WAR_STRATEGY_FIELD]:d[WAR_STRATEGY_FIELD]}:{})});
+    const fields={posiadane:{},duplikaty:{},aktywnaWymiana:null,walki:[],talie,archiwumWalk,[WAR_STRATEGY_FIELD]:emptyWarStrategy(nowyId)};
     if(Object.prototype.hasOwnProperty.call(d,MEMBERSHIP_FIELD))fields[MEMBERSHIP_FIELD]=emptyMembership(d.czlonkowie,nowyId);
     if(Object.prototype.hasOwnProperty.call(d,WAR_IDENTITY_FIELD))fields[WAR_IDENTITY_FIELD]=deleteField();
     tx.update(GANG_DOC,fields);

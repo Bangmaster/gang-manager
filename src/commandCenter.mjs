@@ -1,5 +1,5 @@
 import {buildLeadership} from "./leadership.mjs";
-import {buildIntelligence} from "./intelligence.mjs";
+import {buildStrategyAwareIntelligence as buildIntelligence} from "./strategyContext.mjs";
 const object=v=>v!==null&&typeof v==="object"&&!Array.isArray(v);
 const name=v=>typeof v==="string"&&v.trim().length>0;
 const canonical=v=>v.toLowerCase().normalize("NFD").replace(/[\u0300-\u036f]/g,"").replace(/ł/g,"l");
@@ -61,7 +61,7 @@ export function buildCommandCenter({data,history,statusOnline,gangReady=false,hi
   if(!wars.valid)add("war-data","warning","Dane walk do weryfikacji","Niepełne lub sprzeczne zapisy.","war");
   else if(wars.latest&&(wars.latest.unknown||wars.latest.conflict))add("war","urgent","Ważna walka do kontroli",wars.latest.label+" · "+(wars.latest.conflict?"sprzeczne wpisy":wars.latest.unknown+" zapisanych statusów nieustalonych")+".","war");
  }
- const intel=buildIntelligence({roster,walki:data?.walki,history,active:data?.aktywnaWymiana,ready:ready&&historyReady===true,now});
+ const intel=buildIntelligence({strategyState:data?.warStrategyV1,roster,walki:data?.walki,history,active:data?.aktywnaWymiana,ready:ready&&historyReady===true,now});
  if(!intel.ready||intel.issues.length)add("intel-data","warning","INTELLIGENCE · dane do kontroli",intel.issues[0]||"Dane niepotwierdzone.","intel");
  if(intel.ready){
   for(const [key,level,title] of [["priority","warning","Do rozmowy"],["support","warning","Do wsparcia"],["guardian","warning","Do weryfikacji"],["recognition","info","Wyróżnienia"]]){

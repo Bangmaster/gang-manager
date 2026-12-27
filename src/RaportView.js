@@ -38,7 +38,7 @@ function zbierzKarty(czlonkowie, talie, posiadane, duplikaty) {
   return { karty, zlote };
 }
 
-export default function RaportView({ warStatistics, levelReady=true, czlonkowie = [], walki = [], archiwumWalk = [], talie = [], posiadane = {}, duplikaty = {}, initialIntelligenceOpen=false, intelligenceEnabled=false, intelligenceReady=false, historiaWymian=[], aktywnaWymiana=null, onOpenProfile }) {
+export default function RaportView({ strategyState, warStatistics, levelReady=true, czlonkowie = [], walki = [], archiwumWalk = [], talie = [], posiadane = {}, duplikaty = {}, initialIntelligenceOpen=false, intelligenceEnabled=false, intelligenceReady=false, historiaWymian=[], aktywnaWymiana=null, onOpenProfile }) {
   const [intelOpen,setIntelOpen]=useState(()=>intelligenceEnabled&&initialIntelligenceOpen);
   const [tryb, setTryb] = useState(() => odczyt("raport_tryb", "azja"));
   const [dni, setDni] = useState(() => Number(odczyt("raport_dni", "14")));
@@ -134,7 +134,7 @@ export default function RaportView({ warStatistics, levelReady=true, czlonkowie 
 
   return (
     <div>
-      {intelligenceEnabled&&<section className="fi-launch"><button type="button" className="fi-open" aria-expanded={intelOpen} onClick={()=>setIntelOpen(x=>!x)}><span>♛ FAMILY INTELLIGENCE 1.0<small>Briefing lidera · ostatnie 14 dni</small></span><b aria-hidden="true">{intelOpen?"−":"+"}</b></button>{intelOpen&&<IntelligenceView roster={czlonkowie} walki={walki} history={historiaWymian} active={aktywnaWymiana} ready={intelligenceReady} onOpenProfile={onOpenProfile}/>}</section>}
+      {intelligenceEnabled&&<section className="fi-launch"><button type="button" className="fi-open" aria-expanded={intelOpen} onClick={()=>setIntelOpen(x=>!x)}><span>♛ FAMILY INTELLIGENCE 1.0<small>Briefing lidera · ostatnie 14 dni</small></span><b aria-hidden="true">{intelOpen?"−":"+"}</b></button>{intelOpen&&<IntelligenceView strategyState={strategyState} roster={czlonkowie} walki={walki} history={historiaWymian} active={aktywnaWymiana} ready={intelligenceReady} onOpenProfile={onOpenProfile}/>}</section>}
       <div className="family-report">
         <header className="fr-hero">
           <span className="fr-crest" aria-hidden="true">♛</span>

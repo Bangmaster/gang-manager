@@ -1,3 +1,5 @@
+import {StrategyPriority} from "./SeasonStrategy";
+import {buildStrategyContext} from "./strategyContext.mjs";
 import React,{useMemo,useState} from "react";
 import {buildCommandCenter,commandLeader,commandRoute} from "./commandCenter.mjs";
 import "./commandCenter.css";
@@ -19,6 +21,7 @@ function Center({warStatistics,onRefreshStats,user,data,history,statusOnline,gan
  const [details,setDetails]=useState(false),[search,setSearch]=useState(""),[refresh,setRefresh]=useState(0);
  const ready=gangReady===true&&rosterReady===true;
  const report=useMemo(()=>buildCommandCenter({data,history,statusOnline,gangReady:ready,historyReady,now:clock(),refresh}),[data,history,statusOnline,ready,historyReady,clock,refresh]);
+ const strategy=useMemo(()=>buildStrategyContext({strategyState:data?.warStrategyV1,walki:data?.walki,roster:data?.czlonkowie,ready,now:warStatistics?.now??clock(),refresh}),[data?.warStrategyV1,data?.walki,data?.czlonkowie,ready,warStatistics,clock,refresh]);
  const boss=useMemo(()=>buildBossAssistant({walki:data?.walki,roster:data?.czlonkowie,ready,now:clock(),refresh,statistics:warStatistics}),[data?.walki,data?.czlonkowie,ready,clock,refresh,warStatistics]);
  const navigate=key=>{const route=commandRoute(user,key);if(route){if(key==="war")onNavigate?.(route[0],route[1],report.wars?.latest?.id);else onNavigate?.(...route);}};
  const roster=ready&&Array.isArray(data?.czlonkowie)?data.czlonkowie:[];
@@ -48,6 +51,8 @@ function Center({warStatistics,onRefreshStats,user,data,history,statusOnline,gan
    <div className="cc-collection"><div><small>Kolekcja główna</small><b>{collection?collection.pct.toFixed(1)+"%":"—"}</b></div>{collection&&<progress max={100} value={collection.pct} aria-label="Postęp kolekcji"/>}</div>
   </section>
 
+  <StrategyPriority context={strategy} onOpenProfile={onOpenProfile}/>
+  <p className="cc-muted">Rozwój LVL i wyróżnienia historyczne · informacyjnie, niezależnie od priorytetu.</p>
   <BossAssistant report={boss} onOpenProfile={onOpenProfile}/>
 
   <section className="cc-block" aria-label="Akcje dowódcy">

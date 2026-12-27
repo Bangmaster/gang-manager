@@ -1,5 +1,5 @@
 import React,{useMemo,useState} from "react";
-import {buildIntelligence} from "./intelligence.mjs";
+import {buildStrategyAwareIntelligence as buildIntelligence} from "./strategyContext.mjs";
 import {formatWarDamage} from "./walkiSeason";
 import "./intelligence.css";
 
@@ -22,6 +22,7 @@ function Evidence({row}){
  return <details className="fi-evidence"><summary>Sprawdź dowody i ograniczenia</summary>
   {row.absences?.length>0&&<div><strong>WALKI · potwierdzone nieobecności na ważnych walkach</strong>{row.absences.map(x=><p key={x.id}>{date(x.ts)} · {x.label}</p>)}</div>}
   {row.damage?.length>0&&<div><strong>WALKI · wyniki użyte w analizie formy</strong>{row.damage.map(x=><p key={x.id}>{date(x.ts)} · {x.label} · {formatWarDamage(x.obr)}</p>)}</div>}
+  {row.levels?.length>0&&<div><strong>WALKI · pomiary LVL użyte w analizie</strong>{row.levels.map(x=><p key={x.ts}>{date(x.ts)} · LVL {x.value}</p>)}</div>}
   {row.sessions?.length>0&&<div><strong>WYMIANY · ostatnie przypisane sesje</strong>{row.sessions.map(x=><p key={x.id}>{date(x.ts)} · {x.label} · {status(x.status)}</p>)}</div>}
   {row.attendance&&<p>Frekwencja: {row.attendance.present}/{row.attendance.known} znanych statusów, usprawiedliwione {row.attendance.excused}, wpisy bez statusu {row.attendance.unknown}. Brak wpisu nie jest nieobecnością.</p>}
   {row.notes?.map(n=><p key={n} className="fi-note">◇ {n}</p>)}
@@ -33,7 +34,7 @@ function PlayerCard({row,category,onOpenProfile}){
    <small className="fi-kicker">{icon} {title}</small>
    <h4>{row.name}</h4>
    {key==="priority"&&<><p>Ważne walki · nieobecności <b>{row.absences.length}</b></p><p>Niepotwierdzone sesje <b>{row.missed}/{row.sessions.length}</b></p></>}
-   {(key==="support"||key==="recognition")&&<><p>Zmiana średnich obrażeń (3 vs 3 wpisy) <b>{delta(row.trend)}</b></p><Trend rows={row.damage}/><p>Frekwencja <b>{pct(row.attendance.pct)} ({row.attendance.present}/{row.attendance.known})</b></p></>}
+   {(key==="support"||key==="recognition")&&<><p>{row.metric==="LVL"?"Zmiana tempa LVL/dzień (3 vs 3 pomiary)":"Zmiana średnich obrażeń (3 vs 3 wpisy)"} <b>{delta(row.trend)}</b></p><Trend rows={row.damage}/><p>Frekwencja <b>{pct(row.attendance.pct)} ({row.attendance.present}/{row.attendance.known})</b></p></>}
    {key==="recognition"&&<p>Potwierdzone sesje <b>{row.confirmed}/{row.sessions.length}</b></p>}
    {key==="guardian"&&<p className="fi-note">{row.notes[0]}</p>}
    <p className="fi-recommend">{recommend}</p>
@@ -41,14 +42,15 @@ function PlayerCard({row,category,onOpenProfile}){
    {row.id!=null&&onOpenProfile&&<button type="button" className="fi-profile" onClick={()=>onOpenProfile(row.name)}>Kartoteka {row.name} ›</button>}
  </article>;
 }
-export default function IntelligenceView({roster,walki,history,active,ready,onOpenProfile,clock=Date.now}){
+export default function IntelligenceView({strategyState,roster,walki,history,active,ready,onOpenProfile,clock=Date.now}){
  const [filter,setFilter]=useState("all"),[refresh,setRefresh]=useState(0);
  // Clock is evaluated on opening, new existing snapshots, or an explicit local recalculation.
- const report=useMemo(()=>buildIntelligence({roster,walki,history,active,ready,now:clock(),refresh}),[roster,walki,history,active,ready,clock,refresh]);
+ const report=useMemo(()=>buildIntelligence({strategyState,roster,walki,history,active,ready,now:clock(),refresh}),[strategyState,roster,walki,history,active,ready,clock,refresh]);
  return <section className="fi-panel" aria-label="FAMILY INTELLIGENCE">
   <header className="fi-hero"><span aria-hidden="true">♛</span><h2>FAMILY INTELLIGENCE</h2><p>CLASSIFIED · LEADERS ONLY</p><small>KNOWLEDGE IS POWER</small></header>
   <div className="fi-caption"><b>BRIEFING OPERACYJNY</b><span>{date(report.from)} – {date(report.to)}</span></div>
   <p className="fi-note">Bieżący sezon walk · archiwalne rozpiski z ostatnich 14 dni (maks. 50 w historii, bez aktywnej). Nie znamy pełnej historii członkostwa. Sygnały nie są wyrokami.</p>
+  <p className="fi-note">Priorytet: {report.strategy.mode||"nieustalony"}{report.strategyFrom?" · ocena wyników od "+date(report.strategyFrom):" · bez oceny wyników DMG/LVL"}. Obecność i wymiany niezależnie od strategii.</p>
   {report.issues.length>0&&<div className="fi-alert" role="status">{report.issues.map(x=><p key={x}>{x}</p>)}</div>}
   {report.ready&&<>
   <div className="fi-totals" role="group" aria-label="Filtr rekomendacji">{categories.map(([key,,label])=><button key={key} type="button" className={"fi-count fi-"+key} aria-pressed={filter===key} onClick={()=>setFilter(f=>f===key?"all":key)}><strong>{report.groups[key].length}</strong><span>{label}</span></button>)}</div>
@@ -56,7 +58,7 @@ export default function IntelligenceView({roster,walki,history,active,ready,onOp
   <div className="fi-cards">{categories.filter(x=>filter==="all"||filter===x[0]).flatMap(category=>report.groups[category[0]].map(row=><PlayerCard key={category[0]+":"+String(row.id??row.name)} row={row} category={category} onOpenProfile={onOpenProfile}/>))}</div>
   {categories.filter(x=>filter==="all"||filter===x[0]).every(x=>!report.groups[x[0]].length)&&<p className="fi-note">Brak sygnałów w wybranej kategorii. To nie jest gwarancja braku problemów.</p>}
   </>}
-  <details className="fi-rules"><summary>Jak działają rekomendacje?</summary><p>Do rozmowy: ≥2 jawne nieobecności na ważnych walkach i ≥2 niepotwierdzone z ostatnich maks. 3 przypisanych, jednoznacznych sesji. Do wsparcia: spadek ≥25% i ≥80% frekwencji przy ≥4 znanych statusach. Wyróżnienie: wzrost ≥25%, taka sama frekwencja, 3/3 potwierdzone sesje i brak jawnej nieobecności na ważnej walce. Forma: 6 prawidłowych wyników. U, braki, nieprzypisane sesje i kopie aktywnej rozpiski nie są przewinieniem. Potwierdzenie nie dowodzi dostawy. Dane obu dokumentów mogą synchronizować się niezależnie; sprawdź źródła przed decyzją.</p></details>
+  <details className="fi-rules"><summary>Jak działają rekomendacje?</summary><p>Do rozmowy: ≥2 jawne nieobecności na ważnych walkach i ≥2 niepotwierdzone z ostatnich maks. 3 przypisanych, jednoznacznych sesji. Do wsparcia: spadek ≥25% i ≥80% frekwencji przy ≥4 znanych statusach. Wyróżnienie: wzrost ≥25%, taka sama frekwencja, 3/3 potwierdzone sesje i brak jawnej nieobecności na ważnej walce. Forma: 6 prawidłowych wyników od zmiany strategii; DMG porównuje średnie 3 vs 3, LVL tempo przyrostu na dzień w dwóch grupach 3 pomiarów, wyłącznie pewne dane. U, braki, nieprzypisane sesje i kopie aktywnej rozpiski nie są przewinieniem. Potwierdzenie nie dowodzi dostawy. Dane obu dokumentów mogą synchronizować się niezależnie; sprawdź źródła przed decyzją.</p></details>
   <footer>LOYALTY · POWER · RESPECT</footer>
  </section>;
 }

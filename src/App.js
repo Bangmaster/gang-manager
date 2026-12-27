@@ -31,7 +31,7 @@ import {WAR_IDENTITY_FIELD,readLabIdentityVisual} from "./warIdentityLab.mjs";
 import {createIdentityAppWriter,identityFeatureEnabled} from "./firebase";
 import { withConfirmationWrite, withProtectedOperation, measurePerformance, startProtectedBackup } from "./versionGuard";
 import {useEventSnapshot} from "./eventSync";
-import { resetEventAtomowo, epokaEventu, celTaliiSezonowej, polaNagrodTalii, zapiszTalieSezonowa, resetSezonAtomowo, subscribeSezonyGangow, zapiszCzlonkostwoEvent, zapiszRozpiskeEventV4, zmienRozpiskeEventV4, loadGangData, saveGangData, subscribeGangData, setCardField, setStructure, ustawPotwierdzenie, ustawWymianyAktywnej, zapiszRozpiske, logiRozpiski, brakujaceLogiRozpiski, dodajWalkeAtomowo, edytujWalkiAtomowo, zapiszObecnoscAtomowo, setOnline, setOffline, subscribeOnline, zmienKalendarz, subscribeKalendarz, zapiszLog, subscribeLogi, getFingerprint, pobierzFingerprinty, zapiszFingerprint, zapiszHistorieWymian, pobierzHistorieWymian, subscribeHistoria, zablokujUrządzenie, odblokujUrządzenie, pobierzZablokowane, subscribeZablokowane, zapiszArchiwumWalk, subscribeArchiwumWalk, zapiszWiadomosc, subscribeChat, pobierzPelnyBackup, przywrocPelnyBackup, zapiszAutoBackup, zapiszSmartImport, sprawdzSmartImport, naprawSmartImport, zapiszSmartImportEvent, sprawdzSmartImportEvent, pobierzListeBackupow, przywrocAutoBackup, zapiszPin, sprawdzPin, maPin, resetujPin, pobierzStatusyPinow, registerFCMToken, unregisterFCMToken, onForegroundMessage, loadEventData, setEventCardField, setEventStructure, subscribeEventData } from "./firebase"; // eslint-disable-line no-unused-vars
+import { resetEventAtomowo, epokaEventu, celTaliiSezonowej, polaNagrodTalii, zapiszTalieSezonowa, resetSezonAtomowo, saveWarStrategy, subscribeSezonyGangow, zapiszCzlonkostwoEvent, zapiszRozpiskeEventV4, zmienRozpiskeEventV4, loadGangData, saveGangData, subscribeGangData, setCardField, setStructure, ustawPotwierdzenie, ustawWymianyAktywnej, zapiszRozpiske, logiRozpiski, brakujaceLogiRozpiski, dodajWalkeAtomowo, edytujWalkiAtomowo, zapiszObecnoscAtomowo, setOnline, setOffline, subscribeOnline, zmienKalendarz, subscribeKalendarz, zapiszLog, subscribeLogi, getFingerprint, pobierzFingerprinty, zapiszFingerprint, zapiszHistorieWymian, pobierzHistorieWymian, subscribeHistoria, zablokujUrządzenie, odblokujUrządzenie, pobierzZablokowane, subscribeZablokowane, zapiszArchiwumWalk, subscribeArchiwumWalk, zapiszWiadomosc, subscribeChat, pobierzPelnyBackup, przywrocPelnyBackup, zapiszAutoBackup, zapiszSmartImport, sprawdzSmartImport, naprawSmartImport, zapiszSmartImportEvent, sprawdzSmartImportEvent, pobierzListeBackupow, przywrocAutoBackup, zapiszPin, sprawdzPin, maPin, resetujPin, pobierzStatusyPinow, registerFCMToken, unregisterFCMToken, onForegroundMessage, loadEventData, setEventCardField, setEventStructure, subscribeEventData } from "./firebase"; // eslint-disable-line no-unused-vars
 import WalkiView from "./WalkiView";
 import {buildWarStatistics} from "./warStatistics.mjs";
 import PlayerProfile from "./PlayerProfile";
@@ -805,6 +805,7 @@ function App() {
           setDane({
             talie: uzupelnijTalie(start.talie) || DOMYSLNE_DANE.talie,
             czlonkowie: start.czlonkowie || DOMYSLNE_DANE.czlonkowie,
+            warStrategyV1:start.warStrategyV1??null,
             ...(Object.prototype.hasOwnProperty.call(start,"eventImportRestoreRevision")?{eventImportRestoreRevision:start.eventImportRestoreRevision}:{}),
             posiadane: start.posiadane || {},
             duplikaty: start.duplikaty || {},
@@ -830,6 +831,7 @@ function App() {
           talie: uzupelnijTalie(d.talie) || DOMYSLNE_DANE.talie,
           czlonkowie: d.czlonkowie || DOMYSLNE_DANE.czlonkowie,
           eventMembershipV1: d.eventMembershipV1??null,
+          warStrategyV1:d.warStrategyV1??null,
           ...(Object.prototype.hasOwnProperty.call(d,"eventImportRestoreRevision")?{eventImportRestoreRevision:d.eventImportRestoreRevision}:{}),
           posiadane: d.posiadane || {},
           duplikaty: d.duplikaty || {},
@@ -1206,10 +1208,11 @@ function App() {
         />)}
 
         {zakładka==="gangi"&&isAdmin&&<GangiDualView isAdmin={isAdmin}/>}
-        {zakładka==="raport"&&isAdmin&&<RaportView warStatistics={warStatistics} levelReady={intelGangReady&&rosterReady} initialIntelligenceOpen={commandEntry?.tab==="raport"&&commandEntry?.sub==="intelligence"} czlonkowie={dane.czlonkowie} walki={dane.walki||[]} archiwumWalk={archiwumWalk} talie={dane.talie} posiadane={dane.posiadane} duplikaty={dane.duplikaty} intelligenceEnabled={isAdmin} intelligenceReady={intelGangReady&&intelHistoryReady} historiaWymian={historiaWymian} aktywnaWymiana={dane.aktywnaWymiana} onOpenProfile={openWarProfile}/>}
+        {zakładka==="raport"&&isAdmin&&<RaportView strategyState={dane.warStrategyV1} warStatistics={warStatistics} levelReady={intelGangReady&&rosterReady} initialIntelligenceOpen={commandEntry?.tab==="raport"&&commandEntry?.sub==="intelligence"} czlonkowie={dane.czlonkowie} walki={dane.walki||[]} archiwumWalk={archiwumWalk} talie={dane.talie} posiadane={dane.posiadane} duplikaty={dane.duplikaty} intelligenceEnabled={isAdmin} intelligenceReady={intelGangReady&&rosterReady&&intelHistoryReady} historiaWymian={historiaWymian} aktywnaWymiana={dane.aktywnaWymiana} onOpenProfile={openWarProfile}/>}
         {zakładka==="walki"&&<WalkiView
           initialHistory={isAdmin&&commandEntry?.tab==="walki"&&commandEntry?.sub==="history"} initialBattleId={isAdmin&&commandEntry?.tab==="walki"?commandEntry?.battleId:undefined}
           czlonkowie={dane.czlonkowie} walki={dane.walki||[]} warStatistics={warStatistics} levelReady={intelGangReady&&rosterReady}
+          strategyState={dane.warStrategyV1} canEditStrategy={zalogowany.rola==="admin"} onSaveStrategy={mode=>{if(zalogowany.rola!=="admin"||!intelGangReady||!rosterReady)throw Error("Brak uprawnień lub potwierdzonych danych.");return withProtectedOperation(()=>saveWarStrategy({role:zalogowany.rola,mode,expected:dane.warStrategyV1??null,expectedRestoreRevision:dane.eventImportRestoreRevision??null}));}}
           aliases={dane.walkiAliasy||{}} dodajWalke={dodajWalkeAtomowo} attendanceQueue={attendanceQueue} onOpenProfile={openWarProfile}
           zapiszWalki={async(now)=>{if(!isAdmin)throw new Error("Brak uprawnień do edycji walk");const ok=await (identityWriter&&dane[WAR_IDENTITY_FIELD]?identityWriter.editBattles(dane.walki||[],now):edytujWalkiAtomowo(dane.walki||[],now));if(ok!==true){alert("Nie zapisano zmian walki. Dane mogły zmienić się na innym urządzeniu.");throw new Error("Nie zapisano zmian walki");}return true;}}
           archiwumWalk={archiwumWalk}

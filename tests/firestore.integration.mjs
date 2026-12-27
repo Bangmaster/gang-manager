@@ -25,7 +25,7 @@ const configPattern = /const firebaseConfig = \{[\s\S]*?\};/g;
 if ([...src.matchAll(configPattern)].length !== 1 || src.split("export const db = getFirestore(app);").length !== 2) throw new Error("Firebase initialization changed; refusing to run.");
 const logicSrc=await readFile(new URL("../src/gangiLogika.js",import.meta.url),"utf8");
 const logicUrl="data:text/javascript;base64,"+Buffer.from(logicSrc).toString("base64");
-const isolated = src.replace("const verification=await sprawdzSmartImport(approval.manifest);","await globalThis.__familyImportTestAfterCommit?.('main',approval.manifest);const verification=await sprawdzSmartImport(approval.manifest);").replace("const verification=await sprawdzSmartImportEvent(manifest);","await globalThis.__familyImportTestAfterCommit?.('event',manifest);const verification=await sprawdzSmartImportEvent(manifest);").replace('"./gangiLogika.js"',JSON.stringify(logicUrl)).replace('"./calendarEvents.mjs"','"../src/calendarEvents.mjs"').replace('"./exchangeIntelligenceCapture.mjs"','"../src/exchangeIntelligenceCapture.mjs"').replace('"./v4Safety.mjs"','"../src/v4Safety.mjs"').replace('"./eventV4Membership.mjs"','"../src/eventV4Membership.mjs"').replace('"./eventV4Publication.mjs"','"../src/eventV4Publication.mjs"').replace('"./eventV4Lifecycle.mjs"','"../src/eventV4Lifecycle.mjs"').replace('"./smartImport.mjs"','"../src/smartImport.mjs"').replace('"./smartImportRepair.mjs"','"../src/smartImportRepair.mjs"').replace('"./smartImportEvent.mjs"','"../src/smartImportEvent.mjs"').replace('"./circleRewards.mjs"','"../src/circleRewards.mjs"').replace('"./activeReplacement.mjs"','"../src/activeReplacement.mjs"').replace('"./walkiAttendance.mjs"','"../src/walkiAttendance.mjs"').replace('"./identityLifecycle.mjs"','"../src/identityLifecycle.mjs"').replace('"./identityWriteAdapter.mjs"','"../src/identityWriteAdapter.mjs"').replace("export const identityEmulatorActive=identityLocalBuild;","export const identityEmulatorActive=true;").replace(configPattern, 'const firebaseConfig = {projectId:"demo-family-scanner",apiKey:"fake-key",appId:"1:123:web:test"};')
+const isolated = src.replace('"./warStrategy.mjs"','"../src/warStrategy.mjs"').replace("const verification=await sprawdzSmartImport(approval.manifest);","await globalThis.__familyImportTestAfterCommit?.('main',approval.manifest);const verification=await sprawdzSmartImport(approval.manifest);").replace("const verification=await sprawdzSmartImportEvent(manifest);","await globalThis.__familyImportTestAfterCommit?.('event',manifest);const verification=await sprawdzSmartImportEvent(manifest);").replace('"./gangiLogika.js"',JSON.stringify(logicUrl)).replace('"./calendarEvents.mjs"','"../src/calendarEvents.mjs"').replace('"./exchangeIntelligenceCapture.mjs"','"../src/exchangeIntelligenceCapture.mjs"').replace('"./v4Safety.mjs"','"../src/v4Safety.mjs"').replace('"./eventV4Membership.mjs"','"../src/eventV4Membership.mjs"').replace('"./eventV4Publication.mjs"','"../src/eventV4Publication.mjs"').replace('"./eventV4Lifecycle.mjs"','"../src/eventV4Lifecycle.mjs"').replace('"./smartImport.mjs"','"../src/smartImport.mjs"').replace('"./smartImportRepair.mjs"','"../src/smartImportRepair.mjs"').replace('"./smartImportEvent.mjs"','"../src/smartImportEvent.mjs"').replace('"./circleRewards.mjs"','"../src/circleRewards.mjs"').replace('"./activeReplacement.mjs"','"../src/activeReplacement.mjs"').replace('"./walkiAttendance.mjs"','"../src/walkiAttendance.mjs"').replace('"./identityLifecycle.mjs"','"../src/identityLifecycle.mjs"').replace('"./identityWriteAdapter.mjs"','"../src/identityWriteAdapter.mjs"').replace("export const identityEmulatorActive=identityLocalBuild;","export const identityEmulatorActive=true;").replace(configPattern, 'const firebaseConfig = {projectId:"demo-family-scanner",apiKey:"fake-key",appId:"1:123:web:test"};')
   .replace("export const db = getFirestore(app);", 'export const db = getFirestore(app);\nconnectFirestoreEmulator(db, "127.0.0.1", 8080);');
 if (isolated.includes("gang-wymiana")) throw new Error("Production configuration remains in test module.");
 const temp = new URL("./firebase-isolated.generated.mjs", import.meta.url);
@@ -2144,4 +2144,24 @@ test("Exchange Intelligence archive denies direct emulator client read, list and
   await assert.rejects(getDocFromServer(ref),denied);
   await assert.rejects(getDocs(collection(db,"family_exchange_intelligence_v1")),denied);
   await assert.rejects(setDoc(ref,{schema:2,roundId:"synthetic-denied"}),denied);
+});
+
+test("Strategy transaction is admin-only, stale-safe, archived on season reset",async()=>{
+ const initial=await read(mainRef);
+ const request={role:"admin",mode:"DMG",expected:null,expectedRestoreRevision:null};
+ await assert.rejects(api.saveWarStrategy({...request,role:"zastepca"}));
+ assert.deepEqual(await read(mainRef),initial);
+ assert.equal(await api.saveWarStrategy(request),true);
+ const current=await read(mainRef),first=current.warStrategyV1;
+ assert.equal(first.changes[0].mode,"DMG");
+ const {warStrategyV1,...rest}=current;assert.deepEqual(rest,initial);
+ assert.equal(await api.saveWarStrategy({...request,expected:warStrategyV1}),true);
+ assert.deepEqual(await read(mainRef),current);
+ await assert.rejects(api.saveWarStrategy({...request,mode:"LVL"}));
+ assert.equal(await api.setStructure("warStrategyV1",null),false);
+ const next=await api.resetSezonAtomowo("legacy","tester");
+ const reset=await read(mainRef);
+ assert.deepEqual(reset.warStrategyV1,{version:1,epoch:next,changes:[]});
+ assert.deepEqual(reset.archiwumWalk[0].warStrategyV1,first);
+ await assert.rejects(api.saveWarStrategy({...request,mode:"LVL",expected:first}));
 });

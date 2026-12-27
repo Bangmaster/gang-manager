@@ -1,11 +1,13 @@
 import test from "node:test";
 import assert from "node:assert/strict";
-import {buildIntelligence} from "../src/intelligence.mjs";
+import {buildStrategyAwareIntelligence as buildIntelligence,buildStrategyContext} from "../src/strategyContext.mjs";
+import {readWarStrategy,planWarStrategyChange,emptyWarStrategy} from "../src/warStrategy.mjs";
 const now=Date.parse("2026-12-11T12:00:00Z"),date=n=>new Date(now-n*86400000).toISOString();
 const roster=[{id:"a",nazwa:"ALFA"},{id:"b",nazwa:"BRAVO"},{id:"c",nazwa:"CHARLIE"},{id:"d",nazwa:"DELTA"}];
 const walki=Array.from({length:6},(_,i)=>({id:"w"+i,data:date(6-i),nazwa:"Walka "+i,wazna:i<2,gracze:[{nazwa:"ALFA",bylNaWalce:i<2?false:true,obrazenia:100},{nazwa:"BRAVO",bylNaWalce:true,obrazenia:i<3?100:60},{nazwa:"CHARLIE",bylNaWalce:true,obrazenia:i<3?100:150}]}));
 const history=Array.from({length:3},(_,i)=>({id:now-i*1000,idRozpiski:"s"+i,data:date(i+1),wymiany:[{od:"ALFA"},{od:"CHARLIE"}],potwierdzone:{ALFA:i===2,CHARLIE:true}}));
-const input={roster,walki,history,active:null,ready:true,now};
+const strategyState={version:1,epoch:"demo",changes:[{mode:"DMG",at:now-7*86400000}]};
+const input={strategyState,roster,walki,history,active:null,ready:true,now};
 const names=(r,key)=>r.groups[key].map(x=>x.name);
 test("cross-module briefing and no mutation",()=>{const before=JSON.stringify(input);const r=buildIntelligence(input);assert.deepEqual(names(r,"priority"),["ALFA"]);assert.deepEqual(names(r,"support"),["BRAVO"]);assert.deepEqual(names(r,"recognition"),["CHARLIE"]);assert.deepEqual(names(r,"guardian"),["DELTA"]);assert.equal(r.groups.priority[0].missed,2);assert.equal(r.groups.support[0].trend,-40);assert.equal(JSON.stringify(input),before);});
 test("unknown and excused do not count as absent, no assignment no miss",()=>{const ws=walki.map(w=>({...w,gracze:w.gracze.map(g=>g.nazwa==="ALFA"?{...g,bylNaWalce:w.wazna?"U":null}:g)}));const r=buildIntelligence({...input,walki:ws,history:[]});assert.equal(r.groups.priority.length,0);assert.equal(r.groups.recognition.length,0);});
@@ -23,4 +25,49 @@ test("legacy archive matching modern session cannot inflate sample; Polish nickn
  const rs=roster.map(m=>({...m,nazwa:rename(m.nazwa)})),ws=walki.map(w=>({...w,gracze:w.gracze.map(g=>({...g,nazwa:rename(g.nazwa)}))})),hs=history.map(r=>({...r,wymiany:r.wymiany.map(w=>({...w,od:rename(w.od)})),potwierdzone:{LUKASZ:false,CHARLIE:true}}));
  assert.equal(buildIntelligence({...input,roster:rs,walki:ws,history:hs}).groups.priority.length,0);
  const invalid=buildIntelligence({...input,roster:[...roster,{nazwa:"ALFA"}]});assert.equal(invalid.groups.priority.length,0);
+});
+test("strategy explicit, role protected, monotonic CAS and no inference",()=>{
+ const now0=now-1000,base={main:{},expected:null,expectedRestoreRevision:null,role:"admin",mode:"DMG",now:now0,newEpoch:"new"};
+ assert.equal(readWarStrategy(null,now).status,"unset");
+ assert.throws(()=>planWarStrategyChange({...base,role:"zastepca"}));
+ const first=planWarStrategyChange(base).next;
+ assert.equal(readWarStrategy(first,now).mode,"DMG");
+ assert.equal(planWarStrategyChange({...base,main:{warStrategyV1:first},expected:first,now}).changed,false);
+ const second=planWarStrategyChange({...base,main:{warStrategyV1:first},expected:first,mode:"LVL",now}).next;
+ assert.equal(second.changes.length,2);
+ assert.equal(readWarStrategy(second,now).from,now);
+ assert.throws(()=>planWarStrategyChange({...base,main:{warStrategyV1:second},expected:first,now}));
+ assert.throws(()=>planWarStrategyChange({...base,main:{eventImportRestoreRevision:"restored"}}));
+ assert.throws(()=>planWarStrategyChange({...base,main:{warStrategyV1:emptyWarStrategy("reset")},expected:first}));
+ assert.equal(readWarStrategy(second,now-1).status,"invalid");
+ assert.equal(readWarStrategy({...first,changes:[{mode:"EUROPE",at:now0}]},now).status,"invalid");
+});
+test("LVL strategy ignores damage swings and compares trusted daily growth",()=>{
+ const ws=walki.map((w,i)=>({...w,gracze:w.gracze.map(g=>({...g,poziomNiepewny:false,poziom:g.nazwa==="BRAVO"?[100,110,120,125,135,145][i]:g.nazwa==="CHARLIE"?[100,110,120,125,130,135][i]:100,obrazeniaNiepewne:true}))}));
+ const lvl={...strategyState,changes:[{mode:"LVL",at:now-7*86400000}]};
+ const r=buildIntelligence({...input,strategyState:lvl,walki:ws});
+ assert.deepEqual(names(r,"support"),["CHARLIE"]);assert.equal(r.groups.support[0].trend,-50);
+ assert.equal(r.groups.recognition.length,0);assert.equal(r.groups.support[0].damage.length,0);
+ assert.equal(r.groups.support[0].levels.length,6);
+ const ranking=buildStrategyContext({...input,strategyState:lvl,walki:ws}).ranking;
+ assert.deepEqual(ranking.map(x=>[x.name,x.value]),[["BRAVO",45],["CHARLIE",35],["ALFA",0]]);
+ const changed={...lvl,changes:[...lvl.changes,{mode:"DMG",at:now-2*86400000}]};
+ const after=buildIntelligence({...input,strategyState:changed});
+ assert.equal(after.groups.support.length+after.groups.recognition.length,0);
+ assert.equal(after.groups.priority.length,1);
+});
+test("unset strategy is neutral, common attendance/trade signals remain",()=>{
+ const r=buildIntelligence({...input,strategyState:null});
+ assert.deepEqual(names(r,"priority"),["ALFA"]);
+ assert.equal(r.groups.support.length+r.groups.recognition.length,0);
+ assert.equal(buildStrategyContext({...input,strategyState:null}).ranking.length,0);
+});
+test("LVL uncertainty, duplicate identity and zero baseline block advice",()=>{
+ const lvl={...strategyState,changes:[{mode:"LVL",at:now-7*86400000}]};
+ const ws=walki.map((w,i)=>({...w,gracze:w.gracze.map(g=>({...g,poziom:[100,100,100,101,110,130][i],poziomNiepewny:false}))}));
+ assert.equal(buildIntelligence({...input,strategyState:lvl,walki:ws}).groups.recognition.length,0);
+ const suspect=ws.map((w,i)=>({...w,gracze:w.gracze.map(g=>g.nazwa==="CHARLIE"?{...g,poziom:[100,101,102,104,108,112][i],poziomNiepewny:i===0}:g)}));
+ assert.equal(buildIntelligence({...input,strategyState:lvl,walki:suspect}).groups.recognition.length,0);
+ const conflict=suspect.map(w=>({...w,gracze:w.gracze.map(g=>g.nazwa==="CHARLIE"?{...g,memberId:"wrong"}:g)}));
+ assert.equal(buildStrategyContext({...input,strategyState:lvl,walki:conflict}).ranking.some(x=>x.name==="CHARLIE"),false);
 });

@@ -32,6 +32,16 @@ test("Intelligence inside real RaportView: mobile, evidence, profiles, roles and
   await page.getByRole("button",{name:"Zmień gotowość danych"}).click();assert.equal(await panel.locator(".fi-card").count(),0);assert.match(await panel.innerText(),/Rekomendacje wstrzymano/);
   await page.getByRole("button",{name:"Zmień gotowość danych"}).click();assert.equal(await panel.locator(".fi-card").count(),4);
   await page.getByRole("combobox",{name:"Rola demo"}).selectOption("zastepca");assert.equal(await panel.locator(".fi-card").count(),4);
+  const control=page.getByRole("region",{name:"Strategia sezonu"});
+  assert.equal(await control.getByRole("button",{name:"Zapisz strategię"}).count(),0);
+  await page.getByRole("combobox",{name:"Rola demo"}).selectOption("admin");
+  await control.getByLabel("Nowy priorytet sezonu").selectOption("LVL");
+  await control.getByRole("button",{name:"Zapisz strategię"}).click();
+  await panel.getByText(/Priorytet: LVL/).waitFor();
+  assert.equal(await panel.getByRole("article",{name:"Do wsparcia BRAVO"}).count(),0);
+  assert.equal(await panel.getByRole("article",{name:"Wyróżnienia CHARLIE"}).count(),0);
+  assert.equal(await panel.getByRole("article",{name:"Do rozmowy ALFA"}).count(),1);
+  assert.ok(await control.evaluate(e=>e.scrollWidth<=e.clientWidth+1),width+" strategy overflow");
   await page.getByRole("combobox",{name:"Rola demo"}).selectOption("czlonek");assert.equal(await launch.count(),0);
   assert.deepEqual(errors,[]);assert.ok(!external.some(u=>/firestore|firebase|googleapis\.com\/.*generative/i.test(u)),"No live backend requests");
   await page.close();

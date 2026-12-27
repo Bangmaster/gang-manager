@@ -29,6 +29,9 @@ test("Calendar mobile icons, stats, command form, backdate, edit/delete, failure
    await panel.getByRole("button",{name:"Przejdź do rozpiski"}).click();await page.getByText("Rozpiska demo",{exact:true}).waitFor();
    await page.getByRole("button",{name:"Kalendarz demo"}).click();await panel.waitFor();
    await page.getByLabel("Rola demo").selectOption("zastepca");
+   await panel.getByRole("button",{name:"Edytuj Diamentowa wymiana"}).waitFor({state:"hidden"});
+   await analysis.getByRole("button",{name:"⚙ Ustawienia",exact:true}).waitFor({state:"hidden"});
+   await panel.getByRole("button",{name:"Edytuj Card Heist"}).waitFor();
    assert.equal(await panel.getByRole("button",{name:"Edytuj Diamentowa wymiana"}).count(),0);
    assert.equal(await analysis.getByRole("button",{name:"⚙ Ustawienia",exact:true}).count(),0);
    assert.equal(await panel.getByRole("button",{name:"Edytuj Card Heist"}).count(),1);
