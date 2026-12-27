@@ -92,7 +92,8 @@
       "feature/family-boss-assistant": false,
       "feature/exchange-intelligence-data-core": false,
       "fix/exchange-intelligence-vercel-runtime": false,
-      "feature/exchange-intelligence-2-0": false
+      "feature/exchange-intelligence-2-0": false,
+      "feature/exchange-laboratory-3-0": false
     }
   }
 }

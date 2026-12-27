@@ -14,5 +14,5 @@ export default function TradeV4Live({data,talie,typWymiany,login,onPublished}){
   void startProtectedBackup('rozpiska.backup',()=>zapiszAutoBackup('publikacja_wymiany'),()=>window.alert('Rozpiska opublikowana, ale backup nieudany. Nie publikuj ponownie.'));
   onPublished();return 'Rozpiska opublikowana.';
  };
- return <TradeV4Preview talie={talie} czlonkowie={data.czlonkowie} posiadane={data.posiadane} duplikaty={data.duplikaty} typWymiany={typWymiany} activeExchange={data.aktywnaWymiana} signal={signal} signalAt={at} onPublish={season?publish:undefined}/>;
+ return <TradeV4Preview talie={talie} czlonkowie={data.czlonkowie} posiadane={data.posiadane} duplikaty={data.duplikaty} typWymiany={typWymiany} activeExchange={data.aktywnaWymiana} signal={signal} signalAt={at} labEnabled={!!season} labSeasonId={season?.id??null} onPublish={season?publish:undefined}/>;
 }

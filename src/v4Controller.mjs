@@ -1,6 +1,7 @@
 /* global globalThis */
 // Isolated two-stage job; never executes either algorithm on UI thread.
-export function startComparison(input,{WorkerClass=globalThis.Worker,baselineTimeout=45000,optimizationTimeout=10000,budgetMs=2200,onStage=()=>{},onCandidate=()=>{}}={}){
+export const V4_COMPARISON_DEFAULTS=Object.freeze({baselineTimeout:45000,optimizationTimeout:10000,budgetMs:2200});
+export function startComparison(input,{WorkerClass=globalThis.Worker,baselineTimeout=V4_COMPARISON_DEFAULTS.baselineTimeout,optimizationTimeout=V4_COMPARISON_DEFAULTS.optimizationTimeout,budgetMs=V4_COMPARISON_DEFAULTS.budgetMs,onStage=()=>{},onCandidate=()=>{}}={}){
  const id=globalThis.crypto.randomUUID();let worker,timer,settled=false,phase='v1',candidate=null,resolve,started=performance.now(),baselineMs=null;
  const promise=new Promise(r=>{resolve=r;});
  const clear=()=>{clearTimeout(timer);if(worker){worker.onmessage=null;worker.onerror=null;worker.onmessageerror=null;worker.terminate();worker=null;}};
