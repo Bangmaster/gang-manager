@@ -60,3 +60,12 @@ Odbiór wyglądu przez właściciela. Opcjonalnie tester HTML. Scalenie i wdroż
 - Świadome różnice: licznik per złote/diamentowe; "≈" dla starych wymian; brak gracza bez braków wybranego rodzaju; brak opisu SMART BALANCE (dotyczy algorytmu EVENT).
 - CI run 52187136344 SUCCESS za pierwszym razem: 746 unit + 172 emulator + 68 browser = 986 PASS, 0 fail/skip/cancel. Widok 320/360/393/430 px bez przewijania w poziomie i błędów JS (dane syntetyczne).
 - Następne: zgoda na exact SHA, wdrożenie, regresja main, weryfikacja Vercel, odbiór, MASTER_CONTEXT.
+
+## 28.12.2026 — wdrożenie produkcyjne 3ef54b3
+- Zgoda właściciela na pytanie o wdrożenie exact 3ef54b3: "Wdrażaj ziomek".
+- main fast-forward 734ae16 → 3ef54b3bbc84c46992df2b6f8545f46ba9f85242, bez force.
+- CI kandydata 52187136344 i osobny main 52188076555: po 986 PASS (746 unit + 172 emulator + 68 browser), 0 fail/skip/cancel, pierwsze próby.
+- Vercel dpl_BqqvVxNZzHsvGbcRRzio2C2EShAF READY, alias gang-manager-beta.vercel.app; version.json 23cf0a88-dbe2-4267-8dae-1208eeea4597 (poprzednio a5d8de96); bundle main.96efe547.js zawiera nową tabelkę; brak błędów runtime (1h, tuż po wdrożeniu).
+- Firebase dane/reguły bez zmian; api/server nie importują zmienionych plików. Okno aktualizacji na otwartej starej aplikacji niesprawdzone w przeglądarce.
+- Rollback: 734ae16 (dpl_FvWKCmTTnYNjGZEdQHWYyaWe7Uv2).
+- Następne: odbiór właściciela na telefonie (porównać licznik "≈" dla 2–3 graczy), potem MASTER_CONTEXT. Gałęzie COMMAND wymagają uzgodnienia z main 3ef54b3 przed wydaniem.
