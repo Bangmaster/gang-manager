@@ -73,6 +73,7 @@ export function MotywStyle({ motyw, rozmiar }) {
       "--family-muted:"+motyw.muted+";",
       "--family-ink:"+motyw.text+";",
       "--family-button:"+motyw.btn+";",
+      "--family-button-text:"+motyw.btnText+";",
     ]),
     "}",
     "html{font-size:"+r+"px!important;-webkit-text-size-adjust:"+r+"px!important}",

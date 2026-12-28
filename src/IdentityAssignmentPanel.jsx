@@ -2,8 +2,8 @@ import React,{useState,useRef} from "react";
 import {ASSET_KEYS,familyIdentityAsset} from "./familyIdentities.mjs";
 import {prepareIdentityAssignment,prepareIdentityRestoreReview} from "./identityManagement.mjs";
 import FamilyIdentityImage from "./FamilyIdentityImage";
-const control={width:"100%",minWidth:0,boxSizing:"border-box",minHeight:44,padding:"7px 10px",background:"var(--card-solid,#17171e)",color:"var(--text,#eee)",border:"1px solid #655334",borderRadius:6,fontSize:14};
-const action={...control,background:"#302719",color:"#e5c27b",fontWeight:"bold"};
+const control={width:"100%",minWidth:0,boxSizing:"border-box",minHeight:44,padding:"7px 10px",background:"var(--card-solid,#17171e)",color:"var(--text,#eee)",border:"1px solid var(--family-line,#655334)",borderRadius:6,fontSize:14};
+const action={...control,background:"var(--family-surface,#302719)",color:"var(--family-tone,#e5c27b)",fontWeight:"bold"};
 function Editor({review,save,onMessage,initialMemberId}){
  const [memberId,setMemberId]=useState(()=>review.members.some(m=>m.id===initialMemberId)?initialMemberId:""),[assetKey,setAssetKey]=useState(""),[busy,setBusy]=useState(false);
  const lock=useRef(false),member=review.members.find(m=>m.id===memberId),asset=familyIdentityAsset(assetKey);
@@ -33,8 +33,8 @@ function Editor({review,save,onMessage,initialMemberId}){
     </select>
    </label>
    {asset&&<div data-testid="identity-assignment-preview" style={{display:"grid",gridTemplateColumns:"minmax(0,1fr) minmax(0,1fr)",gap:8,alignItems:"center",fontSize:12}}>
-    <div style={{minWidth:0}}><div>Portret</div><div style={{width:"100%",maxWidth:112,aspectRatio:"3/4",overflow:"hidden",borderRadius:6,border:"1px solid #655334"}}><FamilyIdentityImage asset={asset.portrait} className="identity-assignment-art" fallback={<span>Brak podglądu</span>}/></div></div>
-    <div style={{minWidth:0}}><div>Emblemat</div><div style={{width:"100%",maxWidth:72,aspectRatio:"1",overflow:"hidden",borderRadius:6,border:"1px solid #655334"}}><FamilyIdentityImage asset={asset.emblem} className="identity-assignment-art" fallback={<span>Brak podglądu</span>}/></div><div style={{marginTop:8,overflowWrap:"anywhere"}}>{assetKey}</div></div>
+    <div style={{minWidth:0}}><div>Portret</div><div style={{width:"100%",maxWidth:112,aspectRatio:"3/4",overflow:"hidden",borderRadius:6,border:"1px solid var(--family-line,#655334)"}}><FamilyIdentityImage asset={asset.portrait} className="identity-assignment-art" fallback={<span>Brak podglądu</span>}/></div></div>
+    <div style={{minWidth:0}}><div>Emblemat</div><div style={{width:"100%",maxWidth:72,aspectRatio:"1",overflow:"hidden",borderRadius:6,border:"1px solid var(--family-line,#655334)"}}><FamilyIdentityImage asset={asset.emblem} className="identity-assignment-art" fallback={<span>Brak podglądu</span>}/></div><div style={{marginTop:8,overflowWrap:"anywhere"}}>{assetKey}</div></div>
    </div>}
    <button type="button" style={{...action,opacity:busy||!asset||occupied(assetKey)||assetKey===member.currentKey?0.5:1}} disabled={busy||!asset||occupied(assetKey)||assetKey===member.currentKey} onClick={()=>submit(assetKey)}>Zapisz grafikę</button>
    {member.hasBinding&&<button type="button" style={{...control,color:"#ff8585",borderColor:"#a34a4a"}} disabled={busy} onClick={()=>submit(null)}>Usuń przypisanie</button>}
@@ -53,8 +53,8 @@ function RestoreReview({review,save}){
   }catch(e){setMessage(e?.message||"Nie zapisano przypisań.");}
   finally{lock.current=false;setBusy(false);}
  };
- return <div style={{borderTop:"1px solid #655334",marginTop:12,paddingTop:10,display:"grid",gap:6,minWidth:0}}>
-  <strong style={{fontSize:13,color:"#e5c27b"}}>Odzyskiwanie grafik z backupu</strong>
+ return <div style={{borderTop:"1px solid var(--family-line,#655334)",marginTop:12,paddingTop:10,display:"grid",gap:6,minWidth:0}}>
+  <strong style={{fontSize:13,color:"var(--family-tone,#e5c27b)"}}>Odzyskiwanie grafik z backupu</strong>
   <div style={{fontSize:12}}>Sprawdź zgodne propozycje. Zaznacz tylko właściwe osoby. Potwierdzenia historycznych walk nie zostaną odtworzone.</div>
   {review.candidates.length>0?<><button type="button" style={control} disabled={busy} onClick={()=>setSelected(selected.length===review.candidates.length?[]:review.candidates.map(c=>c.memberId))}>{selected.length===review.candidates.length?"Odznacz wszystkie":"Zaznacz wszystkie"}</button>
    {review.candidates.map(c=><label key={c.memberId} style={{display:"flex",gap:8,alignItems:"center",minHeight:44,fontSize:12,overflowWrap:"anywhere"}}><input type="checkbox" checked={selected.includes(c.memberId)} disabled={busy} onChange={e=>setSelected(s=>e.target.checked?[...s,c.memberId]:s.filter(id=>id!==c.memberId))}/><span>{c.nickname} — {c.assetKey}</span></label>)}
@@ -79,9 +79,9 @@ export default function IdentityAssignmentPanel({role,data,ready,save,initialMem
    selectRestoreBackup({main});setFileMessage("Wczytano propozycje. Plik nie zmienił danych w bazie.");
   }catch(err){setFileMessage(err?.message||"Nie odczytano kopii.");}
  };
- return <section aria-label="FAMILY IDENTITIES — zarządzanie" style={{padding:12,border:"1px solid #655334",background:"#201b15",borderRadius:8,marginBottom:14,minWidth:0,color:"#eee"}}>
+ return <section aria-label="FAMILY IDENTITIES — zarządzanie" style={{padding:12,border:"1px solid var(--family-line,#655334)",background:"var(--family-surface,#201b15)",borderRadius:8,marginBottom:14,minWidth:0,color:"#eee"}}>
   <style>{".identity-assignment-art{display:block;width:100%;height:100%}.identity-assignment-art img{display:block;width:100%;height:100%;object-fit:contain}"}</style>
-  <h3 style={{fontSize:14,color:"#e5c27b",margin:"0 0 6px"}}>FAMILY IDENTITIES</h3>
+  <h3 style={{fontSize:14,color:"var(--family-tone,#e5c27b)",margin:"0 0 6px"}}>FAMILY IDENTITIES</h3>
   {review?<><p style={{fontSize:12,margin:"0 0 10px"}}>Przypisano grafiki: {review.members.filter(m=>m.currentKey).length}/{review.members.length}. Wybierz członka i zestaw. Zapis dotyczy portretu, emblematu i MVP.</p><Editor key={review.key+":"+initialMemberId} review={review} save={save} onMessage={setMessage} initialMemberId={initialMemberId}/>{message&&<p role="status" style={{fontSize:12,overflowWrap:"anywhere"}}>{message}</p>}</>:<p role="status" style={{fontSize:12}}>Brak aktualnego, jednoznacznego składu. Zarządzanie wstrzymane.</p>}
   {typeof selectRestoreBackup==="function"&&<div style={{display:"grid",gap:6,marginTop:12,fontSize:12}}><label>Wybierz backup do odzyskania grafik<input aria-label="Backup grafik IDENTITIES" type="file" accept=".json,application/json" style={control} disabled={!ready} onChange={readBackup}/></label>{fileMessage&&<p role="status">{fileMessage}</p>}{restoreBackup&&!recovery&&<p>Brak zgodnej kopii sprzed przywrócenia lub aktualnych danych. Niczego nie zapisano.</p>}</div>}
   {recovery&&<RestoreReview key={recovery.key} review={recovery} save={saveRestore}/>}

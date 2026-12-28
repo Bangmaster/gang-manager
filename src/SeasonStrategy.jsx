@@ -5,7 +5,7 @@ import CommandCardHead from "./CommandCardHead";
 
 const date=t=>new Date(t).toLocaleString("pl-PL",{timeZone:"Europe/Warsaw",dateStyle:"short",timeStyle:"short"});
 const label=m=>m==="DMG"?"DMG — obrażenia":m==="LVL"?"LVL — rozwój poziomu":"Nieustalona";
-const style={border:"1px solid #6b5936",borderRadius:10,padding:12,marginBottom:12,minWidth:0,overflowWrap:"anywhere"};
+const style={border:"1px solid var(--family-line,#6b5936)",borderRadius:10,padding:12,marginBottom:12,minWidth:0,overflowWrap:"anywhere"};
 export function SeasonStrategyControl({state,ready,canEdit,onSave}){
  const selection=readWarStrategy(state,Date.now(),ready);
  const [choice,setChoice]=useState(""),[busy,setBusy]=useState(false),[message,setMessage]=useState("");

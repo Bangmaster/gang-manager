@@ -81,7 +81,7 @@ const znak = (n) => (n > 0 ? "+" : n < 0 ? "−" : "");
 const kolorDelta = (n) => (n > 0 ? "#0c6" : n < 0 ? "#f55" : "#888");
 
 const karta = { background: "rgba(0,0,0,0.25)", border: "1px solid var(--border)", borderRadius: 10, padding: 14, marginBottom: 14 };
-const przycisk = (kolor, wyl) => ({ padding: "8px 14px", background: `rgba(${kolor},0.14)`, border: `1px solid rgba(${kolor},0.6)`, borderRadius: 8, color: `rgb(${kolor})`, fontWeight: "bold", cursor: wyl ? "default" : "pointer", fontSize: 12, opacity: wyl ? 0.5 : 1 });
+const przycisk = (kolor, wyl) => ({ padding: "8px 14px", background: `rgba(${kolor},0.14)`, border: `1px solid rgba(${kolor},0.6)`, borderRadius: 8, color: `rgb(${kolor})`, fontWeight: "bold", cursor: wyl ? "default" : "pointer", fontSize: 12, opacity: wyl ? 0.5 : 1, ...(kolor === "255,215,0" ? { background: "var(--family-surface,rgba(255,215,0,0.14))", border: "1px solid var(--family-line,rgba(255,215,0,0.6))", color: "var(--family-tone,rgb(255,215,0))" } : {}) });
 const pole = { padding: "6px 8px", background: "var(--card-solid)", border: "1px solid #333", borderRadius: 6, color: "var(--text)", fontSize: 12, boxSizing: "border-box" };
 
 // ---------- wykres liniowy (SVG, bez bibliotek) ----------
@@ -180,7 +180,7 @@ function PodgladStanu({ podglad, setPodglad, gangi, onZapisz, onAnuluj, zapisuje
           <tbody>
             {podglad.gracze.map((g, i) => (
               <tr key={i} style={{ background: kontrola.podejrzane.has(g.m) ? "rgba(255,170,0,0.12)" : "transparent" }}>
-                <td style={{ padding: 3, color: "#888" }}>{g.m}</td>
+                <td style={{ padding: 3, color: "var(--family-muted,#888)" }}>{g.m}</td>
                 <td><input value={g.n} onChange={(e) => ustawGracza(i, { n: e.target.value })} style={{ ...pole, width: "100%", minWidth: 130 }} /></td>
                 <td><input type="number" value={g.l} onChange={(e) => ustawGracza(i, { l: parseInt(e.target.value) || 0 })} style={{ ...pole, width: 80 }} /></td>
                 <td><button onClick={() => ustaw({ gracze: podglad.gracze.filter((_, k) => k !== i) })} style={{ background: "none", border: "none", color: "#f5544488", cursor: "pointer" }}>🗑</button></td>
@@ -247,8 +247,8 @@ function SzczegolyGangu({ gang, odTs, isAdmin, onUsunSnapshot, onUsunGang, onOzn
           <div key={x.data} style={{ display: "flex", gap: 10, fontSize: 12, padding: "2px 0", alignItems: "center" }}>
             <span style={{ width: 70 }}>{fmtData(x.ts)}</span>
             <span style={{ width: 80 }}>{fmt(L.mocSnapshotu(x))}</span>
-            <span style={{ width: 70, color: d == null ? "#555" : kolorDelta(d) }}>{d == null ? "" : `${znak(d)}${fmt(Math.abs(d))}`}</span>
-            <span style={{ color: "#555", fontSize: 10 }}>{(x.gracze || []).length} graczy</span>
+            <span style={{ width: 70, color: d == null ? "var(--family-muted,#555)" : kolorDelta(d) }}>{d == null ? "" : `${znak(d)}${fmt(Math.abs(d))}`}</span>
+            <span style={{ color: "var(--family-muted,#555)", fontSize: 10 }}>{(x.gracze || []).length} graczy</span>
             {isAdmin && <button onClick={() => onUsunSnapshot(x.data)} style={{ marginLeft: "auto", background: "none", border: "none", color: "#f5544488", cursor: "pointer" }}>🗑</button>}
           </div>
         );
@@ -315,12 +315,12 @@ function Pojedynki({ nasz, rywal, odTs }) {
               const r = w.x && w.y ? w.x.l - w.y.l : null;
               return (
                 <tr key={w.i} style={{ borderTop: "1px solid #12122a" }}>
-                  <td style={{ padding: "3px 0", color: "#888" }}>{w.i}</td>
+                  <td style={{ padding: "3px 0", color: "var(--family-muted,#888)" }}>{w.i}</td>
                   <td>{w.x ? w.x.n : "—"}{ruch(w.ix)}</td><td>{w.x ? fmt(w.x.l) : ""}</td>
                   <td>{komorka(w.ix)}</td>
                   <td>{w.y ? w.y.n : "—"}{ruch(w.iy)}</td><td>{w.y ? fmt(w.y.l) : ""}</td>
                   <td>{komorka(w.iy)}</td>
-                  <td style={{ color: r == null ? "#555" : kolorDelta(r), fontWeight: "bold" }}>{r == null ? "" : znak(r) + fmt(Math.abs(r))}</td>
+                  <td style={{ color: r == null ? "var(--family-muted,#555)" : kolorDelta(r), fontWeight: "bold" }}>{r == null ? "" : znak(r) + fmt(Math.abs(r))}</td>
                 </tr>
               );
             })}
@@ -372,7 +372,7 @@ function KrzywaDzwonowa({ gang }) {
         <div style={{ fontSize: 12, marginTop: 6 }}>
           <b>{sel.n}</b>: lvl {fmt(sel.l)}, odchylenie od średniej {z >= 0 ? "+" : ""}{z.toFixed(2)} σ, wyprzedza {wyzej} z {gracze.length - 1} osób — {opis}
         </div>
-      ) : <div style={{ fontSize: 11, color: "#666", marginTop: 6 }}>Wybierz zastępcę z listy, żeby zobaczyć, gdzie siedzi na dzwonie 😄</div>}
+      ) : <div style={{ fontSize: 11, color: "var(--family-muted,#666)", marginTop: 6 }}>Wybierz zastępcę z listy, żeby zobaczyć, gdzie siedzi na dzwonie 😄</div>}
     </div>
   );
 }
@@ -566,7 +566,7 @@ function GangiSezon({ isAdmin, sezon, archiwalny, subscriptions, onEditionState 
   return (
     <div>
       {archiwalny&&<div style={karta}>🔒 Zakończony sezon · tylko odczyt</div>}
-      <div style={{ ...karta, background: "rgba(255,215,0,0.05)", border: "1px solid #b8860b55" }}>
+      <div style={{ ...karta, background: "var(--family-surface,rgba(255,215,0,0.05))", border: "1px solid #b8860b55" }}>
         <div style={{ fontSize: 15, fontWeight: "bold", color: "var(--accent)", marginBottom: 4 }}>📈 Porównanie gangów</div>
         <div style={{ fontSize: 11, color: "var(--muted)", lineHeight: 1.6 }}>
           {archiwalny ? "Historyczne pomiary gangów. " : "Wgrywaj screeny listy członków (zakładka CZŁONKOWIE) top gangów oraz naszego, mniej więcej raz w tygodniu. "}Moc gangu to suma poziomów graczy —
@@ -579,7 +579,7 @@ function GangiSezon({ isAdmin, sezon, archiwalny, subscriptions, onEditionState 
           <div style={{ fontSize: 13, fontWeight: "bold", color: "#4db8ff", marginBottom: 6 }}>📤 Nowe zdjęcie stanu gangu</div>
           <div style={{ fontSize: 11, color: "var(--muted)", marginBottom: 8 }}>Wgraj 2–3 screeny jednego gangu (miejsca 1–20 w całości). Kolejność dowolna.</div>
           <input type="file" accept="image/*" multiple disabled={analizuje} onChange={(e) => setPliki([...e.target.files])}
-            style={{ width: "100%", padding: 8, background: "var(--card-solid)", border: "1px solid #333", borderRadius: 6, color: "#fff", fontSize: 12, boxSizing: "border-box" }} />
+            style={{ width: "100%", padding: 8, background: "var(--card-solid)", border: "1px solid var(--family-line,#333)", borderRadius: 6, color: "#fff", fontSize: 12, boxSizing: "border-box" }} />
           <button onClick={analizuj} disabled={!pliki.length || analizuje} style={{ ...przycisk("77,184,255", !pliki.length || analizuje), width: "100%", marginTop: 8 }}>
             {analizuje ? "⏳ Analizuję..." : `🤖 Odczytaj ${pliki.length || ""} ${pliki.length === 1 ? "screen" : "screeny"}`}
           </button>
@@ -590,7 +590,7 @@ function GangiSezon({ isAdmin, sezon, archiwalny, subscriptions, onEditionState 
       {podglad && <PodgladStanu podglad={podglad} setPodglad={setPodglad} gangi={gangi} onZapisz={zapisz} onAnuluj={() => setPodglad(null)} zapisuje={zapisuje} />}
 
       {lista.length === 0 ? (
-        <div style={{ textAlign: "center", padding: 30, color: "#666", fontSize: 13 }}>{archiwalny ? "Brak zapisanych pomiarów w tym sezonie." : "Brak danych nowego sezonu. Wgraj pierwszy screen gangu (najlepiej od razu naszego i 2–3 gangów do porównania)."}</div>
+        <div style={{ textAlign: "center", padding: 30, color: "var(--family-muted,#666)", fontSize: 13 }}>{archiwalny ? "Brak zapisanych pomiarów w tym sezonie." : "Brak danych nowego sezonu. Wgraj pierwszy screen gangu (najlepiej od razu naszego i 2–3 gangów do porównania)."}</div>
       ) : (
         <>
           <div style={karta}>
@@ -602,7 +602,7 @@ function GangiSezon({ isAdmin, sezon, archiwalny, subscriptions, onEditionState 
               ))}
             </div>
             {nasz?.w && (
-              <div style={{ fontSize: 12, lineHeight: 1.7, marginBottom: 10, padding: 10, background: "rgba(255,215,0,0.07)", borderRadius: 8 }}>
+              <div style={{ fontSize: 12, lineHeight: 1.7, marginBottom: 10, padding: 10, background: "var(--family-surface,rgba(255,215,0,0.07))", borderRadius: 8 }}>
                 ⭐ <b>My:</b> {znak(nasz.w.delta)}{fmt(Math.abs(nasz.w.delta))} lvl od graczy, którzy są w gangu cały czas ({znak(nasz.w.pct)}{Math.abs(nasz.w.pct).toFixed(2)}%), ok. {fmt(nasz.w.naTydzien)} na tydzień ({nasz.w.pctNaTydzien.toFixed(2)}% / tydz.)
                 {sredniaRywali != null && <> · średnia rywali: {sredniaRywali.toFixed(2)}% / tydz. ({nasz.w.pctNaTydzien >= sredniaRywali ? "rośniemy szybciej o " : "rośniemy wolniej o "}<b style={{ color: nasz.w.pctNaTydzien >= sredniaRywali ? "#0c6" : "#f55" }}>{Math.abs(nasz.w.pctNaTydzien - sredniaRywali).toFixed(2)} p.p. tygodniowo</b>)</>}
                 {miejsceTempa ? <> · tempo wzrostu: miejsce <b>{miejsceTempa}</b> z {ranking.length}</> : null}
@@ -617,21 +617,21 @@ function GangiSezon({ isAdmin, sezon, archiwalny, subscriptions, onEditionState 
                 </thead>
                 <tbody>
                   {wiersze.map((w) => (
-                    <tr key={w.g.id} onClick={() => setOtwarty(otwarty === w.g.id ? null : w.g.id)} style={{ cursor: "pointer", background: w.g.nasz ? "rgba(255,215,0,0.07)" : "transparent", borderTop: "1px solid #12122a" }}>
+                    <tr key={w.g.id} onClick={() => setOtwarty(otwarty === w.g.id ? null : w.g.id)} style={{ cursor: "pointer", background: w.g.nasz ? "var(--family-surface,rgba(255,215,0,0.07))" : "transparent", borderTop: "1px solid #12122a" }}>
                       <td style={{ padding: "6px 0" }}><span style={{ display: "inline-block", width: 10, height: 10, borderRadius: 5, background: w.kolor, marginRight: 6 }} />{w.g.nasz ? "⭐ " : ""}{w.g.nazwa}</td>
                       <td>{fmt(w.moc)}</td>
-                      <td style={{ color: w.w ? kolorDelta(w.w.delta) : "#555" }}>{w.w ? `${znak(w.w.delta)}${fmt(Math.abs(w.w.delta))}` : "—"}</td>
-                      <td style={{ color: w.w ? kolorDelta(w.w.pct) : "#555" }}>{w.w ? `${znak(w.w.pct)}${Math.abs(w.w.pct).toFixed(2)}%` : "—"}</td>
+                      <td style={{ color: w.w ? kolorDelta(w.w.delta) : "var(--family-muted,#555)" }}>{w.w ? `${znak(w.w.delta)}${fmt(Math.abs(w.w.delta))}` : "—"}</td>
+                      <td style={{ color: w.w ? kolorDelta(w.w.pct) : "var(--family-muted,#555)" }}>{w.w ? `${znak(w.w.pct)}${Math.abs(w.w.pct).toFixed(2)}%` : "—"}</td>
                       <td>{w.w ? fmt(w.w.naTydzien) : "—"}</td>
-                      <td title={w.w ? `Nowi: ${w.w.nowi} (łącznie ${fmt(w.w.mocNowych)} lvl), odeszli: ${w.w.odeszli} (${fmt(w.w.mocOdeszlych)} lvl). Zmiana całkowitej mocy: ${znak(w.w.deltaMoc)}${fmt(Math.abs(w.w.deltaMoc))}` : ""} style={{ color: "#888" }}>{w.w ? (w.w.nowi || w.w.odeszli ? `+${w.w.nowi}/−${w.w.odeszli}` : "—") : "—"}</td>
+                      <td title={w.w ? `Nowi: ${w.w.nowi} (łącznie ${fmt(w.w.mocNowych)} lvl), odeszli: ${w.w.odeszli} (${fmt(w.w.mocOdeszlych)} lvl). Zmiana całkowitej mocy: ${znak(w.w.deltaMoc)}${fmt(Math.abs(w.w.deltaMoc))}` : ""} style={{ color: "var(--family-muted,#888)" }}>{w.w ? (w.w.nowi || w.w.odeszli ? `+${w.w.nowi}/−${w.w.odeszli}` : "—") : "—"}</td>
                       <td>{w.zdjec}</td>
-                      <td style={{ color: "#888" }}>{w.ostTs ? fmtData(w.ostTs) : ""}</td>
+                      <td style={{ color: "var(--family-muted,#888)" }}>{w.ostTs ? fmtData(w.ostTs) : ""}</td>
                     </tr>
                   ))}
                 </tbody>
               </table>
             </div>
-            <div style={{ fontSize: 10, color: "#555", marginTop: 6 }}>Przyrost to suma wzrostu poziomów graczy, których aplikacja pewnie rozpoznaje między kolejnymi zdjęciami (po nicku) — nowi i odchodzący gracze NIE są liczeni jako wzrost, widać ich w kolumnie „Rotacja” (najedź/kliknij, by zobaczyć szczegóły). Okres liczy się od pierwszego zdjęcia z wybranej daty. „/ tydz.” przelicza różne odstępy między zdjęciami na wspólną skalę, a porównanie z rywalami używa % tygodniowo.</div>
+            <div style={{ fontSize: 10, color: "var(--family-muted,#555)", marginTop: 6 }}>Przyrost to suma wzrostu poziomów graczy, których aplikacja pewnie rozpoznaje między kolejnymi zdjęciami (po nicku) — nowi i odchodzący gracze NIE są liczeni jako wzrost, widać ich w kolumnie „Rotacja” (najedź/kliknij, by zobaczyć szczegóły). Okres liczy się od pierwszego zdjęcia z wybranej daty. „/ tydz.” przelicza różne odstępy między zdjęciami na wspólną skalę, a porównanie z rywalami używa % tygodniowo.</div>
           </div>
 
           <div style={karta}>
@@ -644,7 +644,7 @@ function GangiSezon({ isAdmin, sezon, archiwalny, subscriptions, onEditionState 
             </div>
             <Wykres serie={serie} wzgledne={wzgledne} selected={selected} />
             <GangColorLegend series={serie} selected={selected} onSelect={setHighlight} colorState={colorState} isAdmin={isAdmin}/>
-            <div style={{ fontSize: 10, color: "#555", marginTop: 6 }}>{wzgledne ? "Wykres „wzrost %” pokazuje skumulowany wzrost organiczny od początku okresu (bez rotacji składu) — pozwala uczciwie porównać gangi o bardzo różnej mocy." : "Wykres „moc” pokazuje bezwzględną siłę gangów."}</div>
+            <div style={{ fontSize: 10, color: "var(--family-muted,#555)", marginTop: 6 }}>{wzgledne ? "Wykres „wzrost %” pokazuje skumulowany wzrost organiczny od początku okresu (bez rotacji składu) — pozwala uczciwie porównać gangi o bardzo różnej mocy." : "Wykres „moc” pokazuje bezwzględną siłę gangów."}</div>
           </div>
 
           {nasz && lista.length > 1 && (
@@ -670,7 +670,7 @@ function GangiSezon({ isAdmin, sezon, archiwalny, subscriptions, onEditionState 
                 onOznaczNasz={() => oznaczNasz(gangi[otwarty])} />
             </div>
           )}
-          {!otwarty && <div style={{ fontSize: 11, color: "#555", textAlign: "center" }}>Kliknij gang w tabeli, żeby zobaczyć zmiany graczy i historię.</div>}
+          {!otwarty && <div style={{ fontSize: 11, color: "var(--family-muted,#555)", textAlign: "center" }}>Kliknij gang w tabeli, żeby zobaczyć zmiany graczy i historię.</div>}
         </>
       )}
     </div>

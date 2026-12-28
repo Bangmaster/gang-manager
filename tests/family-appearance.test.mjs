@@ -52,3 +52,15 @@ test("header: tip of the day is gone from the signed-in header, kept on login",a
  const {readFile}=await import("node:fs/promises");const src=await readFile("src/App.js","utf8");
  assert.doesNotMatch(src,/gm-header-tip/);assert.match(src,/const tip = TIPY\[/);assert.match(src,/\{tip\}<\/div>/);
 });
+
+test("themes: Gold never defines --family-* values, so every wrapped color falls back to its original",async()=>{
+ const {readFile,readdir}=await import("node:fs/promises");
+ const view=await readFile("src/FamilyAppearance.jsx","utf8");
+ assert.match(view,/motyw===MOTYWY\.gold\?\[\]:\[\s*"--family-tone:/);
+ for(const name of ["button","button-text","surface","line","muted","tone","ink"])assert.ok(view.includes('"--family-'+name+':'),name);
+ for(const f of (await readdir("src")).filter(f=>/\.(js|jsx|css)$/.test(f)&&f!=="FamilyAppearance.jsx"&&f!=="familyThemes.css")){
+  const src=await readFile("src/"+f,"utf8");
+  assert.doesNotMatch(src,/--family-[a-z-]+\s*:/,f+" must not define theme values");
+  assert.doesNotMatch(src,/var\(--family-[a-z-]+\)/,f+" needs a Gold fallback");
+ }
+});

@@ -1224,7 +1224,7 @@ function App() {
         />}
         {zakładka===GENERATORS_HOME&&isAdmin&&<GeneratorsPanel user={zalogowany} onOpen={openGenerator}/>}
         {isGeneratorTab(zakładka)&&isAdmin&&<GeneratorToolbar user={zalogowany} tab={zakładka} type={typWymiany} onBack={()=>selectTab(GENERATORS_HOME)}/>}
-        {zakładka==="wynik"&&!isAdmin&&<div style={{textAlign:"center",padding:60,color:"#555"}}><div style={{fontSize:36}}>🔒</div><div style={{marginTop:12}}>Tylko admin może generować wymianę.</div></div>}
+        {zakładka==="wynik"&&!isAdmin&&<div style={{textAlign:"center",padding:60,color:"var(--family-muted,#555)"}}><div style={{fontSize:36}}>🔒</div><div style={{marginTop:12}}>Tylko admin może generować wymianę.</div></div>}
         {zakładka==="wynik"&&isAdmin&&<WynikView
           talie={typWymiany==="event" ? talieEventSorted : talieSorted}
           czlonkowie={czlonkowieTyp}
@@ -1457,7 +1457,7 @@ function LoginScreen({onLogin, czlonkowie}) {
           {krok==="pin"&&(
             <>
               <div style={{fontSize:13,color:"var(--accent)",marginBottom:16}}>👤 {login}</div>
-              <div style={{fontSize:12,color:"#aaa",marginBottom:10}}>🔐 Wpisz swój PIN</div>
+              <div style={{fontSize:12,color:"var(--family-muted,#aaa)",marginBottom:10}}>🔐 Wpisz swój PIN</div>
               <input value={pin} onChange={e=>setPin(e.target.value.replace(/\D/g,""))}
                 type="password" inputMode="numeric" placeholder="••••"
                 maxLength={8}
@@ -1468,7 +1468,7 @@ function LoginScreen({onLogin, czlonkowie}) {
                 {ladowanie?"⏳ Sprawdzam...":"Wejdź 💪"}
               </button>
               <button onClick={()=>{setKrok("nick");setPin("");setBlad("");}}
-                style={{background:"none",border:"none",color:"#555",fontSize:11,cursor:"pointer"}}>
+                style={{background:"none",border:"none",color:"var(--family-muted,#555)",fontSize:11,cursor:"pointer"}}>
                 ← Zmień nick
               </button>
               <div style={{fontSize:10,color:"#444",marginTop:8}}>Zapomniałeś PINu? Zgłoś się do admina.</div>
@@ -1480,7 +1480,7 @@ function LoginScreen({onLogin, czlonkowie}) {
             <>
               <div style={{fontSize:13,color:"var(--accent)",marginBottom:8}}>👤 {login}</div>
               <div style={{fontSize:12,color:"#0c6",marginBottom:4}}>🔐 Pierwsze logowanie — ustaw swój PIN</div>
-              <div style={{fontSize:10,color:"#555",marginBottom:14}}>PIN będzie wymagany przy każdym logowaniu.<br/>Zapamiętaj go!</div>
+              <div style={{fontSize:10,color:"var(--family-muted,#555)",marginBottom:14}}>PIN będzie wymagany przy każdym logowaniu.<br/>Zapamiętaj go!</div>
               <input value={pin} onChange={e=>setPin(e.target.value.replace(/\D/g,""))}
                 type="password" inputMode="numeric" placeholder="Wpisz PIN (4-8 cyfr)"
                 maxLength={8}
@@ -1553,7 +1553,7 @@ export function DaneView({talie,czlonkowie,czlonkowieOryg,typWymiany,posiadane,d
             color:filtrTyp===f.id?"var(--accent)":"var(--muted)",
           }}>{f.label}</button>
         ))}
-        {!isAdmin && <span style={{fontSize:11,color:"#555",alignSelf:"center",marginLeft:4}}>🔒 tylko podgląd</span>}
+        {!isAdmin && <span style={{fontSize:11,color:"var(--family-muted,#555)",alignSelf:"center",marginLeft:4}}>🔒 tylko podgląd</span>}
       </div>
 
       {/* Lista członków */}
@@ -1657,7 +1657,7 @@ export function DaneView({talie,czlonkowie,czlonkowieOryg,typWymiany,posiadane,d
                 {/* Nagłówek talii */}
                 <div style={{display:"flex",justifyContent:"space-between",alignItems:"center",marginBottom:6,flexWrap:"wrap",gap:4}}>
                   <div style={{display:"flex",alignItems:"center",gap:6,flexWrap:"wrap"}}>
-                    <span style={{fontSize:10,background:trudna?"rgba(255,50,50,0.18)":"rgba(255,215,0,0.1)",border:`1px solid ${trudna?"#f55":"#b8860b"}`,borderRadius:4,padding:"1px 5px",color:trudna?"#f55":"#b8860b"}}>#{talia.numer}</span>
+                    <span style={{fontSize:10,background:trudna?"rgba(255,50,50,0.18)":"var(--family-surface,rgba(255,215,0,0.1))",border:`1px solid ${trudna?"#f55":"#b8860b"}`,borderRadius:4,padding:"1px 5px",color:trudna?"#f55":"#b8860b"}}>#{talia.numer}</span>
                     <span className="gm-deck-name" style={{fontWeight:"bold",fontSize:13}}>{talia.nazwa}</span>
                     <span style={{fontSize:11,color:"var(--muted)"}}>🎯{talia.nagroda_amunicja?.toLocaleString()}</span>
                   </div>
@@ -1728,7 +1728,7 @@ export function DaneView({talie,czlonkowie,czlonkowieOryg,typWymiany,posiadane,d
           fontFamily:"Georgia,serif",
         }}>
           <div style={{fontSize:11,color:"var(--accent)",fontWeight:"bold",marginBottom:3}}>💎 Kto ma duplikat:</div>
-          <div style={{fontSize:10,color:"#555",marginBottom:4,fontStyle:"italic"}}>{tooltip.kartaNazwa}</div>
+          <div style={{fontSize:10,color:"var(--family-muted,#555)",marginBottom:4,fontStyle:"italic"}}>{tooltip.kartaNazwa}</div>
           {tooltip.dawcy.length===0
             ?<div style={{fontSize:11,color:"var(--muted)"}}>Nikt nie ma duplikatu</div>
             :tooltip.dawcy.map(d=><div key={d} style={{fontSize:12,color:"#0c6",padding:"1px 0"}}>✓ {d}</div>)
@@ -1883,7 +1883,7 @@ function PorownanieV1V3({ v1, v3 }) {
   const p = v3.v3Info?.pelna;
   const delta = (a, b, wiecejLepiej) => {
     const d = b - a;
-    if (d === 0) return <span style={{ color: "#777" }}>=</span>;
+    if (d === 0) return <span style={{ color: "var(--family-muted,#777)" }}>=</span>;
     const dobrze = wiecejLepiej ? d > 0 : d < 0;
     return <span style={{ color: dobrze ? "#0c6" : "#f55", fontWeight: "bold" }}>{d > 0 ? "+" : ""}{d.toLocaleString()}</span>;
   };
@@ -1891,18 +1891,18 @@ function PorownanieV1V3({ v1, v3 }) {
     <div style={{ background: "rgba(20,184,166,0.07)", border: "1px solid #14b8a655", borderRadius: 10, padding: 12, marginBottom: 14 }}>
       <div style={{ fontWeight: "bold", color: "#5eead4", fontSize: 14, marginBottom: 8 }}>🧠 Pełne porównanie V1 ↔ V3</div>
       <div style={{ display: "grid", gridTemplateColumns: "1.6fr 1fr 1fr 1fr", gap: "4px 8px", fontSize: 12, alignItems: "center" }}>
-        <div style={{ color: "#777" }}></div><div style={{ color: "#aaa", textAlign: "right" }}>V1</div><div style={{ color: "#5eead4", textAlign: "right" }}>V3</div><div style={{ color: "#777", textAlign: "right" }}>różnica</div>
+        <div style={{ color: "var(--family-muted,#777)" }}></div><div style={{ color: "var(--family-muted,#aaa)", textAlign: "right" }}>V1</div><div style={{ color: "#5eead4", textAlign: "right" }}>V3</div><div style={{ color: "var(--family-muted,#777)", textAlign: "right" }}>różnica</div>
         {wiersze.map(([n, a, b, wl]) => (
           <React.Fragment key={n}>
             <div style={{ color: "#ccc" }}>{n}</div>
-            <div style={{ textAlign: "right", color: "#aaa" }}>{a.toLocaleString()}</div>
+            <div style={{ textAlign: "right", color: "var(--family-muted,#aaa)" }}>{a.toLocaleString()}</div>
             <div style={{ textAlign: "right", color: "#fff", fontWeight: "bold" }}>{b.toLocaleString()}</div>
             <div style={{ textAlign: "right" }}>{delta(a, b, wl)}</div>
           </React.Fragment>
         ))}
       </div>
       {identyczne ? (
-        <div style={{ marginTop: 8, fontSize: 11, color: "#888" }}>V3 nie znalazł nic do poprawy — oba plany są identyczne.</div>
+        <div style={{ marginTop: 8, fontSize: 11, color: "var(--family-muted,#888)" }}>V3 nie znalazł nic do poprawy — oba plany są identyczne.</div>
       ) : (
         <div style={{ marginTop: 10, fontSize: 11, lineHeight: 1.6 }}>
           {tylkoV3.map((e, i) => <div key={"n" + i} style={{ color: "#0c6" }}>➕ tylko V3: {e.od} ➜ {e.do}: {e.karta} [{e.talia}]</div>)}
@@ -1911,7 +1911,7 @@ function PorownanieV1V3({ v1, v3 }) {
         </div>
       )}
       {p && (
-        <div style={{ marginTop: 8, fontSize: 11, color: "#888" }}>
+        <div style={{ marginTop: 8, fontSize: 11, color: "var(--family-muted,#888)" }}>
           🧮 Pełna analiza: sprawdzono {p.wezly.toLocaleString()} układów ({p.kandydatow} talii do zamknięcia) w {p.ms} ms
           {p.przerwano ? " — przerwano na limicie czasu, wynik może nie być idealny" : " — przeszukano wszystko"}
           {p.poprawiono ? " — znalazła lepszy układ." : " — lepszego układu nie ma."}
@@ -2157,8 +2157,8 @@ function WynikView({wersja="v1",talie,czlonkowie,posiadane,duplikaty,typWymiany,
         ].filter(t=>!(t.id==="progi"&&typWymiany==="event")).map(t=>(
           <button key={t.id} onClick={()=>setTrybWymiany(t.id)} style={{
             padding:"8px 14px",borderRadius:8,cursor:"pointer",fontSize:12,
-            background:trybWymiany===t.id?"rgba(255,215,0,0.14)":"var(--card)",
-            border:trybWymiany===t.id?"1px solid #ffd700":"1px solid var(--border)",
+            background:trybWymiany===t.id?"var(--family-surface,rgba(255,215,0,0.14))":"var(--card)",
+            border:trybWymiany===t.id?"1px solid var(--family-tone,#ffd700)":"1px solid var(--border)",
             color:trybWymiany===t.id?"var(--accent)":"var(--muted)",
           }}>{t.label}</button>
         ))}
@@ -2211,7 +2211,7 @@ function WynikView({wersja="v1",talie,czlonkowie,posiadane,duplikaty,typWymiany,
           padding:"6px 14px",borderRadius:8,cursor:"pointer",fontSize:12,
           background:ignorujTrudne?"rgba(255,100,0,0.2)":"var(--card)",
           border:ignorujTrudne?"1px solid #ff6400":"1px solid var(--border)",
-          color:ignorujTrudne?"#ff6400":"#555",
+          color:ignorujTrudne?"#ff6400":"var(--family-muted,#555)",
         }}>
           {ignorujTrudne?"🔥 Trudne = zwykłe (wł.)":"⚠️ Ignoruj trudne talie"}
         </button>
@@ -2219,7 +2219,7 @@ function WynikView({wersja="v1",talie,czlonkowie,posiadane,duplikaty,typWymiany,
           padding:"6px 14px",borderRadius:8,cursor:"pointer",fontSize:12,
           background:sprawiedliwe?"rgba(0,200,100,0.15)":"var(--card)",
           border:sprawiedliwe?"1px solid #0c6":"1px solid var(--border)",
-          color:sprawiedliwe?"#0c6":"#555",
+          color:sprawiedliwe?"#0c6":"var(--family-muted,#555)",
         }}>
           {sprawiedliwe?"⚖️ Sprawiedliwe wymiany (wł.)":"⚖️ Sprawiedliwe wymiany"}
         </button>
@@ -2234,7 +2234,7 @@ function WynikView({wersja="v1",talie,czlonkowie,posiadane,duplikaty,typWymiany,
       {/* Max kart na osobę */}
       <div style={{marginBottom:14,padding:"10px 14px",background:"var(--card)",border:"1px solid var(--border)",borderRadius:8}}>
         <div style={{display:"flex",alignItems:"center",gap:10,marginBottom:maxKartNaOsobe>0?8:0}}>
-          <span style={{fontSize:12,color:"#aaa",flex:1}}>🃏 Max kart na osobę:</span>
+          <span style={{fontSize:12,color:"var(--family-muted,#aaa)",flex:1}}>🃏 Max kart na osobę:</span>
           <div style={{display:"flex",gap:6,flexWrap:"wrap"}}>
             {[0,1,2,3,4,5].map(v=>(
               <button key={v} onClick={()=>setMaxKartNaOsobe(v)} style={{
@@ -2253,15 +2253,15 @@ function WynikView({wersja="v1",talie,czlonkowie,posiadane,duplikaty,typWymiany,
           </div>
         )}
         {maxKartNaOsobe===0&&(
-          <div style={{fontSize:11,color:"#555"}}>
+          <div style={{fontSize:11,color:"var(--family-muted,#555)"}}>
             Bez limitu — jedna osoba może dostać tyle kart ile ma dostępnych dawców.
           </div>
         )}
       </div>
       {trybWymiany==="wylacz110"&&(
-        <div style={{background:"rgba(255,50,50,0.06)",border:"1px solid #f5544433",borderRadius:8,padding:"8px 14px",marginBottom:12,fontSize:11,color:"#aaa"}}>
+        <div style={{background:"rgba(255,50,50,0.06)",border:"1px solid #f5544433",borderRadius:8,padding:"8px 14px",marginBottom:12,fontSize:11,color:"var(--family-muted,#aaa)"}}>
           🚫 <strong style={{color:"#f55"}}>Tryb Wyłącz 110-120</strong> — osoby które mają od 110 do 120 kart nie dostają kart w tej wymianie. Reszta gangu dostaje normalnie według faz.
-          <div style={{marginTop:4,fontSize:10,color:"#555"}}>
+          <div style={{marginTop:4,fontSize:10,color:"var(--family-muted,#555)"}}>
             Wykluczone: {czlonkowie.filter(c=>{const k=talie.reduce((s,t)=>s+t.karty.filter(kk=>posiadane[`${c.id}_${t.id}_${kk.nazwa}`]).length,0); return k>=110&&k<=120;}).map(c=>c.nazwa).join(", ")||"(brak osób w tym zakresie)"}
           </div>
         </div>
@@ -2282,8 +2282,8 @@ function WynikView({wersja="v1",talie,czlonkowie,posiadane,duplikaty,typWymiany,
               return (
                 <div key={c.id} style={{
                   display:"flex",alignItems:"center",gap:8,padding:"6px 10px",
-                  background:zaznaczona?"rgba(255,215,0,0.06)":"rgba(255,255,255,0.02)",
-                  border:zaznaczona?"1px solid #ffd70033":"1px solid #1a1a2e",
+                  background:zaznaczona?"var(--family-surface,rgba(255,215,0,0.06))":"rgba(255,255,255,0.02)",
+                  border:zaznaczona?"1px solid var(--family-line,#ffd70033)":"1px solid #1a1a2e",
                   borderRadius:6,
                 }}>
                   <span style={{flex:1,fontSize:12,color:zaznaczona?"var(--text)":"var(--muted)"}}>{c.nazwa}</span>
@@ -2294,7 +2294,7 @@ function WynikView({wersja="v1",talie,czlonkowie,posiadane,duplikaty,typWymiany,
                         ? n===0?"var(--card)":"var(--btn,linear-gradient(135deg,#b8860b,#ffd700))"
                         : "var(--card)",
                       border:ile===n&&n>0?"none":"1px solid var(--border)",
-                      color:ile===n&&n>0?"var(--btn-text,#000)":ile===n?"#555":"#555",
+                      color:ile===n&&n>0?"var(--btn-text,#000)":ile===n?"var(--family-muted,#555)":"var(--family-muted,#555)",
                       fontWeight:ile===n&&n>0?"bold":"normal",
                     }}>{n===0?"✕":n}</button>
                   ))}
@@ -2311,7 +2311,7 @@ function WynikView({wersja="v1",talie,czlonkowie,posiadane,duplikaty,typWymiany,
       )}
 
       {trybWymiany==="vip"&&(
-        <div style={{background:"rgba(255,215,0,0.06)",border:"1px solid #ffd70044",borderRadius:10,padding:12,marginBottom:12}}>
+        <div style={{background:"var(--family-surface,rgba(255,215,0,0.06))",border:"1px solid var(--family-line,#ffd70044)",borderRadius:10,padding:12,marginBottom:12}}>
           <div style={{fontSize:12,fontWeight:"bold",color:"var(--accent)",marginBottom:4}}>
             👑 Kolejka priorytetów — zaznacz osoby i ustaw kolejność
           </div>
@@ -2370,7 +2370,7 @@ function WynikView({wersja="v1",talie,czlonkowie,posiadane,duplikaty,typWymiany,
                 const moznaZamknac = talieVip.filter(t=>t.kompletOpp);
                 const bliskie = talieVip.filter(t=>!t.kompletOpp && t.faza<=3);
                 return (
-                  <div key={id} style={{padding:"8px 10px",background:"rgba(255,215,0,0.06)",border:"1px solid #ffd70022",borderRadius:8,marginBottom:6}}>
+                  <div key={id} style={{padding:"8px 10px",background:"var(--family-surface,rgba(255,215,0,0.06))",border:"1px solid var(--family-line,#ffd70022)",borderRadius:8,marginBottom:6}}>
                     {/* Nagłówek */}
                     <div style={{display:"flex",alignItems:"center",gap:8,marginBottom:6}}>
                       <span style={{fontSize:14,fontWeight:"bold",color:"var(--accent)",width:20}}>{idx+1}.</span>
@@ -2383,9 +2383,9 @@ function WynikView({wersja="v1",talie,czlonkowie,posiadane,duplikaty,typWymiany,
                       <span style={{fontSize:11,color:"#f55"}}>−{brakCount} kart łącznie</span>
                       <div style={{display:"flex",gap:2}}>
                         <button onClick={()=>przesunVip(id,-1)} disabled={idx===0}
-                          style={{padding:"2px 7px",background:"rgba(255,255,255,0.07)",border:"none",borderRadius:3,color:idx===0?"#333":"#aaa",cursor:idx===0?"default":"pointer",fontSize:11}}>▲</button>
+                          style={{padding:"2px 7px",background:"rgba(255,255,255,0.07)",border:"none",borderRadius:3,color:idx===0?"#333":"var(--family-muted,#aaa)",cursor:idx===0?"default":"pointer",fontSize:11}}>▲</button>
                         <button onClick={()=>przesunVip(id,1)} disabled={idx===vipKolejka.length-1}
-                          style={{padding:"2px 7px",background:"rgba(255,255,255,0.07)",border:"none",borderRadius:3,color:idx===vipKolejka.length-1?"#333":"#aaa",cursor:idx===vipKolejka.length-1?"default":"pointer",fontSize:11}}>▼</button>
+                          style={{padding:"2px 7px",background:"rgba(255,255,255,0.07)",border:"none",borderRadius:3,color:idx===vipKolejka.length-1?"#333":"var(--family-muted,#aaa)",cursor:idx===vipKolejka.length-1?"default":"pointer",fontSize:11}}>▼</button>
                         <button onClick={()=>toggleVip(id)}
                           style={{padding:"2px 7px",background:"rgba(255,50,50,0.1)",border:"none",borderRadius:3,color:"#f5544488",cursor:"pointer",fontSize:11}}>✕</button>
                       </div>
@@ -2432,7 +2432,7 @@ function WynikView({wersja="v1",talie,czlonkowie,posiadane,duplikaty,typWymiany,
 
                     {/* Pozostałe talie — skrócone */}
                     {talieVip.filter(t=>!t.kompletOpp&&t.faza>3).length>0&&(
-                      <div style={{fontSize:10,color:"#555"}}>
+                      <div style={{fontSize:10,color:"var(--family-muted,#555)"}}>
                         Pozostałe: {talieVip.filter(t=>!t.kompletOpp&&t.faza>3).map(t=>`${t.talia.nazwa.split(" ")[0]} −${t.brakT}(f${t.faza})`).join(" · ")}
                       </div>
                     )}
@@ -2441,7 +2441,7 @@ function WynikView({wersja="v1",talie,czlonkowie,posiadane,duplikaty,typWymiany,
               })}
             </div>
           )}
-          {vipKolejka.length===0&&<div style={{fontSize:11,color:"#555",marginTop:4}}>← Kliknij osoby powyżej żeby dodać do kolejki</div>}
+          {vipKolejka.length===0&&<div style={{fontSize:11,color:"var(--family-muted,#555)",marginTop:4}}>← Kliknij osoby powyżej żeby dodać do kolejki</div>}
         </div>
       )}
 
@@ -2487,7 +2487,7 @@ function WynikView({wersja="v1",talie,czlonkowie,posiadane,duplikaty,typWymiany,
         <div onClick={()=>setPokazWylaczenia(p=>!p)} style={{
           display:"flex",justifyContent:"space-between",alignItems:"center",
           padding:"10px 12px",cursor:"pointer",
-          background:pokazWylaczenia?"rgba(255,215,0,0.04)":"transparent",
+          background:pokazWylaczenia?"var(--family-surface,rgba(255,215,0,0.04))":"transparent",
         }}>
           <div style={{fontSize:12,fontWeight:"bold",color:"var(--accent)",display:"flex",alignItems:"center",gap:8}}>
             🚫 Wyłącz graczy
@@ -2507,7 +2507,7 @@ function WynikView({wersja="v1",talie,czlonkowie,posiadane,duplikaty,typWymiany,
                 Resetuj
               </button>
             )}
-            <span style={{fontSize:12,color:"#555"}}>{pokazWylaczenia?"▲":"▼"}</span>
+            <span style={{fontSize:12,color:"var(--family-muted,#555)"}}>{pokazWylaczenia?"▲":"▼"}</span>
           </div>
         </div>
 
@@ -2515,7 +2515,7 @@ function WynikView({wersja="v1",talie,czlonkowie,posiadane,duplikaty,typWymiany,
         {pokazWylaczenia&&(
           <div style={{padding:"0 12px 12px",borderTop:"1px solid #1a1a2e"}}>
             {/* Legenda */}
-            <div style={{display:"flex",gap:10,marginBottom:8,marginTop:8,fontSize:10,color:"#555"}}>
+            <div style={{display:"flex",gap:10,marginBottom:8,marginTop:8,fontSize:10,color:"var(--family-muted,#555)"}}>
               <span>Kliknij żeby zmienić tryb wyłączenia:</span>
               <span style={{color:"var(--muted)"}}>⬜ aktywny</span>
               <span style={{color:"#f55"}}>🚫 bez odbioru</span>
@@ -2587,7 +2587,7 @@ function WynikView({wersja="v1",talie,czlonkowie,posiadane,duplikaty,typWymiany,
                 );
               })}
             </div>
-            <div style={{marginTop:8,fontSize:10,color:"#555",lineHeight:1.6}}>
+            <div style={{marginTop:8,fontSize:10,color:"var(--family-muted,#555)",lineHeight:1.6}}>
               🚫 <strong style={{color:"#f55"}}>bez odbioru</strong> — nie dostaje kart (może wysyłać) ·
               📤 <strong style={{color:"#fa0"}}>bez dawcy</strong> — nie wysyła kart (może dostać) ·
               ⛔ <strong style={{color:"#a55"}}>oba</strong> — całkowicie wyłączony z wymiany
@@ -2685,7 +2685,7 @@ function WynikView({wersja="v1",talie,czlonkowie,posiadane,duplikaty,typWymiany,
                     {/* Nagłówek osoby */}
                     <div style={{display:"flex",alignItems:"center",gap:8,flexWrap:"wrap",marginBottom:4}}>
                       <span style={{fontWeight:"bold",color:"var(--accent)",fontSize:13}}>{nazwa}</span>
-                      <span style={{fontSize:11,color:"#777"}}>
+                      <span style={{fontSize:11,color:"var(--family-muted,#777)"}}>
                         dostaje <strong style={{color:"#fff"}}>{wymianyOsoby.length}</strong> {wymianyOsoby.length===1?"kartę":wymianyOsoby.length<5?"karty":"kart"}
                       </span>
                       {nowyProg&&(
@@ -2722,7 +2722,7 @@ function WynikView({wersja="v1",talie,czlonkowie,posiadane,duplikaty,typWymiany,
                             color:"var(--text)",
                           }}>
                             <span style={{fontWeight:"bold"}}>{w.karta}</span>
-                            <span style={{color:"#555",marginLeft:4}}>[{w.talia}]</span>
+                            <span style={{color:"var(--family-muted,#555)",marginLeft:4}}>[{w.talia}]</span>
                             <span style={{marginLeft:6,color:kolorBadge,fontWeight:"bold"}}>
                               {zamknieTalie
                                 ? "🏆 KOMPLET!"
@@ -2750,7 +2750,7 @@ function WynikView({wersja="v1",talie,czlonkowie,posiadane,duplikaty,typWymiany,
             <div style={{fontWeight:"bold",color:"var(--accent)",fontSize:13}}>📋 Tekst na Messengera</div>
             {historiaWyniku.length>0&&<button onClick={cofnijEdycje} style={{padding:"5px 14px",background:"rgba(255,140,0,0.15)",border:"1px solid #ff8c00",borderRadius:6,color:"#ff8c00",cursor:"pointer",fontSize:11,fontWeight:"bold"}}>↩️ Cofnij ({historiaWyniku.length})</button>}
             <button onClick={kopiuj} style={{
-              padding:"5px 14px",background:skopiowano?"rgba(0,200,100,0.2)":"rgba(255,215,0,0.12)",
+              padding:"5px 14px",background:skopiowano?"rgba(0,200,100,0.2)":"var(--family-surface,rgba(255,215,0,0.12))",
               border:`1px solid ${skopiowano?"#0c6":"#b8860b"}`,borderRadius:6,
               color:skopiowano?"#0c6":"var(--accent)",cursor:"pointer",fontSize:11,fontWeight:"bold",
             }}>{skopiowano?"✓ Skopiowano!":"📋 Kopiuj"}</button>
@@ -2809,18 +2809,18 @@ function WynikView({wersja="v1",talie,czlonkowie,posiadane,duplikaty,typWymiany,
                   return (
                     <div key={i}>
                       <div style={{padding:"8px 14px",borderBottom:(!pokazujPodmien&&i<w.length-1)?"1px solid #12122a":"none",display:"flex",flexWrap:"wrap",alignItems:"center",gap:8}}>
-                        <span style={{background:"rgba(255,215,0,0.1)",border:"1px solid #b8860b",padding:"2px 8px",borderRadius:20,fontSize:12,color:"var(--accent)",fontWeight:"bold"}}>{x.od}</span>
+                        <span style={{background:"var(--family-surface,rgba(255,215,0,0.1))",border:"1px solid #b8860b",padding:"2px 8px",borderRadius:20,fontSize:12,color:"var(--accent)",fontWeight:"bold"}}>{x.od}</span>
                         <span style={{color:"#444"}}>→</span>
                         <span style={{background:`${e.k}18`,border:`1px solid ${e.k}`,padding:"2px 8px",borderRadius:20,fontSize:12,color:e.k,fontWeight:"bold"}}>{x.do}</span>
                         <span style={{fontSize:12,color:"var(--text)"}}><strong>{x.karta}</strong></span>
-                        <span style={{fontSize:11,color:"#555"}}>[{x.talia}]</span>
+                        <span style={{fontSize:11,color:"var(--family-muted,#555)"}}>[{x.talia}]</span>
                         {x.brakOCount>0&&<span style={{fontSize:10,color:"#87CEEB",background:"rgba(65,105,225,0.12)",padding:"1px 6px",borderRadius:10}}>jeszcze brak {x.brakOCount} {typWymiany==="złote"?"💎":"⭐"}</span>}
                         {x.trudna&&<span style={{fontSize:10,color:"#f55"}}>⚠️trudna</span>}
                         {x.bliskoProg&&x.progBonus>0&&<span style={{fontSize:10,color:"#fa0",background:"rgba(255,165,0,0.15)",padding:"1px 6px",borderRadius:10,border:"1px solid #fa055"}}>🎯 +{x.progBonus.toLocaleString()} próg!</span>}
                         <span style={{fontSize:11,color:"#fa0"}}>🎯{x.nagroda?.toLocaleString()}</span>
                         <div style={{marginLeft:"auto",display:"flex",gap:4}}>
                           <button onClick={()=>setPodmienDawce(pokazujPodmien?null:{globalIdx,dawca:x.od})} style={{
-                            padding:"2px 8px",background:pokazujPodmien?"rgba(255,215,0,0.2)":"rgba(255,165,0,0.1)",
+                            padding:"2px 8px",background:pokazujPodmien?"var(--family-surface,rgba(255,215,0,0.2))":"rgba(255,165,0,0.1)",
                             border:`1px solid ${pokazujPodmien?"var(--accent)":"#fa055"}`,borderRadius:4,
                             color:pokazujPodmien?"var(--accent)":"#fa0",cursor:"pointer",fontSize:10,
                           }}>🔄 Podmień</button>
@@ -2855,7 +2855,7 @@ function WynikView({wersja="v1",talie,czlonkowie,posiadane,duplikaty,typWymiany,
                                 <div style={{display:"flex",alignItems:"center",gap:5,flexWrap:"wrap",marginBottom:2}}>
                                   <strong style={{fontSize:12,color:"var(--text)"}}>{alt.do}</strong>
                                   <span style={{fontSize:10,color:"var(--muted)"}}>← {alt.karta}</span>
-                                  <span style={{fontSize:10,color:"#555"}}>[{alt.talia}]</span>
+                                  <span style={{fontSize:10,color:"var(--family-muted,#555)"}}>[{alt.talia}]</span>
                                 </div>
                                 <div style={{display:"flex",alignItems:"center",gap:6,flexWrap:"wrap"}}>
                                   {zamknieTalie?(
@@ -2903,7 +2903,7 @@ function WynikView({wersja="v1",talie,czlonkowie,posiadane,duplikaty,typWymiany,
           <div style={{background:"rgba(255,165,0,0.06)",border:"1px solid #b8860b55",borderRadius:10,padding:14}}>
             <div style={{fontWeight:"bold",color:"#fa0",marginBottom:8,fontSize:13}}>⚠️ Potrzeby bez dawcy (brak duplikatów):</div>
             {wynik.nieobsluzone.map((p,i)=>(
-              <div key={i} style={{fontSize:12,color:"#aaa",padding:"3px 0",borderBottom:"1px solid #12122a"}}>
+              <div key={i} style={{fontSize:12,color:"var(--family-muted,#aaa)",padding:"3px 0",borderBottom:"1px solid #12122a"}}>
                 <span style={{color:"var(--accent)"}}>{p.osoba.nazwa}</span> potrzebuje <strong style={{color:"var(--text)"}}>{p.karta.nazwa}</strong> z <em>{p.talia.nazwa}</em>
                 <span style={{color:"var(--muted)",marginLeft:6}}>(brakuje {p.brakTCount})</span>
               </div>
@@ -2920,14 +2920,14 @@ function WyborTaliiSezonowej({talie,numer,onChange,disabled=false}) {
   return <div style={{display:"flex",gap:8,flexWrap:"wrap",alignItems:"end",marginBottom:8}}>
     <label style={{flex:"1 1 130px",minWidth:0,fontSize:12,color:"var(--muted)"}}>Wybierz istniejącą talię
       <select aria-label="Wybierz istniejącą talię" disabled={disabled} value={numery.includes(Number(numer))?String(Number(numer)):""} onChange={e=>onChange(e.target.value)}
-        style={{display:"block",width:"100%",minHeight:44,boxSizing:"border-box",marginTop:4,background:"var(--card-solid)",color:"var(--text)",border:"1px solid #444",borderRadius:6}}>
+        style={{display:"block",width:"100%",minHeight:44,boxSizing:"border-box",marginTop:4,background:"var(--card-solid)",color:"var(--text)",border:"1px solid var(--family-line,#444)",borderRadius:6}}>
         <option value="">Wybierz numer…</option>
         {numery.map(n=>{const c=celTaliiSezonowej(talie,n);return <option key={n} value={n}>#{n} — {c.typ==="pusta"?"do uzupełnienia":c.typ==="duplikat"?"konflikt numeru":c.talia?.nazwa||"zajęta"}</option>;})}
       </select>
     </label>
     <label style={{fontSize:12,color:"var(--muted)",flex:"1 1 90px",minWidth:0}}>Numer talii
       <input type="number" aria-label="Numer talii" min="1" step="1" disabled={disabled} value={numer} onChange={e=>onChange(e.target.value)} placeholder="np. 1"
-        style={{display:"block",width:"100%",minHeight:44,boxSizing:"border-box",marginTop:4,background:"var(--card-solid)",color:"var(--text)",border:"1px solid #444",borderRadius:6,padding:8}}/>
+        style={{display:"block",width:"100%",minHeight:44,boxSizing:"border-box",marginTop:4,background:"var(--card-solid)",color:"var(--text)",border:"1px solid var(--family-line,#444)",borderRadius:6,padding:8}}/>
     </label>
   </div>;
 }
@@ -2935,7 +2935,7 @@ function InformacjaTaliiSezonowej({cel,eventowy=false}) {
   if(cel.typ==="nieprawidlowy")return null;
   if(cel.typ==="duplikat")return <div role="alert" style={{color:"#f55",fontSize:12,marginBottom:8}}>⚠️ Kilka talii ma ten numer. Zapis zablokowany.</div>;
   if(cel.typ==="nowa")return <div style={{color:"var(--muted)",fontSize:12,marginBottom:8}}>Brak talii o tym numerze — zostanie utworzona nowa.</div>;
-  return <div style={{background:"rgba(255,215,0,0.07)",border:"1px solid #b8860b55",borderRadius:8,padding:10,marginBottom:10,fontSize:12}}>
+  return <div style={{background:"var(--family-surface,rgba(255,215,0,0.07))",border:"1px solid #b8860b55",borderRadius:8,padding:10,marginBottom:10,fontSize:12}}>
     <div style={{fontWeight:"bold",color:cel.typ==="pusta"?"#0c6":"#fa0",marginBottom:6}}>{cel.typ==="pusta"?"✓ Znaleziono pustą talię #"+cel.numer:"⚠️ Talia #"+cel.numer+" jest już zajęta: "+cel.talia.nazwa}</div>
     <div style={{color:"var(--accent)",marginBottom:5}}>🔒 Nagrody {rewardFields(cel.talia).length>5?"wszystkich zapisanych kręgów":eventowy?(!polaNagrodTalii.slice(3).some(p=>cel.talia[p]!==undefined)?"K1–K3":"K1–K5"):"K1–K5"} pozostają bez zmian</div>
     <div style={{display:"grid",gridTemplateColumns:"repeat(2,minmax(0,1fr))",gap:6}}>
@@ -3060,7 +3060,7 @@ export function EdycjaTalii({talie,zapisz,talieEvent=[],eventEpoch="legacy",tylk
       <div style={{display:"flex",justifyContent:"space-between",alignItems:"center",marginBottom:12,flexWrap:"wrap",gap:8}}>
         <div style={{fontSize:14,fontWeight:"bold",color:"var(--accent)"}}>⚙️ Talie ({talie.length})</div>
         <div style={{display:"flex",gap:8}}>
-          <button disabled={importujeTalie} onClick={()=>{setNowyModal(false);setOcrMode(!ocrMode);setOcrWynik(null);}} style={{padding:"6px 14px",background:ocrMode?"rgba(255,215,0,0.15)":"rgba(255,165,0,0.1)",border:`1px solid ${ocrMode?"var(--accent)":"#fa055"}`,borderRadius:8,color:ocrMode?"var(--accent)":"#fa0",cursor:"pointer",fontSize:12}}>📸 OCR nowej talii</button>
+          <button disabled={importujeTalie} onClick={()=>{setNowyModal(false);setOcrMode(!ocrMode);setOcrWynik(null);}} style={{padding:"6px 14px",background:ocrMode?"var(--family-surface,rgba(255,215,0,0.15))":"rgba(255,165,0,0.1)",border:`1px solid ${ocrMode?"var(--accent)":"#fa055"}`,borderRadius:8,color:ocrMode?"var(--accent)":"#fa0",cursor:"pointer",fontSize:12}}>📸 OCR nowej talii</button>
           <button disabled={importujeTalie} onClick={()=>{setOcrMode(false);setOcrWynik(null);setNowyModal(true);}} style={{padding:"6px 14px",background:"rgba(0,200,100,0.12)",border:"1px solid #0c655",borderRadius:8,color:"#0c6",cursor:"pointer",fontSize:12}}>+ Ręcznie</button>
         </div>
       </div>
@@ -3073,7 +3073,7 @@ export function EdycjaTalii({talie,zapisz,talieEvent=[],eventEpoch="legacy",tylk
           <div style={{fontSize:11,color:"var(--muted)",marginBottom:10}}>AI rozpozna nazwę i karty. Wybierz numer pustej talii po resecie — zachowamy jej nagrody.</div>
 
           <input type="file" accept="image/*" onChange={analizujScreenTalii} disabled={ocrAnalizuje||importujeTalie}
-            style={{width:"100%",padding:8,background:"var(--card-solid)",border:"1px solid #333",borderRadius:6,color:"#fff",fontSize:12,marginBottom:8,boxSizing:"border-box"}}/>
+            style={{width:"100%",padding:8,background:"var(--card-solid)",border:"1px solid var(--family-line,#333)",borderRadius:6,color:"#fff",fontSize:12,marginBottom:8,boxSizing:"border-box"}}/>
 
           {ocrAnalizuje&&<div style={{textAlign:"center",padding:12,color:"#fa0",fontSize:12}}>🤖 Analizuję screen...</div>}
 
@@ -3085,10 +3085,10 @@ export function EdycjaTalii({talie,zapisz,talieEvent=[],eventEpoch="legacy",tylk
               <WyborTaliiSezonowej talie={ocrEvent?talieEvent:talie} numer={ocrNumer} onChange={setOcrNumer} disabled={importujeTalie}/>
               <InformacjaTaliiSezonowej cel={ocrCel} eventowy={ocrEvent}/>
               {ocrCel.typ==="nowa"&&<label style={{display:"block",fontSize:12,marginBottom:10,color:"var(--muted)"}}>Nagroda K1 (amunicja) dla nowej talii
-                <input type="number" min="0" step="1" value={ocrNagroda} onChange={e=>setOcrNagroda(e.target.value)} disabled={importujeTalie} style={{display:"block",width:"100%",boxSizing:"border-box",minHeight:44,marginTop:4,background:"var(--card-solid)",color:"var(--text)",border:"1px solid #444",borderRadius:6,padding:8}}/>
+                <input type="number" min="0" step="1" value={ocrNagroda} onChange={e=>setOcrNagroda(e.target.value)} disabled={importujeTalie} style={{display:"block",width:"100%",boxSizing:"border-box",minHeight:44,marginTop:4,background:"var(--card-solid)",color:"var(--text)",border:"1px solid var(--family-line,#444)",borderRadius:6,padding:8}}/>
               </label>}
               {ocrEvent&&ocrCel.typ==="nowa"&&[2,3].map(n=><label key={n} style={{display:"block",fontSize:12,marginBottom:8,color:"var(--muted)"}}>Nagroda K{n}
-                <input type="number" min="0" step="1" value={nagrodyOcrEvent["nagroda_amunicja_k"+n]??""} onChange={e=>setNagrodyOcrEvent(p=>({...p,["nagroda_amunicja_k"+n]:e.target.value}))} disabled={importujeTalie} style={{display:"block",width:"100%",boxSizing:"border-box",minHeight:44,marginTop:4,background:"var(--card-solid)",color:"var(--text)",border:"1px solid #444",borderRadius:6,padding:8}}/>
+                <input type="number" min="0" step="1" value={nagrodyOcrEvent["nagroda_amunicja_k"+n]??""} onChange={e=>setNagrodyOcrEvent(p=>({...p,["nagroda_amunicja_k"+n]:e.target.value}))} disabled={importujeTalie} style={{display:"block",width:"100%",boxSizing:"border-box",minHeight:44,marginTop:4,background:"var(--card-solid)",color:"var(--text)",border:"1px solid var(--family-line,#444)",borderRadius:6,padding:8}}/>
               </label>)}
               <div style={{marginBottom:10}}>
                 {ocrWynik.karty.map((k,i)=>(
@@ -3096,7 +3096,7 @@ export function EdycjaTalii({talie,zapisz,talieEvent=[],eventEpoch="legacy",tylk
                     <span style={{fontSize:10,color:!ocrEvent&&k.typ==="złota"?"var(--accent)":"#87CEEB"}}>{!ocrEvent&&k.typ==="złota"?"⭐":"💎"}</span>
                     <span style={{flex:1,fontSize:12,color:"var(--text)"}}>{k.nazwa}</span>
                     <select disabled={ocrEvent||importujeTalie} value={ocrEvent?"diamentowa":k.typ} onChange={e=>{const n=[...ocrWynik.karty];n[i]={...n[i],typ:e.target.value};setOcrWynik({...ocrWynik,karty:n});}}
-                      style={{padding:"2px 5px",background:"var(--card-solid)",border:"1px solid #333",borderRadius:4,color:k.typ==="złota"?"var(--accent)":"#87CEEB",fontSize:11}}>
+                      style={{padding:"2px 5px",background:"var(--card-solid)",border:"1px solid var(--family-line,#333)",borderRadius:4,color:k.typ==="złota"?"var(--accent)":"#87CEEB",fontSize:11}}>
                       <option value="złota">⭐ Złota</option>
                       <option value="diamentowa">💎 Diamentowa</option>
                     </select>
@@ -3108,7 +3108,7 @@ export function EdycjaTalii({talie,zapisz,talieEvent=[],eventEpoch="legacy",tylk
                   style={{width:16,height:16,cursor:"pointer",accentColor:"#00e676"}}/>
                 <label htmlFor="ocrEventChk" style={{cursor:"pointer",fontSize:12,color:ocrEvent?"#00e676":"var(--muted)",fontWeight:ocrEvent?"bold":"normal"}}>
                   🎉 Zapisz jako talia <strong>EVENTOWA</strong>
-                  {ocrEvent&&<span style={{fontSize:10,color:"#555",marginLeft:6}}>(wszystkie karty → diamentowe, zapis do gang/event)</span>}
+                  {ocrEvent&&<span style={{fontSize:10,color:"var(--family-muted,#555)",marginLeft:6}}>(wszystkie karty → diamentowe, zapis do gang/event)</span>}
                 </label>
               </div>}
               {ocrEvent&&ocrWynik.karty.length!==9&&<div role="alert" style={{color:"#fa0",marginBottom:8}}>Rozpoznano {ocrWynik.karty.length}/9 kart. Wgraj pełny screen eventowy.</div>}
@@ -3124,12 +3124,12 @@ export function EdycjaTalii({talie,zapisz,talieEvent=[],eventEpoch="legacy",tylk
       {nowyModal&&(
         <div style={{background:"rgba(0,0,0,0.4)",border:"1px solid #0c655",borderRadius:10,padding:16,marginBottom:14}}>
           <div style={{fontWeight:"bold",color:"#0c6",marginBottom:10}}>Nowa talia</div>
-          <input aria-label="Nazwa talii" value={nowaTalia.nazwa} disabled={importujeTalie} onChange={e=>setNowaTalia(n=>({...n,nazwa:e.target.value}))} placeholder="Nazwa" style={{display:"block",width:"100%",minHeight:44,marginBottom:8,boxSizing:"border-box",padding:8,background:"var(--card-solid)",border:"1px solid #444",borderRadius:6,color:"var(--text)"}}/>
+          <input aria-label="Nazwa talii" value={nowaTalia.nazwa} disabled={importujeTalie} onChange={e=>setNowaTalia(n=>({...n,nazwa:e.target.value}))} placeholder="Nazwa" style={{display:"block",width:"100%",minHeight:44,marginBottom:8,boxSizing:"border-box",padding:8,background:"var(--card-solid)",border:"1px solid var(--family-line,#444)",borderRadius:6,color:"var(--text)"}}/>
           <WyborTaliiSezonowej talie={talie} numer={nowaTalia.numer} onChange={v=>setNowaTalia(n=>({...n,numer:v}))} disabled={importujeTalie}/>
           <InformacjaTaliiSezonowej cel={recznyCel}/>
           {recznyCel.typ==="nowa"&&polaNagrodTalii.map((p,i)=>(
             <input key={p} type="number" min="0" step="1" aria-label={"Nagroda K"+(i+1)} value={nowaTalia[p]??""} disabled={importujeTalie} onChange={e=>setNowaTalia(n=>({...n,[p]:e.target.value}))} placeholder={"Nagroda K"+(i+1)}
-              style={{display:"block",width:"100%",marginBottom:8,padding:"8px 10px",minHeight:44,background:"var(--card-solid)",border:"1px solid #333",borderRadius:6,color:"var(--text)",fontSize:13,boxSizing:"border-box"}}/>
+              style={{display:"block",width:"100%",marginBottom:8,padding:"8px 10px",minHeight:44,background:"var(--card-solid)",border:"1px solid var(--family-line,#333)",borderRadius:6,color:"var(--text)",fontSize:13,boxSizing:"border-box"}}/>
           ))}
           <div style={{display:"flex",gap:8}}>
             <button disabled={importujeTalie||!nowaTalia.nazwa.trim()||["nieprawidlowy","duplikat","zajeta"].includes(recznyCel.typ)} onClick={dodajTalie} style={{padding:"8px 16px",background:"#0c6",border:"none",borderRadius:6,color:"#fff",cursor:"pointer",fontWeight:"bold"}}>{importujeTalie?"Zapisuję…":recznyCel.typ==="pusta"?"Uzupełnij talię #"+recznyCel.numer:"Dodaj"}</button>
@@ -3142,8 +3142,8 @@ export function EdycjaTalii({talie,zapisz,talieEvent=[],eventEpoch="legacy",tylk
         {sorted.map((t,i)=>(
           <button key={t.id} onClick={()=>setWybranaIdx(i)} style={{
             padding:"4px 9px",borderRadius:6,cursor:"pointer",fontSize:11,
-            background:wybranaIdx===i?"rgba(255,215,0,0.12)":"var(--card)",
-            border:wybranaIdx===i?"1px solid #ffd700":"1px solid var(--border)",
+            background:wybranaIdx===i?"var(--family-surface,rgba(255,215,0,0.12))":"var(--card)",
+            border:wybranaIdx===i?"1px solid var(--family-tone,#ffd700)":"1px solid var(--border)",
             color:wybranaIdx===i?"var(--accent)":"var(--muted)",
           }}>#{t.numer} {t.nazwa}</button>
         ))}
@@ -3158,20 +3158,20 @@ export function EdycjaTalii({talie,zapisz,talieEvent=[],eventEpoch="legacy",tylk
               {[2,3,4,5].map(n=>talia[`nagroda_amunicja_k${n}`]!==undefined&&<span key={n} style={{fontSize:11,color:"#da70d6",marginLeft:6}}>K{n}: {Number(talia[`nagroda_amunicja_k${n}`]).toLocaleString()} 💜</span>)}
             </div>
             <div style={{display:"flex",gap:8,flexWrap:"wrap",alignItems:"center"}}>
-              <label style={{fontSize:11,color:"#aaa"}}>Nr: <input key={`nr-${talia.id}`} type="number" defaultValue={talia.numer} onBlur={e=>zapiszPole("numer",e.target.value)} style={{width:45,padding:"3px 5px",background:"var(--card-solid)",border:"1px solid #333",borderRadius:4,color:"#fff",fontSize:11}}/></label>
-              <label style={{fontSize:11,color:"#aaa"}}>
-                K1 💰: <input key={`k1-${talia.id}`} type="number" defaultValue={talia.nagroda_amunicja} onBlur={e=>zapiszPole("nagroda_amunicja",e.target.value)} style={{width:65,padding:"3px 5px",background:"var(--card-solid)",border:"1px solid #333",borderRadius:4,color:"var(--accent)",fontSize:11}}/>
+              <label style={{fontSize:11,color:"var(--family-muted,#aaa)"}}>Nr: <input key={`nr-${talia.id}`} type="number" defaultValue={talia.numer} onBlur={e=>zapiszPole("numer",e.target.value)} style={{width:45,padding:"3px 5px",background:"var(--card-solid)",border:"1px solid var(--family-line,#333)",borderRadius:4,color:"#fff",fontSize:11}}/></label>
+              <label style={{fontSize:11,color:"var(--family-muted,#aaa)"}}>
+                K1 💰: <input key={`k1-${talia.id}`} type="number" defaultValue={talia.nagroda_amunicja} onBlur={e=>zapiszPole("nagroda_amunicja",e.target.value)} style={{width:65,padding:"3px 5px",background:"var(--card-solid)",border:"1px solid var(--family-line,#333)",borderRadius:4,color:"var(--accent)",fontSize:11}}/>
               </label>
-              <label style={{fontSize:11,color:"#aaa"}}>
+              <label style={{fontSize:11,color:"var(--family-muted,#aaa)"}}>
                 K2 💜: <input key={`k2-${talia.id}`} type="number" defaultValue={talia.nagroda_amunicja_k2??""} placeholder="K2" onBlur={e=>zapiszPole("nagroda_amunicja_k2",e.target.value)} style={{width:65,padding:"3px 5px",background:"var(--card-solid)",border:"1px solid #da70d655",borderRadius:4,color:"#da70d6",fontSize:11}}/>
               </label>
-              <label style={{fontSize:11,color:"#aaa"}}>
+              <label style={{fontSize:11,color:"var(--family-muted,#aaa)"}}>
                 K3 💜: <input key={`k3-${talia.id}`} type="number" defaultValue={talia.nagroda_amunicja_k3??""} placeholder="K3" onBlur={e=>zapiszPole("nagroda_amunicja_k3",e.target.value)} style={{width:65,padding:"3px 5px",background:"var(--card-solid)",border:"1px solid #da70d655",borderRadius:4,color:"#da70d6",fontSize:11}}/>
               </label>
-              <label style={{fontSize:11,color:"#aaa"}}>
+              <label style={{fontSize:11,color:"var(--family-muted,#aaa)"}}>
                 K4 💜: <input key={`k4-${talia.id}`} type="number" defaultValue={talia.nagroda_amunicja_k4??""} placeholder="K4" onBlur={e=>zapiszPole("nagroda_amunicja_k4",e.target.value)} style={{width:65,padding:"3px 5px",background:"var(--card-solid)",border:"1px solid #da70d655",borderRadius:4,color:"#da70d6",fontSize:11}}/>
               </label>
-              <label style={{fontSize:11,color:"#aaa"}}>
+              <label style={{fontSize:11,color:"var(--family-muted,#aaa)"}}>
                 K5 💜: <input key={`k5-${talia.id}`} type="number" defaultValue={talia.nagroda_amunicja_k5??""} placeholder="K5" onBlur={e=>zapiszPole("nagroda_amunicja_k5",e.target.value)} style={{width:65,padding:"3px 5px",background:"var(--card-solid)",border:"1px solid #da70d655",borderRadius:4,color:"#da70d6",fontSize:11}}/>
               </label>
               <button onClick={()=>usunTalie(talia.id)} style={{padding:"4px 10px",background:"rgba(255,50,50,0.12)",border:"1px solid #f5544455",borderRadius:6,color:"#f55",cursor:"pointer",fontSize:11}}>🗑 Usuń</button>
@@ -3203,7 +3203,7 @@ export function EdycjaTalii({talie,zapisz,talieEvent=[],eventEpoch="legacy",tylk
                   {k.nazwa} <span style={{fontSize:9,color:"#444",marginLeft:2}}>✏️</span>
                 </span>
               )}
-              <select value={k.typ} onChange={e=>zmienTyp(k.nazwa,e.target.value)} style={{padding:"3px 6px",background:"var(--card-solid)",border:"1px solid #333",borderRadius:4,color:k.typ==="złota"?"var(--accent)":"#87CEEB",fontSize:11,cursor:"pointer"}}>
+              <select value={k.typ} onChange={e=>zmienTyp(k.nazwa,e.target.value)} style={{padding:"3px 6px",background:"var(--card-solid)",border:"1px solid var(--family-line,#333)",borderRadius:4,color:k.typ==="złota"?"var(--accent)":"#87CEEB",fontSize:11,cursor:"pointer"}}>
                 <option value="złota">⭐ Złota</option>
                 <option value="diamentowa">💎 Diamentowa</option>
               </select>
@@ -3213,8 +3213,8 @@ export function EdycjaTalii({talie,zapisz,talieEvent=[],eventEpoch="legacy",tylk
           <div style={{display:"flex",gap:8,marginTop:12,flexWrap:"wrap"}}>
             <input value={nowaKarta.nazwa} onChange={e=>setNowaKarta(k=>({...k,nazwa:e.target.value}))} placeholder="Nazwa karty"
               onKeyDown={e=>e.key==="Enter"&&dodajKarte()}
-              style={{flex:1,minWidth:120,padding:"7px 10px",background:"var(--card-solid)",border:"1px solid #333",borderRadius:6,color:"#fff",fontSize:12}}/>
-            <select value={nowaKarta.typ} onChange={e=>setNowaKarta(k=>({...k,typ:e.target.value}))} style={{padding:"7px 8px",background:"var(--card-solid)",border:"1px solid #333",borderRadius:6,color:nowaKarta.typ==="złota"?"var(--accent)":"#87CEEB",fontSize:12,cursor:"pointer"}}>
+              style={{flex:1,minWidth:120,padding:"7px 10px",background:"var(--card-solid)",border:"1px solid var(--family-line,#333)",borderRadius:6,color:"#fff",fontSize:12}}/>
+            <select value={nowaKarta.typ} onChange={e=>setNowaKarta(k=>({...k,typ:e.target.value}))} style={{padding:"7px 8px",background:"var(--card-solid)",border:"1px solid var(--family-line,#333)",borderRadius:6,color:nowaKarta.typ==="złota"?"var(--accent)":"#87CEEB",fontSize:12,cursor:"pointer"}}>
               <option value="złota">⭐ Złota</option>
               <option value="diamentowa">💎 Diamentowa</option>
             </select>
@@ -3297,20 +3297,20 @@ export function EdycjaCzlonkow({czlonkowie,zapisz,identityRole,identityManagemen
             <div className="family-member-identity" style={{display:"grid",gridTemplateColumns:"22px 24px minmax(0,1fr) auto",alignItems:"center",gap:5,marginBottom:8}}>
               <span style={{color:"var(--muted)",fontSize:11}}>{i+1}.</span><span title={ranga.nazwa}>{ranga.ikona}</span>
               <strong style={{minWidth:0,overflowWrap:"anywhere",color:"var(--text)",fontSize:13}}>{c.nazwa}</strong>
-              <span style={{fontSize:10,color:"#c5bdac"}}>{ranga.nazwa}</span>
+              <span style={{fontSize:10,color:"var(--family-muted,#c5bdac)"}}>{ranga.nazwa}</span>
             </div>
             {review&&review.members.some(m=>m.id===String(c.id)&&!m.currentKey)&&<div style={{fontSize:11,color:"#e5b667",marginBottom:6}}>🟠 {review.members.find(m=>m.id===String(c.id)).hasBinding?"Grafika do sprawdzenia":"Brak grafiki"}</div>}
             {edytujId===c.id?<div style={{display:"grid",gridTemplateColumns:"minmax(0,1fr) auto auto",gap:5}}>
               <input aria-label={"Nowy nick "+c.nazwa} value={tempNazwa} onChange={e=>setTempNazwa(e.target.value)} onKeyDown={e=>e.key==="Enter"&&zapiszN(c.id)} style={{minWidth:0,width:"100%",boxSizing:"border-box",padding:6,background:"var(--card-solid)",border:"1px solid #ffd700",borderRadius:5,color:"#fff",fontSize:13}}/>
-              <button onClick={()=>zapiszN(c.id)} style={{minHeight:44,color:"#ffd700",background:"#302719",border:"1px solid #655334",borderRadius:5}}>OK</button>
-              <button onClick={()=>setEdytujId(null)} style={{minHeight:44,color:"#ddd",background:"#292932",border:"1px solid #555",borderRadius:5}}>Anuluj</button>
+              <button onClick={()=>zapiszN(c.id)} style={{minHeight:44,color:"#ffd700",background:"var(--family-surface,#302719)",border:"1px solid var(--family-line,#655334)",borderRadius:5}}>OK</button>
+              <button onClick={()=>setEdytujId(null)} style={{minHeight:44,color:"var(--family-ink,#ddd)",background:"#292932",border:"1px solid var(--family-line,#555)",borderRadius:5}}>Anuluj</button>
             </div>:<div className="family-member-controls" style={{display:"grid",gridTemplateColumns:"minmax(0,1fr) minmax(0,1fr) 44px 44px",gap:5,alignItems:"stretch"}}>
-              <label style={{display:"grid",gap:3,minWidth:0,fontSize:10,color:"#c5bdac"}}>Krąg<CircleSelect label={"Krąg "+c.nazwa} value={c.krag||1} onChange={n=>zapiszKrag(c.id,n)} style={{width:"100%",minWidth:0,minHeight:44,boxSizing:"border-box",background:"var(--card-solid)",border:"1px solid #655334",borderRadius:5,color:"#da70d6",fontSize:13}}/></label>
-              <label style={{display:"grid",gap:3,minWidth:0,fontSize:10,color:"#c5bdac"}}>Event<CircleSelect label={"Krąg event "+c.nazwa} value={c.kragEvent||1} prefix="🎉" onChange={n=>zapiszKragEvent(c.id,n)} style={{width:"100%",minWidth:0,minHeight:44,boxSizing:"border-box",background:"var(--card-solid)",border:"1px solid #00e67655",color:"#00e676",fontSize:13}}/></label>
-              <button aria-label={"Edytuj "+c.nazwa} onClick={()=>{setEdytujId(c.id);setTempNazwa(c.nazwa);}} style={{alignSelf:"end",height:44,minWidth:0,background:"#302719",border:"1px solid #655334",borderRadius:5,color:"#e5c27b",cursor:"pointer"}}>✏️</button>
+              <label style={{display:"grid",gap:3,minWidth:0,fontSize:10,color:"var(--family-muted,#c5bdac)"}}>Krąg<CircleSelect label={"Krąg "+c.nazwa} value={c.krag||1} onChange={n=>zapiszKrag(c.id,n)} style={{width:"100%",minWidth:0,minHeight:44,boxSizing:"border-box",background:"var(--card-solid)",border:"1px solid var(--family-line,#655334)",borderRadius:5,color:"#da70d6",fontSize:13}}/></label>
+              <label style={{display:"grid",gap:3,minWidth:0,fontSize:10,color:"var(--family-muted,#c5bdac)"}}>Event<CircleSelect label={"Krąg event "+c.nazwa} value={c.kragEvent||1} prefix="🎉" onChange={n=>zapiszKragEvent(c.id,n)} style={{width:"100%",minWidth:0,minHeight:44,boxSizing:"border-box",background:"var(--card-solid)",border:"1px solid #00e67655",color:"#00e676",fontSize:13}}/></label>
+              <button aria-label={"Edytuj "+c.nazwa} onClick={()=>{setEdytujId(c.id);setTempNazwa(c.nazwa);}} style={{alignSelf:"end",height:44,minWidth:0,background:"var(--family-surface,#302719)",border:"1px solid var(--family-line,#655334)",borderRadius:5,color:"var(--family-tone,#e5c27b)",cursor:"pointer"}}>✏️</button>
               <button aria-label={"Usuń "+c.nazwa} onClick={()=>usun(c.id)} style={{alignSelf:"end",height:44,minWidth:0,background:"#351b21",border:"1px solid #a34a4a",borderRadius:5,color:"#ff8585",cursor:"pointer"}}>🗑</button>
-              <button aria-label={"Przesuń w górę "+c.nazwa} onClick={()=>przesun(i,-1)} disabled={i===0} style={{minHeight:44,background:"#211e18",border:"1px solid #655334",borderRadius:5,color:i===0?"#666":"#e5c27b"}}>▲ Góra</button>
-              <button aria-label={"Przesuń w dół "+c.nazwa} onClick={()=>przesun(i,1)} disabled={i===czlonkowie.length-1} style={{minHeight:44,background:"#211e18",border:"1px solid #655334",borderRadius:5,color:i===czlonkowie.length-1?"#666":"#e5c27b"}}>▼ Dół</button>
+              <button aria-label={"Przesuń w górę "+c.nazwa} onClick={()=>przesun(i,-1)} disabled={i===0} style={{minHeight:44,background:"var(--family-surface,#211e18)",border:"1px solid var(--family-line,#655334)",borderRadius:5,color:i===0?"var(--family-muted,#666)":"var(--family-tone,#e5c27b)"}}>▲ Góra</button>
+              <button aria-label={"Przesuń w dół "+c.nazwa} onClick={()=>przesun(i,1)} disabled={i===czlonkowie.length-1} style={{minHeight:44,background:"var(--family-surface,#211e18)",border:"1px solid var(--family-line,#655334)",borderRadius:5,color:i===czlonkowie.length-1?"var(--family-muted,#666)":"var(--family-tone,#e5c27b)"}}>▼ Dół</button>
             </div>}
           </div>
         );
@@ -3318,21 +3318,21 @@ export function EdycjaCzlonkow({czlonkowie,zapisz,identityRole,identityManagemen
       <div style={{display:"flex",gap:8,marginTop:14}}>
         <input value={nowyNick} disabled={adding} onChange={e=>setNowyNick(e.target.value)} placeholder="Nick nowego członka"
           onKeyDown={e=>e.key==="Enter"&&dodaj()}
-          style={{flex:1,minWidth:0,padding:"8px 10px",background:"var(--card-solid)",border:"1px solid #333",borderRadius:6,color:"#fff",fontSize:13}}/>
+          style={{flex:1,minWidth:0,padding:"8px 10px",background:"var(--card-solid)",border:"1px solid var(--family-line,#333)",borderRadius:6,color:"#fff",fontSize:13}}/>
         <button onClick={dodaj} disabled={adding} style={{padding:"8px 16px",background:"rgba(0,200,100,0.12)",border:"1px solid #0c655",borderRadius:6,color:"#0c6",cursor:"pointer",fontWeight:"bold",fontSize:13}}>+ Dodaj</button>
       </div>
       {addError&&<p role="status" style={{color:"#ff8585",fontSize:12}}>{addError}</p>}
-      {managementEnabled&&reminderMember&&!reminderMember.currentKey&&<section aria-label="Nowy gangster w FAMILY" style={{marginTop:10,padding:12,background:"#201b15",border:"1px solid #806332",borderRadius:8,minWidth:0,color:"#eee",overflowWrap:"anywhere"}}>
-        <div role="status"><strong style={{color:"#e5c27b",fontSize:13}}>🛡️ NOWY GANGSTER W FAMILY</strong><p style={{fontSize:12,margin:"6px 0"}}>{reminderMember.name} dołączył do rodziny.</p><p style={{fontSize:13,margin:"8px 0"}}>Pamiętaj o grafice dla tego gangstera! 😉</p></div>
+      {managementEnabled&&reminderMember&&!reminderMember.currentKey&&<section aria-label="Nowy gangster w FAMILY" style={{marginTop:10,padding:12,background:"var(--family-surface,#201b15)",border:"1px solid #806332",borderRadius:8,minWidth:0,color:"#eee",overflowWrap:"anywhere"}}>
+        <div role="status"><strong style={{color:"var(--family-tone,#e5c27b)",fontSize:13}}>🛡️ NOWY GANGSTER W FAMILY</strong><p style={{fontSize:12,margin:"6px 0"}}>{reminderMember.name} dołączył do rodziny.</p><p style={{fontSize:13,margin:"8px 0"}}>Pamiętaj o grafice dla tego gangstera! 😉</p></div>
         <div style={{display:"grid",gap:6}}>
-          <button type="button" onClick={()=>{setIdentityTarget(reminderMember.id);setIdentityReminder(null);}} style={{minHeight:44,background:"#302719",color:"#e5c27b",border:"1px solid #655334",borderRadius:6,fontWeight:"bold"}}>🎨 Przejdź do IDENTITIES</button>
-          <button type="button" onClick={()=>setIdentityReminder(null)} style={{minHeight:44,background:"transparent",color:"#c5bdac",border:"1px solid #655334",borderRadius:6}}>Zrobię to później</button>
+          <button type="button" onClick={()=>{setIdentityTarget(reminderMember.id);setIdentityReminder(null);}} style={{minHeight:44,background:"var(--family-surface,#302719)",color:"var(--family-tone,#e5c27b)",border:"1px solid var(--family-line,#655334)",borderRadius:6,fontWeight:"bold"}}>🎨 Przejdź do IDENTITIES</button>
+          <button type="button" onClick={()=>setIdentityReminder(null)} style={{minHeight:44,background:"transparent",color:"var(--family-muted,#c5bdac)",border:"1px solid var(--family-line,#655334)",borderRadius:6}}>Zrobię to później</button>
         </div>
       </section>}
       <div style={{marginTop:14,padding:10,background:"rgba(0,0,0,0.2)",borderRadius:8}}>
         <div style={{fontSize:11,color:"var(--muted)",marginBottom:6}}>Rangi według pozycji:</div>
         {RANGI.map((r,i)=>(
-          <div key={i} style={{fontSize:11,color:"#555",padding:"1px 0"}}>
+          <div key={i} style={{fontSize:11,color:"var(--family-muted,#555)",padding:"1px 0"}}>
             {r.ikona} <span style={{color:"var(--muted)"}}>{r.nazwa}</span> — pozycja {r.min}{r.max<99?`-${r.max}`:`+`}
           </div>
         ))}
@@ -3388,9 +3388,9 @@ function DuplikatyView({talie,czlonkowie,duplikaty}) {
 
   return (
     <div>
-      <div style={{background:"rgba(255,215,0,0.06)",border:"1px solid #b8860b33",borderRadius:8,padding:"10px 14px",marginBottom:14}}>
+      <div style={{background:"var(--family-surface,rgba(255,215,0,0.06))",border:"1px solid var(--family-line,#b8860b33)",borderRadius:8,padding:"10px 14px",marginBottom:14}}>
         <div style={{fontSize:14,fontWeight:"bold",color:"var(--accent)",marginBottom:2}}>🔄 Wszystkie duplikaty w gangu</div>
-        <div style={{fontSize:11,color:"#aaa"}}>Karty które ktoś posiada w nadmiarze i może wysłać innym</div>
+        <div style={{fontSize:11,color:"var(--family-muted,#aaa)"}}>Karty które ktoś posiada w nadmiarze i może wysłać innym</div>
       </div>
 
       {/* Filtry */}
@@ -3399,9 +3399,9 @@ function DuplikatyView({talie,czlonkowie,duplikaty}) {
           value={szukaj} onChange={e=>setSzukaj(e.target.value)}
           placeholder={"🔍 Wpisz nazwy kart — każda w osobnej linii:\n\nWystępy mimów\nAkrobatyczne popisy\nSztuka kredowa"}
           rows={4}
-          style={{width:"100%",padding:"8px 12px",background:"var(--card-solid)",border:"1px solid #333",borderRadius:6,color:"#fff",fontSize:12,marginBottom:10,boxSizing:"border-box",resize:"vertical",fontFamily:"inherit",lineHeight:1.5}}
+          style={{width:"100%",padding:"8px 12px",background:"var(--card-solid)",border:"1px solid var(--family-line,#333)",borderRadius:6,color:"#fff",fontSize:12,marginBottom:10,boxSizing:"border-box",resize:"vertical",fontFamily:"inherit",lineHeight:1.5}}
         />
-        <div style={{fontSize:10,color:"#555",marginBottom:10}}>
+        <div style={{fontSize:10,color:"var(--family-muted,#555)",marginBottom:10}}>
           💡 Jedna nazwa per linijka — znajdzie karty pasujące do którejkolwiek z wpisanych fraz
         </div>
         <div style={{display:"flex",gap:6,flexWrap:"wrap"}}>
@@ -3412,8 +3412,8 @@ function DuplikatyView({talie,czlonkowie,duplikaty}) {
           ].map(f=>(
             <button key={f.id} onClick={()=>setFiltrTyp(f.id)} style={{
               padding:"4px 12px",borderRadius:20,fontSize:11,cursor:"pointer",
-              background:filtrTyp===f.id?"rgba(255,215,0,0.15)":"var(--card)",
-              border:filtrTyp===f.id?"1px solid #ffd700":"1px solid var(--border)",
+              background:filtrTyp===f.id?"var(--family-surface,rgba(255,215,0,0.15))":"var(--card)",
+              border:filtrTyp===f.id?"1px solid var(--family-tone,#ffd700)":"1px solid var(--border)",
               color:filtrTyp===f.id?"var(--accent)":"var(--muted)",
             }}>{f.label}</button>
           ))}
@@ -3430,7 +3430,7 @@ function DuplikatyView({talie,czlonkowie,duplikaty}) {
 
       {/* Statystyki */}
       <div style={{display:"flex",gap:10,marginBottom:12,flexWrap:"wrap"}}>
-        <div style={{background:"rgba(255,215,0,0.08)",border:"1px solid #b8860b44",borderRadius:8,padding:"8px 14px",flex:1,minWidth:100}}>
+        <div style={{background:"var(--family-surface,rgba(255,215,0,0.08))",border:"1px solid #b8860b44",borderRadius:8,padding:"8px 14px",flex:1,minWidth:100}}>
           <div style={{fontSize:18,fontWeight:"bold",color:"var(--accent)"}}>{filtered.length}</div>
           <div style={{fontSize:10,color:"var(--muted)"}}>różnych kart</div>
         </div>
@@ -3442,7 +3442,7 @@ function DuplikatyView({talie,czlonkowie,duplikaty}) {
 
       {/* Lista duplikatów */}
       {filtered.length===0?(
-        <div style={{textAlign:"center",padding:40,color:"#555"}}>
+        <div style={{textAlign:"center",padding:40,color:"var(--family-muted,#555)"}}>
           <div style={{fontSize:32,marginBottom:8}}>🔍</div>
           <div style={{fontSize:13}}>Brak duplikatów{frazy.length>0?` dla ${frazy.length} ${frazy.length===1?"frazy":"fraz"}`:""}</div>
         </div>
@@ -3524,10 +3524,10 @@ export function AktywnaWymiana({aktywnaWymiana,zalogowany,czlonkowie,talie,posia
   }, [aktywnaWymiana, loginLowerHook, zalogowany.login, loadHistory]); // eslint-disable-line react-hooks/exhaustive-deps
 
   if(!aktywnaWymiana) return (
-    <div style={{textAlign:"center",padding:50,color:"#555"}}>
+    <div style={{textAlign:"center",padding:50,color:"var(--family-muted,#555)"}}>
       <div style={{fontSize:40,marginBottom:10}}>📭</div>
       <div style={{fontSize:14,color:"var(--muted)"}}>Brak aktywnej wymiany</div>
-      <div style={{fontSize:11,color:"#555",marginTop:6}}>Admin generuje wymianę w zakładce ⚡ Generuj i publikuje ją tutaj</div>
+      <div style={{fontSize:11,color:"var(--family-muted,#555)",marginTop:6}}>Admin generuje wymianę w zakładce ⚡ Generuj i publikuje ją tutaj</div>
     </div>
   );
 
@@ -3975,9 +3975,9 @@ function AutoBackupPanel() {
       </div>
       {rozwiniety&&(
         <div style={{marginTop:8}}>
-          {ladowanie&&<div style={{fontSize:11,color:"#555"}}>⏳ Ładowanie...</div>}
+          {ladowanie&&<div style={{fontSize:11,color:"var(--family-muted,#555)"}}>⏳ Ładowanie...</div>}
           {!ladowanie&&backupy.length===0&&(
-            <div style={{fontSize:11,color:"#555"}}>
+            <div style={{fontSize:11,color:"var(--family-muted,#555)"}}>
               Brak auto-backupów. Dotychczasowe wymiany: publikacja i potwierdzenie. EVENT V4: przed publikacją i po zamknięciu.
             </div>
           )}
@@ -3990,7 +3990,7 @@ function AutoBackupPanel() {
             }}>
               <div>
                 <div style={{fontSize:11,color:"var(--text)"}}>{b.data}</div>
-                <div style={{fontSize:9,color:"#555"}}>{b.powod}</div>
+                <div style={{fontSize:9,color:"var(--family-muted,#555)"}}>{b.powod}</div>
               </div>
               <button onClick={()=>przywroc(b)} style={{
                 fontSize:10,padding:"3px 10px",background:"rgba(100,150,255,0.15)",
@@ -4236,10 +4236,10 @@ export function ImportSkanu({dane, daneEvent, onSave=zapiszSmartImport, onVerify
                   <span style={{fontSize:13,color:"var(--text)",fontWeight:"bold",flex:1,minWidth:120}}>{o.nazwa}</span>
                   {o.kragZm && <span style={{fontSize:11,color:"#da70d6",fontWeight:"bold"}}>Krąg K{o.kragZm.przed} → K{o.kragZm.run}</span>}
                   <span style={{fontSize:11,color:"#0c6"}}>+{d.nowe.length} kart</span>
-                  <span style={{fontSize:11,color:o.kragZm?"#e5bd68":d.usuniete.length?"#f55":"#555"}}>−{d.usuniete.length} kart</span>
+                  <span style={{fontSize:11,color:o.kragZm?"#e5bd68":d.usuniete.length?"#f55":"var(--family-muted,#555)"}}>−{d.usuniete.length} kart</span>
                   <span style={{fontSize:11,color:"#87CEEB"}}>+{d.dupNowe.length} dup.</span>
-                  <span style={{fontSize:11,color:"#888"}}>−{d.dupUsuniete.length} dup.</span>
-                  <button onClick={()=>setSzczegoly(szczegoly===o.id?null:o.id)} style={{fontSize:10,padding:"2px 8px",background:"none",border:"1px solid #444",borderRadius:4,color:"#aaa",cursor:"pointer"}}>{szczegoly===o.id?"ukryj":"szczegóły"}</button>
+                  <span style={{fontSize:11,color:"var(--family-muted,#888)"}}>−{d.dupUsuniete.length} dup.</span>
+                  <button onClick={()=>setSzczegoly(szczegoly===o.id?null:o.id)} style={{fontSize:10,padding:"2px 8px",background:"none",border:"1px solid var(--family-line,#444)",borderRadius:4,color:"var(--family-muted,#aaa)",cursor:"pointer"}}>{szczegoly===o.id?"ukryj":"szczegóły"}</button>
                 </div>
                 {usuniecia(o).length > 0 && <details style={{margin:"6px 0 6px 12px",fontSize:12,color:"#fa0"}}><summary style={{cursor:"pointer",minHeight:32}}>Utraty do potwierdzenia ({usuniecia(o).length}) · {usuniecia(o).filter(z=>usunPotw[kluczUsuniecia(z)]).length} zaznaczono</summary>
                   {usuniecia(o).map(z => <label key={kluczUsuniecia(z)} style={{display:"block",marginBottom:4}}>
@@ -4254,7 +4254,7 @@ export function ImportSkanu({dane, daneEvent, onSave=zapiszSmartImport, onVerify
                   </div>
                 )}
                 {szczegoly === o.id && (
-                  <div style={{fontSize:11,color:"#aaa",marginTop:6,marginLeft:24,lineHeight:1.6}}>
+                  <div style={{fontSize:11,color:"var(--family-muted,#aaa)",marginTop:6,marginLeft:24,lineHeight:1.6}}>
                     {[["Nowe karty",d.nowe,"#0c6"],["Karty do usunięcia",d.usuniete,"#f55"],["Nowe duplikaty",d.dupNowe,"#87CEEB"],["Znikające duplikaty",d.dupUsuniete,"#888"]].map(([t,l,k])=> l.length>0 && (
                       <div key={t} style={{marginBottom:4}}><b style={{color:k}}>{t} ({l.length}):</b> {l.join(" · ")}</div>
                     ))}
@@ -4393,9 +4393,9 @@ To NADPISZE wszystkie obecne dane gangu!`
         • Taktyka sezonu ✓<br/>
         • GANGI: bieżący sezon, historia i zdjęcia stanu ✓<br/>
         <span>GANGI z tego pliku odzyskasz osobno w zakładce GANGI → Kopia statystyk. Import głównego backupu nie zmienia statystyk GANGI.</span><br/><br/>
-        <strong style={{color:"#aaa"}}>Kiedy robić backup?</strong><br/>
+        <strong style={{color:"var(--family-muted,#aaa)"}}>Kiedy robić backup?</strong><br/>
         Po każdej wymianie · Po OCR · Przed resetem<br/><br/>
-        <strong style={{color:"#aaa"}}>Gdzie trzymać?</strong><br/>
+        <strong style={{color:"var(--family-muted,#aaa)"}}>Gdzie trzymać?</strong><br/>
         Google Drive, e-mail, pendrive — poza telefonem.
       </details>
       </section>
@@ -4432,7 +4432,7 @@ function ResetSezonu({talie,czlonkowie,kto}) {
       <div style={{fontSize:40,marginBottom:10}}>🎉</div>
       <div style={{fontSize:16,fontWeight:"bold",color:"#0c6",marginBottom:8}}>Reset sezonu zakończony!</div>
       <div style={{fontSize:12,color:"var(--muted)",marginBottom:16}}>Reset zakończony. Nagrody za talie wszystkich zapisanych kręgów zachowane. Statystyki GANGI i walki zachowano w historii. Wgraj nowe karty przez OCR w zakładce ⚙️ Talie.</div>
-      <button onClick={()=>setKrok(0)} style={{padding:"8px 16px",background:"rgba(255,215,0,0.15)",border:"1px solid #b8860b",borderRadius:6,color:"var(--accent)",cursor:"pointer",fontSize:12}}>
+      <button onClick={()=>setKrok(0)} style={{padding:"8px 16px",background:"var(--family-surface,rgba(255,215,0,0.15))",border:"1px solid #b8860b",borderRadius:6,color:"var(--accent)",cursor:"pointer",fontSize:12}}>
         ← Wróć
       </button>
     </div>
@@ -4441,7 +4441,7 @@ function ResetSezonu({talie,czlonkowie,kto}) {
   if(krok===1) return (
     <div style={{background:"rgba(255,50,50,0.08)",border:"2px solid #f55",borderRadius:10,padding:20}}>
       <div style={{fontSize:14,fontWeight:"bold",color:"#f55",marginBottom:10}}>⚠️ Ostatnia szansa — jesteś pewny?</div>
-      <div style={{fontSize:12,color:"#aaa",marginBottom:16,lineHeight:1.6}}>
+      <div style={{fontSize:12,color:"var(--family-muted,#aaa)",marginBottom:16,lineHeight:1.6}}>
         Zostaną wymazane:<br/>
         • <strong style={{color:"#f55"}}>Wszystkie posiadane karty i duplikaty</strong><br/>
         • <strong style={{color:"#f55"}}>Nazwy talii i kart ({talie.length} talii, {kartyCount} kart)</strong><br/>
@@ -4459,7 +4459,7 @@ function ResetSezonu({talie,czlonkowie,kto}) {
         <button onClick={wykonajReset} disabled={resetujace||!sezon||sezon!==oczekiwany} style={{flex:1,padding:12,background:"linear-gradient(135deg,#f55,#f00)",border:"none",borderRadius:8,color:"#fff",fontWeight:"bold",cursor:"pointer",fontSize:13}}>
           {resetujace?"⏳ Resetuję...":"🗑️ TAK, resetuj sezon"}
         </button>
-        <button disabled={resetujace} onClick={()=>setKrok(0)} style={{padding:"12px 20px",background:"var(--card)",border:"1px solid #333",borderRadius:8,color:"var(--muted)",cursor:"pointer",fontSize:13}}>
+        <button disabled={resetujace} onClick={()=>setKrok(0)} style={{padding:"12px 20px",background:"var(--card)",border:"1px solid var(--family-line,#333)",borderRadius:8,color:"var(--muted)",cursor:"pointer",fontSize:13}}>
           Anuluj
         </button>
       </div>
@@ -4472,13 +4472,13 @@ function ResetSezonu({talie,czlonkowie,kto}) {
         <div style={{fontSize:14,fontWeight:"bold",color:"#f55",marginBottom:8}}>🔄 Reset sezonu</div>
         <div style={{fontSize:11,color:"var(--muted)",lineHeight:1.7}}>
           Używasz gdy zaczyna się nowy sezon i chcesz wyczyścić dane kart.<br/>
-          <strong style={{color:"#aaa"}}>Co zostanie wyczyszczone:</strong><br/>
+          <strong style={{color:"var(--family-muted,#aaa)"}}>Co zostanie wyczyszczone:</strong><br/>
           • Wszystkie posiadane karty i duplikaty<br/>
           • Nazwy talii i kart (nowy sezon = nowe karty)<br/>
           • Aktywna wymiana<br/>
           • Walki bieżącego sezonu (przeniesione do archiwum)<br/>
           • Statystyki GANGI (przeniesione do historii)<br/><br/>
-          <strong style={{color:"#aaa"}}>Co zostanie zachowane:</strong><br/>
+          <strong style={{color:"var(--family-muted,#aaa)"}}>Co zostanie zachowane:</strong><br/>
           • <strong style={{color:"#0c6"}}>Nagrody za talie wszystkich zapisanych kręgów</strong><br/>
           • <strong style={{color:"#0c6"}}>Historia walk → zakładka Poprzednie sezony</strong><br/>
           • Członkowie gangu ({czlonkowie.length} osób)<br/>
@@ -4615,7 +4615,7 @@ function PowiadomieniaPush({ zalogowany, isAdmin, historiaPush }) {
 
       {/* PANEL ADMINA — wyślij powiadomienie */}
       {isAdmin && (
-        <div style={{background:"rgba(255,215,0,0.04)",border:"1px solid var(--border)",borderRadius:10,padding:14,marginBottom:14}}>
+        <div style={{background:"var(--family-surface,rgba(255,215,0,0.04))",border:"1px solid var(--border)",borderRadius:10,padding:14,marginBottom:14}}>
           <div style={{fontSize:12,fontWeight:"bold",color:"var(--accent)",marginBottom:10}}>
             👑 Admin — wyślij powiadomienie do gangu
           </div>
@@ -4760,7 +4760,7 @@ Zasady:
           <button key={t.id} onClick={() => { setTemat(t.id); setWynik(""); }}
             style={{
               padding:"6px 12px",borderRadius:8,fontSize:12,cursor:"pointer",
-              background: temat===t.id ? "rgba(255,215,0,0.2)" : "rgba(255,255,255,0.04)",
+              background: temat===t.id ? "var(--family-surface,rgba(255,215,0,0.2))" : "rgba(255,255,255,0.04)",
               border: temat===t.id ? "1px solid var(--accent)" : "1px solid var(--border)",
               color: temat===t.id ? "var(--accent)" : "var(--text)",
               fontWeight: temat===t.id ? "bold" : "normal",
@@ -4774,7 +4774,7 @@ Zasady:
       {temat && (
         <div style={{marginBottom:12}}>
           <div style={{fontSize:11,color:"var(--muted)",marginBottom:6}}>
-            Dodaj szczegóły <span style={{color:"#555"}}>(opcjonalnie)</span>:
+            Dodaj szczegóły <span style={{color:"var(--family-muted,#555)"}}>(opcjonalnie)</span>:
           </div>
           <textarea
             value={opis}
@@ -4796,7 +4796,7 @@ Zasady:
         <button onClick={generuj} disabled={ladowanie} style={{
           width:"100%",padding:"10px",borderRadius:8,fontSize:13,
           fontWeight:"bold",cursor:ladowanie?"wait":"pointer",
-          background: ladowanie ? "rgba(255,215,0,0.08)" : "rgba(255,215,0,0.15)",
+          background: ladowanie ? "var(--family-surface,rgba(255,215,0,0.08))" : "var(--family-surface,rgba(255,215,0,0.15))",
           border:"1px solid var(--accent)",color:"var(--accent)",
           marginBottom:12,
         }}>
@@ -4817,7 +4817,7 @@ Zasady:
           <div style={{display:"flex",gap:8}}>
             <button onClick={kopiuj} style={{
               flex:1,padding:"8px",borderRadius:8,fontSize:12,fontWeight:"bold",cursor:"pointer",
-              background: skopiowano?"rgba(0,200,100,0.2)":"rgba(255,215,0,0.12)",
+              background: skopiowano?"rgba(0,200,100,0.2)":"var(--family-surface,rgba(255,215,0,0.12))",
               border:`1px solid ${skopiowano?"#0c6":"var(--accent)"}`,
               color: skopiowano?"#0c6":"var(--accent)",
             }}>
@@ -4861,11 +4861,11 @@ function OsiagnieciaWidget({talie,czlonkowie,posiadane,duplikaty,zalogowany}) {
   if(!odblokowane.length) return null;
 
   return (
-    <div style={{background:"rgba(255,215,0,0.06)",border:"1px solid #b8860b33",borderRadius:8,padding:"8px 12px",marginBottom:10}}>
+    <div style={{background:"var(--family-surface,rgba(255,215,0,0.06))",border:"1px solid var(--family-line,#b8860b33)",borderRadius:8,padding:"8px 12px",marginBottom:10}}>
       <div style={{fontSize:11,color:"#b8860b",marginBottom:6}}>🏆 Twoje osiągnięcia</div>
       <div style={{display:"flex",flexWrap:"wrap",gap:6}}>
         {odblokowane.map(a=>(
-          <span key={a.id} title={a.opis} style={{fontSize:11,padding:"3px 8px",background:"rgba(255,215,0,0.1)",border:"1px solid #b8860b55",borderRadius:12,color:"var(--accent)",cursor:"default"}}>
+          <span key={a.id} title={a.opis} style={{fontSize:11,padding:"3px 8px",background:"var(--family-surface,rgba(255,215,0,0.1))",border:"1px solid #b8860b55",borderRadius:12,color:"var(--accent)",cursor:"default"}}>
             {a.ikona} {a.nazwa}
           </span>
         ))}
@@ -4921,7 +4921,7 @@ function ZarzadzajiePinami({czlonkowie}) {
     <div style={{marginBottom:16}}>
       <div style={{display:"flex",justifyContent:"space-between",alignItems:"center",marginBottom:10}}>
         <div style={{fontSize:13,fontWeight:"bold",color:"var(--accent)"}}>🔐 PINy członków</div>
-        <button onClick={odswież} style={{fontSize:10,padding:"3px 8px",background:"rgba(255,215,0,0.1)",border:"1px solid #ffd70033",borderRadius:4,color:"var(--accent)",cursor:"pointer"}}>
+        <button onClick={odswież} style={{fontSize:10,padding:"3px 8px",background:"var(--family-surface,rgba(255,215,0,0.1))",border:"1px solid var(--family-line,#ffd70033)",borderRadius:4,color:"var(--accent)",cursor:"pointer"}}>
           {ladowanie?"⏳":"🔄"} Odśwież
         </button>
       </div>
@@ -4948,7 +4948,7 @@ function ZarzadzajiePinami({czlonkowie}) {
           );
         })}
       </div>
-      <div style={{fontSize:10,color:"#555",marginTop:8}}>
+      <div style={{fontSize:10,color:"var(--family-muted,#555)",marginTop:8}}>
         🔐 PIN ustawiony · ⚠️ Brak PINu (przy logowaniu będzie musiał ustawić)
       </div>
     </div>
@@ -5254,7 +5254,7 @@ function RzadkieKarty({ talie, czlonkowie, posiadane, duplikaty }) {
     <div>
       <div style={{background:"rgba(100,150,255,0.06)",border:"1px solid #6496ff33",borderRadius:10,padding:12,marginBottom:12}}>
         <div style={{fontSize:14,fontWeight:"bold",color:"#6496ff",marginBottom:2}}>💎 Rzadkie karty gangu</div>
-        <div style={{fontSize:11,color:"#555"}}>
+        <div style={{fontSize:11,color:"var(--family-muted,#555)"}}>
           Analiza na podstawie danych {totalOsob} członków · {statystyki.length} kart łącznie
         </div>
       </div>
@@ -5273,7 +5273,7 @@ function RzadkieKarty({ talie, czlonkowie, posiadane, duplikaty }) {
             color:filtr===t.id?"#fff":"var(--muted)",
           }}>
             {t.label}
-            <div style={{fontSize:9,fontWeight:"normal",color:filtr===t.id?"#aaa":"#444"}}>{t.opis}</div>
+            <div style={{fontSize:9,fontWeight:"normal",color:filtr===t.id?"var(--family-muted,#aaa)":"#444"}}>{t.opis}</div>
           </button>
         ))}
       </div>
@@ -5281,14 +5281,14 @@ function RzadkieKarty({ talie, czlonkowie, posiadane, duplikaty }) {
       {/* Filtry */}
       <div style={{display:"flex",gap:6,marginBottom:10,flexWrap:"wrap"}}>
         <select value={filtrTalia} onChange={e=>setFiltrTalia(e.target.value)}
-          style={{padding:"5px 8px",background:"var(--card-solid)",border:"1px solid #333",borderRadius:5,color:"#aaa",fontSize:11}}>
+          style={{padding:"5px 8px",background:"var(--card-solid)",border:"1px solid var(--family-line,#333)",borderRadius:5,color:"var(--family-muted,#aaa)",fontSize:11}}>
           <option value="wszystkie">Wszystkie talie</option>
           {[...talie].sort((a,b)=>(a.numer||99)-(b.numer||99)).map(t=>(
             <option key={t.id} value={t.numer||99}>#{t.numer||"?"} {t.nazwa}</option>
           ))}
         </select>
         <select value={filtrTyp} onChange={e=>setFiltrTyp(e.target.value)}
-          style={{padding:"5px 8px",background:"var(--card-solid)",border:"1px solid #333",borderRadius:5,color:"#aaa",fontSize:11}}>
+          style={{padding:"5px 8px",background:"var(--card-solid)",border:"1px solid var(--family-line,#333)",borderRadius:5,color:"var(--family-muted,#aaa)",fontSize:11}}>
           <option value="wszystkie">Złote + Diamentowe</option>
           <option value="złota">⭐ Tylko złote</option>
           <option value="diamentowa">💎 Tylko diamentowe</option>
@@ -5330,7 +5330,7 @@ function RzadkieKarty({ talie, czlonkowie, posiadane, duplikaty }) {
               {/* Posiada */}
               <div style={{textAlign:"center",zIndex:1}}>
                 <div style={{fontSize:12,fontWeight:"bold",color:kolor}}>{s.ilePosiada}/{totalOsob}</div>
-                <div style={{fontSize:8,color:"#555"}}>{s.procent}%</div>
+                <div style={{fontSize:8,color:"var(--family-muted,#555)"}}>{s.procent}%</div>
               </div>
               {/* Duplikaty */}
               <div style={{textAlign:"center",zIndex:1}}>
@@ -5360,7 +5360,7 @@ function RzadkieKarty({ talie, czlonkowie, posiadane, duplikaty }) {
       )}
 
       {/* Podsumowanie */}
-      <div style={{marginTop:10,padding:"8px 12px",background:"rgba(0,0,0,0.2)",borderRadius:8,border:"1px solid var(--border)",fontSize:11,color:"#555",lineHeight:1.8}}>
+      <div style={{marginTop:10,padding:"8px 12px",background:"rgba(0,0,0,0.2)",borderRadius:8,border:"1px solid var(--border)",fontSize:11,color:"var(--family-muted,#555)",lineHeight:1.8}}>
         🔴 Czerwone (0-20%) — super rzadkie, priorytet w wymianach<br/>
         🟡 Żółte (21-50%) — rzadkie, warto celować<br/>
         🟡 Złote (51-80%) — powszechne<br/>
@@ -5461,9 +5461,9 @@ function TrackerKrecen() {
 
   return (
     <div>
-      <div style={{background:"rgba(255,215,0,0.06)",border:"1px solid #ffd70033",borderRadius:10,padding:12,marginBottom:12}}>
+      <div style={{background:"var(--family-surface,rgba(255,215,0,0.06))",border:"1px solid var(--family-line,#ffd70033)",borderRadius:10,padding:12,marginBottom:12}}>
         <div style={{fontSize:14,fontWeight:"bold",color:"var(--accent)",marginBottom:2}}>🎯 Tracker kręceń — szukamy wzorca</div>
-        <div style={{fontSize:11,color:"#555",lineHeight:1.6}}>
+        <div style={{fontSize:11,color:"var(--family-muted,#555)",lineHeight:1.6}}>
           Klikaj mnożnik przed każdym kręceniem, potem "Kręcenie" lub "KRYTYK" jeśli wypadły 3× celowniki. Po kilku sesjach analiza pokaże czy jest wzorzec.
         </div>
       </div>
@@ -5473,12 +5473,12 @@ function TrackerKrecen() {
         <span style={{fontSize:11,color:"#fa0",flexShrink:0}}>🔫 Ammo:</span>
         <input type="number" value={ammo} onChange={e=>{setAmmo(e.target.value);localStorage.setItem("tracker_ammo",e.target.value);}}
           style={{flex:1,padding:"4px 8px",background:"var(--card-solid)",border:"1px solid #fa033",borderRadius:5,color:"#fa0",fontSize:16,fontWeight:"bold"}}/>
-        <span style={{fontSize:10,color:"#555"}}>sesja: {sesja.length} kręceń</span>
+        <span style={{fontSize:10,color:"var(--family-muted,#555)"}}>sesja: {sesja.length} kręceń</span>
       </div>
 
       {/* Wybór mnożnika */}
       <div style={{marginBottom:10}}>
-        <div style={{fontSize:11,color:"#aaa",marginBottom:6}}>Wybierz mnożnik:</div>
+        <div style={{fontSize:11,color:"var(--family-muted,#aaa)",marginBottom:6}}>Wybierz mnożnik:</div>
         <div style={{display:"flex",flexWrap:"wrap",gap:5}}>
           {MNOZNIKI.map(m=>(
             <button key={m} onClick={()=>setAktMnoznik(m)} style={{
@@ -5494,11 +5494,11 @@ function TrackerKrecen() {
       {/* Przyciski akcji */}
       <div style={{display:"grid",gridTemplateColumns:"1fr 1fr",gap:8,marginBottom:12}}>
         <button onClick={()=>dodajKrecenie(false)} style={{
-          padding:16,background:"rgba(255,255,255,0.06)",border:"1px solid #333",
+          padding:16,background:"rgba(255,255,255,0.06)",border:"1px solid var(--family-line,#333)",
           borderRadius:10,color:"var(--muted)",fontSize:14,cursor:"pointer",fontWeight:"bold",
         }}>
           🎰 Kręcenie ×{aktMnoznik}
-          <div style={{fontSize:10,color:"#555",marginTop:2}}>−{aktMnoznik} ammo</div>
+          <div style={{fontSize:10,color:"var(--family-muted,#555)",marginTop:2}}>−{aktMnoznik} ammo</div>
         </button>
         <button onClick={()=>dodajKrecenie(true)} style={{
           padding:16,background:"rgba(255,50,50,0.15)",border:"2px solid #f55",
@@ -5512,13 +5512,13 @@ function TrackerKrecen() {
       {/* Ostatnie 10 kręceń */}
       {ostatnie10.length > 0 && (
         <div style={{marginBottom:12,padding:"8px 10px",background:"rgba(0,0,0,0.2)",borderRadius:8,border:"1px solid var(--border)"}}>
-          <div style={{fontSize:10,color:"#555",marginBottom:5}}>Ostatnie {ostatnie10.length} kręceń:</div>
+          <div style={{fontSize:10,color:"var(--family-muted,#555)",marginBottom:5}}>Ostatnie {ostatnie10.length} kręceń:</div>
           <div style={{display:"flex",flexWrap:"wrap",gap:4}}>
             {ostatnie10.map((k,i)=>(
               <div key={i} style={{
                 fontSize:11,padding:"2px 7px",borderRadius:12,fontWeight:"bold",
                 background:k.krytyk?"rgba(255,50,50,0.2)":"var(--card)",
-                border:k.krytyk?"1px solid #f55":"1px solid #333",
+                border:k.krytyk?"1px solid #f55":"1px solid var(--family-line,#333)",
                 color:k.krytyk?"#f55":"var(--muted)",
               }}>
                 {k.krytyk?"🎯":"🎰"} ×{k.mnoznik}
@@ -5564,21 +5564,21 @@ function TrackerKrecen() {
                 ].map(s=>(
                   <div key={s.label} style={{background:"rgba(0,0,0,0.3)",borderRadius:6,padding:"8px",textAlign:"center"}}>
                     <div style={{fontSize:15,fontWeight:"bold",color:s.c}}>{s.val}</div>
-                    <div style={{fontSize:9,color:"#555"}}>{s.label}</div>
+                    <div style={{fontSize:9,color:"var(--family-muted,#555)"}}>{s.label}</div>
                   </div>
                 ))}
               </div>
 
               {analiza.topSek.length > 0 && (
                 <div>
-                  <div style={{fontSize:11,color:"#aaa",marginBottom:6}}>🔍 Najczęstsze sekwencje przed krytykiem:</div>
+                  <div style={{fontSize:11,color:"var(--family-muted,#aaa)",marginBottom:6}}>🔍 Najczęstsze sekwencje przed krytykiem:</div>
                   {analiza.topSek.map(([sek, ile])=>(
                     <div key={sek} style={{display:"flex",justifyContent:"space-between",padding:"4px 8px",marginBottom:3,background:"rgba(255,50,50,0.08)",borderRadius:5,border:"1px solid #f5544422"}}>
                       <span style={{fontSize:11,color:"var(--text)",fontFamily:"monospace"}}>{sek}</span>
                       <span style={{fontSize:11,color:"#f55",fontWeight:"bold"}}>{ile}×</span>
                     </div>
                   ))}
-                  <div style={{fontSize:10,color:"#555",marginTop:6}}>
+                  <div style={{fontSize:10,color:"var(--family-muted,#555)",marginTop:6}}>
                     Im więcej danych tym bardziej miarodajna analiza. Cel: min 200 kręceń.
                   </div>
                 </div>
@@ -5602,7 +5602,7 @@ function TrackerKrecen() {
       )}
 
       {historia.length === 0 && sesja.length === 0 && (
-        <div style={{textAlign:"center",padding:20,color:"#555",fontSize:11}}>
+        <div style={{textAlign:"center",padding:20,color:"var(--family-muted,#555)",fontSize:11}}>
           Zacznij kręcić i zbieraj dane. Po kilku sesjach analiza pokaże czy jest wzorzec w sekwencjach mnożników.
         </div>
       )}
@@ -5770,7 +5770,7 @@ function KalkulatorEventu() {
     <div>
       <div style={{background:"rgba(100,150,255,0.06)",border:"1px solid #6496ff33",borderRadius:10,padding:12,marginBottom:12}}>
         <div style={{fontSize:14,fontWeight:"bold",color:"#6496ff",marginBottom:2}}>🎰 Kalkulator eventu</div>
-        <div style={{fontSize:11,color:"#555",lineHeight:1.6}}>
+        <div style={{fontSize:11,color:"var(--family-muted,#555)",lineHeight:1.6}}>
           Cel: jak najwięcej paczek za jak najmniej ammo. Wpisz progi eventu, ustaw swoje ammo i szanse — apka wskaże optymalny próg.
         </div>
       </div>
@@ -5793,7 +5793,7 @@ function KalkulatorEventu() {
 
       {/* MNOŻNIK */}
       <div style={{background:"rgba(0,0,0,0.2)",border:"1px solid var(--border)",borderRadius:8,padding:10,marginBottom:10}}>
-        <div style={{fontSize:11,color:"#aaa",marginBottom:6,fontWeight:"bold"}}>⚡ Mnożnik kręcenia</div>
+        <div style={{fontSize:11,color:"var(--family-muted,#aaa)",marginBottom:6,fontWeight:"bold"}}>⚡ Mnożnik kręcenia</div>
         <div style={{display:"flex",flexWrap:"wrap",gap:5}}>
           {MNOZNIKI.map(n=>(
             <button key={n} onClick={()=>setMnoznik(String(n))} style={{
@@ -5804,7 +5804,7 @@ function KalkulatorEventu() {
             }}>×{n}</button>
           ))}
         </div>
-        <div style={{fontSize:10,color:"#555",marginTop:6}}>
+        <div style={{fontSize:10,color:"var(--family-muted,#555)",marginTop:6}}>
           💡 Mnożnik nie zmienia opłacalności — tylko przyspiesza. Używaj najwyższego na który Cię stać.
         </div>
       </div>
@@ -5812,20 +5812,20 @@ function KalkulatorEventu() {
       {/* LICZNIK OBSERWACJI */}
       <div style={{background:"rgba(0,0,0,0.2)",border:"1px solid var(--border)",borderRadius:8,padding:10,marginBottom:10}}>
         <div style={{display:"flex",justifyContent:"space-between",alignItems:"center",marginBottom:pokazLicznik?8:0}}>
-          <div style={{fontSize:11,fontWeight:"bold",color:"#aaa"}}>
+          <div style={{fontSize:11,fontWeight:"bold",color:"var(--family-muted,#aaa)"}}>
             📋 Licznik kręceń
             {lacznieObs>0&&<span style={{fontSize:10,color:"#0c6",marginLeft:6,fontWeight:"normal"}}>{lacznieObs} obs.</span>}
           </div>
           <button onClick={()=>setPokazLicznik(p=>!p)} style={{
             fontSize:10,padding:"2px 8px",borderRadius:4,cursor:"pointer",
-            background:pokazLicznik?"rgba(255,215,0,0.1)":"var(--card)",
-            border:pokazLicznik?"1px solid #ffd70055":"1px solid #333",
-            color:pokazLicznik?"var(--accent)":"#555",
+            background:pokazLicznik?"var(--family-surface,rgba(255,215,0,0.1))":"var(--card)",
+            border:pokazLicznik?"1px solid #ffd70055":"1px solid var(--family-line,#333)",
+            color:pokazLicznik?"var(--accent)":"var(--family-muted,#555)",
           }}>{pokazLicznik?"▼ Schowaj":"▶ Licz kręcenia"}</button>
         </div>
         {pokazLicznik&&(
           <div>
-            <div style={{fontSize:10,color:"#555",marginBottom:8}}>Kręć na ×1 i klikaj wynik po każdym kręceniu. Potem "Zastosuj".</div>
+            <div style={{fontSize:10,color:"var(--family-muted,#555)",marginBottom:8}}>Kręć na ×1 i klikaj wynik po każdym kręceniu. Potem "Zastosuj".</div>
             <div style={{display:"grid",gridTemplateColumns:"repeat(4,1fr)",gap:5,marginBottom:8}}>
               {[
                 {label:"💨 Nic",count:licz0,set:setLicz0,c:"#555"},
@@ -5848,7 +5848,7 @@ function KalkulatorEventu() {
               ))}
             </div>
             <div style={{display:"flex",gap:6,alignItems:"center"}}>
-              <span style={{flex:1,fontSize:10,color:"#555"}}>{lacznieObs} kręceń · {ePktNaAmmo>0?ePktNaAmmo.toFixed(2):"?"} pkt/ammo</span>
+              <span style={{flex:1,fontSize:10,color:"var(--family-muted,#555)"}}>{lacznieObs} kręceń · {ePktNaAmmo>0?ePktNaAmmo.toFixed(2):"?"} pkt/ammo</span>
               <button onClick={()=>{setLicz0(0);setLicz1(0);setLicz2(0);setLicz3(0);}}
                 style={{fontSize:10,padding:"4px 8px",background:"rgba(255,50,50,0.1)",
                   border:"1px solid #f5544433",borderRadius:4,color:"#f55",cursor:"pointer"}}>Reset</button>
@@ -5864,7 +5864,7 @@ function KalkulatorEventu() {
 
       {/* SZANSE */}
       <div style={{background:"rgba(0,0,0,0.2)",border:"1px solid var(--border)",borderRadius:8,padding:10,marginBottom:10}}>
-        <div style={{fontSize:11,fontWeight:"bold",color:"#aaa",marginBottom:8}}>🎲 Szanse losowania (%)</div>
+        <div style={{fontSize:11,fontWeight:"bold",color:"var(--family-muted,#aaa)",marginBottom:8}}>🎲 Szanse losowania (%)</div>
         <div style={{display:"grid",gridTemplateColumns:"repeat(3,1fr)",gap:6}}>
           {[
             {label:`🍋 1 symbol = ×${m} pkt`,val:szansa1,set:(v)=>{setSzansa1(v);localStorage.setItem("slot_s1",v);},c:"#fa0"},
@@ -5877,7 +5877,7 @@ function KalkulatorEventu() {
                 <input type="number" value={f.val} onChange={e=>f.set(e.target.value)} min="0" max="100"
                   style={{width:"100%",padding:"5px 6px",background:"var(--card-solid)",border:`1px solid ${f.c}44`,
                     borderRadius:4,color:f.c,fontSize:14,fontWeight:"bold",textAlign:"center"}}/>
-                <span style={{fontSize:10,color:"#555"}}>%</span>
+                <span style={{fontSize:10,color:"var(--family-muted,#555)"}}>%</span>
               </div>
             </div>
           ))}
@@ -5906,7 +5906,7 @@ function KalkulatorEventu() {
                 background:osiagniety?"rgba(0,200,100,0.1)":"rgba(0,0,0,0.3)",
                 border:`1px solid ${osiagniety?"#0c6":p.kolor}33`}}>
                 <div style={{fontSize:12,fontWeight:"bold",color:osiagniety?"#0c6":p.kolor}}>{p.prog} 📦</div>
-                <div style={{fontSize:10,color:"#aaa",margin:"2px 0"}}>{p.nagroda}</div>
+                <div style={{fontSize:10,color:"var(--family-muted,#aaa)",margin:"2px 0"}}>{p.nagroda}</div>
                 {osiagniety
                   ? <div style={{fontSize:9,color:"#0c6"}}>✓ osiągnięty!</div>
                   : <div style={{fontSize:10,color:"#fa0",fontWeight:"bold"}}>brakuje: {brakuje} 📦</div>
@@ -5915,14 +5915,14 @@ function KalkulatorEventu() {
             );
           })}
         </div>
-        <div style={{fontSize:10,color:"#555",marginTop:6}}>
+        <div style={{fontSize:10,color:"var(--family-muted,#555)",marginTop:6}}>
           Każda paczka z eventów pobocznych liczy się do tego licznika. Cel: 120 paczek = 3 nowe diamentowe 💎
         </div>
       </div>
 
       {/* WYBÓR SZABLONU EVENTU */}
       <div style={{background:"rgba(0,0,0,0.2)",border:"1px solid var(--border)",borderRadius:8,padding:10,marginBottom:10}}>
-        <div style={{fontSize:11,fontWeight:"bold",color:"#aaa",marginBottom:8}}>📋 Wybierz event poboczny</div>
+        <div style={{fontSize:11,fontWeight:"bold",color:"var(--family-muted,#aaa)",marginBottom:8}}>📋 Wybierz event poboczny</div>
         <div style={{display:"flex",gap:6,flexWrap:"wrap"}}>
           {Object.keys(SZABLONY_EVENTOW).map(nazwa => (
             <button key={nazwa} onClick={() => {
@@ -5941,7 +5941,7 @@ function KalkulatorEventu() {
           }}>✕ Własny</button>
         </div>
         {aktywnyEvent && (
-          <div style={{fontSize:10,color:"#555",marginTop:6}}>
+          <div style={{fontSize:10,color:"var(--family-muted,#555)",marginTop:6}}>
             Wczytano: <strong style={{color:"var(--accent)"}}>{aktywnyEvent}</strong> · {progi.length} progów ·
             Paczki łącznie: <strong style={{color:"#87CEEB"}}>
               {progi.filter(p=>p.typ==="paczki").reduce((s,p)=>s+(parseFloat(p.nagroda)||0),0)} 📦
@@ -5956,28 +5956,28 @@ function KalkulatorEventu() {
       {/* PROGI EVENTU */}
       <div style={{background:"rgba(0,0,0,0.2)",border:"1px solid var(--border)",borderRadius:8,padding:10,marginBottom:12}}>
         <div style={{display:"flex",justifyContent:"space-between",alignItems:"center",marginBottom:10}}>
-          <div style={{fontSize:11,fontWeight:"bold",color:"#aaa"}}>
+          <div style={{fontSize:11,fontWeight:"bold",color:"var(--family-muted,#aaa)"}}>
             📊 Progi eventu
-            <span style={{fontSize:9,color:"#555",marginLeft:6,fontWeight:"normal"}}>— wpisz z aktualnego eventu</span>
+            <span style={{fontSize:9,color:"var(--family-muted,#555)",marginLeft:6,fontWeight:"normal"}}>— wpisz z aktualnego eventu</span>
           </div>
           <button onClick={()=>setPokazDodaj(p=>!p)} style={{
-            fontSize:10,padding:"3px 8px",background:"rgba(255,215,0,0.1)",
+            fontSize:10,padding:"3px 8px",background:"var(--family-surface,rgba(255,215,0,0.1))",
             border:"1px solid #b8860b55",borderRadius:4,color:"var(--accent)",cursor:"pointer"}}>+ Dodaj próg</button>
         </div>
 
         {pokazDodaj&&(
           <div style={{display:"flex",gap:5,marginBottom:8,flexWrap:"wrap",padding:8,
-            background:"rgba(255,215,0,0.03)",border:"1px solid #ffd70022",borderRadius:6}}>
+            background:"var(--family-surface,rgba(255,215,0,0.03))",border:"1px solid var(--family-line,#ffd70022)",borderRadius:6}}>
             <input type="number" value={nowyProg.punkty} onChange={e=>setNowyProg(p=>({...p,punkty:e.target.value}))}
-              placeholder="Pkt progu" style={{width:80,padding:"5px 6px",background:"var(--card-solid)",border:"1px solid #333",borderRadius:4,color:"#fff",fontSize:12}}/>
+              placeholder="Pkt progu" style={{width:80,padding:"5px 6px",background:"var(--card-solid)",border:"1px solid var(--family-line,#333)",borderRadius:4,color:"#fff",fontSize:12}}/>
             <input type="number" value={nowyProg.nagroda} onChange={e=>setNowyProg(p=>({...p,nagroda:e.target.value}))}
-              placeholder="Ile" style={{width:55,padding:"5px 6px",background:"var(--card-solid)",border:"1px solid #333",borderRadius:4,color:"#fff",fontSize:12}}/>
+              placeholder="Ile" style={{width:55,padding:"5px 6px",background:"var(--card-solid)",border:"1px solid var(--family-line,#333)",borderRadius:4,color:"#fff",fontSize:12}}/>
             <select value={nowyProg.typ} onChange={e=>setNowyProg(p=>({...p,typ:e.target.value}))}
-              style={{padding:"5px 6px",background:"var(--card-solid)",border:"1px solid #333",borderRadius:4,color:"#87CEEB",fontSize:12}}>
+              style={{padding:"5px 6px",background:"var(--card-solid)",border:"1px solid var(--family-line,#333)",borderRadius:4,color:"#87CEEB",fontSize:12}}>
               {TYPY_NAGRODY.map(t=><option key={t.id} value={t.id}>{t.label}</option>)}
             </select>
             <input value={nowyProg.opis} onChange={e=>setNowyProg(p=>({...p,opis:e.target.value}))}
-              placeholder="Opis (opcja)" style={{flex:1,minWidth:60,padding:"5px 6px",background:"var(--card-solid)",border:"1px solid #333",borderRadius:4,color:"#aaa",fontSize:11}}/>
+              placeholder="Opis (opcja)" style={{flex:1,minWidth:60,padding:"5px 6px",background:"var(--card-solid)",border:"1px solid var(--family-line,#333)",borderRadius:4,color:"var(--family-muted,#aaa)",fontSize:11}}/>
             <button onClick={dodajProg} style={{padding:"5px 10px",background:"rgba(0,200,100,0.15)",
               border:"1px solid #0c633",borderRadius:4,color:"#0c6",cursor:"pointer",fontWeight:"bold"}}>✓</button>
           </div>
@@ -5997,7 +5997,7 @@ function KalkulatorEventu() {
             <div key={a.id} style={{
               display:"grid",gridTemplateColumns:"50px 70px 75px 60px 60px 20px",
               gap:4,padding:"7px 6px",marginBottom:3,borderRadius:6,alignItems:"center",
-              background:isOpt?"rgba(255,215,0,0.08)":a.mozna?"rgba(0,200,100,0.02)":"rgba(255,255,255,0.02)",
+              background:isOpt?"var(--family-surface,rgba(255,215,0,0.08))":a.mozna?"rgba(0,200,100,0.02)":"rgba(255,255,255,0.02)",
               border:isOpt?"1px solid #ffd70055":a.mozna?"1px solid #0c6118":"1px solid transparent",
             }}>
               <div style={{textAlign:"center"}}>
@@ -6014,7 +6014,7 @@ function KalkulatorEventu() {
                 }}>{a.nagroda} {typInfo.label.split(" ")[0]}</span>
               </div>
               <div style={{textAlign:"center"}}>
-                <div style={{fontSize:11,color:a.mozna?"#fa0":"#555",fontWeight:"bold"}}>{a.ammoDoProg.toLocaleString()}</div>
+                <div style={{fontSize:11,color:a.mozna?"#fa0":"var(--family-muted,#555)",fontWeight:"bold"}}>{a.ammoDoProg.toLocaleString()}</div>
                 {a.ammoDodatkowe>0&&<div style={{fontSize:8,color:"#0c6"}}>−{a.ammoDodatkowe} odzysk</div>}
               </div>
               <div style={{textAlign:"center"}}>
@@ -6038,7 +6038,7 @@ function KalkulatorEventu() {
 
       {/* REKOMENDACJA */}
       {optymalny&&ePktNaAmmo>0&&(
-        <div style={{background:"rgba(255,215,0,0.08)",border:"2px solid #ffd70044",borderRadius:12,padding:14}}>
+        <div style={{background:"var(--family-surface,rgba(255,215,0,0.08))",border:"2px solid #ffd70044",borderRadius:12,padding:14}}>
           <div style={{fontSize:13,fontWeight:"bold",color:"var(--accent)",marginBottom:10}}>🎯 Rekomendacja</div>
           <div style={{background:"rgba(0,0,0,0.3)",borderRadius:8,padding:12,marginBottom:8,fontSize:12,color:"var(--text)",lineHeight:1.8}}>
             <div>Graj do progu: <strong style={{color:"var(--accent)"}}>{optymalny.punkty.toLocaleString()} pkt</strong>
@@ -6053,7 +6053,7 @@ function KalkulatorEventu() {
               {optymalny.kluczeDoProg>0&&<span style={{color:"var(--accent)"}}> + {optymalny.kluczeDoProg} 🗝️ kluczy</span>}
             </div>
             <div>Efektywność: <strong style={{color:"#0c6"}}>{optymalny.paczkiNa1000} paczek / 1000 ammo</strong></div>
-            <div style={{marginTop:4,fontSize:11,color:"#555"}}>
+            <div style={{marginTop:4,fontSize:11,color:"var(--family-muted,#555)"}}>
               Mnożnik ×{m} → {Math.ceil(optymalny.ammoDoProg/m).toLocaleString()} kręceń ·
               jackpoty: ~{(Math.ceil(optymalny.ammoDoProg/m)*p3).toFixed(0)} szt.
             </div>
@@ -6078,7 +6078,7 @@ function KalkulatorEventu() {
 
           {/* Następny event info */}
           <div style={{marginTop:10,padding:"6px 10px",background:"var(--card)",borderRadius:6,
-            border:"1px solid #1a1a2e",fontSize:10,color:"#555",lineHeight:1.5}}>
+            border:"1px solid #1a1a2e",fontSize:10,color:"var(--family-muted,#555)",lineHeight:1.5}}>
             💡 Progi mogą się różnić w każdym evencie. Gdy przyjdzie nowy — zaktualizuj listę progów.
             Szanse losowania pozostają podobne dla slotów tego samego typu.
           </div>
@@ -6086,7 +6086,7 @@ function KalkulatorEventu() {
       )}
 
       {ePktNaAmmo===0&&(
-        <div style={{textAlign:"center",padding:20,color:"#555",fontSize:12}}>
+        <div style={{textAlign:"center",padding:20,color:"var(--family-muted,#555)",fontSize:12}}>
           ⬆️ Ustaw szanse losowania żeby zobaczyć obliczenia
         </div>
       )}
@@ -6154,9 +6154,9 @@ function GangChat({zalogowany, czlonkowie}) {
 
   return (
     <div style={{display:"flex",flexDirection:"column",height:"70vh",maxHeight:600}}>
-      <div style={{background:"rgba(255,215,0,0.06)",border:"1px solid #ffd70033",borderRadius:10,padding:"10px 14px",marginBottom:10}}>
+      <div style={{background:"var(--family-surface,rgba(255,215,0,0.06))",border:"1px solid var(--family-line,#ffd70033)",borderRadius:10,padding:"10px 14px",marginBottom:10}}>
         <div style={{fontSize:13,fontWeight:"bold",color:"var(--accent)"}}>💬 Chat gangu — na żywo</div>
-        <div style={{fontSize:10,color:"#555"}}>Wiadomości widoczne dla wszystkich adminów • ostatnie 100</div>
+        <div style={{fontSize:10,color:"var(--family-muted,#555)"}}>Wiadomości widoczne dla wszystkich adminów • ostatnie 100</div>
       </div>
 
       {/* Lista wiadomości */}
@@ -6296,14 +6296,14 @@ function DupleView({czlonkowie, talie, duplikaty}) {
 
   return (
     <div>
-      <div style={{background:"rgba(255,215,0,0.06)",border:"1px solid #ffd70033",borderRadius:10,padding:14,marginBottom:14}}>
+      <div style={{background:"var(--family-surface,rgba(255,215,0,0.06))",border:"1px solid var(--family-line,#ffd70033)",borderRadius:10,padding:14,marginBottom:14}}>
         <div style={{fontSize:14,fontWeight:"bold",color:"var(--accent)",marginBottom:8}}>🃏 Ranking duplikatów</div>
         <div style={{display:"flex",gap:10,flexWrap:"wrap"}}>
           <div style={{background:"rgba(0,0,0,0.3)",borderRadius:8,padding:"8px 14px",flex:1,textAlign:"center"}}>
             <div style={{fontSize:24,fontWeight:"bold",color:"var(--accent)"}}>{lacznie}</div>
             <div style={{fontSize:11,color:"var(--muted)"}}>duplikatów łącznie</div>
           </div>
-          <div style={{background:"rgba(255,215,0,0.08)",borderRadius:8,padding:"8px 14px",flex:1,textAlign:"center"}}>
+          <div style={{background:"var(--family-surface,rgba(255,215,0,0.08))",borderRadius:8,padding:"8px 14px",flex:1,textAlign:"center"}}>
             <div style={{fontSize:24,fontWeight:"bold",color:"var(--accent)"}}>{lacznieZlote} ⭐</div>
             <div style={{fontSize:11,color:"var(--muted)"}}>złotych</div>
           </div>
@@ -6319,8 +6319,8 @@ function DupleView({czlonkowie, talie, duplikaty}) {
         {["wszystkie","złote","diamentowe"].map(t=>(
           <button key={t} onClick={()=>setFiltrTyp(t)} style={{
             padding:"6px 12px",borderRadius:6,fontSize:12,cursor:"pointer",
-            background:filtrTyp===t?"rgba(255,215,0,0.15)":"var(--card)",
-            border:filtrTyp===t?"1px solid #ffd700":"1px solid var(--border)",
+            background:filtrTyp===t?"var(--family-surface,rgba(255,215,0,0.15))":"var(--card)",
+            border:filtrTyp===t?"1px solid var(--family-tone,#ffd700)":"1px solid var(--border)",
             color:filtrTyp===t?"var(--accent)":"var(--muted)",
           }}>{t==="złote"?"⭐ Złote":t==="diamentowe"?"💎 Diamentowe":"🃏 Wszystkie"}</button>
         ))}
@@ -6340,9 +6340,9 @@ function DupleView({czlonkowie, talie, duplikaty}) {
           borderRadius:8,padding:"10px 12px",marginBottom:6,
         }}>
           <div style={{display:"flex",alignItems:"center",gap:8,marginBottom:s.perTalia.length>0?6:0}}>
-            <span style={{fontSize:12,color:"#555",width:22,textAlign:"right"}}>{i+1}.</span>
+            <span style={{fontSize:12,color:"var(--family-muted,#555)",width:22,textAlign:"right"}}>{i+1}.</span>
             <span style={{flex:1,fontSize:13,fontWeight:"bold",color:"var(--text)"}}>{s.czlonek.nazwa}</span>
-            <span style={{fontSize:12,color:"var(--accent)",background:"rgba(255,215,0,0.1)",padding:"2px 8px",borderRadius:6}}>
+            <span style={{fontSize:12,color:"var(--accent)",background:"var(--family-surface,rgba(255,215,0,0.1))",padding:"2px 8px",borderRadius:6}}>
               {s.lacznie} duple
             </span>
             {s.zlote>0&&<span style={{fontSize:11,color:"var(--accent)"}}>⭐{s.zlote}</span>}
@@ -6357,7 +6357,7 @@ function DupleView({czlonkowie, talie, duplikaty}) {
               {p.duple.map(k=>(
                 <span key={k.nazwa} style={{
                   fontSize:10,padding:"1px 6px",borderRadius:4,
-                  background:k.typ==="złota"?"rgba(255,215,0,0.1)":"rgba(135,206,235,0.1)",
+                  background:k.typ==="złota"?"var(--family-surface,rgba(255,215,0,0.1))":"rgba(135,206,235,0.1)",
                   color:k.typ==="złota"?"#ffd70099":"#87CEEB99",
                   border:`1px solid ${k.typ==="złota"?"#ffd70022":"#87CEEB22"}`,
                 }}>{k.nazwa}</span>
@@ -6367,7 +6367,7 @@ function DupleView({czlonkowie, talie, duplikaty}) {
         </div>
       ))}
       {filtered.length===0&&(
-        <div style={{textAlign:"center",padding:30,color:"#555",fontSize:13}}>
+        <div style={{textAlign:"center",padding:30,color:"var(--family-muted,#555)",fontSize:13}}>
           Brak duplikatów dla wybranych filtrów
         </div>
       )}
@@ -6457,7 +6457,7 @@ export function EdycjaTaliiEvent({ talieEvent, zapisz, eventEpoch="legacy", rese
       <div style={{ fontWeight: "bold", color: "var(--accent)", fontSize: 15, marginBottom: 12 }}>
         🎉 Talie eventowe
       </div>
-      <div style={{ fontSize: 12, color: "#666", marginBottom: 14 }}>
+      <div style={{ fontSize: 12, color: "var(--family-muted,#666)", marginBottom: 14 }}>
         Karty eventowe są niezależne od zwykłych talii. Wszystkie karty są diamentowe.<br />Nagrody K4+ wpisz zgodnie z grą. Progi kart nadal według dotychczasowego modelu — wyższe kręgi wymagają potwierdzenia.<br />
         Po przełączeniu na tryb <strong style={{ color: "#00e676" }}>EVENT</strong> w zakładce Dane i Generuj używane są tylko te talie.
       </div>
@@ -6487,7 +6487,7 @@ export function EdycjaTaliiEvent({ talieEvent, zapisz, eventEpoch="legacy", rese
             color: wybranaIdx === i ? "#00e676" : "var(--text)",
             fontWeight: wybranaIdx === i ? "bold" : "normal",
           }}>
-            {t.numer}. {t.nazwa||"do uzupełnienia"} <span style={{ color: "#555" }}>({t.karty.length}/9)</span>
+            {t.numer}. {t.nazwa||"do uzupełnienia"} <span style={{ color: "var(--family-muted,#555)" }}>({t.karty.length}/9)</span>
           </button>
         ))}
         <button disabled={busy} onClick={() => {setNowyModal(true);setOcr(false);setResetPanel(false);}} style={{
@@ -6518,12 +6518,12 @@ export function EdycjaTaliiEvent({ talieEvent, zapisz, eventEpoch="legacy", rese
           <div style={{ display: "flex", justifyContent: "space-between", alignItems: "center", marginBottom: 12, flexWrap: "wrap", gap: 8 }}>
             <div style={{ display: "flex", alignItems: "center", gap: 10, flexWrap: "wrap" }}>
               <span style={{ fontWeight: "bold", color: "#00e676", fontSize: 14 }}>{talia.numer}. {talia.nazwa}</span>
-              <span style={{ fontSize: 11, color: "#666" }}>{talia.karty.length}/9 kart</span>
+              <span style={{ fontSize: 11, color: "var(--family-muted,#666)" }}>{talia.karty.length}/9 kart</span>
               <label style={{ fontSize: 11, color: "#fa0", display: "flex", alignItems: "center", gap: 4 }}>
                 Nr:
                 <input type="number" defaultValue={talia.numer} key={`nr-${talia.id}`}
                   onBlur={e => zapisz(talieEvent.map(t => t.id === talia.id ? { ...t, numer: parseInt(e.target.value) || t.numer } : t))}
-                  style={{ width: 45, padding: "2px 5px", background: "rgba(0,0,0,0.3)", border: "1px solid #333", borderRadius: 4, color: "#fff", fontSize: 11 }} />
+                  style={{ width: 45, padding: "2px 5px", background: "rgba(0,0,0,0.3)", border: "1px solid var(--family-line,#333)", borderRadius: 4, color: "#fff", fontSize: 11 }} />
               </label>
               <label style={{ fontSize: 11, color: "#fa0", display: "flex", alignItems: "center", gap: 4 }}>
                 💰 Nagroda K1:
@@ -6589,7 +6589,7 @@ export function EdycjaTaliiEvent({ talieEvent, zapisz, eventEpoch="legacy", rese
 
       </fieldset>
       {talieEvent.length === 0 && !nowyModal && (
-        <div style={{ textAlign: "center", padding: 40, color: "#555", fontSize: 13 }}>
+        <div style={{ textAlign: "center", padding: 40, color: "var(--family-muted,#555)", fontSize: 13 }}>
           Brak talii eventowych. Dodaj pierwszą talię przyciskiem powyżej.
         </div>
       )}
