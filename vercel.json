@@ -101,7 +101,8 @@
       "fix/exchange-advisor-labels": false,
       "feature/family-achievements": false,
       "feature/calendar-event-types": false,
-      "feature/command-frames": false
+      "feature/command-frames": false,
+      "feature/family-districts": false
     }
   }
 }

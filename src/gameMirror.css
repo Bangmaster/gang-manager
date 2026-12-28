@@ -124,10 +124,11 @@
 .gm-user-badge > span {color:var(--family-muted,#b6ac98);}
 .gm-online-badge {order:1;display:inline-flex;align-items:center;gap:4px;padding:3px 8px;border:1px solid #20533a;border-radius:12px;background:#0d2318;cursor:default;}
 .gm-save-status {order:2;max-width:100%;overflow-wrap:anywhere;}
-.gm-header-tip {order:3;flex:0 1 100%;font-size:11px;color:var(--family-muted,#c3b9a9);font-style:italic;overflow:hidden;text-overflow:ellipsis;white-space:nowrap;}
 .gm-header-actions button.gm-action {box-sizing:border-box;min-height:44px;min-width:44px;max-width:100%;padding:5px 9px;border:1px solid var(--family-line,#78613a);border-radius:8px;background:var(--family-panel,#221d13);color:var(--family-tone,#efd08c);font-size:12px;font-weight:bold;cursor:pointer;white-space:nowrap;text-shadow:none;}
 .gm-header-actions .gm-action-settings {font-size:20px!important;line-height:1;}
 .gm-header-actions button.gm-action-settings[aria-pressed=true] {border-color:var(--family-tone,#e8bc5c);background:var(--family-surface,#45351e);}
+/* One even set of controls: same height, same base, meaning kept in border and text. */
+.gm-header .gm-session-actions {display:contents!important;}
 .gm-header-actions button.gm-exchange-diamond {background:#162132;border-color:#587692;color:#b8d9ff;}
 .gm-header-actions button.gm-exchange-event {background:#162c20;border-color:#4b8561;color:#a6e6b8;}
 .gm-header-actions button.gm-action-logout {background:#2c1616;border-color:#a34c4c;color:#ff9a94;}
@@ -137,6 +138,20 @@
  .gm-brand-word {font-size:clamp(26px,8.4vw,39px);}
  .gm-header {gap:6px!important;}
  .gm-header-actions button.gm-action {padding-inline:7px;}
+ .gm-header:not(.gm-header-compact) .gm-header-actions {display:grid!important;grid-template-columns:repeat(4,minmax(0,1fr));}
+ .gm-header:not(.gm-header-compact) .gm-action {grid-column:span 2;}
+ .gm-header:not(.gm-header-compact) .gm-action-exchange {grid-column:span 3;}
+ .gm-header:not(.gm-header-compact) .gm-action-settings {grid-column:span 1;}
+ .gm-header:not(.gm-header-compact) .gm-session-actions>.gm-action:only-child {grid-column:span 4;}
+ /* A member has three controls: one row on every phone where they fit. */
+ .gm-header:not(.gm-header-compact) .gm-header-actions:has(.gm-session-actions>.gm-action:only-child) {display:flex!important;}
+ .gm-header:not(.gm-header-compact) .gm-header-actions:has(.gm-session-actions>.gm-action:only-child) .gm-action {flex:1 1 auto;}
+ .gm-header:not(.gm-header-compact) .gm-header-actions:has(.gm-session-actions>.gm-action:only-child) .gm-action-settings {flex:0 0 44px;}
+}
+@media (min-width:490px) and (max-width:799px) {
+ .gm-header:not(.gm-header-compact) .gm-header-actions {display:flex!important;}
+ .gm-header:not(.gm-header-compact) .gm-action {flex:1 1 auto;}
+ .gm-header:not(.gm-header-compact) .gm-action-settings {flex:0 0 44px;}
 }
 @media (min-width:800px) and (max-width:1050px) {
  .gm-brand-word {font-size:clamp(24px,3vw,34px);}

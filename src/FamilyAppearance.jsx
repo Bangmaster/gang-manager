@@ -1,7 +1,8 @@
-import React,{useState,useEffect,useRef} from "react";
+import React,{useState,useEffect,useLayoutEffect,useRef} from "react";
 import {FamilyCrown} from "./FamilyHeader";
 import {MOTYWY,ROZMIARY,DEFAULT_APPEARANCE,normalizeAppearance,readAppearance,saveAppearance,nextNavigationVisibility} from "./familyAppearance.mjs";
 import "./familyAppearance.css";
+import "./familyThemes.css";
 
 export function useWyglad(){
  const [wyglad,setState]=useState(()=>{try{return readAppearance(window.localStorage);}catch{return {...DEFAULT_APPEARANCE};}});
@@ -39,6 +40,14 @@ export function useAppearanceNavigation(wyglad,activeTab){
 }
 
 export function MotywStyle({ motyw, rozmiar }) {
+  // Gold never sets the attribute, so none of the district rules can reach it.
+  const district = motyw===MOTYWY.gold?undefined:Object.keys(MOTYWY).find(id=>MOTYWY[id]===motyw);
+  useLayoutEffect(()=>{
+    const root=document.documentElement;
+    if(!district)return undefined;
+    root.setAttribute("data-family-theme",district);
+    return ()=>root.removeAttribute("data-family-theme");
+  },[district]);
   const r = ROZMIARY[rozmiar] || 14;
   const fnt = motyw.font || "'Georgia',serif";
   const parts = [
@@ -63,6 +72,7 @@ export function MotywStyle({ motyw, rozmiar }) {
       "--family-line:color-mix(in srgb,"+motyw.bg+" 55%,"+motyw.accent+" 45%);",
       "--family-muted:"+motyw.muted+";",
       "--family-ink:"+motyw.text+";",
+      "--family-button:"+motyw.btn+";",
     ]),
     "}",
     "html{font-size:"+r+"px!important;-webkit-text-size-adjust:"+r+"px!important}",
@@ -129,11 +139,12 @@ function LayoutPreview({position}){
 export function WygladView({wyglad,setWyglad,storageOk=true}){
  return <section className="family-appearance" aria-label="Wygląd aplikacji">
   <header><h2>Wygląd aplikacji</h2><p>{storageOk?"Ustawienia zapisują się automatycznie na tym urządzeniu.":"Nie można zapisać ustawień na tym urządzeniu."}</p></header>
-  <h3>Motyw kolorystyczny</h3>
+  <h3>Motyw</h3>
   <div className="appearance-theme-grid">
-   {Object.entries(MOTYWY).map(([id,m])=><button type="button" key={id} aria-pressed={wyglad.motyw===id} className="appearance-theme" onClick={()=>setWyglad({motyw:id})} style={{"--preview-bg":m.bg,"--preview-accent":m.accent,"--preview-muted":m.muted}}>
-    <span className="appearance-theme-mini" aria-hidden="true"><FamilyCrown size={16}/><span>FAMILY</span><i/><i/><b/></span>
+   {Object.entries(MOTYWY).map(([id,m])=><button type="button" key={id} aria-label={m.nazwa} aria-pressed={wyglad.motyw===id} className="appearance-theme" onClick={()=>setWyglad({motyw:id})} style={{"--preview-bg":m.bg,"--preview-accent":m.accent,"--preview-muted":m.muted}}>
+    <span className="appearance-theme-mini" data-scene={id==="gold"?undefined:id} aria-hidden="true"><FamilyCrown size={16}/><span>FAMILY</span><i/><i/><b/></span>
     <span className="appearance-theme-label">{m.nazwa}{wyglad.motyw===id&&<span aria-hidden="true">✓</span>}</span>
+    <span className="appearance-theme-mood">{m.klimat}</span>
     <span className="appearance-swatches" aria-hidden="true">{[m.bg,m.accent,m.accent2,m.text].map((c,i)=><i key={i} style={{background:c}}/>)}</span>
    </button>)}
   </div>

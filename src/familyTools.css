@@ -22,4 +22,4 @@
 .gm-header.gm-header-compact .gm-header-actions{flex:0 1 auto;max-width:100%}
 .gm-header.gm-header-compact .gm-app-title{justify-content:flex-start;gap:6px;flex-wrap:wrap}
 .gm-header.gm-header-compact .gm-brand-word{font-size:19px}
-.gm-header.gm-header-compact .gm-brand-subtitle,.gm-header.gm-header-compact .gm-laurel,.gm-header.gm-header-compact .gm-header-tip{display:none}
+.gm-header.gm-header-compact .gm-brand-subtitle,.gm-header.gm-header-compact .gm-laurel{display:none}

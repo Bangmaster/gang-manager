@@ -1079,7 +1079,7 @@ function App() {
       <div ref={appearanceScrollRef} onScroll={handleAppearanceScroll} className="family-scroll" style={{flex:1,overflowY:"auto",overflowX:"hidden",WebkitOverflowScrolling:"touch",minHeight:0}}>
 
       {/* Tło */}
-      <div style={{
+      <div className="family-backdrop" style={{
         position:"fixed",top:0,left:0,right:0,bottom:0,
         background:"var(--bg)",
         zIndex:0,pointerEvents:"none",
@@ -1126,11 +1126,6 @@ function App() {
           <div className="gm-header-meta">
             <span className="gm-user-badge"><strong>{zalogowany.login}</strong> <span>({zalogowany.rola})</span></span>
             {statusZapisu && <span className="gm-save-status" style={{color:statusZapisu.includes("✓")?"#0c6":statusZapisu.includes("❌")?"#f55":"#fa0"}}>{statusZapisu}</span>}
-            {/* Tip dnia */}
-            <span className="gm-header-tip"
-              title={TIPY[Math.floor(Date.now()/43200000)%TIPY.length]}>
-              {TIPY[Math.floor(Date.now()/43200000)%TIPY.length]}
-            </span>
             {/* Wskaźnik online */}
             {(()=>{
               const PROG = 90000; // 90 sekund = online
@@ -1553,8 +1548,8 @@ export function DaneView({talie,czlonkowie,czlonkowieOryg,typWymiany,posiadane,d
         ].map(f=>(
           <button key={f.id} aria-pressed={filtrTyp===f.id} onClick={()=>setFiltrTyp(f.id)} style={{
             padding:"5px 12px",borderRadius:6,cursor:"pointer",fontSize:12,
-            background:filtrTyp===f.id?"rgba(255,215,0,0.15)":"var(--card)",
-            border:filtrTyp===f.id?"1px solid #ffd700":"1px solid var(--border)",
+            background:filtrTyp===f.id?"var(--family-surface,rgba(255,215,0,0.15))":"var(--card)",
+            border:filtrTyp===f.id?"1px solid var(--family-tone,#ffd700)":"1px solid var(--border)",
             color:filtrTyp===f.id?"var(--accent)":"var(--muted)",
           }}>{f.label}</button>
         ))}
@@ -1572,9 +1567,9 @@ export function DaneView({talie,czlonkowie,czlonkowieOryg,typWymiany,posiadane,d
             title="Kliknij 2x żeby zobaczyć profil"
             style={{
               padding:"5px 10px",borderRadius:6,cursor:"pointer",fontSize:12,
-              background:wybranaOsoba===i?"linear-gradient(135deg,#b8860b,#ffd700)":swoja?"rgba(0,200,100,0.15)":"rgba(255,255,255,0.07)",
+              background:wybranaOsoba===i?"var(--btn,linear-gradient(135deg,#b8860b,#ffd700))":swoja?"rgba(0,200,100,0.15)":"rgba(255,255,255,0.07)",
               border:wybranaOsoba===i?"none":swoja?"1px solid #0c655":"1px solid var(--border)",
-              color:wybranaOsoba===i?"#000":swoja?"#0c6":"#aaa",fontWeight:wybranaOsoba===i?"bold":"normal",
+              color:wybranaOsoba===i?"var(--btn-text,#000)":swoja?"#0c6":"var(--family-muted,#aaa)",fontWeight:wybranaOsoba===i?"bold":"normal",
             }}><FamilyIdentityImage asset={resolveFamilyIdentity?.(c.id)?.emblem} className="gm-identity-art gm-identity-list" fallback={<span className="gm-family-mark">F</span>}/><span className="gm-member-label">{swoja?"⭐ ":""}{c.nazwa}</span></button>
           );
         })}
@@ -2244,9 +2239,9 @@ function WynikView({wersja="v1",talie,czlonkowie,posiadane,duplikaty,typWymiany,
             {[0,1,2,3,4,5].map(v=>(
               <button key={v} onClick={()=>setMaxKartNaOsobe(v)} style={{
                 padding:"4px 10px",borderRadius:6,cursor:"pointer",fontSize:12,
-                background:maxKartNaOsobe===v?"linear-gradient(135deg,#b8860b,#ffd700)":"var(--card)",
+                background:maxKartNaOsobe===v?"var(--btn,linear-gradient(135deg,#b8860b,#ffd700))":"var(--card)",
                 border:maxKartNaOsobe===v?"none":"1px solid var(--border)",
-                color:maxKartNaOsobe===v?"#000":"var(--muted)",
+                color:maxKartNaOsobe===v?"var(--btn-text,#000)":"var(--muted)",
                 fontWeight:maxKartNaOsobe===v?"bold":"normal",
               }}>{v===0?"∞":v}</button>
             ))}
@@ -2296,10 +2291,10 @@ function WynikView({wersja="v1",talie,czlonkowie,posiadane,duplikaty,typWymiany,
                     <button key={n} onClick={()=>setCelowaKolejka(prev=>({...prev,[c.id]:n}))} style={{
                       padding:"3px 10px",borderRadius:5,cursor:"pointer",fontSize:12,
                       background:ile===n
-                        ? n===0?"var(--card)":"linear-gradient(135deg,#b8860b,#ffd700)"
+                        ? n===0?"var(--card)":"var(--btn,linear-gradient(135deg,#b8860b,#ffd700))"
                         : "var(--card)",
                       border:ile===n&&n>0?"none":"1px solid var(--border)",
-                      color:ile===n&&n>0?"#000":ile===n?"#555":"#555",
+                      color:ile===n&&n>0?"var(--btn-text,#000)":ile===n?"#555":"#555",
                       fontWeight:ile===n&&n>0?"bold":"normal",
                     }}>{n===0?"✕":n}</button>
                   ))}
@@ -2332,9 +2327,9 @@ function WynikView({wersja="v1",talie,czlonkowie,posiadane,duplikaty,typWymiany,
               return (
                 <button key={c.id} onClick={()=>toggleVip(c.id)} style={{
                   padding:"6px 12px",borderRadius:20,fontSize:12,cursor:"pointer",
-                  background:wKolejce?"linear-gradient(135deg,#b8860b,#ffd700)":"var(--card)",
+                  background:wKolejce?"var(--btn,linear-gradient(135deg,#b8860b,#ffd700))":"var(--card)",
                   border:wKolejce?"none":"1px solid var(--border)",
-                  color:wKolejce?"#000":"var(--muted)",
+                  color:wKolejce?"var(--btn-text,#000)":"var(--muted)",
                   fontWeight:wKolejce?"bold":"normal",
                 }}>
                   {wKolejce&&<span style={{marginRight:4,background:"rgba(0,0,0,0.3)",borderRadius:"50%",padding:"0 5px",fontSize:10}}>{pos+1}</span>}
@@ -2602,8 +2597,8 @@ function WynikView({wersja="v1",talie,czlonkowie,posiadane,duplikaty,typWymiany,
       </div>
 
       <button onClick={generuj} disabled={liczy} style={{
-        width:"100%",padding:14,background:"linear-gradient(135deg,#b8860b,#ffd700,#b8860b)",
-        border:"none",borderRadius:10,color:"#000",fontSize:15,fontWeight:"bold",
+        width:"100%",padding:14,background:"var(--family-button,linear-gradient(135deg,#b8860b,#ffd700,#b8860b))",
+        border:"none",borderRadius:10,color:"var(--btn-text,#000)",fontSize:15,fontWeight:"bold",
         cursor:"pointer",letterSpacing:2,marginBottom:16,
       }}>{liczy?(wersja==="v3"?"⏳ Liczę (do ok. 10 s)...":"⏳ Liczę..."):wersja==="v3"?"🧠 GENERUJ V3":"⚡ GENERUJ"} ({typWymiany==="złote"?"⭐ ZŁOTE":"💎 DIAMENTOWE"}) {wersja==="v3"?"🧠":"⚡"}</button>
 
@@ -5488,9 +5483,9 @@ function TrackerKrecen() {
           {MNOZNIKI.map(m=>(
             <button key={m} onClick={()=>setAktMnoznik(m)} style={{
               padding:"8px 12px",borderRadius:6,cursor:"pointer",fontSize:13,fontWeight:"bold",
-              background:aktMnoznik===m?"linear-gradient(135deg,#b8860b,#ffd700)":"var(--card)",
+              background:aktMnoznik===m?"var(--btn,linear-gradient(135deg,#b8860b,#ffd700))":"var(--card)",
               border:aktMnoznik===m?"none":"1px solid var(--border)",
-              color:aktMnoznik===m?"#000":"var(--muted)",
+              color:aktMnoznik===m?"var(--btn-text,#000)":"var(--muted)",
             }}>×{m}</button>
           ))}
         </div>
@@ -5803,9 +5798,9 @@ function KalkulatorEventu() {
           {MNOZNIKI.map(n=>(
             <button key={n} onClick={()=>setMnoznik(String(n))} style={{
               padding:"5px 11px",borderRadius:5,cursor:"pointer",fontSize:12,fontWeight:"bold",
-              background:parseFloat(mnoznik)===n?"linear-gradient(135deg,#b8860b,#ffd700)":"var(--card)",
+              background:parseFloat(mnoznik)===n?"var(--btn,linear-gradient(135deg,#b8860b,#ffd700))":"var(--card)",
               border:parseFloat(mnoznik)===n?"none":"1px solid var(--border)",
-              color:parseFloat(mnoznik)===n?"#000":"var(--muted)",
+              color:parseFloat(mnoznik)===n?"var(--btn-text,#000)":"var(--muted)",
             }}>×{n}</button>
           ))}
         </div>
@@ -5935,9 +5930,9 @@ function KalkulatorEventu() {
               setAktywnyEvent(nazwa);
             }} style={{
               padding:"6px 12px",borderRadius:6,cursor:"pointer",fontSize:11,fontWeight:"bold",
-              background:aktywnyEvent===nazwa?"linear-gradient(135deg,#b8860b,#ffd700)":"var(--card)",
+              background:aktywnyEvent===nazwa?"var(--btn,linear-gradient(135deg,#b8860b,#ffd700))":"var(--card)",
               border:aktywnyEvent===nazwa?"none":"1px solid var(--border)",
-              color:aktywnyEvent===nazwa?"#000":"var(--muted)",
+              color:aktywnyEvent===nazwa?"var(--btn-text,#000)":"var(--muted)",
             }}>{nazwa}</button>
           ))}
           <button onClick={() => { setAktywnyEvent(null); }} style={{
@@ -6203,10 +6198,10 @@ function GangChat({zalogowany, czlonkowie}) {
                 <div style={{
                   padding:"7px 12px",borderRadius: moja ? "14px 14px 4px 14px" : "14px 14px 14px 4px",
                   background: moja
-                    ? "linear-gradient(135deg,#b8860b,#ffd700)"
+                    ? "var(--btn,linear-gradient(135deg,#b8860b,#ffd700))"
                     : "rgba(255,255,255,0.07)",
                   border: moja ? "none" : "1px solid var(--border)",
-                  color: moja ? "#000" : "var(--text)",
+                  color: moja ? "var(--btn-text,#000)" : "var(--text)",
                   fontSize:13,lineHeight:1.4,wordBreak:"break-word",
                 }}>
                   {w.tekst}
@@ -6237,8 +6232,8 @@ function GangChat({zalogowany, czlonkowie}) {
         />
         <button onClick={wyslij} disabled={wysylanie||!tekst.trim()} style={{
           padding:"10px 18px",borderRadius:24,border:"none",cursor:"pointer",
-          background:tekst.trim()?"linear-gradient(135deg,#b8860b,#ffd700)":"var(--card)",
-          color:tekst.trim()?"#000":"#444",fontWeight:"bold",fontSize:13,
+          background:tekst.trim()?"var(--btn,linear-gradient(135deg,#b8860b,#ffd700))":"var(--card)",
+          color:tekst.trim()?"var(--btn-text,#000)":"#444",fontWeight:"bold",fontSize:13,
           transition:"all 0.15s",
         }}>
           {wysylanie?"⏳":"➤"}

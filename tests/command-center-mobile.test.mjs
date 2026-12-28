@@ -89,7 +89,7 @@ test("Command cards mirror the active navigation tab in all seven themes",async(
  const server=createServer(async(req,res)=>{try{const p=new URL(req.url,"http://localhost").pathname,f=resolve(root,"."+(p==="/"?"/index.html":p));if(!f.startsWith(root+"/"))throw Error("path");res.writeHead(200,{"Content-Type":mime[extname(f)]||"application/octet-stream"});res.end(await readFile(f));}catch{if(!res.headersSent)res.writeHead(404);res.end();}});
  await new Promise(r=>server.listen(0,"127.0.0.1",r));let browser;
  try{browser=await chromium.launch();const base="http://127.0.0.1:"+server.address().port,tones=new Set();await mkdir("test-results",{recursive:true});
- for(const theme of ["gold","gangster","cyberpunk","purple","military","minimal","vice"])for(const width of [320,360,393,430]){
+ for(const theme of ["gold","gangster","cyberpunk","purple","military","minimal","vice","casino"])for(const width of [320,360,393,430]){
   const page=await browser.newPage({viewport:{width,height:800},isMobile:true,hasTouch:true,serviceWorkers:"block"}),errors=[];page.on("pageerror",e=>errors.push(e.message));
   await page.route("**/*",route=>route.request().url().startsWith(base+"/")?route.continue():route.abort());
   await page.goto(base+"/?view=command&theme="+theme);
@@ -108,10 +108,25 @@ test("Command cards mirror the active navigation tab in all seven themes",async(
     results:[...shell.querySelectorAll(".cc-results span")].map(e=>css(e,"color")[0])};
   });
   assert.equal(seen.cards.length,7,theme+" frames");assert.equal(seen.heads.length,7);
-  for(const c of seen.cards)assert.deepEqual(c,seen.nav,theme+" card matches bar");
-  for(const h of seen.heads)assert.deepEqual(h,seen.tab,theme+" title matches active tab");
-  for(const i of seen.icons)assert.equal(i,seen.tone,theme+" icon");
-  assert.equal(seen.selected,seen.tone,theme+" season choice follows theme");assert.ok(seen.contrast>=4.5,theme+" contrast "+seen.contrast);
+  if(theme==="gold"){
+   for(const c of seen.cards)assert.deepEqual(c,seen.nav,theme+" card matches bar");
+   for(const h of seen.heads)assert.deepEqual(h,seen.tab,theme+" title matches active tab");
+   for(const i of seen.icons)assert.equal(i,seen.tone,theme+" icon");
+   assert.equal(seen.selected,seen.tone,theme+" season choice follows theme");
+  }else{
+   // Districts draw patterns instead of flat colors: one skin for all frames, one for all titles.
+   const skin=await page.evaluate(()=>{const root=getComputedStyle(document.documentElement),probe=document.createElement("i");document.body.append(probe);
+    const read=(name,prop)=>{probe.style.cssText="";probe.style[prop]="var("+name+")";const c=getComputedStyle(probe);return prop==="color"?c.color:c.backgroundImage+c.backgroundColor;};
+    const look=e=>{const c=getComputedStyle(e);return c.backgroundImage+c.backgroundColor;},all=q=>[...document.querySelectorAll(".cc-shell "+q)];
+    const out={id:document.documentElement.getAttribute("data-family-theme"),frame:read("--fx-frame","background"),head:read("--fx-head","background"),bar:read("--fx-nav","background"),title:read("--fx-title","color"),accent:read("--accent","color"),
+     frames:all(".cc-block").map(look),heads:all(".cc-block>.cc-section-head:first-child").map(e=>[look(e),getComputedStyle(e).color]),nav:look(document.querySelector(".family-nav")),display:root.getPropertyValue("--fx-display").trim()};probe.remove();return out;});
+   assert.equal(skin.id,theme);assert.ok(skin.display);assert.equal(skin.nav,skin.bar,theme+" bar skin");
+   for(const f of skin.frames)assert.equal(f,skin.frame,theme+" frame skin");
+   assert.equal(skin.heads.length,7);for(const [look,color] of skin.heads){assert.equal(look,skin.head,theme+" title skin");assert.equal(color,skin.title,theme+" title color");}
+   for(const i of seen.icons)assert.equal(i,skin.title,theme+" icon");
+   assert.equal(seen.selected,skin.accent,theme+" season choice follows theme");
+  }
+  assert.ok(seen.contrast>=4.5,theme+" contrast "+seen.contrast);
   assert.deepEqual(seen.results,["rgb(165, 224, 184)","rgb(245, 170, 170)","rgb(204, 204, 204)"],"result colors stay semantic");
   tones.add(seen.tone);
   for(const name of [/Pokaż wszystkie alerty/,"Pokaż pełny ranking priorytetu","Pozostałe akcje",/Rozwój LVL i wyróżnienia/,/Statystyki szczegółowe/])await panel.getByRole("button",{name}).click();
@@ -119,6 +134,6 @@ test("Command cards mirror the active navigation tab in all seven themes",async(
   if(width===393)await page.screenshot({path:"test-results/command-theme-"+theme+".png",fullPage:true});
   assert.deepEqual(errors,[]);await page.close();
  }
- assert.equal(tones.size,7,"every theme has its own tone");
+ assert.equal(tones.size,8,"every theme has its own tone");
  }finally{if(browser)await browser.close();await new Promise(r=>server.close(r));}
 });
