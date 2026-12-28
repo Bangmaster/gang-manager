@@ -125,7 +125,9 @@ function groupComparisons(records,kind){
    const deltas=descriptors.map(d=>[measure(r,d[0],'v1'),measure(r,d[0],'v4')]).filter(([a,b])=>a!==null&&b!==null).map(([a,b])=>b-a);
    return deltas.some(d=>d>0)&&deltas.some(d=>d<0);
   }).length;
-  return {...context,count:rows.length,from:rows[rows.length-1].publishedAt,to:rows[0].publishedAt,metrics,concentration,tiers,tradeoffs};
+  // Which side was really published; null when a group mixes both.
+  const chosen=new Set(rows.map(r=>r.algorithm==='v1'?'v1':'v4'));
+  return {...context,published:chosen.size===1?[...chosen][0]:null,count:rows.length,from:rows[rows.length-1].publishedAt,to:rows[0].publishedAt,metrics,concentration,tiers,tradeoffs};
  });
 }
 function observedDiagnostics(records){

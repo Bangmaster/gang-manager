@@ -183,3 +183,11 @@ test('advisor handles no data, known zero and EVENT without inventing AMMO',()=>
  assert.equal(buildExchangeAdvice(z).incomplete,true);
  assert.ok(!buildExchangeAdvice(z).visible.some(m=>m.key==='ammo'||m.key==='prepared'));
 });
+
+test('group names the published side so the other one can be shown as a simulation',()=>{
+ assert.equal(analyze([row()]).groups[0].published,'v4');
+ assert.equal(analyze([event()],'event').groups[0].published,'v4');
+ const v1=row(2,{algorithm:'v1',plan:{...a},details:null});
+ assert.equal(analyze([v1]).groups[0].published,'v1');
+ assert.equal(analyze([row(),v1]).groups[0].published,null);
+});

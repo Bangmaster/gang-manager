@@ -97,7 +97,8 @@
       "feature/command-statistics-guard": false,
       "feature/command-2-1-minimal": false,
       "feature/command-2-2-recorded": false,
-      "feature/ordinary-fair-table": false
+      "feature/ordinary-fair-table": false,
+      "fix/exchange-advisor-labels": false
     }
   }
 }

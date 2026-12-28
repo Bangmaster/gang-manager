@@ -38,9 +38,9 @@ export function ExchangeAnalyticsContent({data}){
     <Stat name="Potwierdzenia" value={percent(r.rate)} detail={r.covered?r.confirmed+' / '+(r.finalSends-r.unknown)+' ocenionych':'Brak zakończonych pomiarów'}/>
     <Stat name="Zaplanowane wysyłki" value={value(p.sends)} detail={p.sends.covered+' / '+p.sends.rounds+' rozpisek'}/>
     {kind!=='event'&&<Stat name="Przewidywane AMMO" value={value(p.ammo)} detail={p.ammo.covered+' / '+p.ammo.rounds+' planów'}/>}
-    <Stat name="Planowane talie" value={value(p.decks)} detail={p.decks.covered+' / '+p.decks.rounds+' planów'}/>
+    <Stat name="Zamknięte talie (plan)" value={value(p.decks)} detail={p.decks.covered+' / '+p.decks.rounds+' planów'}/>
     <Stat name="Planowane kręgi" value={value(p.circles)} detail={p.circles.covered+' / '+p.circles.rounds+' planów'}/>
-    <Stat name="Przygotowane do 4 braków" value={value(p.prepared)} detail={p.prepared.covered+' / '+p.prepared.rounds+' planów'}/>
+    <Stat name="Gracze przygotowani do kręgu" value={value(p.prepared)} detail={p.prepared.covered+' / '+p.prepared.rounds+' planów'}/>
    </div>
    <p>Potwierdzenia: {number(r.unknown)} nieznanych, {number(r.unconfirmed)} niepotwierdzonych. Dane końcowe: {r.covered} / {r.closed} zakończonych. Korzyści z planów nie oznaczają odebranych nagród.</p>
    </details>
