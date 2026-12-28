@@ -25,7 +25,7 @@ test("Achievements offline tester: every section, data state, role and theme wit
     if(s==="Gracze")await root.locator(".fa-player .fa-row").first().click();
     if(s==="Rekordy"){const g=root.getByRole("group",{name:"Rodzaj rekordów"});
      if(kind==="dup"){assert.match(await root.locator(".fa-don").innerText(),/Kruk/);assert.equal(await root.getByRole("article",{name:"Egzekutor"}).locator("li").count(),3);}
-     for(const n of ["Gang","Sezony","Gracze"]){await g.getByRole("button",{name:n,exact:true}).click();for(const b of await root.locator('.fa-more[aria-expanded=false]').all())await b.evaluate(e=>e.click());await fits(kind+" Rekordy "+n);if(width===393&&kind==="dup")await root.screenshot({path:"test-results/rec-"+n+".png"});}}
+     for(const n of ["Gang","Sezony","Gracze"]){await g.getByRole("button",{name:n,exact:true}).click();await root.locator('.fa-more[aria-expanded=false]').evaluateAll(es=>es.forEach(e=>e.click()));await fits(kind+" Rekordy "+n);if(width===393&&kind==="dup")await root.screenshot({path:"test-results/rec-"+n+".png"});}}
     await fits(kind+" "+s);
     if(width===393||width===320){await page.locator(".tester-bar").evaluate(e=>{e.open=false;});await root.screenshot({path:"test-results/tester-"+kind+"-"+s+"-"+width+".png"});await page.locator(".tester-bar").evaluate(e=>{e.open=true;});}
     if(s==="Moje")await root.locator(".fa-badge .fa-row").first().click();
