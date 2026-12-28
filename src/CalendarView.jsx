@@ -3,7 +3,7 @@ import {EVENT_TYPES,selectableTypes,legendTypes,eventType,eventName,eventGroups,
 import "./calendarEvents.css";
 const months=["Styczeń","Luty","Marzec","Kwiecień","Maj","Czerwiec","Lipiec","Sierpień","Wrzesień","Październik","Listopad","Grudzień"];
 const displayDay=d=>d.split("-").reverse().join(".");
-function EventIcon({typ}){
+export function EventIcon({typ}){
  const t=eventType(typ);
  if(!t.chip)return t.icon;
  return <svg className="fc-chip" viewBox="0 0 24 24" aria-hidden="true" focusable="false">

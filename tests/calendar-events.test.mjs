@@ -1,6 +1,6 @@
 import test from "node:test";
 import assert from "node:assert/strict";
-import {EVENT_TYPES,selectableTypes,legendTypes,eventName,eventType,warsawDay,publicationTiming,validDay,shiftDay,readCalendar,readCalendarMeta,calendarPublication,mutateCalendar,mutateCalendarState,calendarStats,eventGroup,upcomingCalendar,publicationNeedsReview} from "../src/calendarEvents.mjs";
+import {reminderNeeded,EVENT_TYPES,selectableTypes,legendTypes,eventName,eventType,warsawDay,publicationTiming,validDay,shiftDay,readCalendar,readCalendarMeta,calendarPublication,mutateCalendar,mutateCalendarState,calendarStats,eventGroup,upcomingCalendar,publicationNeedsReview} from "../src/calendarEvents.mjs";
 const day="2026-12-18",evt=(id,typ="card_heist",tekst="Card Heist")=>({id,typ,tekst});
 const add=(id,typ="card_heist",d=day)=>({action:"add",id,typ,day:d,title:"",note:""});
 test("Calendar Warsaw day at UTC midnight, DST, leap/year boundaries",()=>{
@@ -158,4 +158,11 @@ test("Ordinary exchange and House of Risk: add, duplicate guard, retype from oth
  assert.equal(calendarStats(one,"house_of_risk",day).last,day);
  // Ordinary exchanges are manual only; publishing gold still adds gold.
  assert.equal(calendarPublication(one,{kind:"złote",day,planId:"p"})[day][2].typ,"złote");
+});
+
+test("COMMAND reminder asks until today's Card Heist or House of Risk is recorded",()=>{
+ assert.equal(reminderNeeded({},day),true);
+ assert.equal(reminderNeeded({[shiftDay(day,-1)]:[evt("a")]},day),true);
+ assert.equal(reminderNeeded({[day]:[evt("a","złote","Złota wymiana")]},day),true);
+ for(const typ of ["card_heist","house_of_risk"])assert.equal(reminderNeeded(mutateCalendar({},add("a",typ)),day),false);
 });

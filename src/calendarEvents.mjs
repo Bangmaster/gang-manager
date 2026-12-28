@@ -24,6 +24,9 @@ export const selectableTypes=current=>Object.entries(EVENT_TYPES).filter(([id,t]
 // Legend of the viewed month ("YYYY-MM"): less common types only when used.
 export const legendTypes=(events,month)=>Object.entries(EVENT_TYPES).filter(([id,t])=>(!t.retired&&id!=="specjalne")||
  Object.entries(events).some(([day,rows])=>day.startsWith(month+"-")&&rows.some(e=>e.typ===id)));
+// COMMAND asks about these until one of them is recorded for the day.
+export const REMINDER_TYPES=Object.freeze(["card_heist","house_of_risk"]);
+export const reminderNeeded=(events,day)=>!(events[day]??[]).some(e=>REMINDER_TYPES.includes(e.typ));
 export const eventName=e=>e.typ==="inne"||!own(EVENT_TYPES,e.typ)?e.tekst||eventType(e.typ).label:eventType(e.typ).label;
 export const dayKey=(year,month,day)=>`${year}-${String(month+1).padStart(2,"0")}-${String(day).padStart(2,"0")}`;
 export function validDay(key){

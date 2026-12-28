@@ -378,6 +378,7 @@ function IntelligenceFixture(){
   {isAdmin&&profile&&<PlayerProfile member={profile} roster={data.members} walki={data.battles} historiaWymian={data.history} zalogowany={{rola:role,login:"Admin"}} onClose={()=>setProfile(null)}/>}
  </main>;
 }
+const calendarCommandClock=()=>Date.parse("2026-12-15T12:00:00Z");
 function CalendarFixture(){
  const day="2026-12-18",initial=Object.fromEntries(["2026-07-24","2026-11-20","2026-11-27","2026-12-04","2026-12-11",day].map((d,i)=>[d,[{id:"heist-"+i,typ:"card_heist",tekst:"Card Heist"}]]));
  const morning={kind:"diamentowe",day,cycleDay:"2026-12-17",planId:"demo"};
@@ -394,7 +395,7 @@ function CalendarFixture(){
  <button onClick={()=>setFailure(x=>!x)}>Symuluj błąd zapisu</button>
  <button onClick={()=>publish(false)}>Ponów poranną publikację</button><button onClick={()=>publish(true)}>Symuluj wieczorną publikację</button>
  {isAdmin&&tab==="calendar"&&<CalendarView role={role} subscribe={subscribe} onSave={save} activePlan={{idRozpiski:"demo"}} onOpenTrade={()=>setTab("trade")} todayOverride={day}/>}
- {tab==="command"&&<CommandCenter user={user} data={{czlonkowie:[],walki:[],talie:[],posiadane:{},duplikaty:{}}} history={[]} statusOnline={{}} gangReady historyReady onNavigate={()=>setTab("calendar")} onSaveCalendar={save}/>}
+ {tab==="command"&&<CommandCenter user={user} data={{czlonkowie:[],walki:[],talie:[],posiadane:{},duplikaty:{}}} history={[]} statusOnline={{}} gangReady historyReady onNavigate={()=>setTab("calendar")} onSaveCalendar={save} subscribeCalendar={subscribe} clock={calendarCommandClock}/>}
  {tab==="trade"&&<p>Rozpiska demo</p>}
  </main>;
 }

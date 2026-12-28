@@ -7,6 +7,7 @@ import "./leadership.css";
 import BossAssistant from "./BossAssistant";
 import {buildBossAssistant} from "./bossAssistant.mjs";
 import {CalendarEventForm} from "./CalendarView";
+import DailyEventReminder from "./DailyEventReminder";
 
 const quick=[["trade","⇄","Rozpiska"],["addWar","⚔","Walki"],["calendar","▦","Kalendarz"],["intel","♛","Intelligence"]];
 const more=[["generate","Przygotuj rozpiskę V4"],["gangs","Gangi"],["members","Członkowie"],["announcement","Przygotuj ogłoszenie"],["calendar","Zaplanuj wydarzenie"]];
@@ -16,7 +17,7 @@ function AlertRow({alert:a,navigate}){
   <span><b>{a.title}</b><span>{a.detail}</span></span><span aria-hidden="true">›</span>
  </button>;
 }
-function Center({warStatistics,onRefreshStats,user,data,history,statusOnline,gangReady,rosterReady=gangReady,historyReady,onNavigate,onOpenProfile,onSaveCalendar,onSaveStrategy,children,clock}){
+function Center({warStatistics,onRefreshStats,user,data,history,statusOnline,gangReady,rosterReady=gangReady,historyReady,onNavigate,onOpenProfile,onSaveCalendar,subscribeCalendar,onSaveStrategy,children,clock}){
  const [calendarOpen,setCalendarOpen]=useState(false),[actionsOpen,setActionsOpen]=useState(false),[alertsOpen,setAlertsOpen]=useState(false);
  const [details,setDetails]=useState(false),[bossOpen,setBossOpen]=useState(false),[search,setSearch]=useState(""),[refresh,setRefresh]=useState(0);
  const ready=gangReady===true&&rosterReady===true;
@@ -35,6 +36,8 @@ function Center({warStatistics,onRefreshStats,user,data,history,statusOnline,gan
   <header className="cc-hero"><span aria-hidden="true">♛</span><h2>FAMILY <strong>COMMAND</strong></h2><button type="button" aria-label="Przelicz lokalnie" onClick={()=>{setRefresh(x=>x+1);onRefreshStats?.();}}>↻</button></header>
 
   <CommandSeasonControl state={data?.warStrategyV1} ready={ready} canEdit={user?.rola==="admin"} onSave={onSaveStrategy}/>
+
+  {subscribeCalendar&&onSaveCalendar&&<DailyEventReminder subscribe={subscribeCalendar} onSave={onSaveCalendar} clock={clock}/>}
 
   <section className="cc-block" aria-label="Centrum operacyjne">
    <div className="cc-section-head"><h3>WYMAGA UWAGI</h3><span className={"cc-attention"+(report.attention?" cc-attention-active":"")}>{report.attention}</span></div>
