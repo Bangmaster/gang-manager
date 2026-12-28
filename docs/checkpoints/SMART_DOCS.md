@@ -45,3 +45,7 @@
 ## 28.12.2026 — MASTER_CONTEXT po zakładce OSIĄGNIĘCIA
 - Silnik 6c1c0b716d2300eab18fbe78f28962e04733f4a3, 22/22 testów, prepare/assemble PASS (pierwsze prepare zatrzymane: pola base/head porównania w innym formacie; poprawiony manifest, silnik bez zmian). Wejście 1468579 B SHA256 c80f742ca4bff8b9b8f7497ae12447a003494f8ed5cdafac652a7d69d4796948; docs 72774917bb4afba82615dbbcc448971c965a9f60 → 1ff4d9bb3c12551ed43f73881485790fa2d69b8f, 2/2 delty included (ACHIEVEMENTS, SMART_DOCS).
 - Wynik MASTER_CONTEXT.md 1477850 B SHA256 7f501dd6328353167608d0e41ff636555fe5eaa98d0aa1c7c8bc9247773cbdad; poprzednik dokładnie raz, sekcje do 117, bez nowych luk, wszystkie linie delt obecne. Przekazany właścicielowi do ręcznej podmiany; podmiana niepotwierdzona. TOKEN METER: brak odczytów.
+
+## 28.12.2026 — MASTER_CONTEXT po wydarzeniach kalendarza i przypomnieniu COMMAND
+- Silnik 6c1c0b716d2300eab18fbe78f28962e04733f4a3, 22/22 testów, prepare/assemble PASS za pierwszym razem. Wejście 1477850 B SHA256 7f501dd6328353167608d0e41ff636555fe5eaa98d0aa1c7c8bc9247773cbdad (podmiana poprzedniego Mastera w Projekcie potwierdzona hashem); docs 1ff4d9bb3c12551ed43f73881485790fa2d69b8f → 8376feec3a47252240f3c2e54ffc1c87dc8c2dda, 3/3 delty included (CALENDAR_EVENT_CENTER, SMART_DOCS, TOOLS_TILES).
+- Wynik MASTER_CONTEXT.md 1488598 B SHA256 32e05cc1a520f2122def0ff33832bbbd9bf15284c3cd741762fedfc319a88890; poprzednik dokładnie raz, dodana §118, wszystkie linie delt obecne. Przekazany właścicielowi do ręcznej podmiany; podmiana niepotwierdzona. TOKEN METER: brak odczytów.
