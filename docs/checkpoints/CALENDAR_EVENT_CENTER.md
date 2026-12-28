@@ -127,3 +127,6 @@
 - Vercel dpl_E6whMgyCBtSfxpXK1ofsQKhNNYzY READY, production, main, zgodny SHA, alias gang-manager-beta.vercel.app. Punkt powrotu: dpl_3qw3si41m8P22rHqAFfBfxX5ZMD6 (ace3f5e8).
 - version.json 200 no-store, nowe id 5761b648-fdfc-464e-a71b-80e1b4e2fd03 (poprzednie 925e9312-b24d-4c14-b141-7d69f4581c65), to samo id w main.5fcb5b1f.js; paczka zawiera nowe typy i przypomnienie. Brak błędów runtime w ostatniej godzinie.
 - Bez zmian danych i reguł Firebase; nie sprawdzano na zalogowanym koncie. Pozostało: odbiór na telefonie, potem MASTER_CONTEXT.
+
+## 28.12.2026 — odbiór właściciela PASS, etap zamknięty
+- Właściciel po wdrożeniu 27f38a1a: „Ok wszystko sprawdziłem i pięknie działa :)”. Odbiór ogólny na telefonie; nie jest osobnym dowodem każdego scenariusza. Pomiarów TOKEN METER nie podano.
