@@ -77,6 +77,7 @@
 .fa-root .fa-record h4{font-size:1.15rem;line-height:1.25;color:var(--fa-tone)}
 .fa-root .fa-record header small,.fa-root .fa-record li small{display:block}
 .fa-root .fa-record ol{list-style:none;margin:0;padding:0}
+.fa-root .fa-record li .fa-grow{white-space:normal;color:var(--text,#f0e6d3)}
 .fa-root .fa-record em{max-width:45%;text-align:right;color:var(--fa-tone)}
 .fa-root .fa-more{width:100%;margin-top:6px;border:1px solid var(--fa-line);border-radius:12px;background:transparent;color:var(--fa-tone);font-size:1rem}
 .fa-root .fa-totals{padding:12px}
