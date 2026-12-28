@@ -80,3 +80,13 @@ Zachować wszystkie 7 motywów i istniejące preferencje, ujednolicić nawigacj�
 - Tester: preview/family-districts-tester 43fa8dc66cf4e1f7598a578a7e5d16a276493d93 (NIGDY nie scalać), FAMILY-MOTYWY-TESTER.html 1100079 B, SHA256 41aced96d744f759c643f4bdb61ee1a6160053ba646678f4b8f68cb9225d10b9. Prawdziwe ekrany Command, Dane, Osiągnięcia, Walki, Narzędzia (menu), Generatory (menu), Wygląd; Firebase i OCR zastąpione atrapami, CSP connect-src none. Autotest lokalny 1/1 PASS: 320/360/393/430 px, 8 motywów, 3 role. Nie obejmuje: Rozpiski, Gangów, Raportu, Talii, Członków, prawdziwego backendu ani iPhone'a.
 - Następne: odbiór testera przez właściciela, ewentualne poprawki, osobna zgoda na dokładny SHA przed produkcją, potem CI main i weryfikacja wydania. MASTER_CONTEXT dopiero po wydaniu i odbiorze.
 - TOKEN METER: brak odczytów właściciela w tym etapie.
+
+## 2026-12-29 — FAMILY DISTRICTS, poprawki po testerze, przed zgodą na wydanie
+- Właściciel po testerze: "No i gitara zrób poprawki". Zakres przyjęty z listy braków podanej przez Claude: starsze ekrany łapiące motyw częściowo oraz ekrany wcześniej nieoglądane. Nadal brak zgody na produkcję.
+- Kandydat feature/family-districts fa106d8772dce0781422a701eb58c4868fa3bf28 (2 commity od main 68d0d0b58bc582450cc7213387339de62320c18f, main bez zmian); zastępuje 51c5792. Bez zmian Firebase, danych, API, algorytmów i zależności.
+- Walki, WAR ROOM, Rozpiska, Gangi (obie wersje), Raport, Talie, Członkowie, Kalendarz, Historia, Dashboard, Postęp: neutralne szarości, tła, ramki i ozdobne złoto jako var(--family-*, dawna wartość). Gold tych zmiennych nie definiuje (pilnuje test), więc zostaje przy dawnych wartościach. Medale, podium, karty, DUP, W/P, obecność i alerty bez zmian.
+- Dowód Gold: zrzuty 19 ekranów 393 px przed/po: 17 identycznych co do piksela, 2 różnią się wyłącznie godziną.
+- Test Gangów: cofnięcie opakowania kolorów musi odtworzyć dokładny bazowy blob widoków; gangiClassicLogika.js nietknięty.
+- CI 52405905661 SUCCESS na dokładnym SHA: 1020/1020 PASS (777 unit, 174 emulator, 66 browser, 1 version, 2 offline), 0 FAIL/SKIP/CANCELLED/TODO. Nie sumować z 52402701074.
+- Tester: preview/family-districts-tester 8d2a59dbf154dbd51c397a238a95e14f6574e085 (NIGDY nie scalać), HTML 1561295 B, SHA256 6a5626b1091a7e0c17f09b517d8305151f25838922e14c1eb26a83446bed834d; autotest 1/1 PASS, 4 szerokości, 8 motywów, 3 role. Celowo złote: import kart zwykłych w Backup, znaczniki kart. Nie sprawdzono: iPhone, prawdziwy backend, ekran EVENT V4, wyniki generatorów, zakładka Duplikaty.
+- Następne: odbiór właściciela i osobna zgoda na dokładny SHA; potem fast-forward main, CI main, weryfikacja Vercel/alias/version.json.
