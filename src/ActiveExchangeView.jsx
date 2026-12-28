@@ -38,7 +38,7 @@ export default function ActiveExchangeView({typAkt,typWymiany,data,wymiany,isAdm
           )}
         </div>
         <div style={{marginTop:12}}>
-          <div data-testid={eventGuard?"ev4-active-count":undefined} style={{display:"flex",justifyContent:"space-between",fontSize:11,color:"#aaa",marginBottom:4}}>
+          <div data-testid={eventGuard?"ev4-active-count":undefined} style={{display:"flex",justifyContent:"space-between",fontSize:11,color:"var(--family-muted,#aaa)",marginBottom:4}}>
             <span>Potwierdzenia: <strong style={{color:"#0c6"}}>{potwierdzonychCount}</strong>/{wszystkichNadawcow}</span>
             <span>{Math.round((potwierdzonychCount/Math.max(1,wszystkichNadawcow))*100)}%</span>
           </div>
@@ -49,14 +49,14 @@ export default function ActiveExchangeView({typAkt,typWymiany,data,wymiany,isAdm
       </div>
 
       {/* Tekst rozpiski */}
-      <div style={{fontSize:11,color:"#555",fontStyle:"italic",marginBottom:8,padding:"5px 10px",background:"rgba(255,255,255,0.02)",borderRadius:5,borderLeft:"2px solid #333"}}>
+      <div style={{fontSize:11,color:"var(--family-muted,#555)",fontStyle:"italic",marginBottom:8,padding:"5px 10px",background:"rgba(255,255,255,0.02)",borderRadius:5,borderLeft:"2px solid #333"}}>
         {message}
       </div>
 
       {eventStatus}
       {/* Moja wymiana */}
       {mojePozycje?(
-        <div style={{background:czyPotwierdzilem?"rgba(0,200,100,0.1)":"rgba(255,215,0,0.1)",border:`2px solid ${czyPotwierdzilem?"#0c6":"var(--accent)"}`,borderRadius:10,padding:14,marginBottom:14}}>
+        <div style={{background:czyPotwierdzilem?"rgba(0,200,100,0.1)":"var(--family-surface,rgba(255,215,0,0.1))",border:`2px solid ${czyPotwierdzilem?"#0c6":"var(--accent)"}`,borderRadius:10,padding:14,marginBottom:14}}>
           <div style={{display:"flex",alignItems:"center",gap:8,marginBottom:8,flexWrap:"wrap"}}>
             <div style={{fontSize:13,fontWeight:"bold",color:czyPotwierdzilem?"#0c6":"var(--accent)",flex:1}}>
               {czyPotwierdzilem?"✅ Twoja wymiana — POTWIERDZONA":"👋 Twoja wymiana — wyślij kartę!"}
@@ -65,7 +65,7 @@ export default function ActiveExchangeView({typAkt,typWymiany,data,wymiany,isAdm
               <div style={{
                 fontSize:11,padding:"3px 10px",borderRadius:12,
                 background:streak>=5?"linear-gradient(135deg,#b8860b,#ffd700)":streak>=3?"rgba(255,165,0,0.2)":"rgba(255,255,255,0.08)",
-                border:streak>=5?"none":streak>=3?"1px solid #fa055":"1px solid #333",
+                border:streak>=5?"none":streak>=3?"1px solid #fa055":"1px solid var(--family-line,#333)",
                 color:streak>=5?"#000":streak>=3?"#fa0":"var(--muted)",
                 fontWeight:"bold",animation:streak>=5?"pulseGold 2s infinite":"none",
               }}>
@@ -93,7 +93,7 @@ export default function ActiveExchangeView({typAkt,typWymiany,data,wymiany,isAdm
                 {zapisPotw?"⏳ Zapisuję na serwerze...":"✅ Potwierdzam — wysłałem kartę!"}
               </button>
             ):eventGuard?null:(
-              <button onClick={cofnijPotwierdzenie} disabled={zapisPotw || !!lokalnePotw} style={{width:"100%",padding:8,background:"var(--card)",border:"1px solid #333",borderRadius:8,color:"var(--muted)",fontSize:12,cursor:"pointer"}}>
+              <button onClick={cofnijPotwierdzenie} disabled={zapisPotw || !!lokalnePotw} style={{width:"100%",padding:8,background:"var(--card)",border:"1px solid var(--family-line,#333)",borderRadius:8,color:"var(--muted)",fontSize:12,cursor:"pointer"}}>
                 ↩️ Cofnij potwierdzenie
               </button>
             )}
@@ -129,7 +129,7 @@ export default function ActiveExchangeView({typAkt,typWymiany,data,wymiany,isAdm
                   <span aria-label={eventGuard?(potw?"Wysłano":"Oczekuje na wysyłkę"):undefined} style={{fontSize:16}}>{potw?"✅":"⏳"}</span>
                 )}
                 <div style={{flex:1}}>
-                  <div style={{fontSize:12,fontWeight:"bold",color:potw?"#0c6":"#aaa"}}>{nadawca}</div>
+                  <div style={{fontSize:12,fontWeight:"bold",color:potw?"#0c6":"var(--family-muted,#aaa)"}}>{nadawca}</div>
                 </div>
               </div>
 
@@ -145,13 +145,13 @@ export default function ActiveExchangeView({typAkt,typWymiany,data,wymiany,isAdm
                         <strong style={{color:"var(--accent)"}}>{w.karta}</strong>
                         <span style={{color:"var(--muted)",fontSize:11}}> do </span>
                         <strong>{w.do}</strong>
-                        <span style={{fontSize:10,color:"#555",marginLeft:6}}>[{w.talia}]</span>
+                        <span style={{fontSize:10,color:"var(--family-muted,#555)",marginLeft:6}}>[{w.talia}]</span>
                       </span>
                       {isAdmin&&(!eventGuard||!potw)&&(
                         <div style={{display:"flex",gap:4}}>
                           <button onClick={()=>setPodmienIdx(pokazPodmien?null:w._idx)} disabled={actionsDisabled||undefined} aria-label={eventGuard?"Podmień":undefined} style={{
                             padding:"2px 8px",fontSize:10,borderRadius:4,cursor:"pointer",
-                            background:pokazPodmien?"rgba(255,215,0,0.2)":"rgba(255,165,0,0.08)",
+                            background:pokazPodmien?"var(--family-surface,rgba(255,215,0,0.2))":"rgba(255,165,0,0.08)",
                             border:`1px solid ${pokazPodmien?"var(--accent)":"#fa055"}`,
                             color:pokazPodmien?"var(--accent)":"#fa0",
                           }}>🔄 Podmień</button>
@@ -167,11 +167,11 @@ export default function ActiveExchangeView({typAkt,typWymiany,data,wymiany,isAdm
                           🔄 Karta <strong>{w.karta}</strong> wpadła {w.do} z paczki? Wybierz alternatywę dla <strong>{nadawca}</strong>:<div style={{color:"var(--muted)",marginTop:4}}>Przewidywany efekt przy realizacji pozostałych aktualnych wysyłek. {eventGuard?"Kolejność strategiczna EVENT V4 (neutralne zaangażowanie).":legacyEvent?"Kręgi i priorytety talii.":"Najpierw przewidywana znana nagroda AMMO (talia + próg)."}</div>
                         </div>
                         {alternatywy.length===0?(
-                          <div style={{fontSize:11,color:"#555"}}>Brak alternatyw — {nadawca} nie ma innych duplikatów których ktoś potrzebuje</div>
+                          <div style={{fontSize:11,color:"var(--family-muted,#555)"}}>Brak alternatyw — {nadawca} nie ma innych duplikatów których ktoś potrzebuje</div>
                         ):alternatywy.map((alt,ai)=>(
                           <div key={ai} data-testid="replacement-option" style={{
                             display:"grid",gridTemplateColumns:"minmax(0,1fr)",gap:6,padding:"9px 8px",
-                            marginBottom:6,borderRadius:6,border:"1px solid rgba(255,215,0,0.12)",minWidth:0,
+                            marginBottom:6,borderRadius:6,border:"1px solid var(--family-line,rgba(255,215,0,0.12))",minWidth:0,
                             background:alt.zamknieTalie?"rgba(0,200,100,0.05)":alt.progBonus?"rgba(255,165,0,0.03)":"rgba(255,255,255,0.02)",
                           }}>
                             <div style={{display:"flex",alignItems:"center",flexWrap:"wrap",gap:8}}>
@@ -199,13 +199,13 @@ export default function ActiveExchangeView({typAkt,typWymiany,data,wymiany,isAdm
                                 🎯 PRÓG {alt.nastepnyProg?.prog} kart — brakuje {alt.brakujeDoProg} do progu (+{alt.progBonus.toLocaleString()} ammo)
                               </span>
                             )}
-                            {!eventGuard&&<span style={{fontSize:10,padding:"1px 6px",borderRadius:8,background:"var(--card)",color:opisFazy(alt.faza,typWymiany)?.k||"#aaa"}}>
+                            {!eventGuard&&<span style={{fontSize:10,padding:"1px 6px",borderRadius:8,background:"var(--card)",color:opisFazy(alt.faza,typWymiany)?.k||"var(--family-muted,#aaa)"}}>
                               F{Math.floor(alt.faza/10)}.{alt.faza%10||"0"}
                             </span>}{alt.circle&&<span style={{fontSize:10,color:"#0c6"}}>👑 KOMPLET KRĘGU</span>}
 
                             </div>
                             <div data-testid="replacement-benefits" style={{display:"grid",gap:3,minWidth:0,overflowWrap:"anywhere",lineHeight:1.35}}>
-                            {alt.beforeDeck!==undefined&&<span style={{fontSize:10,color:"#aaa"}}>{alt.beforeDeck}/{alt.deckSize} → {alt.afterDeck}/{alt.deckSize}</span>}{!eventGuard&&!legacyEvent&&alt.immediate!==undefined&&<span style={{fontSize:10,color:"#fa0"}}>{alt.immediate===null?"AMMO: nieznane":"AMMO: +"+alt.immediate.toLocaleString()}</span>}{!alt.zamknieTalie&&!alt.progBonus&&(eventGuard||legacyEvent)&&<span style={{fontSize:10,color:"#fa0"}}>Priorytet przygotowania: {alt.nagroda?.toLocaleString()??"nieznany"}</span>}
+                            {alt.beforeDeck!==undefined&&<span style={{fontSize:10,color:"var(--family-muted,#aaa)"}}>{alt.beforeDeck}/{alt.deckSize} → {alt.afterDeck}/{alt.deckSize}</span>}{!eventGuard&&!legacyEvent&&alt.immediate!==undefined&&<span style={{fontSize:10,color:"#fa0"}}>{alt.immediate===null?"AMMO: nieznane":"AMMO: +"+alt.immediate.toLocaleString()}</span>}{!alt.zamknieTalie&&!alt.progBonus&&(eventGuard||legacyEvent)&&<span style={{fontSize:10,color:"#fa0"}}>Priorytet przygotowania: {alt.nagroda?.toLocaleString()??"nieznany"}</span>}
 
                             </div>
                           </div>

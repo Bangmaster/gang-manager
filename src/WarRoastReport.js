@@ -27,7 +27,7 @@ function Report({facts}){
  }
  if(!facts)return <div style={{fontSize:12,color:"#aaa",marginBottom:10}}>Komentarz AI niedostępny — sprawdź dane walki.</div>;
  const excerpt=report.length>240?report.slice(0,240).replace(/\s+\S*$/u,"")+"…":report;
- const buttonStyle={minHeight:44,padding:"7px 10px",borderRadius:7,background:"#2c261a",border:"1px solid #806638",color:"#e5c986",fontSize:12,fontWeight:700,cursor:"pointer",whiteSpace:"normal",overflowWrap:"anywhere"};
+ const buttonStyle={minHeight:44,padding:"7px 10px",borderRadius:7,background:"var(--family-surface,#2c261a)",border:"1px solid var(--family-line,#806638)",color:"var(--family-tone,#e5c986)",fontSize:12,fontWeight:700,cursor:"pointer",whiteSpace:"normal",overflowWrap:"anywhere"};
  return <section className="family-roast" aria-label="Komentarz AI" style={{marginBottom:10,minWidth:0,overflowWrap:"anywhere"}}>
   {!report?<button type="button" disabled={busy} onClick={generate} style={buttonStyle}>{busy?"⏳ Generuję...":"💀 Komentarz AI"}</button>:<div style={{padding:12,borderLeft:"3px solid #b89a50",borderRadius:8,background:"#d5ad5810",color:"#ddd",fontSize:13,lineHeight:1.55,minWidth:0}}>
    <div style={{color:"#e5c986",fontWeight:700,letterSpacing:".4px",marginBottom:8}}>☠️ FAMILY ROAST REPORT</div>

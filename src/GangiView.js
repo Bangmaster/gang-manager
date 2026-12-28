@@ -65,7 +65,7 @@ const fmtZmiana=n=>Number.isFinite(n)?znak(n)+fmt(Math.abs(n)):"—";
 const opisDystansu=n=>!Number.isFinite(n)?"Brak wspólnego pomiaru":n===0?"Remis":n>0?fmt(n)+" lvl straty":fmt(-n)+" lvl przewagi";
 
 const karta = { background: "rgba(0,0,0,0.25)", border: "1px solid var(--border)", borderRadius: 10, padding: 14, marginBottom: 14 };
-const przycisk = (kolor, wyl) => ({ padding: "8px 14px", background: `rgba(${kolor},0.14)`, border: `1px solid rgba(${kolor},0.6)`, borderRadius: 8, color: `rgb(${kolor})`, fontWeight: "bold", cursor: wyl ? "default" : "pointer", fontSize: 12, opacity: wyl ? 0.5 : 1 });
+const przycisk = (kolor, wyl) => ({ padding: "8px 14px", background: `rgba(${kolor},0.14)`, border: `1px solid rgba(${kolor},0.6)`, borderRadius: 8, color: `rgb(${kolor})`, fontWeight: "bold", cursor: wyl ? "default" : "pointer", fontSize: 12, opacity: wyl ? 0.5 : 1, ...(kolor === "255,215,0" ? { background: "var(--family-surface,rgba(255,215,0,0.14))", border: "1px solid var(--family-line,rgba(255,215,0,0.6))", color: "var(--family-tone,rgb(255,215,0))" } : {}) });
 const pole = { padding: "6px 8px", background: "var(--card-solid)", border: "1px solid #333", borderRadius: 6, color: "var(--text)", fontSize: 12, boxSizing: "border-box" };
 
 // ---------- wykres liniowy (SVG, bez bibliotek) ----------
@@ -165,7 +165,7 @@ function PodgladStanu({ podglad, setPodglad, gangi, onZapisz, onAnuluj, zapisuje
           <tbody>
             {podglad.gracze.map((g, i) => (
               <tr key={i} style={{ background: kontrola.podejrzane.has(g.m) ? "rgba(255,170,0,0.12)" : "transparent" }}>
-                <td style={{ padding: 3, color: "#888" }}>{g.m}</td>
+                <td style={{ padding: 3, color: "var(--family-muted,#888)" }}>{g.m}</td>
                 <td><input aria-label={"Nick gracza "+g.m} aria-invalid={!g.n.trim()} placeholder="Uzupełnij nick" value={g.n} onChange={(e) => ustawGracza(i, { n: e.target.value })} style={{ ...pole, width: "100%", minWidth: 130, ...(!g.n.trim()?{border:"2px solid #f55"}:{}) }} /></td>
                 <td><input type="number" min={1} step={1} aria-label={"Poziom gracza "+g.m} aria-invalid={!Number.isSafeInteger(g.l)||g.l<=0} value={g.l} onChange={(e) => ustawGracza(i, { l: Number(e.target.value) || 0 })} style={{ ...pole, width: 80, ...(!Number.isSafeInteger(g.l)||g.l<=0?{border:"2px solid #f55"}:{}) }} /></td>
                 <td><button onClick={() => ustaw({ gracze: podglad.gracze.filter((_, k) => k !== i) })} style={{ background: "none", border: "none", color: "#f5544488", cursor: "pointer" }}>🗑</button></td>
@@ -307,8 +307,8 @@ function SzczegolyGangu({ gang, odTs, isAdmin, onUsunSnapshot, onUsunGang, onOzn
           <div key={x.data} className="gs-history-row">
             <span>{fmtData(x.ts)}</span>
             <span>{fmt(L.mocSnapshotu(x))}</span>
-            <span style={{ color: d == null ? "#555" : kolorDelta(d) }}>{d == null ? "" : `${znak(d)}${fmt(Math.abs(d))}`}</span>
-            <span style={{ color: "#555", fontSize: 10 }}>{(x.gracze || []).length} graczy</span>
+            <span style={{ color: d == null ? "var(--family-muted,#555)" : kolorDelta(d) }}>{d == null ? "" : `${znak(d)}${fmt(Math.abs(d))}`}</span>
+            <span style={{ color: "var(--family-muted,#555)", fontSize: 10 }}>{(x.gracze || []).length} graczy</span>
             {isAdmin && <button onClick={() => onUsunSnapshot(x.data)} style={{ marginLeft: "auto", background: "none", border: "none", color: "#f5544488", cursor: "pointer" }}>🗑</button>}
           </div>
         );
@@ -425,7 +425,7 @@ function KrzywaDzwonowa({ gang }) {
         <div style={{ fontSize: 12, marginTop: 6 }}>
           <b>{sel.n}</b>: lvl {fmt(sel.l)}, odchylenie od średniej {z >= 0 ? "+" : ""}{z.toFixed(2)} σ, wyprzedza {wyzej} z {gracze.length - 1} osób — {opis}
         </div>
-      ) : <div style={{ fontSize: 11, color: "#666", marginTop: 6 }}>Wybierz zastępcę z listy, żeby zobaczyć, gdzie siedzi na dzwonie 😄</div>}
+      ) : <div style={{ fontSize: 11, color: "var(--family-muted,#666)", marginTop: 6 }}>Wybierz zastępcę z listy, żeby zobaczyć, gdzie siedzi na dzwonie 😄</div>}
     </div>
   );
 }
@@ -618,7 +618,7 @@ function GangiSezon({ isAdmin, canReview, sezon, archiwalny, subscriptions, wido
   return (
     <div>
       {archiwalny&&<div style={karta}>🔒 Zakończony sezon · tylko odczyt pomiarów{canReview?" (można zatwierdzać dopasowania nicków)":""}</div>}
-      <div style={{ ...karta, background: "rgba(255,215,0,0.05)", border: "1px solid #b8860b55" }}>
+      <div style={{ ...karta, background: "var(--family-surface,rgba(255,215,0,0.05))", border: "1px solid #b8860b55" }}>
         <div style={{ fontSize: 15, fontWeight: "bold", color: "var(--accent)", marginBottom: 4 }}>📈 Porównanie gangów</div>
         <div style={{ fontSize: 11, color: "var(--muted)", lineHeight: 1.6 }}>
           {archiwalny ? "Historyczne pomiary gangów. " : "Wgrywaj screeny listy członków (zakładka CZŁONKOWIE) top gangów oraz naszego, mniej więcej raz w tygodniu. "}Moc gangu to suma poziomów graczy —
@@ -631,7 +631,7 @@ function GangiSezon({ isAdmin, canReview, sezon, archiwalny, subscriptions, wido
           <div style={{ fontSize: 13, fontWeight: "bold", color: "#4db8ff", marginBottom: 6 }}>📤 Nowe zdjęcie stanu gangu</div>
           <div style={{ fontSize: 11, color: "var(--muted)", marginBottom: 8 }}>Wgraj 2–3 screeny jednego gangu (miejsca 1–20 w całości). Kolejność dowolna.</div>
           <input type="file" accept="image/*" multiple disabled={analizuje} onChange={(e) => {setPliki([...e.target.files]);setOdczytyCache([]);setBledyOcr([]);}}
-            style={{ width: "100%", padding: 8, background: "var(--card-solid)", border: "1px solid #333", borderRadius: 6, color: "#fff", fontSize: 12, boxSizing: "border-box" }} />
+            style={{ width: "100%", padding: 8, background: "var(--card-solid)", border: "1px solid var(--family-line,#333)", borderRadius: 6, color: "#fff", fontSize: 12, boxSizing: "border-box" }} />
           <button onClick={analizuj} disabled={!pliki.length || analizuje} style={{ ...przycisk("77,184,255", !pliki.length || analizuje), width: "100%", marginTop: 8 }}>
             {analizuje ? "⏳ Analizuję..." : bledyOcr.length ? "🔄 Ponów nieudane odczyty" : `🤖 Odczytaj ${pliki.length || ""} ${pliki.length === 1 ? "screen" : "screeny"}`}
           </button>
@@ -643,7 +643,7 @@ function GangiSezon({ isAdmin, canReview, sezon, archiwalny, subscriptions, wido
       {podglad && <PodgladStanu podglad={podglad} setPodglad={setPodglad} gangi={gangi} onZapisz={zapisz} onAnuluj={() => setPodglad(null)} zapisuje={zapisuje} />}
 
       {lista.length === 0 ? (
-        <div style={{ textAlign: "center", padding: 30, color: "#666", fontSize: 13 }}>{archiwalny ? "Brak zapisanych pomiarów w tym sezonie." : "Brak danych nowego sezonu. Wgraj pierwszy screen gangu (najlepiej od razu naszego i 2–3 gangów do porównania)."}</div>
+        <div style={{ textAlign: "center", padding: 30, color: "var(--family-muted,#666)", fontSize: 13 }}>{archiwalny ? "Brak zapisanych pomiarów w tym sezonie." : "Brak danych nowego sezonu. Wgraj pierwszy screen gangu (najlepiej od razu naszego i 2–3 gangów do porównania)."}</div>
       ) : (
         <>
           <div style={karta}>
@@ -743,7 +743,7 @@ function GangiSezon({ isAdmin, canReview, sezon, archiwalny, subscriptions, wido
             </div>
             <Wykres serie={serie} wzgledne={wzgledne} selected={selected} />
             <GangColorLegend series={serie} selected={selected} onSelect={setHighlight} colorState={colorState} isAdmin={isAdmin}/>
-            <div style={{ fontSize: 10, color: "#555", marginTop: 6 }}>{wzgledne ? "Wykres „wzrost %” pokazuje skumulowany wzrost organiczny od początku okresu (bez rotacji składu) — pozwala uczciwie porównać gangi o bardzo różnej mocy." : "Wykres „moc” pokazuje bezwzględną siłę gangów."}</div>
+            <div style={{ fontSize: 10, color: "var(--family-muted,#555)", marginTop: 6 }}>{wzgledne ? "Wykres „wzrost %” pokazuje skumulowany wzrost organiczny od początku okresu (bez rotacji składu) — pozwala uczciwie porównać gangi o bardzo różnej mocy." : "Wykres „moc” pokazuje bezwzględną siłę gangów."}</div>
           </div>
 
           {nasz && lista.length > 1 && (
