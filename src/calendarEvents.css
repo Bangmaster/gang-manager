@@ -36,3 +36,4 @@
 
 .fc-warning{color:#e5b95e}.fc-history-label{color:var(--muted,#b9b1a5);font-size:11px}.fc-trust{margin-bottom:10px}.fc-confidence.fc-low{color:#f0a76b}.fc-confidence.fc-medium{color:#e5c27c}.fc-confidence.fc-high{color:#78d6a0}
 .fc-estimate strong{overflow-wrap:anywhere}
+.fc-chip{width:1.1em;height:1.1em;display:inline-block;vertical-align:-.18em}

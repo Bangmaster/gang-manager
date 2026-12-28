@@ -1,6 +1,6 @@
 import test from "node:test";
 import assert from "node:assert/strict";
-import {warsawDay,publicationTiming,validDay,shiftDay,readCalendar,readCalendarMeta,calendarPublication,mutateCalendar,mutateCalendarState,calendarStats,eventGroup,upcomingCalendar,publicationNeedsReview} from "../src/calendarEvents.mjs";
+import {EVENT_TYPES,selectableTypes,legendTypes,eventName,eventType,warsawDay,publicationTiming,validDay,shiftDay,readCalendar,readCalendarMeta,calendarPublication,mutateCalendar,mutateCalendarState,calendarStats,eventGroup,upcomingCalendar,publicationNeedsReview} from "../src/calendarEvents.mjs";
 const day="2026-12-18",evt=(id,typ="card_heist",tekst="Card Heist")=>({id,typ,tekst});
 const add=(id,typ="card_heist",d=day)=>({action:"add",id,typ,day:d,title:"",note:""});
 test("Calendar Warsaw day at UTC midnight, DST, leap/year boundaries",()=>{
@@ -131,4 +131,31 @@ test("Trusted start setting is admin-only, stale edits rejected, malformed metad
 test("Custom events separate histories by normalized title",()=>{
  assert.equal(eventGroup(evt("x","inne","  Bonus  Weekend ")),eventGroup(evt("y","inne","bonus weekend")));
  assert.notEqual(eventGroup(evt("x","inne","Bonus Weekend")),eventGroup(evt("y","inne","Inny event")));
+});
+
+test("Retired types are not offered for new events but saved ones stay readable and editable",()=>{
+ const retired=["event6h_tak","event6h_nie","karty2x"],ids=current=>selectableTypes(current).map(([id])=>id);
+ assert.deepEqual(Object.keys(EVENT_TYPES).filter(id=>!ids().includes(id)),retired);
+ assert.deepEqual(ids("karty2x").filter(id=>retired.includes(id)),["karty2x"]);
+ const saved={"2026-11-05":[evt("a","event6h_tak","Event 6H – tak"),evt("b","karty2x","Karty 2×")]};
+ assert.deepEqual(readCalendar(JSON.stringify(saved)),saved);
+ assert.equal(eventName(saved["2026-11-05"][1]),"Karty 2×");assert.equal(eventType("event6h_tak").icon,"✅");
+ const e=saved["2026-11-05"][1],next=mutateCalendar(saved,{action:"edit",id:"b",typ:"karty2x",day:"2026-11-06",fromDay:"2026-11-05",expected:e,note:""});
+ assert.deepEqual(next["2026-11-06"],[e]);assert.equal(next["2026-11-05"].length,1);
+ const legend=month=>legendTypes(saved,month).map(([id])=>id);
+ assert.ok(legend("2026-11").includes("karty2x"));assert.ok(!legend("2026-11").includes("event6h_nie"));
+ assert.ok(!legend("2026-12").some(id=>retired.includes(id)));
+ for(const id of ["zwykla_wymiana","house_of_risk"])assert.ok(legend("2026-12").includes(id));
+});
+test("Ordinary exchange and House of Risk: add, duplicate guard, retype from other, statistics",()=>{
+ const one=mutateCalendar(mutateCalendar({},add("a","zwykla_wymiana")),add("b","house_of_risk"));
+ assert.deepEqual(one[day].map(eventName),["Zwykła wymiana","House of Risk"]);
+ assert.throws(()=>mutateCalendar(one,add("c","house_of_risk")),/już zapisane/);
+ assert.deepEqual(readCalendar(JSON.stringify(one)),one);
+ const other={[day]:[evt("x","inne","House of Risk")]};
+ const retyped=mutateCalendar(other,{action:"edit",id:"x",typ:"house_of_risk",day,fromDay:day,expected:other[day][0],note:""});
+ assert.deepEqual(retyped[day],[{id:"x",typ:"house_of_risk",tekst:"House of Risk"}]);
+ assert.equal(calendarStats(one,"house_of_risk",day).last,day);
+ // Ordinary exchanges are manual only; publishing gold still adds gold.
+ assert.equal(calendarPublication(one,{kind:"złote",day,planId:"p"})[day][2].typ,"złote");
 });

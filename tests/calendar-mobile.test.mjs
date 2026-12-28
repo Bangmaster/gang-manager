@@ -55,6 +55,11 @@ test("Calendar mobile icons, stats, command form, backdate, edit/delete, failure
    await page.getByRole("button",{name:"Pozostałe akcje"}).click();
    await page.getByRole("button",{name:"Zaplanuj wydarzenie"}).click();
    const form=page.getByRole("form",{name:"Dodaj wydarzenie"});
+   assert.deepEqual(await form.getByLabel("Rodzaj wydarzenia").locator("option").evaluateAll(all=>all.map(o=>o.value)),["złote","diamentowe","zwykla_wymiana","event_wymiana","card_heist","house_of_risk","specjalne","inne"]);
+   for(const typ of ["zwykla_wymiana","house_of_risk"]){
+    await form.getByLabel("Rodzaj wydarzenia").selectOption(typ);await form.getByLabel("Data rozpoczęcia").fill("2026-12-08");
+    await form.getByRole("button",{name:"Dodaj do kalendarza"}).click();await form.getByRole("status").waitFor();
+   }
    await form.getByLabel("Rodzaj wydarzenia").selectOption("inne");
    await form.getByLabel("Nazwa wydarzenia").fill("Bonus weekend");
    await form.getByLabel("Data rozpoczęcia").fill("2026-12-10");
@@ -64,6 +69,12 @@ test("Calendar mobile icons, stats, command form, backdate, edit/delete, failure
    await page.getByRole("button",{name:"Symuluj błąd zapisu"}).click();
    await form.getByRole("button",{name:"Dodaj do kalendarza"}).click();await form.getByRole("status").waitFor();
    await page.getByRole("button",{name:"Kalendarz",exact:true}).click();await panel.waitFor();
+   const risk=panel.getByRole("button",{name:/08\.12\.2026: Zwykła wymiana, House of Risk/});await risk.click();
+   const chip=await risk.locator("svg.fc-chip").boundingBox();assert.ok(chip.width>=14&&chip.height>=14,"chip visible");
+   assert.doesNotMatch(await panel.locator(".fc-legend").innerText(),/6H|Karty 2/);
+   assert.match(await panel.locator(".fc-legend").innerText(),/Zwykła wymiana[^]*House of Risk/);
+   assert.ok(await panel.evaluate(e=>e.scrollWidth<=e.clientWidth+1),width+" new types overflow");
+   await page.screenshot({path:"test-results/calendar-types-"+width+".png",fullPage:true});
    await panel.getByRole("button",{name:/10\.12\.2026: Bonus weekend/}).click();
    await panel.getByRole("button",{name:"Edytuj Bonus weekend"}).click();
    const edit=panel.getByRole("form",{name:"Edytuj wydarzenie"});

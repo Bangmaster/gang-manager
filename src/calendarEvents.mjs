@@ -1,12 +1,17 @@
 // FAMILY calendar: date-only events, Poland time, no predicted entries written to storage.
+// "retired" types cannot be chosen for new events, but stay defined so that
+// events already saved with them keep their name, icon and statistics.
 export const EVENT_TYPES=Object.freeze({
  "złote":{icon:"⭐",label:"Złota wymiana",color:"#e4b85e"},
  diamentowe:{icon:"💎",label:"Diamentowa wymiana",color:"#79d4ff"},
+ zwykla_wymiana:{icon:"🔄",label:"Zwykła wymiana",color:"#c9c2b6"},
  event_wymiana:{icon:"🎉",label:"Wymiana EVENT",color:"#78d6a0"},
  card_heist:{icon:"🎯",label:"Card Heist",color:"#bea3ff"},
- event6h_tak:{icon:"✅",label:"Event 6H – tak",color:"#78d6a0"},
- event6h_nie:{icon:"❌",label:"Event 6H – nie",color:"#f58c8c"},
- karty2x:{icon:"🃏",label:"Karty 2×",color:"#f2a0ef"},
+ // Emoji has no casino chip: views draw it, plain-text lists use the icon.
+ house_of_risk:{icon:"🎰",chip:true,label:"House of Risk",color:"#e5484d"},
+ event6h_tak:{icon:"✅",label:"Event 6H – tak",color:"#78d6a0",retired:true},
+ event6h_nie:{icon:"❌",label:"Event 6H – nie",color:"#f58c8c",retired:true},
+ karty2x:{icon:"🃏",label:"Karty 2×",color:"#f2a0ef",retired:true},
  specjalne:{icon:"🏆",label:"Wydarzenie specjalne",color:"#e4b85e"},
  inne:{icon:"📌",label:"Inne wydarzenie",color:"#d4b8aa"}
 });
@@ -14,6 +19,11 @@ const own=(o,k)=>Object.prototype.hasOwnProperty.call(o,k);
 const plain=v=>v!==null&&typeof v==="object"&&!Array.isArray(v);
 const fail=message=>{throw Error(message);};
 export const eventType=type=>own(EVENT_TYPES,type)?EVENT_TYPES[type]:EVENT_TYPES.inne;
+// Types offered in the form; an edited event keeps its own retired type.
+export const selectableTypes=current=>Object.entries(EVENT_TYPES).filter(([id,t])=>!t.retired||id===current);
+// Legend of the viewed month ("YYYY-MM"): less common types only when used.
+export const legendTypes=(events,month)=>Object.entries(EVENT_TYPES).filter(([id,t])=>(!t.retired&&id!=="specjalne")||
+ Object.entries(events).some(([day,rows])=>day.startsWith(month+"-")&&rows.some(e=>e.typ===id)));
 export const eventName=e=>e.typ==="inne"||!own(EVENT_TYPES,e.typ)?e.tekst||eventType(e.typ).label:eventType(e.typ).label;
 export const dayKey=(year,month,day)=>`${year}-${String(month+1).padStart(2,"0")}-${String(day).padStart(2,"0")}`;
 export function validDay(key){

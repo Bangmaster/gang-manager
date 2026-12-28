@@ -1,8 +1,18 @@
 import React,{useEffect,useMemo,useRef,useState} from "react";
-import {EVENT_TYPES,eventType,eventName,eventGroups,calendarStats,upcomingCalendar,dayKey,warsawDay,publicationNeedsReview,readCalendarMeta} from "./calendarEvents.mjs";
+import {EVENT_TYPES,selectableTypes,legendTypes,eventType,eventName,eventGroups,calendarStats,upcomingCalendar,dayKey,warsawDay,publicationNeedsReview,readCalendarMeta} from "./calendarEvents.mjs";
 import "./calendarEvents.css";
 const months=["Styczeń","Luty","Marzec","Kwiecień","Maj","Czerwiec","Lipiec","Sierpień","Wrzesień","Październik","Listopad","Grudzień"];
 const displayDay=d=>d.split("-").reverse().join(".");
+function EventIcon({typ}){
+ const t=eventType(typ);
+ if(!t.chip)return t.icon;
+ return <svg className="fc-chip" viewBox="0 0 24 24" aria-hidden="true" focusable="false">
+  <circle cx="12" cy="12" r="11" fill="#c8252c"/>
+  <circle cx="12" cy="12" r="9.25" fill="none" stroke="#fff" strokeWidth="3.5" strokeDasharray="4.844 4.844"/>
+  <circle cx="12" cy="12" r="6.5" fill="#c8252c" stroke="#fff" strokeWidth="1"/>
+  <path d="M12 8.2 15 12l-3 3.8L9 12z" fill="#fff"/>
+ </svg>;
+}
 const newId=()=>window.crypto.randomUUID();
 const displayNote=e=>e.notatka??(e.typ!=="inne"&&e.tekst!==eventName(e)?e.tekst:"");
 
@@ -28,7 +38,7 @@ export function CalendarEventForm({onSave,initialDay,editing,onDone}){
  };
  return <form className="fc-form" aria-label={original?"Edytuj wydarzenie":"Dodaj wydarzenie"} onSubmit={submit}>
   <h3>{original?"Edytuj wydarzenie":"Dodaj wydarzenie"}</h3>
-  <label>Rodzaj wydarzenia<select value={typ} disabled={busy||auto} onChange={e=>setTyp(e.target.value)}>{Object.entries(EVENT_TYPES).map(([id,t])=><option key={id} value={id}>{t.icon} {t.label}</option>)}</select></label>
+  <label>Rodzaj wydarzenia<select value={typ} disabled={busy||auto} onChange={e=>setTyp(e.target.value)}>{selectableTypes(original?.typ).map(([id,t])=><option key={id} value={id}>{t.icon} {t.label}</option>)}</select></label>
   {typ==="inne"&&<label>Nazwa wydarzenia<input value={title} maxLength={120} required disabled={busy} onChange={e=>setTitle(e.target.value)}/></label>}
   <label>Data rozpoczęcia<input type="date" min="1900-01-01" max={auto?(original.publicationDay??editing.day):"9999-12-31"} required value={day} disabled={busy} onChange={e=>setDay(e.target.value)}/></label>
   {auto&&<p>Publikacja: {displayDay(original.publicationDay??editing.day)}. Zmieniasz wyłącznie wpis w kalendarzu, nie rozpiskę.</p>}
@@ -94,18 +104,18 @@ export function CalendarView({subscribe,onSave,role,activePlan,onOpenTrade,today
     {Array.from({length:total},(_,i)=>{
      const day=dayKey(year,monthIndex,i+1),rows=events[day]??[],types=[...new Set(rows.map(e=>e.typ))];
      return <button type="button" className={"fc-day"+(day===selected?" fc-selected":"")+(day===today?" fc-today":"")+(rows.length?" fc-event-day":"")} key={day} aria-pressed={day===selected} aria-label={displayDay(day)+(rows.length?": "+rows.map(eventName).join(", "):": brak wydarzeń")} onClick={()=>pick(day)}>
-       <span>{i+1}</span><span className="fc-markers">{types.map(t=><span key={t} title={eventType(t).label}>{eventType(t).icon}</span>)}</span>
+       <span>{i+1}</span><span className="fc-markers">{types.map(t=><span key={t} title={eventType(t).label}><EventIcon typ={t}/></span>)}</span>
      </button>;
     })}
    </div>
-   <div className="fc-legend">{Object.entries(EVENT_TYPES).filter(([id])=>["złote","diamentowe","card_heist","inne"].includes(id)||Object.values(events).some(rows=>rows.some(e=>e.typ===id))).map(([id,t])=><span key={id}><b style={{color:t.color}}>{t.icon}</b> {t.label}</span>)}</div>
+   <div className="fc-legend">{legendTypes(events,month).map(([id,t])=><span key={id}><b style={{color:t.color}}><EventIcon typ={id}/></b> {t.label}</span>)}</div>
    <button type="button" className="fc-link" onClick={()=>pick(today)}>Wróć do dzisiaj</button>
   </section>
   <section className="fc-panel" aria-label="Wybrany dzień">
    <div className="fc-day-heading"><h3>{displayDay(selected)} {selected===today?"• DZISIAJ":""}</h3>{save&&<button type="button" onClick={()=>{setAdding(v=>!v);setEditing(null);}}>＋ Dodaj</button>}</div>
    {ready&&!(events[selected]?.length)&&<p>Brak zarejestrowanych wydarzeń.</p>}
    {(events[selected]??[]).map(e=><article className="fc-event" key={e.id} style={{borderLeftColor:eventType(e.typ).color}}>
-    <span className="fc-event-icon" aria-hidden="true">{eventType(e.typ).icon}</span>
+    <span className="fc-event-icon" aria-hidden="true"><EventIcon typ={e.typ}/></span>
     <div><strong>{eventName(e)}</strong>{displayNote(e)&&<p>{displayNote(e)}</p>}
     <small>{e.source==="publication"?"Automatycznie z rozpiski":"Wpis ręczny"}</small>
     {e.source==="publication"&&e.publicationDay&&<small>Publikacja: {displayDay(e.publicationDay)}{e.corrected?" • data skorygowana":""}</small>}
@@ -129,7 +139,7 @@ export function CalendarView({subscribe,onSave,role,activePlan,onOpenTrade,today
    {stats.forecast?<><p>Wiarygodność: <b className={"fc-confidence fc-"+stats.forecast.confidence}>{confidenceLabels[stats.forecast.confidence]}</b></p><p>{stats.forecast.to<today?"Ostatnie okno: "+displayDay(stats.forecast.from)+" – "+displayDay(stats.forecast.to)+". ":""}{stats.forecast.irregular?"Odstępy są nieregularne. ":""}Mediana i zakres z {stats.gaps.length} odstępów. To nie jest oficjalny harmonogram.</p></>:<p>{!meta.trustedFrom?"Ustaw początek wiarygodnej historii.":stats.pending?"Sprawdź daty porannych publikacji.":"Potrzeba co najmniej 5 wiarygodnych wystąpień."}</p>}</div></>:<p>Brak wystąpień do dzisiaj.</p>}</>:<p>Dodaj wydarzenia, aby zbierać historię.</p>}</>}
   </section>
   <section className="fc-panel"><h3>NADCHODZĄCE • 30 DNI</h3>{ready&&soon.length===0&&<p>Brak zapisanych wydarzeń.</p>}
-   {soon.map(([day,entries])=><button className="fc-upcoming" type="button" key={day} onClick={()=>pick(day)}><strong>{displayDay(day)}</strong><span>{entries.map(e=><span key={e.id}>{eventType(e.typ).icon} {eventName(e)}</span>)}</span><span aria-hidden="true">›</span></button>)}
+   {soon.map(([day,entries])=><button className="fc-upcoming" type="button" key={day} onClick={()=>pick(day)}><strong>{displayDay(day)}</strong><span>{entries.map(e=><span key={e.id}><EventIcon typ={e.typ}/> {eventName(e)}</span>)}</span><span aria-hidden="true">›</span></button>)}
   </section>
  </section>;
 }
