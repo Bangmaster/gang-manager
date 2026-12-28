@@ -11,3 +11,11 @@
 - Ograniczenia: odznaki nie są zapisywane na stałe; nie sprawdzano na realnych danych gangu.
 - TOKEN METER: brak odczytów. ENV: Node 22 lokalnie, CI Node 24; lokalny Chromium działa.
 - Następne: odbiór testera na telefonie, potem HIGH i zgoda na exact SHA; przed wydaniem ponownie sprawdzić main.
+
+## 28.12.2026 20:13–20:20 — zgoda właściciela, wydanie na produkcję i main CI
+- Właściciel po otrzymaniu testera i exact SHA: „Ok pasuje wdrażaj”. Main sprawdzony ponownie tuż przed wydaniem (be9a4e0…, bez zmian), fast-forward bez force do ace3f5e823418742a0c04bfcea04d8daa6eca5d3.
+- Niezależna regresja MAIN 52366211684 SUCCESS: 770 unit + 174 emulator + 65 browser + 1 version + 2 offline = 1012/1012, 0 FAIL/SKIP. Nie sumować z CI kandydata 52363051450.
+- Vercel dpl_3qw3si41m8P22rHqAFfBfxX5ZMD6 READY, production/main, SHA zgodny, alias gang-manager-beta.vercel.app, aliasError null. HTTP 200 / i /version.json (no-store), UUID 925e9312-b24d-4c14-b141-7d69f4581c65 zgodny w bundle main.213b1d6e.js; teksty nowej zakładki obecne. Brak zarejestrowanych błędów runtime w ostatniej godzinie (krótkie okno, bez błędów przeglądarki).
+- Punkt powrotu tylko za zgodą: dpl_8ksBnUXFLnjNLJenNVyX8zsZAAdw, SHA be9a4e0db754cea445204d10555473f93f2577db.
+- Nie sprawdzono: zalogowanych widoków z realnymi danymi, ról na produkcji ani komunikatu aktualizacji na telefonie. Bez zmian danych i reguł Firebase. Tryb wydania nie został potwierdzony przez właściciela (sugerowano HIGH). TOKEN METER: brak odczytów.
+- Następne: odbiór produkcji przez właściciela na telefonie, potem MASTER_CONTEXT (delta ACHIEVEMENTS.md).
