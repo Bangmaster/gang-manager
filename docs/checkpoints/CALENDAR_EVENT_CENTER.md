@@ -112,3 +112,10 @@
 - Zachowanie: trzy typy oznaczone retired — brak w formularzu nowych wydarzeń (kalendarz i COMMAND), zapisane wpisy pozostają z nazwą/ikoną/statystyką i dają się edytować; w legendzie tylko w miesiącu, w którym występują. Nowe typy zwykla_wymiana 🔄 i house_of_risk: żeton rysowany SVG, w listach wyboru 🎰 (lista systemowa nie wyświetla SVG). Oba wyłącznie ręczne; automatyczne wpisy publikacji bez zmian. Bez migracji danych i zmian Firebase/reguł.
 - Testy: CI kandydata run 52371121885 SUCCESS, 1014/1014 PASS, 0 FAIL/SKIP/CANCELLED. Lokalnie Chromium kalendarz 320/393/430/900 px i COMMAND PASS. Osobny tester HTML nie był budowany.
 - Oczekuje: akceptacja wyglądu i zgoda właściciela na exact SHA; potem fast-forward main, osobna regresja main, weryfikacja Vercel/alias/version.json, odbiór. MASTER_CONTEXT bez zmian.
+
+## 28.12.2026 — przypomnienie w COMMAND, nowy kandydat, HOLD przed produkcją
+- Właściciel zaakceptował wygląd zmian kalendarza i poprosił o przypomnienie w COMMAND: „DZIŚ Card Heist / House of Risk” jednym dotknięciem. Zgody na produkcję jeszcze nie udzielił.
+- Kandydat 27f38a1a9dc453e639486e9a1dd9a745d489b616 (zastępuje b9d2263e, ta sama gałąź feature/calendar-event-types, ahead 2 od main ace3f5e8). Nowy DailyEventReminder.jsx; CommandCenter/App.js przekazują istniejące subscribeKalendarz.
+- Zasady: widoczne tylko dla admin/zastępca, na danych potwierdzonych przez serwer; znika, gdy dziś (Europe/Warsaw) jest Card Heist lub House of Risk, albo po „Dziś nie” (localStorage, tylko to urządzenie, do końca dnia). Ponowienie po błędzie używa tego samego id. Koszt: jeden dodatkowy nasłuch dokumentu kalendarza przy otwartym COMMAND. Bez powiadomień push, bez zmian reguł/danych Firebase.
+- Testy: CI kandydata run 52374248927 SUCCESS, 1015/1015 PASS, 0 FAIL/SKIP/CANCELLED; scenariusz Chromium: błąd zapisu, dodanie, ukrycie, usunięcie, „Dziś nie”, 320/393/430/900 px.
+- Oczekuje: zgoda na exact SHA 27f38a1a, fast-forward main, osobna regresja main, weryfikacja Vercel/alias/version.json, odbiór.
