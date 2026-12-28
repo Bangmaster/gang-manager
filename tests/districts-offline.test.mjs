@@ -21,7 +21,7 @@ test("districts offline tester: eight themes, roles, bar positions, exchange lab
    for(const id of ids){
     assert.equal(await page.evaluate(()=>document.documentElement.getAttribute("data-family-theme")),id==="gold"?null:id);
     for(let i=0;i<3;i++){await fits([width,role,id,i].join(" "));await page.locator(".gm-action-exchange").click();}
-    for(const tab of ["dane","osiagniecia","walki",...(role==="czlonek"?[]:["command","testy","generatory"])]){await page.locator('.family-nav [data-tab="'+tab+'"]').click();await fits([width,role,id,tab].join(" "));}
+    for(const tab of ["dane","osiagniecia","aktywna","walki",...(role==="czlonek"?[]:["command","testy","generatory","gangi","raport","edycja","edycja_event","czlonkowie"])]){await page.locator('.family-nav [data-tab="'+tab+'"]').click();await fits([width,role,id,tab].join(" "));}
     await page.getByRole("button",{name:/^Motyw: /}).click();
    }
   }
