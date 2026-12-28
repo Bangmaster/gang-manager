@@ -119,3 +119,11 @@
 - Zasady: widoczne tylko dla admin/zastępca, na danych potwierdzonych przez serwer; znika, gdy dziś (Europe/Warsaw) jest Card Heist lub House of Risk, albo po „Dziś nie” (localStorage, tylko to urządzenie, do końca dnia). Ponowienie po błędzie używa tego samego id. Koszt: jeden dodatkowy nasłuch dokumentu kalendarza przy otwartym COMMAND. Bez powiadomień push, bez zmian reguł/danych Firebase.
 - Testy: CI kandydata run 52374248927 SUCCESS, 1015/1015 PASS, 0 FAIL/SKIP/CANCELLED; scenariusz Chromium: błąd zapisu, dodanie, ukrycie, usunięcie, „Dziś nie”, 320/393/430/900 px.
 - Oczekuje: zgoda na exact SHA 27f38a1a, fast-forward main, osobna regresja main, weryfikacja Vercel/alias/version.json, odbiór.
+
+## 28.12.2026 — wydanie produkcyjne, techniczny odbiór PASS, oczekuje odbioru właściciela
+- Zgoda właściciela: „Ok pasuje, wdrażaj obie rzeczy” (kalendarz i przypomnienie w COMMAND), po wskazaniu exact SHA 27f38a1a9dc453e639486e9a1dd9a745d489b616.
+- Main fast-forward z ace3f5e823418742a0c04bfcea04d8daa6eca5d3 do 27f38a1a (ahead 2, behind 0), bez force; ref potwierdzony.
+- Osobna regresja MAIN: run 52375647522 SUCCESS, 1015/1015 PASS, 0 FAIL/SKIP/CANCELLED. Kandydat osobno 1015/1015 (run 52374248927); nie sumować.
+- Vercel dpl_E6whMgyCBtSfxpXK1ofsQKhNNYzY READY, production, main, zgodny SHA, alias gang-manager-beta.vercel.app. Punkt powrotu: dpl_3qw3si41m8P22rHqAFfBfxX5ZMD6 (ace3f5e8).
+- version.json 200 no-store, nowe id 5761b648-fdfc-464e-a71b-80e1b4e2fd03 (poprzednie 925e9312-b24d-4c14-b141-7d69f4581c65), to samo id w main.5fcb5b1f.js; paczka zawiera nowe typy i przypomnienie. Brak błędów runtime w ostatniej godzinie.
+- Bez zmian danych i reguł Firebase; nie sprawdzano na zalogowanym koncie. Pozostało: odbiór na telefonie, potem MASTER_CONTEXT.
