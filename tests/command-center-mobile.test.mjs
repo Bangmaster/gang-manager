@@ -84,3 +84,41 @@ test("Command Center mobile, role routing, evidence links and local refresh",asy
  }
  }finally{if(browser)await browser.close();await new Promise(r=>server.close(r));}
 });
+test("Command cards mirror the active navigation tab in all seven themes",async()=>{
+ const root=resolve("build"),mime={".html":"text/html",".js":"application/javascript",".css":"text/css",".json":"application/json",".webp":"image/webp"};
+ const server=createServer(async(req,res)=>{try{const p=new URL(req.url,"http://localhost").pathname,f=resolve(root,"."+(p==="/"?"/index.html":p));if(!f.startsWith(root+"/"))throw Error("path");res.writeHead(200,{"Content-Type":mime[extname(f)]||"application/octet-stream"});res.end(await readFile(f));}catch{if(!res.headersSent)res.writeHead(404);res.end();}});
+ await new Promise(r=>server.listen(0,"127.0.0.1",r));let browser;
+ try{browser=await chromium.launch();const base="http://127.0.0.1:"+server.address().port,tones=new Set();await mkdir("test-results",{recursive:true});
+ for(const theme of ["gold","gangster","cyberpunk","purple","military","minimal","vice"])for(const width of [320,360,393,430]){
+  const page=await browser.newPage({viewport:{width,height:800},isMobile:true,hasTouch:true,serviceWorkers:"block"}),errors=[];page.on("pageerror",e=>errors.push(e.message));
+  await page.route("**/*",route=>route.request().url().startsWith(base+"/")?route.continue():route.abort());
+  await page.goto(base+"/?view=command&theme="+theme);
+  const panel=page.getByRole("region",{name:"FAMILY COMMAND CENTER"});await panel.waitFor();
+  await page.getByRole("combobox",{name:"Strategia demo"}).selectOption("LVL");
+  await panel.getByRole("heading",{name:"TOP 5 · LVL"}).waitFor();
+  const seen=await page.evaluate(()=>{
+   const css=(e,...k)=>k.map(x=>getComputedStyle(e)[x]),nav=document.querySelector(".family-nav"),tab=nav.querySelector("[aria-current=page]"),shell=document.querySelector(".cc-shell");
+   const lum=c=>{const v=c.match(/[\d.]+/g).slice(0,3).map(Number).map(x=>c.startsWith("color(")?x:x/255).map(x=>x<=.03928?x/12.92:((x+.055)/1.055)**2.4);return .2126*v[0]+.7152*v[1]+.0722*v[2];};
+   const on=shell.querySelector(".cc-segments [aria-pressed=true]"),[bg,ink]=css(on,"backgroundColor","color"),a=lum(bg),b=lum(ink);
+   return {nav:css(nav,"backgroundColor","borderTopColor"),tab:css(tab,"backgroundColor","color"),tone:css(tab,"color")[0],
+    cards:[...shell.querySelectorAll(".cc-block")].map(e=>css(e,"backgroundColor","borderTopColor")),
+    heads:[...shell.querySelectorAll(".cc-section-head")].map(e=>css(e,"backgroundColor","color")),
+    icons:[...shell.querySelectorAll(".cc-card-icon")].map(e=>css(e,"color")[0]),
+    selected:bg,contrast:(Math.max(a,b)+.05)/(Math.min(a,b)+.05),
+    results:[...shell.querySelectorAll(".cc-results span")].map(e=>css(e,"color")[0])};
+  });
+  assert.equal(seen.cards.length,7,theme+" frames");assert.equal(seen.heads.length,7);
+  for(const c of seen.cards)assert.deepEqual(c,seen.nav,theme+" card matches bar");
+  for(const h of seen.heads)assert.deepEqual(h,seen.tab,theme+" title matches active tab");
+  for(const i of seen.icons)assert.equal(i,seen.tone,theme+" icon");
+  assert.equal(seen.selected,seen.tone,theme+" season choice follows theme");assert.ok(seen.contrast>=4.5,theme+" contrast "+seen.contrast);
+  assert.deepEqual(seen.results,["rgb(165, 224, 184)","rgb(245, 170, 170)","rgb(204, 204, 204)"],"result colors stay semantic");
+  tones.add(seen.tone);
+  for(const name of [/Pokaż wszystkie alerty/,"Pokaż pełny ranking priorytetu","Pozostałe akcje",/Rozwój LVL i wyróżnienia/,/Statystyki szczegółowe/])await panel.getByRole("button",{name}).click();
+  assert.ok(await page.evaluate(()=>{const s=document.querySelector(".cc-shell"),r=s.getBoundingClientRect();return s.scrollWidth<=s.clientWidth+1&&r.right<=innerWidth+1&&[...s.querySelectorAll(".cc-block")].every(e=>e.scrollWidth<=e.clientWidth+1);}),theme+" "+width+" expanded overflow");
+  if(width===393)await page.screenshot({path:"test-results/command-theme-"+theme+".png",fullPage:true});
+  assert.deepEqual(errors,[]);await page.close();
+ }
+ assert.equal(tones.size,7,"every theme has its own tone");
+ }finally{if(browser)await browser.close();await new Promise(r=>server.close(r));}
+});

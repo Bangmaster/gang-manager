@@ -1,6 +1,7 @@
 import React,{useState} from "react";
 import {formatWarDamage} from "./walkiSeason";
 import {readWarStrategy} from "./warStrategy.mjs";
+import CommandCardHead from "./CommandCardHead";
 
 const date=t=>new Date(t).toLocaleString("pl-PL",{timeZone:"Europe/Warsaw",dateStyle:"short",timeStyle:"short"});
 const label=m=>m==="DMG"?"DMG — obrażenia":m==="LVL"?"LVL — rozwój poziomu":"Nieustalona";
@@ -47,6 +48,7 @@ export function CommandSeasonControl({state,ready,canEdit,onSave}){
   catch(e){setMessage(e?.message||"Nie udało się zapisać ustawień.");}finally{setBusy(false);}
  };
  return <section className="cc-block cc-season-config" aria-label="Serwer i priorytet sezonu">
+  <CommandCardHead icon="testy" title="Sezon"/>
   <div className="cc-season-switches">
    <div><small>Aktualny serwer</small><div className="cc-segments" role="group" aria-label="Aktualny serwer">{[["asia","Azja"],["europe","Europa"]].map(([value,label])=><button type="button" key={value} aria-pressed={region===value} disabled={disabled} onClick={()=>choose({region:value})}>{label}</button>)}</div></div>
    <div><small>Priorytet sezonu</small><div className="cc-segments" role="group" aria-label="Priorytet sezonu">{["LVL","DMG"].map(value=><button type="button" key={value} aria-pressed={mode===value} disabled={disabled} onClick={()=>choose({mode:value})}>{value}</button>)}</div></div>
@@ -65,9 +67,9 @@ export function StrategyPriority({context,onOpenProfile,compact=false}){
  if(!s)return null;
  if(compact){
   const ranked=context.ranking,visible=expanded?ranked:ranked.slice(0,5);
-  const title=s.mode==="DMG"?"TOP 5 · DMG":s.mode==="LVL"?"TOP 5 · LVL":"STRATEGIA SEZONU";
+  const title=s.mode==="DMG"?"TOP 5 · DMG":s.mode==="LVL"?"TOP 5 · LVL":"Strategia sezonu";
   return <section className="cc-block cc-priority" aria-label="Priorytet sezonu">
-   <div className="cc-section-head"><h3>{expanded&&s.mode?"RANKING · "+s.mode:title}</h3>{s.mode&&<small>{s.mode==="DMG"?"Obrażenia":"Przyrost poziomu"}</small>}</div>
+   <CommandCardHead icon="osiagniecia" title={expanded&&s.mode?"RANKING · "+s.mode:title}>{s.mode&&<small>{s.mode==="DMG"?"Obrażenia":"Przyrost poziomu"}</small>}</CommandCardHead>
    {!s.mode?<p className="cc-muted">{s.status==="unready"?"Synchronizacja danych.":s.status==="invalid"?"Strategia do weryfikacji.":"Nieustalona · ustaw w COMMAND."}</p>:<>
     <small>Od {date(s.from)} · {ranked.length} porównywalnych wyników</small>
     {!ranked.length?<p className="cc-muted">Brak wystarczających danych.</p>:<div className="cc-ranking" role="list">{visible.map(r=>{

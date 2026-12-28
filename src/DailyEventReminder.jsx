@@ -1,6 +1,7 @@
 import React,{useEffect,useReducer,useRef,useState} from "react";
 import {REMINDER_TYPES,eventType,reminderNeeded,warsawDay} from "./calendarEvents.mjs";
 import {EventIcon} from "./CalendarView";
+import CommandCardHead from "./CommandCardHead";
 const KEY="family-event-reminder-dismissed";
 const readDismissed=()=>{try{return window.localStorage.getItem(KEY);}catch{return null;}};
 
@@ -30,7 +31,7 @@ export default function DailyEventReminder({subscribe,onSave,clock=Date.now}){
  };
  const dismiss=()=>{try{window.localStorage.setItem(KEY,day);}catch{}setDismissed(day);};
  return <section className="cc-block cc-reminder" aria-label="Przypomnienie o wydarzeniu">
-  <div className="cc-section-head"><h3>A może dziś startuje Card Heist albo House of Risk?</h3><button type="button" className="cc-reminder-skip" disabled={busy} onClick={dismiss}>Dziś nie</button></div>
+  <CommandCardHead icon="calendar" title="A może dziś startuje Card Heist albo House of Risk?"><button type="button" className="cc-reminder-skip" disabled={busy} onClick={dismiss}>Dziś nie</button></CommandCardHead>
   <div className="cc-quick">{REMINDER_TYPES.map(typ=><button key={typ} type="button" disabled={busy} onClick={()=>add(typ)}><span aria-hidden="true"><EventIcon typ={typ}/></span>DZIŚ {eventType(typ).label}</button>)}</div>
   {error&&<p role="alert" className="cc-reminder-error">{error}</p>}
  </section>;

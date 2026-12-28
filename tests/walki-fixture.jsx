@@ -23,6 +23,7 @@ import {zmienDecyzjeNickow} from "./gangiLogika";
 import {EdycjaTalii,EdycjaTaliiEvent,DaneView,EdycjaCzlonkow,FamilySessionActions,TestyView,AdminDashboard,AktywnaWymiana,ImportSkanu,BackupDanych} from "./App";
 import {activeCollection,activeCardWriter,checkedReplacement} from "./activeReplacement.mjs";
 import FamilyHeader, {FamilyCrown} from "./FamilyHeader";
+import {MOTYWY} from "./familyAppearance.mjs";
 import {useWyglad,MotywStyle,FamilyNavigation,WygladView,useAppearanceNavigation} from "./FamilyAppearance";
 import {GeneratorsPanel,GeneratorToolbar} from "./FamilyGenerators";
 import {GENERATORS_HOME,isGeneratorTab,generatorNavTab,generatorDestination} from "./familyGenerators.mjs";
@@ -469,7 +470,9 @@ function CommandFixture(){
  const data=savedStrategy?{...source,warStrategyV1:savedStrategy}:source;
  const save=async request=>{if(saveFails)throw Error("Testowy błąd zapisu ustawień.");const plan=planWarStrategyChange({...request,main:data,expected:data.warStrategyV1??null,role,now:Date.now(),newEpoch:"command-demo"});setSavedStrategy(plan.next);return true;};
  const [tab,sub,battleId]=route;
- return <main style={{padding:8,background:"#0b0c0e",minHeight:"100vh",color:"#ddd","--accent":"#e6c27b","--text":"#ddd","--muted":"#aaa","--border":"#57451c","--card":"#17171e","--card-solid":"#17171e"}}>
+ const theme=MOTYWY[new URLSearchParams(window.location.search).get("theme")];
+ return <main className={theme?"gang-main-content":undefined} style={theme?{padding:8}:{padding:8,background:"#0b0c0e",minHeight:"100vh",color:"#ddd","--accent":"#e6c27b","--text":"#ddd","--muted":"#aaa","--border":"#57451c","--card":"#17171e","--card-solid":"#17171e"}}>
+ {theme&&<><MotywStyle motyw={theme} rozmiar="normalny"/><FamilyNavigation tabs={[{id:"command",label:"♛ Command"},{id:"dane",label:"📋 Dane gangu"}]} activeTab="command" onSelect={()=>{}} position="bottom"/></>}
  <label>Rola demo <select aria-label="Rola demo" value={role} onChange={e=>{const r=e.target.value;setRole(r);setProfile(null);setRoute([commandStartTab({rola:r},data.aktywnaWymiana)])}}><option value="admin">Admin</option><option value="zastepca">Zastępca</option><option value="czlonek">Członek</option></select></label>
  <button type="button" onClick={()=>setReady(v=>!v)}>Zmień gotowość danych</button>
  <label>Strategia demo <select aria-label="Strategia demo" value={strategyMode} onChange={e=>{setStrategyMode(e.target.value);setSavedStrategy(null);}}><option value="">Brak</option><option value="DMG">DMG</option><option value="LVL">LVL</option></select></label>

@@ -97,7 +97,7 @@ const ICON_PATHS={
  czlonkowie:<><circle cx="9" cy="8" r="3"/><path d="M3 20v-3a6 6 0 0 1 12 0v3M16 5a3 3 0 0 1 0 6m2 3a5 5 0 0 1 3 5"/></>,
  testy:<><rect x="3" y="3" width="7" height="7" rx="1"/><rect x="14" y="3" width="7" height="7" rx="1"/><rect x="3" y="14" width="7" height="7" rx="1"/><rect x="14" y="14" width="7" height="7" rx="1"/></>,
 };
-function NavIcon({id}){
+export function NavIcon({id}){
  return id==="command"?<FamilyCrown size={22}/>:<svg aria-hidden="true" focusable="false" width="22" height="22" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="1.65" strokeLinecap="round" strokeLinejoin="round">{ICON_PATHS[id]||<circle cx="12" cy="12" r="8"/>}</svg>;
 }
 export function FamilyNavigation({tabs,activeTab,onSelect,position,hidden=false,hasActiveExchange=false}){
