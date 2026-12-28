@@ -345,3 +345,10 @@
 - Pełna regresja kandydata: run 52351332513 (workflow_dispatch, exact SHA) SUCCESS: 763/763 unit + 174/174 emulator + 1/1 version-browser + 65/65 browser + 1/1 + 1/1 testery offline = 1005/1005, 0 fail/skipped/cancelled w wykonanych testach; warunkowe etapy workflow pominięte, nie doliczane. Ostrzeżenie: akcje GitHub na Node 20 wymuszone na Node 24. Lokalnie lint i build PASS.
 - Tester FAMILY-DORADCA-OPISY-TESTER.html SHA256 1d790bcad9441097b39299a092dde5e115574839c514089f8edd7f20ebd13b5e: prawdziwy widok Doradcy, dane sztuczne, CSP, Chromium 320/360/393/430 px bez overflow/błędów JS/sieci; bez górnych statystyk, czcionka i kolory przybliżone. Zbudowany bezpośrednio, nie przez SMART TESTER engine.
 - Oczekuje: osobna zgoda właściciela na produkcję dla exact SHA, potem regresja main, weryfikacja Vercel/version.json, odbiór i MASTER_CONTEXT. TOKEN METER: brak odczytów właściciela.
+
+
+## 28.12.2026 — DORADCA: czytelne opisy, WYDANE NA PRODUKCJĘ, oczekuje odbioru (MEDIUM)
+- Zgoda właściciela „Wdrażaj” dla exact SHA be9a4e0db754cea445204d10555473f93f2577db. main 0b4cad5e7ae2dccda1c87ca4246ce4c0243ea5b2 → be9a4e0db754cea445204d10555473f93f2577db, fast-forward, bez force.
+- MAIN run 52352825902 (push, exact SHA) SUCCESS 1005/1005, 0 fail/skipped/cancelled w wykonanych testach; niezależnie od kandydata, nie sumować.
+- Vercel dpl_8ksBnUXFLnjNLJenNVyX8zsZAAdw production READY, exact SHA, alias gang-manager-beta.vercel.app; version.json HTTP 200, build bd9dea86-83be-45f7-8a88-470f9db4ef93. Brak zarejestrowanych błędów runtime w ostatniej godzinie. Poprzednie wdrożenie do ewentualnego powrotu: dpl_GLw2NWaFdy7F5jJCyU6ePSPKJCbs.
+- Oczekuje: aktualizacja i odbiór właściciela na telefonie (widoku po zalogowaniu nie sprawdzano), potem MASTER_CONTEXT.
