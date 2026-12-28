@@ -90,3 +90,11 @@ Zachować wszystkie 7 motywów i istniejące preferencje, ujednolicić nawigacj�
 - CI 52405905661 SUCCESS na dokładnym SHA: 1020/1020 PASS (777 unit, 174 emulator, 66 browser, 1 version, 2 offline), 0 FAIL/SKIP/CANCELLED/TODO. Nie sumować z 52402701074.
 - Tester: preview/family-districts-tester 8d2a59dbf154dbd51c397a238a95e14f6574e085 (NIGDY nie scalać), HTML 1561295 B, SHA256 6a5626b1091a7e0c17f09b517d8305151f25838922e14c1eb26a83446bed834d; autotest 1/1 PASS, 4 szerokości, 8 motywów, 3 role. Celowo złote: import kart zwykłych w Backup, znaczniki kart. Nie sprawdzono: iPhone, prawdziwy backend, ekran EVENT V4, wyniki generatorów, zakładka Duplikaty.
 - Następne: odbiór właściciela i osobna zgoda na dokładny SHA; potem fast-forward main, CI main, weryfikacja Vercel/alias/version.json.
+
+## 2026-12-29 — FAMILY DISTRICTS, wydanie na produkcji, czeka na odbiór właściciela
+- Zgoda właściciela 00:21 CET ("Ok wdrażaj") po pytaniu o dokładny SHA fa106d8772dce0781422a701eb58c4868fa3bf28.
+- Preflight: main 68d0d0b58bc582450cc7213387339de62320c18f bez zmian, 2 ahead/0 behind, 46 plików, zero zmian Firebase/API/zależności. Main przesunięty fast-forward bez force; odczyt zwrotny zgodny.
+- Vercel dpl_39RyCmtZ1VuPwrjtFffRKTgfyQBy production READY, aliasError null, gang-manager-beta.vercel.app wskazuje ten SHA. Punkt powrotu: dpl_2N1PYykvnmzAnAtxHyzksHqKkXYC (68d0d0b).
+- version.json 26aa49fa-e2ea-40e5-a276-0a012c40de73 -> 8c2f9f91-b0d4-4693-a83a-94af2505c4aa, no-store. Serwowane main.dbf4b85d.js i main.a5d3c6e4.css HTTP 200, zawartość sprawdzona; brak błędów runtime w ostatniej godzinie. Okno aktualizacji na telefonie nieobserwowane.
+- CI main 52407497956 SUCCESS na dokładnym SHA: 1020/1020 PASS, 0 FAIL/SKIP/CANCELLED/TODO. Osobny przebieg, nie sumować z 52405905661.
+- Następne: odbiór właściciela na produkcji; po nim MASTER_CONTEXT. Do obejrzenia: iPhone, Duplikaty, EVENT V4, wyniki generatorów.
