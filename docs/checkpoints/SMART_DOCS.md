@@ -41,3 +41,7 @@
 ## 28.12.2026 — MASTER_CONTEXT po opisach DORADCY (MEDIUM)
 - Silnik 6c1c0b716d2300eab18fbe78f28962e04733f4a3, prepare/assemble PASS za pierwszym razem. Wejście 1450178 B SHA256 31d2196958f09dff3b08076af93598045825603dc8ae98adb3f252cbc8dd9be2; docs d876e3b423f8205acacffc924c4d1a4e00cdbd14 → 72774917bb4afba82615dbbcc448971c965a9f60, 3/3 delty included (EXCHANGE_INTELLIGENCE, SMART_DOCS, TOKEN_GUARD).
 - Wynik MASTER_CONTEXT.md 1468579 B SHA256 c80f742ca4bff8b9b8f7497ae12447a003494f8ed5cdafac652a7d69d4796948; poprzednik dokładnie raz, sekcje 0–116 bez luk, wszystkie linie delt obecne. Przekazany właścicielowi do ręcznej podmiany; podmiana niepotwierdzona. Instrukcje FAMILY 3.9 ECO widoczne w ustawieniach Projektu. TOKEN METER: brak odczytów.
+
+## 28.12.2026 — MASTER_CONTEXT po zakładce OSIĄGNIĘCIA
+- Silnik 6c1c0b716d2300eab18fbe78f28962e04733f4a3, 22/22 testów, prepare/assemble PASS (pierwsze prepare zatrzymane: pola base/head porównania w innym formacie; poprawiony manifest, silnik bez zmian). Wejście 1468579 B SHA256 c80f742ca4bff8b9b8f7497ae12447a003494f8ed5cdafac652a7d69d4796948; docs 72774917bb4afba82615dbbcc448971c965a9f60 → 1ff4d9bb3c12551ed43f73881485790fa2d69b8f, 2/2 delty included (ACHIEVEMENTS, SMART_DOCS).
+- Wynik MASTER_CONTEXT.md 1477850 B SHA256 7f501dd6328353167608d0e41ff636555fe5eaa98d0aa1c7c8bc9247773cbdad; poprzednik dokładnie raz, sekcje do 117, bez nowych luk, wszystkie linie delt obecne. Przekazany właścicielowi do ręcznej podmiany; podmiana niepotwierdzona. TOKEN METER: brak odczytów.
