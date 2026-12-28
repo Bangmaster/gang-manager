@@ -45,7 +45,9 @@ export function analyse(data){
   const collection=["circles","cards","decks"].includes(f.id),pick=rows=>rows.map(r=>r[f.id]).filter(Number.isFinite);
   const here=pick(collection?cards:cur),sets=collection?[]:archived.map(pick);
   // Finished seasons set the scale; the running one only when there is nothing else.
-  const pool=sets.flat().filter(x=>x>0).length>=8?sets.flat():here,next=propose(pool);
+  const pool=sets.flat().filter(x=>x>0).length>=8?sets.flat():here,fit=propose(pool);
+  // The owner asked to raise thresholds, so none may get easier; growth in % does not depend on the DMG scale.
+  const next=f.id==="trend"?[...f.targets]:fit&&fit.map((x,i)=>Math.max(x,f.targets[i]));
   const show=v=>f.unit==="DMG"?formatWarDamage(v):v.toLocaleString("pl-PL",{maximumFractionDigits:1})+(f.unit==="%"?"%":"");
   const count=t=>t.map(x=>here.filter(v=>v>=x).length);
   return {id:f.id,title:f.title,rule:f.rule,show,old:[...f.targets],next,oldCount:count(f.targets),nextCount:next&&count(next),here,sets};

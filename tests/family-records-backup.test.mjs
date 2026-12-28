@@ -14,7 +14,7 @@ test("backup page: thresholds rise with results, totals agree, summary is anonym
  const r=analyse(parseBackup(JSON.stringify(backup)));
  assert.equal(r.check.ok,true);assert.deepEqual([r.check.oldPlayers,r.check.newPlayers],[0,20]);
  assert.doesNotMatch(r.summary,/Tajny/);assert.equal(r.families.length,10);
- for(const f of r.families.filter(f=>f.next)){assert.ok(f.next.every((x,i,a)=>!i||x>a[i-1]),f.id+" ascending");}
+ for(const f of r.families.filter(f=>f.next)){assert.ok(f.next.every((x,i,a)=>!i||x>a[i-1]),f.id+" ascending");assert.ok(f.next.every((x,i)=>x>=f.old[i]),f.id+" never easier");}
  const rec=r.families.find(f=>f.id==="record");assert.deepEqual(rec.oldCount,[20,20,20,20]);assert.ok(rec.next[3]>5e8&&rec.nextCount[3]<=3);
  assert.throws(()=>parseBackup("{"),/JSON/);assert.throws(()=>parseBackup("{}"),/backup/);
  assert.equal(propose([1,2,3]),null);assert.equal(nice(37),40);
