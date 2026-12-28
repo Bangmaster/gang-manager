@@ -43,8 +43,8 @@ import {logoutExchangeAnalytics} from "./exchangeIntelligenceCapture.mjs";
 import {GENERATORS_HOME,isGeneratorTab,generatorNavTab,generatorDestination} from "./familyGenerators.mjs";
 import {TOOLS_HOME,toolMode} from "./familyTools.mjs";
 import {ownDossier,canResearch} from "./familyV6.mjs";
-import {HallOfFame} from "./LeadershipView";
-import {FamilyV5} from "./FamilyV5";
+import FamilyAchievements from "./FamilyAchievements";
+import {ACHIEVEMENTS_TAB} from "./familyAchievements.mjs";
 import {profileMember} from "./playerProfile.mjs";
 import GangiDualView from "./GangiDualView";
 import RaportView from "./RaportView";
@@ -1050,6 +1050,7 @@ function App() {
   const tabs = [
     ...(isAdmin?[{id:"command",label:"♛ Command"}]:[]),
     {id:"dane",label:"📋 Dane gangu"},
+    {id:ACHIEVEMENTS_TAB,label:"🏆 Osiągnięcia"},
     {id:"duplikaty",label:"🔄 Duplikaty"},
     {id:"aktywna",label:dane?.aktywnaWymiana?"📋 ROZPISKA ●":"📋 ROZPISKA"},
     {id:"walki",label:"🎯 Walki"},
@@ -1178,8 +1179,7 @@ function App() {
         </CommandCenter>}
         {zakładka==="wyglad"&&<WygladView wyglad={wyglad} setWyglad={setWyglad} storageOk={appearanceStorageOk}/>}
         {zakładka==="dane"&&<IntelligenceEntry onOpen={()=>setV6Page("home")}/>}
-         {zakładka==="dane"&&<HallOfFame data={leadershipData}/>}
-        {zakładka==="dane"&&<FamilyV5 data={leadershipData} user={zalogowany}/>}
+        {zakładka===ACHIEVEMENTS_TAB&&<FamilyAchievements data={leadershipData} user={zalogowany} resolveFamilyIdentity={resolveFamilyIdentity} onOpenProfile={id=>setPlayerProfile({id,event:false})}/>}
         {zakładka==="dane"&&<DaneView
           talie={typWymiany==="event" ? talieEventSorted : talieSorted}
           czlonkowie={czlonkowieTyp} czlonkowieOryg={czlonkowieMemo} typWymiany={typWymiany}

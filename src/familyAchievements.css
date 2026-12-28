@@ -1,0 +1,107 @@
+/* Achievements tab. Chrome follows the chosen theme; badge tiers keep fixed semantic colours.
+   Selectors start with .fa-root to stay above the global ".gang-main-content *" font reset. */
+.fa-root{--fa-tone:var(--family-tone,#efce85);--fa-line:var(--family-line,#574726);--fa-panel:var(--family-panel,#17140f);--fa-hot:color-mix(in srgb,var(--bg,#0a0a12) 82%,var(--accent,#ffd700) 18%);max-width:680px;margin:0 auto;display:grid;grid-template-columns:minmax(0,1fr);gap:12px;color:var(--text,#f0e6d3);line-height:1.4;overflow-wrap:anywhere}
+.fa-root *{box-sizing:border-box;min-width:0}
+.fa-root h2,.fa-root h3,.fa-root h4,.fa-root h5,.fa-root p{margin:0}
+.fa-root em{font-style:normal}
+.fa-root button{color:inherit;cursor:pointer;min-height:44px}
+.fa-root button:focus-visible,.fa-root select:focus-visible,.fa-root summary:focus-visible{outline:2px solid var(--fa-tone);outline-offset:2px}
+.fa-root svg{flex:none}
+.fa-root small,.fa-root .fa-note{font-size:.9rem;color:var(--muted,#aaa3a0)}
+.fa-root .fa-grow{flex:1}
+.fa-root .fa-title{display:flex;align-items:center;gap:12px;color:var(--fa-tone)}
+.fa-root .fa-title h2{font-size:1.65rem;line-height:1.15;color:inherit}
+.fa-root .fa-title p{font-size:.95rem;color:var(--muted,#aaa3a0)}
+.fa-root .fa-heading{font-size:1.2rem;color:var(--fa-tone);margin-top:4px}
+.fa-root .fa-tabs{display:grid;grid-template-columns:repeat(4,minmax(0,1fr));gap:4px;padding:4px;border:1px solid var(--fa-line);border-radius:14px;background:var(--fa-panel)}
+.fa-root .fa-tabs button{border:0;border-radius:10px;background:transparent;padding:0 2px;font-size:1rem;overflow-wrap:normal}
+.fa-root .fa-tabs button[aria-pressed=true]{background:var(--btn,#d9a514);color:var(--btn-text,#000);font-weight:bold}
+.fa-root .fa-card{border:1px solid var(--fa-line);border-radius:16px;background:var(--fa-panel)}
+
+.fa-root .fa-bronze{--tier:#d9935a;--tier-bg:#2e1c10}.fa-root .fa-silver{--tier:#cfd6df;--tier-bg:#23272d}.fa-root .fa-gold{--tier:#ffd700;--tier-bg:#332a0c}.fa-root .fa-legend{--tier:#ff9d8a;--tier-bg:#401712}.fa-root .fa-none{--tier:#a39a8a;--tier-bg:#1d1a16}
+.fa-root .fa-medal{display:grid;place-items:center;flex:none;width:44px;height:44px;border-radius:50%;border:2px solid var(--tier);background:var(--tier-bg);color:var(--tier)}
+.fa-root .fa-crest{display:grid;place-items:center;flex:none;width:42px;height:42px}
+.fa-root .fa-crest img{width:100%;height:100%;object-fit:contain}
+.fa-root .fa-crest-large{width:60px;height:60px}
+.fa-root .fa-letter{display:grid;place-items:center;width:100%;height:100%;border:2px solid var(--fa-tone);border-radius:12px;color:var(--fa-tone);font-size:1.3rem;font-weight:bold}
+.fa-root .fa-total{white-space:nowrap;color:var(--muted,#aaa3a0);font-size:.95rem}
+.fa-root .fa-total b{font-size:1.5rem;color:var(--accent,#ffd700)}
+.fa-root .fa-bar{display:block;height:6px;border-radius:3px;overflow:hidden;background:color-mix(in srgb,var(--text,#fff) 14%,transparent);margin:5px 0}
+.fa-root .fa-bar i{display:block;height:100%;background:var(--tier,var(--accent,#ffd700))}
+
+.fa-root .fa-score{padding:16px 14px;border-color:var(--fa-tone)}
+.fa-root .fa-score-top{display:flex;align-items:center;gap:12px}
+.fa-root .fa-score h3{font-size:1.45rem;line-height:1.2}
+.fa-root .fa-score .fa-total b{font-size:2.3rem;line-height:1}
+.fa-root .fa-tiers{display:grid;grid-template-columns:repeat(4,minmax(0,1fr));margin-top:14px;padding-top:12px;border-top:1px solid var(--fa-line);text-align:center}
+.fa-root .fa-tiers b{display:block;font-size:1.5rem;line-height:1.2;color:var(--tier)}
+.fa-root .fa-near{display:grid;gap:6px;padding:14px;background:var(--fa-hot);border-color:var(--accent,#ffd700)}
+.fa-root .fa-near strong{font-size:1.2rem;line-height:1.3}
+.fa-root .fa-near .fa-bar{height:10px;border-radius:5px;margin:4px 0 0}
+.fa-root .fa-list{padding:0 12px}
+.fa-root .fa-badge+.fa-badge,.fa-root .fa-award+.fa-award{border-top:1px solid color-mix(in srgb,var(--fa-line) 60%,transparent)}
+.fa-root .fa-row{width:100%;display:flex;align-items:center;gap:12px;padding:11px 0;border:0;background:transparent;text-align:left}
+.fa-root .fa-row small{display:block}
+.fa-root .fa-line{display:flex;justify-content:space-between;align-items:baseline;gap:8px}
+.fa-root .fa-line b{font-size:1.1rem}
+.fa-root .fa-line em{font-size:.95rem;color:var(--tier);white-space:nowrap}
+.fa-root .fa-targets{padding:0 0 14px}
+.fa-root .fa-targets>div{display:grid;grid-template-columns:repeat(4,minmax(0,1fr));gap:6px;margin-top:8px;text-align:center}
+.fa-root .fa-targets span{padding:8px 2px;border:1px solid var(--tier);border-radius:10px;background:var(--tier-bg);color:var(--tier)}
+.fa-root .fa-targets span b{display:block;font-size:1rem;overflow-wrap:normal}
+.fa-root .fa-targets span small{color:inherit;overflow-wrap:normal}
+
+.fa-root .fa-players{display:grid;grid-template-columns:minmax(0,1fr);gap:8px}
+.fa-root .fa-player{padding:0 12px}
+.fa-root .fa-open{border-color:var(--fa-tone)}
+.fa-root .fa-player .fa-row b{font-size:1.15rem}
+.fa-root .fa-player .fa-row .fa-total b{font-size:1.45rem}
+.fa-root .fa-player .fa-row>svg{color:var(--fa-tone)}
+.fa-root .fa-player-body{padding:12px 0 14px;border-top:1px solid var(--fa-line)}
+.fa-root .fa-mini{display:grid;grid-template-columns:repeat(2,minmax(0,1fr));gap:12px 8px}
+.fa-root .fa-mini>div{display:flex;align-items:center;gap:8px;line-height:1.25}
+.fa-root .fa-mini .fa-medal{width:36px;height:36px}
+.fa-root .fa-mini .fa-medal svg{width:18px;height:18px}
+.fa-root .fa-mini b{display:block;font-size:1rem}
+.fa-root .fa-mini .fa-tier{display:block;color:var(--tier)}
+.fa-root .fa-secondary,.fa-root .fa-primary{width:100%;border-radius:12px;font-size:1.05rem;padding:8px 12px}
+.fa-root .fa-secondary{margin-top:14px;border:1px solid var(--fa-line);background:transparent;color:var(--fa-tone)}
+.fa-root .fa-primary{border:0;background:var(--btn,#d9a514);color:var(--btn-text,#000);font-weight:bold;min-height:48px}
+
+.fa-root .fa-don{display:grid;justify-items:center;gap:3px;padding:18px 14px;text-align:center;background:var(--fa-hot);border-color:var(--accent,#ffd700)}
+.fa-root .fa-don svg{color:var(--fa-tone)}
+.fa-root .fa-don strong{font-size:1.85rem;line-height:1.2;color:var(--accent,#ffd700)}
+.fa-root .fa-award{display:flex;align-items:center;gap:12px;padding:11px 0}
+.fa-root .fa-award small{display:block}
+.fa-root .fa-award b{font-size:1.15rem}
+.fa-root .fa-award em{max-width:42%;text-align:right;color:var(--fa-tone)}
+.fa-root .fa-trophies{display:grid;grid-template-columns:repeat(2,minmax(0,1fr));gap:8px}
+.fa-root .fa-trophy{display:flex;flex-direction:column;gap:3px;padding:12px}
+.fa-root .fa-trophy svg{color:var(--fa-tone)}
+.fa-root .fa-trophy strong{font-size:1.6rem;line-height:1.25;color:var(--accent,#ffd700)}
+
+.fa-root .fa-week{display:flex;align-items:center;gap:8px}
+.fa-root .fa-week button{flex:none;width:48px;height:48px;border:1px solid var(--fa-line);border-radius:12px;background:var(--fa-panel);color:var(--fa-tone);font-size:1.7rem;line-height:1}
+.fa-root .fa-week button:disabled{opacity:.4;cursor:default}
+.fa-root .fa-week-pick{flex:1}
+.fa-root .fa-week select{width:100%;min-height:48px;padding:6px 8px;border:1px solid var(--fa-line);border-radius:12px;text-align:center;text-align-last:center}
+.fa-root .fa-times{display:grid;gap:14px;padding:16px 14px;border-color:var(--fa-tone)}
+.fa-root .fa-times header{text-align:center;padding-bottom:10px;border-bottom:3px double var(--fa-tone)}
+.fa-root .fa-times header h3{font-size:1.7rem;line-height:1.2;color:var(--fa-tone)}
+.fa-root .fa-times h4{font-size:1.45rem;line-height:1.25;text-align:center}
+.fa-root .fa-times h5{font-size:1.1rem;color:var(--fa-tone);margin-bottom:4px}
+.fa-root .fa-stats{display:grid;grid-template-columns:repeat(3,minmax(0,1fr));gap:6px;text-align:center}
+.fa-root .fa-stats>div{padding:10px 3px;border-radius:12px;background:color-mix(in srgb,var(--bg,#0a0a12) 80%,black)}
+.fa-root .fa-stats b{display:block;font-size:1.3rem;line-height:1.3;color:var(--accent,#ffd700);overflow-wrap:normal}
+.fa-root .fa-stats small{overflow-wrap:normal}
+.fa-root .fa-top{display:flex;align-items:center;gap:12px;padding:8px 0;border-top:1px solid color-mix(in srgb,var(--fa-line) 60%,transparent)}
+.fa-root .fa-top i{display:grid;place-items:center;flex:none;width:30px;height:30px;border:2px solid var(--tier);border-radius:50%;color:var(--tier);font-style:normal;font-weight:bold}
+.fa-root .fa-top b{flex:1;font-size:1.1rem}
+.fa-root .fa-top span{color:var(--fa-tone);white-space:nowrap}
+.fa-root .fa-progress{padding:11px 13px;border-radius:12px;background:var(--fa-hot)}
+.fa-root .fa-progress small{display:block}
+.fa-root .fa-rules{border-top:1px solid var(--fa-line)}
+.fa-root .fa-rules summary{display:list-item;padding:12px 0;min-height:44px;color:var(--fa-tone);cursor:pointer}
+.fa-root .fa-rules p{font-size:.95rem;color:var(--muted,#aaa3a0);margin-bottom:8px}
+.fa-root .fa-rules h4{margin:8px 0}
+@media(max-width:350px){.fa-root .fa-tabs button{font-size:.92rem}}

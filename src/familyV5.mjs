@@ -124,6 +124,10 @@ const bestNames=(players,score,eligible)=>{
  const rows=players.filter(eligible).map(p=>({name:p.name,value:score(p)})).filter(p=>Number.isFinite(p.value)&&p.value>0);
  const value=max(rows.map(p=>p.value));return value===null?null:{value,names:rows.filter(p=>p.value===value).map(p=>p.name).sort((a,b)=>a.localeCompare(b,"pl"))};
 };
+const topNames=(players,eligible)=>{
+ const rows=players.filter(eligible).map(p=>({name:p.name,value:p.total})).filter(p=>Number.isFinite(p.value)&&p.value>0);
+ return rows.map(p=>({...p,rank:1+rows.filter(q=>q.value>p.value).length})).filter(p=>p.rank<=3).sort((a,b)=>a.rank-b.rank||a.name.localeCompare(b.name,"pl"));
+};
 function weeklyMetrics(rows,now){
  const baseline=teamMetrics(rows.map(b=>b.w),now);
  const results=[];let damageRows=0,observations=0,completeDamageBattles=0;
@@ -152,7 +156,7 @@ function weekIssues(season,evidence,summary,now){
   });
   const hero=bestNames(players,p=>p.total,p=>p.points.length>=3);
   const progress=bestNames(players,p=>p.change,p=>p.change!==null&&p.change>0);
-  return {key:season.key+":"+start,season:season.label,start,end:shiftDay(start,6),ongoing:start===weekKey(now),metrics,hero,progress,
+  return {key:season.key+":"+start,season:season.label,start,end:shiftDay(start,6),ongoing:start===weekKey(now),metrics,hero,progress,top:topNames(players,p=>p.points.length>=3),
    comparable:players.some(p=>Number.isFinite(p.change)),sourceInvalid:evidence.sourceInvalid};
  });
 }

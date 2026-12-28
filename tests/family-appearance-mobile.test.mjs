@@ -32,7 +32,8 @@ test("appearance: actual shared controls in isolated Chromium, seven themes and 
     assert.equal(await appearance.locator(".appearance-theme-grid").getByRole("button",{name:m.nazwa,exact:true}).getAttribute("aria-pressed"),"true");
     assert.equal(await page.evaluate(()=>getComputedStyle(document.documentElement).getPropertyValue("--bg").trim()),m.bg);
     assert.equal(await page.evaluate(()=>getComputedStyle(document.documentElement).getPropertyValue("--family-tone").trim()),id==="gold"?"":m.accent);
-    assert.equal(await nav.locator("button").count(),role==="czlonek"?4:12);
+    assert.equal(await nav.locator("button").count(),role==="czlonek"?5:13);
+    assert.deepEqual(await nav.locator("button").evaluateAll(es=>es.map(e=>e.dataset.tab)).then(ids=>ids.slice(ids.indexOf("dane"),ids.indexOf("dane")+2)),["dane","osiagniecia"]);
     if(role!=="czlonek")assert.deepEqual(await nav.locator("button").evaluateAll(es=>es.map(e=>e.dataset.tab)).then(ids=>ids.slice(ids.indexOf("walki"),ids.indexOf("walki")+2)),["walki","testy"]);
     else assert.equal(await nav.locator('[data-tab="testy"]').count(),0);
     assert.equal(await nav.locator('[data-tab="command"] .gm-family-crown').count(),role==="czlonek"?0:1);

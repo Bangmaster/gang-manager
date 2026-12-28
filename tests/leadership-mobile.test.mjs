@@ -14,10 +14,12 @@ test("LEADERSHIP public awards, private analysis, readiness, briefing and respon
    const page=await browser.newPage({viewport:{width,height:800},isMobile:width<500,hasTouch:width<500,serviceWorkers:"block"}),errors=[],external=[];
    page.on("pageerror",e=>errors.push(e.message));await page.route("**/*",route=>{if(route.request().url().startsWith(base+"/"))return route.continue();external.push(route.request().url());return route.abort();});
    await page.goto(base+"/?view=leadership");
-   await page.getByRole("button",{name:/HALL OF FAME/}).click();
-   await page.getByText("DON FAMILY",{exact:true}).first().waitFor();
+   const tab=page.getByRole("region",{name:"Osiągnięcia",exact:true});
+   await tab.getByRole("button",{name:"Rekordy",exact:true}).click();
+   await tab.getByText("Don Family",{exact:true}).waitFor();
+   assert.match(await tab.locator(".fa-don").innerText(),/ALFA, BRAVO/);
    assert.equal(await page.getByRole("region",{name:"FAMILY COMMAND CENTER"}).count(),0);
-   assert.ok(await page.locator(".fl-panel").first().evaluate(e=>e.scrollWidth<=e.clientWidth+1&&e.getBoundingClientRect().right<=innerWidth+1));
+   assert.ok(await tab.evaluate(e=>e.scrollWidth<=e.clientWidth+1&&e.getBoundingClientRect().right<=innerWidth+1));
    await page.screenshot({path:"test-results/leadership-"+width+".png",fullPage:true});
    await page.getByRole("button",{name:"Profil ALFA"}).click();
    const dialog=page.getByRole("dialog",{name:"Kartoteka gracza ALFA"});await dialog.waitFor();
@@ -37,7 +39,7 @@ test("LEADERSHIP public awards, private analysis, readiness, briefing and respon
    assert.ok(await dialog.locator(".fl-panel").evaluate(e=>e.scrollWidth<=e.clientWidth+1));
    await dialog.getByRole("button",{name:"Zamknij profil"}).click();
    await page.getByRole("button",{name:"Zmień gotowość Leadership"}).click();
-   await page.getByText("Oczekiwanie na potwierdzone dane.").waitFor();
+   await tab.getByText("Osiągnięcia oczekują na potwierdzone dane.").waitFor();
    assert.equal(await command.getByText("Szansa na zamknięcie talii").count(),0);
    assert.match(await command.innerText(),/Dane gangu niepotwierdzone/);
    assert.deepEqual(errors,[]);assert.deepEqual(external,[]);await page.close();

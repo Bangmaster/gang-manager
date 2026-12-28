@@ -3,8 +3,7 @@ import {planWarStrategyChange} from "./warStrategy.mjs";
 import {IntelligenceEntry,IntelligenceDialog} from "./FamilyIntelligence";
 import {ResearchLab} from "./ResearchLab";
 import {ownDossier} from "./familyV6.mjs";
-import {HallOfFame} from "./LeadershipView";
-import {FamilyV5} from "./FamilyV5";
+import FamilyAchievements from "./FamilyAchievements";
 import React,{useState,useMemo,useRef,useEffect} from "react";
 import {useAttendanceQueue,AttendanceStatus} from "./walkiAttendanceUI";
 import {applyAttendancePatches} from "./walkiAttendance.mjs";
@@ -307,7 +306,7 @@ function AppearanceFixture(){
  const openGenerator=id=>{const route=generatorDestination({rola:role},id,generatorType);if(route){setGeneratorType(route.type);setTab(route.tab);}};
  const [wyglad,setWyglad,motyw,storageOk]=useWyglad();
  const {appearanceScrollRef,handleAppearanceScroll,navHidden}=useAppearanceNavigation(wyglad,tab);
- const tabs=[...(admin?[{id:"command",label:"♛ Command"}]:[]),{id:"dane",label:"📋 Dane gangu"},{id:"duplikaty",label:"🔄 Duplikaty"},{id:"aktywna",label:"📋 ROZPISKA ●"},{id:"walki",label:"🎯 Walki"},...(admin?[{id:"testy",label:"▦ Narzędzia"},{id:"generatory",label:"⚡ Generatory"},{id:"gangi",label:"📈 Gangi"},{id:"raport",label:"📋 Raport"},{id:"edycja",label:"⚙️ Talie"},{id:"edycja_event",label:"🎉 Talie EVENT"},{id:"czlonkowie",label:"👥 Członkowie"}]:[])];
+ const tabs=[...(admin?[{id:"command",label:"♛ Command"}]:[]),{id:"dane",label:"📋 Dane gangu"},{id:"osiagniecia",label:"🏆 Osiągnięcia"},{id:"duplikaty",label:"🔄 Duplikaty"},{id:"aktywna",label:"📋 ROZPISKA ●"},{id:"walki",label:"🎯 Walki"},...(admin?[{id:"testy",label:"▦ Narzędzia"},{id:"generatory",label:"⚡ Generatory"},{id:"gangi",label:"📈 Gangi"},{id:"raport",label:"📋 Raport"},{id:"edycja",label:"⚙️ Talie"},{id:"edycja_event",label:"🎉 Talie EVENT"},{id:"czlonkowie",label:"👥 Członkowie"}]:[])];
  const nav=position=><FamilyNavigation tabs={tabs} activeTab={generatorNavTab(tab)} onSelect={setTab} position={position} hidden={navHidden} hasActiveExchange/>;
  return <div style={{height:"100dvh",display:"flex",flexDirection:"column",background:"var(--bg)",overflow:"hidden"}}>
   <MotywStyle motyw={motyw} rozmiar={wyglad.rozmiar}/>
@@ -730,14 +729,13 @@ function LeadershipFixture(){
   const walki=Array.from({length:10},(_,i)=>({id:"l"+i,nazwa:"Walka demo",data:Date.now()-(11-i)*86400000,gracze:roster.map(m=>({nazwa:m.nazwa,obrazenia:i<5?100:200,bylNaWalce:true,tarcze:0}))}));
   return {roster,walki,talie:[{id:"d",nazwa:"Demo",karty:[{nazwa:"X"},{nazwa:"Y"}]}],posiadane:{"a_d_X":true},archive:[],ready:true};
  },[]);
- const user={rola:role,login:"BRAVO"};
+ const user={rola:role,login:role==="zastepca"?"BEZ KARTOTEKI":"BRAVO"};
  const input={...data,ready,walki:mixed?data.walki.map((w,i)=>({...w,gracze:w.gracze.map(g=>({...g,...(g.nazwa==="BRAVO"?{tylkoAktywnosc:true,obrazenia:0}:i===0?{obrazeniaNiepewne:true}:i===1?{duplikatOdczytu:true,konfliktOdczytu:false}:{})}))})):data.walki};
  return <main style={{padding:8,color:"#ddd","--text":"#ddd","--accent":"#e6c27b","--muted":"#aaa","--card":"#17171e"}}>
  <label>Rola Leadership<select value={role} onChange={e=>setRole(e.target.value)}><option value="czlonek">Członek</option><option value="admin">Admin</option><option value="zastepca">Zastępca</option></select></label>
  <button type="button" onClick={()=>setReady(v=>!v)}>Zmień gotowość Leadership</button>
  <button type="button" onClick={()=>setMixed(v=>!v)}>Dane mieszane V5</button>
- <HallOfFame data={input}/>
- <FamilyV5 data={input} user={user}/>
+ <FamilyAchievements data={input} user={user} onOpenProfile={()=>setProfile(true)}/>
  <button type="button" onClick={()=>setProfile(true)}>Profil ALFA</button>
  {profile&&<PlayerProfile member={data.roster[0]} roster={data.roster} walki={data.walki} talie={data.talie} posiadane={data.posiadane} zalogowany={user} leadershipData={input} onClose={()=>setProfile(false)}/>}
  <CommandCenter user={user} data={{czlonkowie:data.roster,walki:data.walki,talie:data.talie,posiadane:data.posiadane}} history={[]} gangReady={ready} historyReady={ready}/>

@@ -6,7 +6,7 @@ const canonical=v=>v.toLowerCase().normalize("NFD").replace(/[\u0300-\u036f]/g,"
 const own=(o,k)=>Object.prototype.hasOwnProperty.call(o,k);
 export const commandLeader=user=>user?.rola==="admin"||user?.rola==="zastepca";
 export const commandStartTab=(user,active)=>commandLeader(user)?"command":active?"aktywna":"dane";
-const routes={trade:["aktywna"],intel:["raport","intelligence"],war:["walki","history"],addWar:["walki"],gangs:["gangi"],members:["czlonkowie"],cards:["dane"],calendar:["testy","kalendarz"],announcement:["testy","push"],generate:["wynikV4"],legacy:["testy","dashboard"]};
+const routes={trade:["aktywna"],intel:["raport","intelligence"],war:["walki","history"],addWar:["walki"],gangs:["gangi"],members:["czlonkowie"],cards:["dane"],achievements:["osiagniecia"],calendar:["testy","kalendarz"],announcement:["testy","push"],generate:["wynikV4"],legacy:["testy","dashboard"]};
 export function commandRoute(user,key){return commandLeader(user)&&own(routes,key)?routes[key].slice():null;}
 export function commandTrade(active){
  if(active==null)return {state:"none",total:0,confirmed:0,pending:0,unknown:0};
@@ -76,7 +76,7 @@ export function buildCommandCenter({data,history,statusOnline,gangReady=false,hi
  }
  if(ready){
   const leadership=buildLeadership({walki:data.walki,roster,talie:data.leadershipCollectionReady===false?null:data.talie,posiadane:data.leadershipCollectionReady===false?null:data.posiadane,ready:true,now});
-  if(leadership.awards.length)add("leadership-awards","info","HALL OF FAME",leadership.awards.length+" aktualnych wyróżnień sezonowych.","cards");
+  if(leadership.awards.length)add("leadership-awards","info","HALL OF FAME",leadership.awards.length+" aktualnych wyróżnień sezonowych.","achievements");
   const near=leadership.collections?.stats.filter(m=>m.nearest?.missing===1)||[];
   if(near.length)add("leadership-near","info","Szansa na zamknięcie talii",near.length+" graczy potrzebuje jednej karty do najbliższej talii.","cards");
  }
