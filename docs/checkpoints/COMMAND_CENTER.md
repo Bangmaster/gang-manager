@@ -43,3 +43,10 @@ Właściciel: „Działa elegancko”. Main i Vercel production READY ponownie p
 - Tester offline: preview/command-frames-tester 0e732128eadb8bed32b25243fa5e36752cd1499f (parent = kandydat, src identyczne, guard Vercel=false, nie scalać). FAMILY-COMMAND-RAMKI-TESTER.html, 421822 B, SHA256 c3e929dcf18a1089388b66813e8fe903833baae04c6fb2505ea7cb6c5611ffa7, 1/1 PASS lokalnie, dane syntetyczne, 0 sieci i błędów JS.
 - Ograniczenia: bez odbioru na realnych danych i bez próby na telefonie właściciela; ekran nieco dłuższy. TOKEN METER niepodany.
 - Następne: odbiór testera przez właściciela, osobna zgoda na exact SHA, fast-forward main bez force, CI main, weryfikacja Vercel/version.json, potem MASTER_CONTEXT.
+
+## 2026-12-28 — COMMAND 2.3 RAMKI wydane, produkcja READY, przed odbiorem na produkcji
+- Zgoda właściciela „Wdrażaj” na 68d0d0b (HIGH wskazany, tryb nie potwierdzony osobno; TOKEN METER niepodany). Main przesunięty fast-forward bez force z 27f38a1a9dc453e639486e9a1dd9a745d489b616 na 68d0d0b58bc582450cc7213387339de62320c18f.
+- CI main 52394453076 SUCCESS na exact SHA, osobna regresja: 773 unit + 174 emulator + 66 browser + 1 version + 2 offline = 1016/1016, 0 FAIL/SKIP.
+- Vercel dpl_2N1PYykvnmzAnAtxHyzksHqKkXYC READY, production, exact SHA, alias gang-manager-beta.vercel.app. /version.json 200 no-store 26aa49fa-e2ea-40e5-a276-0a012c40de73 (poprzednio 5761b648-fdfc-464e-a71b-80e1b4e2fd03); bundle main.2d32ce6f.js zawiera to ID i nowe ramki, CSS main.7cbba75d.css nowe style. Runtime errors z ostatniej godziny: brak zwróconych; nie obejmuje błędów klienta.
+- Punkt powrotu: dpl_E6whMgyCBtSfxpXK1ofsQKhNNYzY / 27f38a1. Bez zmian danych i reguł Firebase; preview nie scalony.
+- Następne: odbiór właściciela na produkcji, potem MASTER_CONTEXT.
