@@ -43,7 +43,7 @@ test("ACHIEVEMENTS tab: own badges, public tiers, private progress, trophies, we
    await dialog.getByRole("button",{name:"Zamknij profil"}).click();
    await open("Rekordy");
    assert.equal(await panel.locator(".fa-record").count(),15);
-   assert.match(await panel.getByRole("article",{name:"Don Family"}).innerText(),/ALFA[\s\S]*BRAVO/);
+   assert.match(await panel.getByRole("article",{name:"Suma DMG"}).innerText(),/ALFA[\s\S]*BRAVO/);
    await fits("rekordy");await shot("rekordy");
    await open("Gang");assert.equal(await panel.locator(".fa-record").count(),7);
    const battles=panel.getByRole("article",{name:"Najmocniejsze walki"});

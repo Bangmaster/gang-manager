@@ -17,7 +17,7 @@ export function rankRows(rows){
 }
 const def=(id,title,subtitle,unit,rule)=>Object.freeze({id,title,subtitle,unit,rule});
 export const PLAYER_RECORDS=Object.freeze([
- def("don","Don Family","Najwięcej DMG w sezonie","damage","Suma DMG ze wszystkich walk sezonu."),
+ def("don","Suma DMG","Wszystkie walki sezonu razem","damage","Suma DMG ze wszystkich walk sezonu."),
  def("record","Egzekutor","Najmocniejszy wynik w jednej walce","damage","Najwyższe DMG gracza w pojedynczej walce."),
  def("average","Snajper","Średnie DMG na walkę","damage","Suma DMG podzielona przez liczbę walk z zapisanym DMG."),
  def("priority","Mistrz ważnych walk","DMG w ważnych walkach","damage","Suma DMG z walk oznaczonych jako ważne."),
