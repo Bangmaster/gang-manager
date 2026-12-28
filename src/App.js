@@ -960,7 +960,7 @@ function App() {
   const duplikatyMemo = useMemo(() => dane?.duplikaty || {}, [dane]);
   const czlonkowieMemo = useMemo(() => dane?.czlonkowie || [], [dane]);
   const [warStatisticsRefresh,setWarStatisticsRefresh]=useState(0);
-  const needsWarStatistics=!!zalogowany&&(["command","walki","raport"].includes(zakładka)||!!playerProfile);
+  const needsWarStatistics=!!zalogowany&&(["command","walki","raport",ACHIEVEMENTS_TAB].includes(zakładka)||!!playerProfile);
   const warStatistics=useMemo(()=>needsWarStatistics?buildWarStatistics({walki:dane?.walki,roster:czlonkowieMemo,ready:intelGangReady&&rosterReady,refresh:warStatisticsRefresh}):undefined,[needsWarStatistics,dane?.walki,czlonkowieMemo,intelGangReady,rosterReady,warStatisticsRefresh]);
   const resolveFamilyIdentity = useMemo(() => createFamilyIdentitySnapshotResolver(dane,rosterReady), [dane,rosterReady]);
   // W evencie obowiązuje osobny krąg gracza (kragEvent) — nagrody talii liczone wg niego
@@ -1174,7 +1174,7 @@ function App() {
         </CommandCenter>}
         {zakładka==="wyglad"&&<WygladView wyglad={wyglad} setWyglad={setWyglad} storageOk={appearanceStorageOk}/>}
         {zakładka==="dane"&&<IntelligenceEntry onOpen={()=>setV6Page("home")}/>}
-        {zakładka===ACHIEVEMENTS_TAB&&<FamilyAchievements data={leadershipData} user={zalogowany} resolveFamilyIdentity={resolveFamilyIdentity} onOpenProfile={id=>setPlayerProfile({id,event:false})}/>}
+        {zakładka===ACHIEVEMENTS_TAB&&<FamilyAchievements data={leadershipData} warStatistics={warStatistics} user={zalogowany} resolveFamilyIdentity={resolveFamilyIdentity} onOpenProfile={id=>setPlayerProfile({id,event:false})}/>}
         {zakładka==="dane"&&<DaneView
           talie={typWymiany==="event" ? talieEventSorted : talieSorted}
           czlonkowie={czlonkowieTyp} czlonkowieOryg={czlonkowieMemo} typWymiany={typWymiany}

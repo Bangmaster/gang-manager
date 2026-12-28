@@ -102,7 +102,8 @@
       "feature/family-achievements": false,
       "feature/calendar-event-types": false,
       "feature/command-frames": false,
-      "feature/family-districts": false
+      "feature/family-districts": false,
+      "feature/family-records": false
     }
   }
 }

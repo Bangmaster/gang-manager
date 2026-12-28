@@ -1,9 +1,9 @@
 import React,{useMemo,useState} from "react";
 import {buildFamilyV5} from "./familyV5.mjs";
-import {buildLeadership} from "./leadership.mjs";
+import {buildRecords} from "./familyRecords.mjs";
 import {ownDossier} from "./familyV6.mjs";
 import {formatWarDamage} from "./walkiSeason";
-import {NOUNS,plural,TIER_LABELS,TIER_CLASSES,badgeSummary,groupAwards,nearestBadge,progressText,rankPlayers,weekView} from "./familyAchievements.mjs";
+import {NOUNS,plural,TIER_LABELS,TIER_CLASSES,badgeSummary,nearestBadge,progressText,rankPlayers,weekView} from "./familyAchievements.mjs";
 import FamilyIdentityImage from "./FamilyIdentityImage";
 import "./familyAchievements.css";
 
@@ -17,11 +17,13 @@ const CARDS="M8 7h11v14H8zM5 17V3h11";
 const WING="M12 20V9M12 9c0-4 4-6 9-6 0 6-3 10-9 10M12 9C12 5 8 3 3 3c0 6 3 10 9 10";
 const CROWN="M4 8l4 4 4-7 4 7 4-4-2 10H6zM6 21h12";
 const ICONS={war:SWORDS,streak:SHIELD,damage:FLAME,record:TARGET,wins:CUP,priority:STAR,circles:CARDS,cards:"M7 4h10l4 6-9 11L3 10zM3 10h18M9 10l3 11 3-11",decks:"M4 8h16v12H4zM6 5h12M8 2h8M9 14l2 2 4-4",trend:WING};
-const AWARD_ICONS={don:CROWN,record:TARGET,streak:SHIELD,progress:WING,collector:CARDS};
-const TROPHY_ICONS={wins:CUP,streak:STAR,damage:FLAME,presence:SHIELD,cards:CARDS,active:SWORDS};
-const AWARD_NAMES={don:"Don Family",record:"Egzekutor",streak:"Niezłomny",progress:"Feniks",collector:"Kolekcjoner"};
-const awardValue=a=>a.unit==="damage"?formatWarDamage(a.value):a.unit==="pct"?"+"+a.value.toFixed(1).replace(".",",")+"%":a.value+" "+plural(a.value,NOUNS[a.unit==="cards"?"karty":"walki"]);
-const trophyValue=t=>t.value===null?"—":t.id==="damage"?formatWarDamage(t.value):t.value.toLocaleString("pl-PL");
+const LEVEL_UP="M12 20V5M5 12l7-7 7 7M5 21h14",CALENDAR="M4 6h16v14H4zM4 10h16M8 3v4M16 3v4";
+const RECORD_ICONS={don:CROWN,record:TARGET,average:FLAME,priority:STAR,podium:CUP,progress:WING,presence:SWORDS,attendance:ICONS.decks,streak:SHIELD,wins:CUP,shields:SHIELD,level:LEVEL_UP,
+ collector:CARDS,decks:ICONS.decks,circles:ICONS.cards,battles:FLAME,hits:TARGET,"season-damage":CROWN,weeks:CALENDAR,"win-streak":STAR,mobilization:SHIELD};
+const UNIT_NOUNS={battles:NOUNS.walki,cards:NOUNS.karty,decks:NOUNS.talie,circles:NOUNS["kręgi"],times:["raz","razy","razy"],shields:["tarcza","tarcze","tarcz"],levels:["poziom","poziomy","poziomów"],people:["osoba","osoby","osób"]};
+const decimal=v=>v.toLocaleString("pl-PL",{maximumFractionDigits:1});
+const recordValue=(v,unit)=>unit==="damage"?formatWarDamage(v):unit==="pct"?"+"+decimal(v)+"%":unit==="share"?decimal(v)+"%":v.toLocaleString("pl-PL")+" "+plural(v,UNIT_NOUNS[unit]);
+const RECORD_GROUPS=[["gracze","Gracze"],["gang","Gang"],["sezony","Sezony"]];
 const SECTIONS=[["moje","Moje"],["gracze","Gracze"],["rekordy","Rekordy"],["tygodnik","Tygodnik"]];
 
 function Icon({path,size=22}){
@@ -65,22 +67,34 @@ function Players({players,resolve,onOpenProfile}){
      {onOpenProfile&&<button type="button" className="fa-secondary" onClick={()=>onOpenProfile(p.id)}>Otwórz kartotekę</button>}</div>}
    </div>;})}</div></>;
 }
-function AwardList({rows}){
- return <div className="fa-card fa-list">{rows.map(a=><div key={a.id} className="fa-award"><span className="fa-medal fa-gold"><Icon path={AWARD_ICONS[a.id]||STAR}/></span><span className="fa-grow"><small>{AWARD_NAMES[a.id]||a.title}</small><b>{a.names.join(", ")}</b></span><em>{awardValue(a)}</em></div>)}</div>;
+function Ranking({record,first=3}){
+ const [open,setOpen]=useState(false);
+ const more=record.rows.length>first,rows=record.rows.slice(0,open?10:first);
+ return <article className="fa-card fa-record" aria-label={record.title}>
+  <header><span className="fa-medal fa-gold"><Icon path={RECORD_ICONS[record.id]||CUP}/></span><span className="fa-grow"><h4>{record.title}</h4><small>{record.subtitle}</small></span></header>
+  {rows.length?<ol>{rows.map((r,i)=><li key={r.name+i} className={"fa-top fa-"+(["gold","silver","bronze"][r.rank-1]||"none")}><i>{r.rank}</i><span className="fa-grow"><b>{r.name}</b>{r.note&&<small>{r.note}</small>}</span><em>{recordValue(r.value,record.unit)}</em></li>)}</ol>:<p className="fa-note">Brak zapisów w tej kategorii.</p>}
+  {more&&<button type="button" className="fa-more" aria-expanded={open} aria-label={(open?"Zwiń: ":"Pokaż TOP 10: ")+record.title} onClick={()=>setOpen(v=>!v)}>{open?"Zwiń":"Pokaż TOP 10"}</button>}
+ </article>;
 }
-function Records({hall,report}){
- const rows=groupAwards(hall.awards),don=rows.find(a=>a.id==="don"),others=rows.filter(a=>a!==don);
- const old=hall.records.filter(r=>r.season!=="Aktualny sezon");
- return <><h3 className="fa-heading">Hall of Fame</h3>
-  {don&&<div className="fa-card fa-don"><Icon path={CROWN} size={46}/><small>Don Family</small><strong>{don.names.join(", ")}</strong><span>{awardValue(don)} DMG w sezonie</span></div>}
-  {others.length>0&&<AwardList rows={others}/>}
-  {!rows.length&&<p className="fa-note">Brak osiągnięć spełniających kryteria w dostępnych danych.</p>}
-  {hall.excluded>0&&<p className="fa-note">Część wyników jest sprzeczna lub niepełna, więc ranking walk jest wstrzymany.</p>}
-  {old.map((r,i)=><p key={i} className="fa-note">Rekord dostępnej historii: {r.name}, {awardValue(r)} ({r.season})</p>)}
-  <h3 className="fa-heading">Trofea gangu</h3>
-  <div className="fa-trophies">{report.trophies.map(t=><div key={t.id} className="fa-card fa-trophy"><Icon path={TROPHY_ICONS[t.id]||CUP} size={26}/><strong>{trophyValue(t)}</strong><b>{t.title}</b><small>{t.seasons.map(s=>s.label).join(", ")||"Brak potwierdzonego rekordu"}</small></div>)}</div>
-  {hall.seasons.length>0&&<details className="fa-rules"><summary>Archiwum sezonów ({hall.seasons.length})</summary>{hall.seasons.map(s=><section key={s.key}><h4>{s.label}</h4>{s.awards.length?<AwardList rows={groupAwards(s.awards)}/>:<p>Brak wyróżnień.</p>}</section>)}<p>Nicki pochodzą z dawnych zapisów i nie są łączone z obecnymi graczami.</p></details>}
-  <Rules>{rows.map(a=><p key={a.id}><b>{AWARD_NAMES[a.id]||a.title}:</b> {a.rule}</p>)}{report.trophies.map(t=><p key={t.id}><b>{t.title}:</b> {t.rule}</p>)}<p>Wyniki pochodzą z dostępnych zapisów i nie są trwałymi trofeami. Przy remisie wygrywają wszyscy.</p>{!report.archiveAvailable&&<p>Brak potwierdzonego archiwum walk.</p>}</Rules>
+function Records({records}){
+ const [group,setGroup]=useState("gracze");
+ const {players,collection,gang,totals,seasons}=records,[don,...others]=players,leaders=don.rows.filter(r=>r.rank===1);
+ const rules=group==="gracze"?[...players,...collection]:group==="gang"?gang:[];
+ return <><div className="fa-tabs fa-groups" role="group" aria-label="Rodzaj rekordów">{RECORD_GROUPS.map(([id,label])=><button type="button" key={id} aria-pressed={group===id} onClick={()=>setGroup(id)}>{label}</button>)}</div>
+  {group==="gracze"&&<>
+   <h3 className="fa-heading">Walki, bieżący sezon</h3>
+   {leaders.length>0&&<div className="fa-card fa-don"><Icon path={CROWN} size={46}/><small>Don Family</small><strong>{leaders.map(r=>r.name).join(", ")}</strong><span>{formatWarDamage(leaders[0].value)} DMG w sezonie</span></div>}
+   {[don,...others].map(r=><Ranking key={r.id} record={r}/>)}
+   <h3 className="fa-heading">Kolekcja kart</h3>{collection.map(r=><Ranking key={r.id} record={r}/>)}</>}
+  {group==="gang"&&<>
+   <h3 className="fa-heading">Wszystkie zapisane sezony</h3>
+   <div className="fa-card fa-totals"><div className="fa-stats"><div><b>{totals.battles}</b><small>{plural(totals.battles,NOUNS.walki)}</small></div><div><b>{totals.wins}</b><small>{plural(totals.wins,["wygrana","wygrane","wygranych"])}</small></div><div><b>{formatWarDamage(totals.damage)}</b><small>łącznie DMG</small></div></div></div>
+   {gang.map(r=><Ranking key={r.id} record={r}/>)}</>}
+  {group==="sezony"&&seasons.map(s=><section key={s.key} className="fa-season" aria-label={"Sezon "+s.label}><h3 className="fa-heading">{s.key==="current"?s.label:"Sezon "+s.label}</h3>
+   {s.battles?<><div className="fa-card fa-totals"><div className="fa-stats"><div><b>{s.wins}:{s.losses}</b><small>bilans walk</small></div><div><b>{s.winRate===null?"—":decimal(s.winRate)+"%"}</b><small>wygranych</small></div><div><b>{formatWarDamage(s.damage)}</b><small>zapisane DMG</small></div></div>{s.unknown>0&&<p className="fa-note">Walki bez zapisanego wyniku: {s.unknown}.</p>}</div>
+   {s.records.map(r=><Ranking key={r.id} record={r}/>)}</>:<p className="fa-note">Brak zapisanych walk.</p>}</section>)}
+  {records.skipped>0&&<p className="fa-note">Nieczytelne lub sprzeczne zapisy całych walk, których nie da się policzyć: {records.skipped}.</p>}
+  <Rules><p>Rekordy liczymy z tych samych zapisów co ranking w Walkach. Żaden gracz nie jest pomijany.</p>{rules.map(r=><p key={r.id}><b>{r.title}:</b> {r.rule}</p>)}<p>Przy remisie gracze dzielą miejsce. Brak zapisu nie oznacza zera. W dawnych sezonach nicki są takie jak w zapisie.</p></Rules>
  </>;
 }
 function Weekly({issues}){
@@ -103,13 +117,13 @@ function Weekly({issues}){
   <Rules><p>Tydzień trwa od poniedziałku do niedzieli, osobno dla każdego sezonu. W zestawieniu są gracze z min. 3 poprawnymi wpisami DMG.</p><p>Progres porównuje 5 wpisów z tygodnia z 5 wcześniejszymi.</p><p>W tym wydaniu: {v.coverage}.</p><p>Wydania powstają z dostępnych zapisów, więc po zmianie danych mogą się zmienić.</p></Rules>
  </>;
 }
-export default function FamilyAchievements({data,user,resolveFamilyIdentity,onOpenProfile}){
+export default function FamilyAchievements({data,warStatistics,user,resolveFamilyIdentity,onOpenProfile}){
  const {walki,roster,archive,talie,posiadane,ready}=data;
  const report=useMemo(()=>buildFamilyV5({walki,roster,archive,talie,posiadane,ready}),[walki,roster,archive,talie,posiadane,ready]);
- const hall=useMemo(()=>buildLeadership({walki,roster,archive,talie,posiadane,ready}),[walki,roster,archive,talie,posiadane,ready]);
+ const records=useMemo(()=>buildRecords({walki,roster,archive,talie,posiadane,ready,statistics:warStatistics}),[walki,roster,archive,talie,posiadane,ready,warStatistics]);
  const own=ownDossier(roster,user,ready),player=own?report.players.find(p=>String(p.id)===String(own.id)):null;
  const [picked,setPicked]=useState(null);
- const isReady=report.ready&&hall.ready;
+ const isReady=report.ready&&records.ready;
  // Leadership logins without a player card land on the shared list instead of an empty page.
  const section=picked||(isReady&&!player?"gracze":"moje");
  return <section className="fa-root" aria-label="Osiągnięcia">
@@ -118,7 +132,7 @@ export default function FamilyAchievements({data,user,resolveFamilyIdentity,onOp
   {!isReady?<p className="fa-note" role="status">Osiągnięcia oczekują na potwierdzone dane.</p>:<>
    {section==="moje"&&(player?<Mine player={player} asset={resolveFamilyIdentity?.(player.id)?.emblem}/>:<p className="fa-note">To konto nie ma swojej kartoteki gracza. Odznaki wszystkich znajdziesz w dziale Gracze.</p>)}
    {section==="gracze"&&<Players players={report.players} resolve={resolveFamilyIdentity} onOpenProfile={onOpenProfile}/>}
-   {section==="rekordy"&&<Records hall={hall} report={report}/>}
+   {section==="rekordy"&&<Records records={records}/>}
    {section==="tygodnik"&&<Weekly issues={report.issues}/>}
   </>}
  </section>;

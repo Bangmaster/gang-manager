@@ -39,8 +39,7 @@
 .fa-root .fa-near strong{font-size:1.2rem;line-height:1.3}
 .fa-root .fa-near .fa-bar{height:10px;border-radius:5px;margin:4px 0 0}
 .fa-root .fa-list{padding:0 12px}
-.fa-root .fa-badge+.fa-badge,.fa-root .fa-award+.fa-award{border-top:1px solid color-mix(in srgb,var(--fa-line) 60%,transparent)}
-.fa-root .fa-row{width:100%;display:flex;align-items:center;gap:12px;padding:11px 0;border:0;background:transparent;text-align:left}
+.fa-root .fa-badge+.fa-badge,.fa-root .fa-row{width:100%;display:flex;align-items:center;gap:12px;padding:11px 0;border:0;background:transparent;text-align:left}
 .fa-root .fa-row small{display:block}
 .fa-root .fa-line{display:flex;justify-content:space-between;align-items:baseline;gap:8px}
 .fa-root .fa-line b{font-size:1.1rem}
@@ -71,14 +70,18 @@
 .fa-root .fa-don{display:grid;justify-items:center;gap:3px;padding:18px 14px;text-align:center;background:var(--fa-hot);border-color:var(--accent,#ffd700)}
 .fa-root .fa-don svg{color:var(--fa-tone)}
 .fa-root .fa-don strong{font-size:1.85rem;line-height:1.2;color:var(--accent,#ffd700)}
-.fa-root .fa-award{display:flex;align-items:center;gap:12px;padding:11px 0}
-.fa-root .fa-award small{display:block}
-.fa-root .fa-award b{font-size:1.15rem}
-.fa-root .fa-award em{max-width:42%;text-align:right;color:var(--fa-tone)}
-.fa-root .fa-trophies{display:grid;grid-template-columns:repeat(2,minmax(0,1fr));gap:8px}
-.fa-root .fa-trophy{display:flex;flex-direction:column;gap:3px;padding:12px}
-.fa-root .fa-trophy svg{color:var(--fa-tone)}
-.fa-root .fa-trophy strong{font-size:1.6rem;line-height:1.25;color:var(--accent,#ffd700)}
+
+.fa-root .fa-groups{grid-template-columns:repeat(3,minmax(0,1fr))}
+.fa-root .fa-record{padding:12px}
+.fa-root .fa-record header{display:flex;align-items:center;gap:12px;padding-bottom:10px}
+.fa-root .fa-record h4{font-size:1.15rem;line-height:1.25;color:var(--fa-tone)}
+.fa-root .fa-record header small,.fa-root .fa-record li small{display:block}
+.fa-root .fa-record ol{list-style:none;margin:0;padding:0}
+.fa-root .fa-record em{max-width:45%;text-align:right;color:var(--fa-tone)}
+.fa-root .fa-more{width:100%;margin-top:6px;border:1px solid var(--fa-line);border-radius:12px;background:transparent;color:var(--fa-tone);font-size:1rem}
+.fa-root .fa-totals{padding:12px}
+.fa-root .fa-totals .fa-note{margin-top:8px}
+.fa-root .fa-season{display:grid;grid-template-columns:minmax(0,1fr);gap:12px}
 
 .fa-root .fa-week{display:flex;align-items:center;gap:8px}
 .fa-root .fa-week button{flex:none;width:48px;height:48px;border:1px solid var(--fa-line);border-radius:12px;background:var(--fa-panel);color:var(--fa-tone);font-size:1.7rem;line-height:1}
