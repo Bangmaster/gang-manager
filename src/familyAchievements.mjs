@@ -7,8 +7,8 @@ export const TIER_CLASSES=Object.freeze(["bronze","silver","gold","legend"]);
 const TIER_GENITIVE=["brązu","srebra","złota","legendy"];
 // Only totals that never drop when a single battle goes badly may promise "X more to go".
 // A streak, a single-hit record and the DMG trend can reset, so a remainder would mislead.
-const CUMULATIVE=new Set(["war","damage","wins","priority","circles","cards","decks"]);
-export const NOUNS={walki:["walka","walki","walk"],"kręgi":["krąg","kręgi","kręgów"],karty:["karta","karty","kart"],talie:["talia","talie","talii"]};
+const CUMULATIVE=new Set(["war","damage","wins","podium","circles","cards","decks"]);
+export const NOUNS={walki:["walka","walki","walk"],"kręgi":["krąg","kręgi","kręgów"],karty:["karta","karty","kart"],talie:["talia","talie","talii"],miejsca:["miejsce","miejsca","miejsc"]};
 
 export function plural(n,forms){
  if(n===1)return forms[0];
@@ -62,14 +62,14 @@ export function weekView(issue,damage){
  const range=issueDate(issue.start)+" – "+issueDate(issue.end);
  const title=m.wins>m.losses?"FAMILY na fali":m.wins<m.losses?"Rodzina walczy dalej":"Tydzień z FAMILY";
  const progress=issue.progress?issue.progress.names.join(", ")+": +"+issue.progress.value.toLocaleString("pl-PL",{maximumFractionDigits:1})+"% średniego DMG":issue.comparable?"Brak dodatniego progresu":"Za mało walk do porównania (5 + 5)";
- const coverage=m.damageRows+"/"+m.observations+" poprawnych wierszy DMG, "+m.damageBattles+"/"+m.battles+" walk z DMG";
- const damageNote=partial?"Niepełny zapis — tylko potwierdzone DMG.":"Wszystkie dostępne wiersze DMG poprawne.";
- const sourceNote=issue.sourceInvalid?"Pominięto nieprawidłowe lub sprzeczne zapisy sezonu.":"";
+ const coverage=m.damageRows+"/"+m.observations+" wpisów z zapisanym DMG, "+m.damageBattles+"/"+m.battles+" walk z DMG";
+ const damageNote=partial?"Niepełny zapis — suma obejmuje tylko zapisane DMG.":"Wszystkie wpisy mają zapisane DMG.";
+ const sourceNote=issue.sourceInvalid?"W sezonie są nieczytelne lub sprzeczne zapisy całych walk, których nie da się policzyć.":"";
  const record=damage(m.damage)+(m.recordPartial?" (niepełny zapis)":"");
  const score=m.wins+":"+m.losses;
  const text=["FAMILY TIMES",range,issue.season,title,"Wygrane: "+m.wins+" / przegrane: "+m.losses+" / nieznane: "+m.unknown,
   "Zapisane DMG: "+damage(m.damageTotal),"Rekord w jednej walce: "+record,
-  ...(issue.top.length?["Najwięcej DMG (min. 3 wpisy):",...issue.top.map(t=>t.rank+". "+t.name+" "+damage(t.value))]:["Najwięcej DMG: brak próbki min. 3 wpisów"]),
+  ...(issue.top.length?["Najwięcej DMG:",...issue.top.map(t=>t.rank+". "+t.name+" "+damage(t.value))]:["Najwięcej DMG: brak zapisów"]),
   "Progres tygodnia: "+progress,coverage,damageNote,sourceNote].filter(Boolean).join("\n");
  return {range,title,score,progress,coverage,damageNote,sourceNote,record,partial,text};
 }

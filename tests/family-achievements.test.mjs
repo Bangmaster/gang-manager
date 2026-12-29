@@ -49,20 +49,20 @@ test("achievements ranking is stable and ex aequo awards share one entry",()=>{
 const now=Date.UTC(2026,11,20,12);
 const roster=["A","B","C","D"].map((nazwa,i)=>({id:i+1,nazwa,krag:1}));
 const war=(i,scores,over={})=>({id:"w"+i,data:Date.UTC(2026,11,14+i,12),wygrana:true,gracze:scores.map((obrazenia,k)=>({nazwa:roster[k].nazwa,obrazenia,bylNaWalce:true})),...over});
-test("achievements weekly top: minimum three entries, ties share a rank, hero agrees",()=>{
+test("achievements weekly top: nobody is left out, ties share a rank, hero agrees",()=>{
  const walki=[0,1,2].map(i=>war(i,i===0?[300,200,200,9000]:[300,200,200]));
  const issue=buildFamilyV5({ready:true,now,roster,walki,archive:[],talie:null,posiadane:null}).issues[0];
- // D has the biggest hit but one entry only.
- assert.deepEqual(issue.top.map(t=>[t.rank,t.name,t.value]),[[1,"A",900],[2,"B",600],[2,"C",600]]);
- assert.deepEqual(issue.hero.names,["A"]);
+ // D fought once, but the recorded sum counts as in WALKI.
+ assert.deepEqual(issue.top.map(t=>[t.rank,t.name,t.value]),[[1,"D",9000],[2,"A",900],[3,"B",600],[3,"C",600]]);
+ assert.deepEqual(issue.hero.names,["D"]);
  const v=weekView(issue,dmg);
  assert.equal(v.score,"3:0");assert.equal(v.range,"14.12.2026 – 20.12.2026");assert.equal(v.title,"FAMILY na fali");
- assert.match(v.text,/1\. A 900/);assert.match(v.text,/3 \/ przegrane: 0/);assert.equal(v.partial,false);
- const few=buildFamilyV5({ready:true,now,roster,walki:walki.slice(0,2),archive:[],talie:null,posiadane:null}).issues[0];
- assert.deepEqual(few.top,[]);assert.match(weekView(few,dmg).text,/brak próbki/);
+ assert.match(v.text,/1\. D 9000/);assert.match(v.text,/3 \/ przegrane: 0/);assert.equal(v.partial,false);
+ const few=buildFamilyV5({ready:true,now,roster,walki:walki.slice(0,1).map(w=>({...w,gracze:w.gracze.map(g=>({...g,obrazenia:null}))})),archive:[],talie:null,posiadane:null}).issues[0];
+ assert.deepEqual(few.top,[]);assert.match(weekView(few,dmg).text,/brak zapisów/);
 });
 test("achievements weekly view flags incomplete damage and unknown results",()=>{
- const rows=[0,1,2].map(i=>war(i,[300,200],{wygrana:i===0?false:undefined}));rows[0].gracze[1].obrazeniaNiepewne=true;
+ const rows=[0,1,2].map(i=>war(i,[300,200],{wygrana:i===0?false:undefined}));rows[0].gracze[1].obrazenia=null;
  const issue=buildFamilyV5({ready:true,now,roster,walki:rows,archive:[],talie:null,posiadane:null}).issues[0],v=weekView(issue,dmg);
  assert.equal(v.partial,true);assert.equal(v.score,"0:1");assert.equal(v.title,"Rodzina walczy dalej");
  assert.match(v.text,/nieznane: 2/);assert.match(v.text,/Niepełny zapis/);
