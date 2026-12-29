@@ -42,9 +42,7 @@ test('Standalone EVENT V4 static package: real worker, version guard, no backend
    assert.equal(await page.locator('input[type=file]').count(),0);
    assert.equal((await context.request.get(base+'/api/send-notification')).status(),404);
    assert.equal((await context.request.get(base+'/service-worker.js')).status(),404);
-   await page.getByRole('button',{name:'Diagnostyka wersji'}).click();
-   await page.getByText('Lokalna: '+original,{exact:false}).waitFor();
-   await page.getByText('Serwer: '+original,{exact:false}).waitFor();
+   assert.equal(await page.getByRole('button',{name:'Diagnostyka wersji'}).count(),0);
    if(width===393){
     remote='abcdefab-1234-1234-1234-123456789abc';
     await page.evaluate(()=>window.dispatchEvent(new Event('pageshow')));
