@@ -51,7 +51,7 @@ function Mine({player,asset}){
     <Medal id={r.id} tierClass={r.tierClass}/><span className={"fa-grow fa-"+r.tierClass}><span className="fa-line"><b>{r.title}</b><em>{r.tier}</em></span><Bar value={value} label={"Postęp "+r.title}/><small>{progressText(r,formatWarDamage)}</small></span></button>
     {open===r.id&&<div className="fa-targets"><small>{r.rule}</small><div>{r.targets.map((t,i)=><span key={t} className={"fa-"+(i<r.level?TIER_CLASSES[i]:"none")}><b>{r.unit==="DMG"?formatWarDamage(t):t+(r.unit==="%"?"%":"")}</b><small>{TIER_LABELS[i]}{i<r.level?" ✓":""}</small></span>)}</div></div>}
    </div>;})}</div>
-  <Rules><p>Odznaki liczymy z zapisów bieżącego sezonu dla aktualnego nicku. Nie są zapisane na stałe, więc mogą się zmienić po zmianie danych. Liczby walk i DMG to potwierdzone minimum, a brak danych nie oznacza zera. Kręgi i karty dotyczą głównej kolekcji.</p></Rules>
+  <Rules><p>Odznaki liczymy z tych samych zapisów co ranking w Walkach, dla aktualnego nicku i bieżącego sezonu. Nie są zapisane na stałe, więc mogą się zmienić po zmianie danych. Brak danych nie oznacza zera. Kręgi i karty dotyczą głównej kolekcji.</p></Rules>
  </>;
 }
 function Players({players,resolve,onOpenProfile}){
@@ -119,7 +119,7 @@ function Weekly({issues}){
 }
 export default function FamilyAchievements({data,warStatistics,user,resolveFamilyIdentity,onOpenProfile}){
  const {walki,roster,archive,talie,posiadane,ready}=data;
- const report=useMemo(()=>buildFamilyV5({walki,roster,archive,talie,posiadane,ready}),[walki,roster,archive,talie,posiadane,ready]);
+ const report=useMemo(()=>buildFamilyV5({walki,roster,archive,talie,posiadane,ready,statistics:warStatistics}),[walki,roster,archive,talie,posiadane,ready,warStatistics]);
  const records=useMemo(()=>buildRecords({walki,roster,archive,talie,posiadane,ready,statistics:warStatistics}),[walki,roster,archive,talie,posiadane,ready,warStatistics]);
  const own=ownDossier(roster,user,ready),player=own?report.players.find(p=>String(p.id)===String(own.id)):null;
  const [picked,setPicked]=useState(null);

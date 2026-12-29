@@ -5,7 +5,7 @@ import {buildWarStatistics,resolveWarStatistics} from "./warStatistics.mjs";
 import {smartWarRanking,statystykiWarRoom} from "./walkiSeason.js";
 import {leadershipCollection,leadershipTrend,verifiedBattles} from "./leadership.mjs";
 import {levelProvisional} from "./levelProgress.mjs";
-import {weekKey} from "./familyV5.mjs";
+import {weekKey} from "./warWeek.mjs";
 
 const byName=(a,b)=>a.name.localeCompare(b.name,"pl");
 const finite=rows=>rows.filter(r=>Number.isFinite(r.value)&&r.value>0);
