@@ -33,6 +33,12 @@ test("backup page in Chromium: import, both tabs, bad file, no network",async()=
   if(width===393)await page.screenshot({path:"test-results/progi.png"});
   await page.getByRole("button",{name:"Moje Rekordy"}).click();await page.getByRole("button",{name:"Rekordy",exact:true}).click();
   assert.equal(await page.locator(".fa-record").count(),15);await fits("rekordy");
+  const don=(await page.locator(".fa-don strong").innerText()).trim();
+  await page.getByRole("button",{name:"COMMAND",exact:true}).click();await page.getByText("Don Family: "+don,{exact:false}).waitFor();
+  await page.getByRole("button",{name:"Sezon",exact:true}).click();await page.getByRole("button",{name:/^Wyróżnienia \(/}).click();
+  const award=page.locator(".ba-award").filter({hasText:"DON FAMILY"});assert.equal((await award.locator("b").innerText()).trim(),don);await award.click();
+  await page.getByRole("button",{name:/INTELLIGENCE 2.0/}).click();assert.match(await page.locator(".fl-awards").innerText(),/DON FAMILY/);await fits("command");
+  if(width===393)await page.screenshot({path:"test-results/backup-command.png",fullPage:true});
   assert.deepEqual(errors,[]);assert.deepEqual(external,[]);await page.close();
  }}finally{await browser.close();}
 });

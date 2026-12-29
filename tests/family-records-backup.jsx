@@ -4,10 +4,23 @@ import ReactDOM from "react-dom/client";
 import FamilyAchievements from "../src/FamilyAchievements";
 import {MotywStyle} from "../src/FamilyAppearance";
 import {MOTYWY} from "../src/familyAppearance.mjs";
+import BossAssistant from "../src/BossAssistant";
+import {LeadershipProfile} from "../src/LeadershipView";
+import "../src/commandCenter.css";
+import {buildBossAssistant} from "../src/bossAssistant.mjs";
+import {buildCommandCenter} from "../src/commandCenter.mjs";
 import {analyse,parseBackup} from "./family-records-backup.mjs";
 const SHA=__CANDIDATE_SHA__;
 const box={border:"1px solid #574726",borderRadius:14,background:"#17140f",padding:14,margin:"12px 0"};
-const btn={minHeight:48,width:"100%",borderRadius:12,border:0,background:"#d9a514",color:"#000",fontWeight:"bold",fontSize:16};
+const btn={minHeight:48,width:"100%",borderRadius:12,border:0,background:"#d9a514",color:"#000",fontWeight:"bold",fontSize:14,padding:"6px 4px"};
+function Command({data}){
+ const now=useMemo(()=>Date.now(),[]),[name,setName]=useState("");
+ const boss=useMemo(()=>buildBossAssistant({walki:data.walki,roster:data.roster,ready:true,now}),[data,now]);
+ const alert=useMemo(()=>buildCommandCenter({data:{walki:data.walki,czlonkowie:data.roster,talie:data.talie,posiadane:data.posiadane},gangReady:true,now}).alerts.find(a=>a.id==="leadership-awards"),[data,now]);
+ const member=data.roster.find(m=>m.nazwa===name);
+ return <div className="cc-shell" style={{marginTop:12}}>{alert&&<div style={box}><b>{alert.title}</b><p style={{margin:"6px 0 0"}}>{alert.detail}</p></div>}
+  <BossAssistant report={boss} onOpenProfile={setName}/>{member&&<div style={{marginTop:12}}><h3>{member.nazwa}</h3><LeadershipProfile key={name} data={data} member={member} analysisVisible/></div>}</div>;
+}
 function App(){
  const [data,setData]=useState(null),[error,setError]=useState(""),[note,setNote]=useState(""),[tab,setTab]=useState("progi");
  const result=useMemo(()=>{if(!data)return null;try{return analyse(data);}catch(e){return {error:"Nie udało się policzyć: "+e.message};}},[data]);
@@ -21,8 +34,8 @@ function App(){
     <label>Wybierz backup FAMILY (plik .json)<input aria-label="Backup FAMILY" type="file" accept=".json,application/json" onChange={load} style={{display:"block",width:"100%",minHeight:48,marginTop:8}}/></label>
     {error&&<p role="alert" style={{color:"#ff9d8a"}}>{error}</p>}{result?.error&&<p role="alert" style={{color:"#ff9d8a"}}>{result.error}</p>}</div>
    {result&&!result.error&&<>
-    <div style={{display:"grid",gridTemplateColumns:"1fr 1fr",gap:8}}>{[["progi","Progi odznak"],["rekordy","Moje Rekordy"]].map(([id,l])=><button key={id} type="button" aria-pressed={tab===id} onClick={()=>setTab(id)} style={{...btn,...(tab===id?{}:{background:"#17140f",color:"inherit",border:"1px solid #574726"})}}>{l}</button>)}</div>
-    {tab==="rekordy"?<div style={{marginTop:12}}><FamilyAchievements data={data} user={{login:"",rola:"admin"}}/></div>:<>
+    <div style={{display:"grid",gridTemplateColumns:"repeat(3,minmax(0,1fr))",gap:8}}>{[["progi","Progi odznak"],["rekordy","Moje Rekordy"],["command","COMMAND"]].map(([id,l])=><button key={id} type="button" aria-pressed={tab===id} onClick={()=>setTab(id)} style={{...btn,...(tab===id?{}:{background:"#17140f",color:"inherit",border:"1px solid #574726"})}}>{l}</button>)}</div>
+    {tab==="command"?<Command data={data}/>:tab==="rekordy"?<div style={{marginTop:12}}><FamilyAchievements data={data} user={{login:"",rola:"admin"}}/></div>:<>
      <div style={box}><b>Kontrola liczb</b><p style={{margin:"6px 0 0"}}>{result.check.ok?"✅ Sumy DMG w Rekordach i Tygodniku zgadzają się z zapisami walk.":"⚠️ Sumy DMG w Rekordach lub Tygodniku różnią się od zapisów walk."}</p>
       <p style={{margin:"6px 0 0"}}>Bieżący sezon: gracze w rankingu DMG dawniej {result.check.oldPlayers}, teraz {result.check.newPlayers}.</p></div>
      <p>Zdobyte odznaki: ilu graczy ma dany próg w bieżącym sezonie.</p>
