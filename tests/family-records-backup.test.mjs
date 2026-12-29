@@ -27,8 +27,8 @@ test("backup page in Chromium: import, both tabs, bad file, no network",async()=
   const fits=async l=>assert.ok(await page.evaluate(()=>document.documentElement.scrollWidth<=innerWidth+1),l+width);
   await file.setInputFiles({name:"x.json",mimeType:"application/json",buffer:Buffer.from("nope")});await page.getByRole("alert").waitFor();
   await file.setInputFiles({name:"b.json",mimeType:"application/json",buffer:Buffer.from(JSON.stringify(backup))});
-  await page.getByText("Sumy DMG zgadzają się",{exact:false}).waitFor();await fits("progi");
-  assert.match(await page.getByLabel("Podsumowanie").inputValue(),/FAMILY PROGI v2/);
+  await page.getByText("zgadzają się z zapisami walk",{exact:false}).waitFor();await fits("progi");
+  assert.match(await page.getByLabel("Podsumowanie").inputValue(),/FAMILY PROGI v3/);
   await page.getByRole("button",{name:"Kopiuj podsumowanie"}).click();await page.getByText(/Skopiowane|Zaznacz tekst/).waitFor();
   if(width===393)await page.screenshot({path:"test-results/progi.png"});
   await page.getByRole("button",{name:"Moje Rekordy"}).click();await page.getByRole("button",{name:"Rekordy",exact:true}).click();
