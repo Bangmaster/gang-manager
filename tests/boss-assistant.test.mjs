@@ -43,13 +43,15 @@ test("downward corrections, same timestamp conflicts and duplicate observations"
 test("duplicate ID with malformed counterpart suppresses rankings",()=>{
  const r=build({walki:[...walki,{id:"start",data:"invalid"}]}).week;assert.equal(r.players.length,0);assert.match(r.reason,/Sprzeczne/);assert.equal(r.awards.length,0);
 });
-test("known member ID mismatch and nickname reuse cannot produce a prize",()=>{
+test("known member ID mismatch blocks level growth; awards follow the recorded WALKI nick",()=>{
  const w=[battle("a","2026-12-22",[row("ALFA",100,{memberId:"old"}),row("BRAVO",100)]),battle("b","2026-12-23",[row("ALFA",150,{memberId:"a"}),row("BRAVO",110)]),battle("c","2026-12-24",[row("ALFA",200,{memberId:"a"}),row("BRAVO",120)])];
- const r=build({walki:w}).week;assert.equal(byName(r,"ALFA").delta,null);assert.ok(!r.awards.some(a=>a.name==="ALFA"));assert.equal(byName(r,"BRAVO").delta,20);
+ const r=build({walki:w}).week;assert.equal(byName(r,"ALFA").delta,null);assert.deepEqual(r.awards.filter(a=>a.id==="don").map(a=>a.name),["ALFA","BRAVO"]);assert.ok(!r.winners.some(p=>p.name==="ALFA"));assert.equal(byName(r,"BRAVO").delta,20);
 });
 test("conflicting duplicate player rows, roster aliases and explicit ID across names",()=>{
  const w=[battle("a","2026-12-22",[row("ALFA",100,{memberId:"a"}),row("BRAVO",100,{memberId:"a"}),row("CHARLIE",100),row("CHARLIE",120)]),battle("b","2026-12-23",[row("ALFA",120),row("BRAVO",120),row("CHARLIE",130)]),battle("c","2026-12-24",[row("ALFA",140),row("BRAVO",140),row("CHARLIE",140)])];
- const r=build({walki:w}).week;assert.ok(r.players.every(p=>p.delta===null));assert.equal(r.awards.length,0);
+ const r=build({walki:w}).week;assert.ok(r.players.every(p=>p.delta===null));assert.equal(r.winners.length,0);
+ // Recorded damage stays countable, exactly as in the WALKI ranking.
+ assert.deepEqual(r.awards.filter(a=>a.id==="don").map(a=>[a.name,a.value]),[["ALFA",300],["BRAVO",300],["CHARLIE",300]]);
  const collision=build({roster:[...roster,{id:"x",nazwa:"ÁLFA"}]}).week;assert.equal(byName(collision,"ALFA").delta,null);
 });
 test("future battle and invalid time block calculation",()=>{

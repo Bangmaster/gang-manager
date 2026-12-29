@@ -1,10 +1,11 @@
 import React,{useState} from "react";
 import {formatWarDamage} from "./walkiSeason";
 import "./bossAssistant.css";
+import {NOUNS,plural} from "./familyAchievements.mjs";
 import {levelStatsNote,levelProvisional,levelOmissionNote} from "./levelProgress.mjs";
 
 const signed=n=>n>0?"+"+n:String(n);
-const unit=a=>a.unit==="damage"?formatWarDamage(a.value)+" DMG":a.unit==="pct"?"+"+a.value.toFixed(1)+"%":a.value+" walk";
+const unit=a=>a.unit==="damage"?formatWarDamage(a.value)+" DMG":a.unit==="pct"?"+"+a.value.toFixed(1)+"%":a.value+" "+plural(a.value,NOUNS.walki);
 export default function BossAssistant({report,onOpenProfile}){
  const [period,setPeriod]=useState("week"),[expanded,setExpanded]=useState(false),[awardsOpen,setAwardsOpen]=useState(false);
  const r=report[period],winners=r.winners;
@@ -31,7 +32,7 @@ export default function BossAssistant({report,onOpenProfile}){
    </div>}
    <button type="button" className="cc-disclosure ba-expand" aria-expanded={awardsOpen} onClick={()=>setAwardsOpen(v=>!v)}>{awardsOpen?"Zwiń wyróżnienia":"Wyróżnienia ("+r.awards.length+")"}<span aria-hidden="true">{awardsOpen?"−":"+"}</span></button>
    {awardsOpen&&<div className="ba-details"><h4>Wyróżnienia {period==="week"?"tygodnia":"sezonu"}</h4>
-    {!r.awards.length?<p className="ba-note">Brak podstaw do wyróżnień z zapisanych walk.</p>:<div className="ba-list">{r.awards.map(a=><button type="button" className="ba-award" key={a.id+":"+a.memberId} onClick={()=>onOpenProfile?.(a.name)}><span aria-hidden="true" className="ba-medal">{a.icon}</span><span className="ba-player-info"><small>{a.title}</small><b>{a.name}</b><small>{a.rule}</small><strong>{unit(a)}</strong></span></button>)}</div>}
+    {!r.awards.length?<p className="ba-note">Brak podstaw do wyróżnień z zapisanych walk.</p>:<div className="ba-list">{r.awards.map(a=><button type="button" className="ba-award" key={a.id+":"+a.name} disabled={a.memberId===null} onClick={()=>onOpenProfile?.(a.name)}><span aria-hidden="true" className="ba-medal">{a.icon}</span><span className="ba-player-info"><small>{a.title}</small><b>{a.name}</b><small>{a.rule}</small><strong>{unit(a)}</strong></span></button>)}</div>}
    </div>}
   </>}
  </section>;

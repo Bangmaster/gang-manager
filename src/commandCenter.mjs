@@ -1,4 +1,6 @@
-import {buildLeadership} from "./leadership.mjs";
+import {leadershipCollection} from "./leadership.mjs";
+import {collectorAwards,recordedAwards} from "./familyRecords.mjs";
+import {resolveWarStatistics} from "./warStatistics.mjs";
 import {buildStrategyAwareIntelligence as buildIntelligence} from "./strategyContext.mjs";
 const object=v=>v!==null&&typeof v==="object"&&!Array.isArray(v);
 const name=v=>typeof v==="string"&&v.trim().length>0;
@@ -48,7 +50,7 @@ export function commandWars(walki,now){
  const results=rows.slice(0,10).map(({w})=>w.wygrana===true?"W":w.wygrana===false?"P":"?");
  return {valid:true,latest:inspection,results,wins:results.filter(x=>x==="W").length,losses:results.filter(x=>x==="P").length,undetermined:results.filter(x=>x==="?").length};
 }
-export function buildCommandCenter({data,history,statusOnline,gangReady=false,historyReady=false,now}={}){
+export function buildCommandCenter({data,history,statusOnline,gangReady=false,historyReady=false,now,statistics}={}){
  const alerts=[],add=(id,level,title,detail,route)=>alerts.push({id,level,title,detail,route});
  const roster=Array.isArray(data?.czlonkowie)?data.czlonkowie:[];
  const ready=gangReady===true&&Array.isArray(data?.czlonkowie)&&Array.isArray(data?.walki)&&Number.isFinite(now);
@@ -75,9 +77,11 @@ export function buildCommandCenter({data,history,statusOnline,gangReady=false,hi
   if(total>0){const owned=roster.reduce((n,m)=>n+data.talie.reduce((s,t)=>s+t.karty.filter(k=>data.posiadane[m.id+"_"+t.id+"_"+k.nazwa]===true).length,0),0);collection={owned,total,pct:100*owned/total};}
  }
  if(ready){
-  const leadership=buildLeadership({walki:data.walki,roster,talie:data.leadershipCollectionReady===false?null:data.talie,posiadane:data.leadershipCollectionReady===false?null:data.posiadane,ready:true,now});
-  if(leadership.awards.length)add("leadership-awards","info","HALL OF FAME",leadership.awards.length+" aktualnych wyróżnień sezonowych.","achievements");
-  const near=leadership.collections?.stats.filter(m=>m.nearest?.missing===1)||[];
+  const talie=data.leadershipCollectionReady===false?null:data.talie,posiadane=data.leadershipCollectionReady===false?null:data.posiadane;
+  const awards=[...recordedAwards(resolveWarStatistics(statistics,{walki:data.walki,roster,ready:true,now}),roster),...collectorAwards(talie,roster,posiadane)];
+  const don=awards.filter(a=>a.id==="don").map(a=>a.name);
+  if(awards.length)add("leadership-awards","info","HALL OF FAME",(don.length?"Don Family: "+don.slice(0,2).join(", ")+(don.length>2?" +"+(don.length-2):"")+". ":"")+"Wyróżnienia sezonu: "+awards.length+".","achievements");
+  const near=leadershipCollection(talie,roster,posiadane)?.stats.filter(m=>m.nearest?.missing===1)||[];
   if(near.length)add("leadership-near","info","Szansa na zamknięcie talii",near.length+" graczy potrzebuje jednej karty do najbliższej talii.","cards");
  }
  const rank={urgent:0,warning:1,info:2};alerts.sort((a,b)=>rank[a.level]-rank[b.level]);
