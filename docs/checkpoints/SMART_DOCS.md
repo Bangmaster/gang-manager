@@ -57,3 +57,7 @@
 ## 29.12.2026 — MASTER_CONTEXT po FAMILY DISTRICTS
 - Silnik 6c1c0b716d2300eab18fbe78f28962e04733f4a3, 22/22 testów, prepare/assemble PASS za pierwszym razem. Wejście 1498539 B SHA256 e081ac99ec32a6b9aa333d696cfcb862a730896be6d2e288bfe81694e9c56eb2 (podmiana poprzedniego Mastera w Projekcie potwierdzona hashem); docs 051687a56c6c3f15b2a3b2e0e98702df93572270 → 12555f517a52745aa1c72b5be2e07098cd73296a, 2/2 delty included (PERSONALIZATION, SMART_DOCS).
 - Wynik MASTER_CONTEXT.md 1511490 B SHA256 3b6d8083f73e96f5cf310006d13d0e57f9bd4dc9db8761991bc6dd29c17e556e; poprzednik dokładnie raz, dodana §120, wszystkie linie delt obecne. Przekazany właścicielowi do ręcznej podmiany; podmiana niepotwierdzona. TOKEN METER: brak odczytów.
+
+## 29.12.2026 — MASTER_CONTEXT po REKORDACH, PROGACH i COMMAND z zapisów WALKI
+- Silnik 6c1c0b716d2300eab18fbe78f28962e04733f4a3, 22/22 testów, prepare/assemble PASS za pierwszym razem. Wejście 1511490 B SHA256 3b6d8083f73e96f5cf310006d13d0e57f9bd4dc9db8761991bc6dd29c17e556e (podmiana poprzedniego Mastera w Projekcie potwierdzona hashem); docs 12555f517a52745aa1c72b5be2e07098cd73296a → 21b13a91c7881db43e4490891bcc8bb98fedbf34, 2/2 delty included (ACHIEVEMENTS, SMART_DOCS).
+- Wynik MASTER_CONTEXT.md 1530252 B SHA256 5af8b6596984e798649f4f886ce70377b9bc3b5ae62dc4b7564bd7fc88d276ed; poprzednik dokładnie raz, dodana §121, wszystkie linie delt obecne. Przekazany właścicielowi do ręcznej podmiany; podmiana niepotwierdzona. TOKEN METER: brak odczytów.
