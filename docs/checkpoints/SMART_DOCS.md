@@ -61,3 +61,7 @@
 ## 29.12.2026 — MASTER_CONTEXT po REKORDACH, PROGACH i COMMAND z zapisów WALKI
 - Silnik 6c1c0b716d2300eab18fbe78f28962e04733f4a3, 22/22 testów, prepare/assemble PASS za pierwszym razem. Wejście 1511490 B SHA256 3b6d8083f73e96f5cf310006d13d0e57f9bd4dc9db8761991bc6dd29c17e556e (podmiana poprzedniego Mastera w Projekcie potwierdzona hashem); docs 12555f517a52745aa1c72b5be2e07098cd73296a → 21b13a91c7881db43e4490891bcc8bb98fedbf34, 2/2 delty included (ACHIEVEMENTS, SMART_DOCS).
 - Wynik MASTER_CONTEXT.md 1530252 B SHA256 5af8b6596984e798649f4f886ce70377b9bc3b5ae62dc4b7564bd7fc88d276ed; poprzednik dokładnie raz, dodana §121, wszystkie linie delt obecne. Przekazany właścicielowi do ręcznej podmiany; podmiana niepotwierdzona. TOKEN METER: brak odczytów.
+
+## 29.12.2026 — MASTER_CONTEXT po usunięciu paska „ⓘ wersja”
+- Silnik 6c1c0b716d2300eab18fbe78f28962e04733f4a3, 22/22 testów, prepare/assemble PASS za pierwszym razem. Wejście 1530252 B SHA256 5af8b6596984e798649f4f886ce70377b9bc3b5ae62dc4b7564bd7fc88d276ed (podmiana poprzedniego Mastera w Projekcie potwierdzona hashem); docs 21b13a91c7881db43e4490891bcc8bb98fedbf34 → a98a47277e6b413ab47a022fd38ab7bd9cf36b83, 2/2 delty included (SMART_DOCS, VERSION_GATE).
+- Wynik MASTER_CONTEXT.md 1539907 B SHA256 8fa962762f3fbd91d2c901e3e6d9785e1c37fedd2330eae391c906634037aa30; poprzednik dokładnie raz, dodana §122, wszystkie linie delt obecne. Przekazany właścicielowi do ręcznej podmiany; podmiana niepotwierdzona. TOKEN METER: brak odczytów.
