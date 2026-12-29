@@ -1,4 +1,5 @@
 import {WAR_STRATEGY_FIELD,emptyWarStrategy,planWarStrategyChange} from "./warStrategy.mjs";
+import {bylyCzlonekOk} from "./walkiQuality.js";
 import { initializeApp } from "firebase/app";
 import {validateSmartWrites,verifyMainImportServer} from "./smartImport.mjs";
 import {repairDeadline,repairContext,createImportRepairSessions,planImportRepair} from "./smartImportRepair.mjs";
@@ -601,7 +602,7 @@ export async function dodajWalkeAtomowo(walka, aliases={}) {
       const d=snap.data(),walki=d.walki||[],members=d.czlonkowie||[];
       if(walki.some(w=>w.id===walka.id))return "bez_zmian";
       const names=new Set(members.map(c=>c.nazwa));
-      if(walka.gracze.some(g=>!names.has(g.nazwa)||!Number.isSafeInteger(g.obrazenia)||g.obrazenia<0||!Number.isSafeInteger(g.tarcze)||g.tarcze<0)||new Set(walka.gracze.map(g=>g.nazwa)).size!==walka.gracze.length)return "konflikt";
+      if(walka.gracze.some(g=>(!names.has(g.nazwa)&&!bylyCzlonekOk(g,members))||!Number.isSafeInteger(g.obrazenia)||g.obrazenia<0||!Number.isSafeInteger(g.tarcze)||g.tarcze<0)||new Set(walka.gracze.map(g=>g.nazwa)).size!==walka.gracze.length)return "konflikt";
       const merged={...(d.walkiAliasy||{})};
       for(const [key,value] of Object.entries(aliases)){
         if(!/^[a-z0-9]{1,128}$/.test(key)||["constructor","prototype","__proto__"].includes(key)||!members.some(c=>String(c.id)===String(value?.id)&&c.nazwa===value?.nazwa))return "konflikt";

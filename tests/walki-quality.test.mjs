@@ -193,3 +193,34 @@ test("Conflicting OCR times and invalid readings do not become automatic absence
  const evidence=scalAktywnosc([{nazwa:"A",minutTemu:20},{nazwa:"A",minutTemu:21},{nazwa:"B",minutTemu:-1},{nazwa:"C",minutTemu:"?"}]);
  assert.deepEqual(dolaczAktywnosc(rank,evidence,0).map(g=>g.bylNaWalce),[null,null,null]);
 });
+
+test("FORMER MEMBERS: history proves two players, a remembered correction joining them is ignored",async()=>{
+  const {rozniGracze,bezpieczneAliasy,nickBylego,bylyCzlonekOk,kontrolaWalki:check}=await import("../src/walkiQuality.js");
+  const roster=[{id:1,nazwa:"™FAM™B4stek"},{id:2,nazwa:"Kasia"}];
+  const row=(nazwa,obrazenia,extra={})=>({nazwa,obrazenia,tarcze:0,poziom:100,...extra});
+  const walki=[{data:"2026-12-01",gracze:[row("™FAM™B4stek",300),row("™FAM™Sonny",200)]}];
+  const aliases={sonny:{id:"1",nazwa:"™FAM™B4stek"},b4stck:{id:"1",nazwa:"™FAM™B4stek"}};
+  assert.equal(dopasujNick("Sonny",roster,aliases),"™FAM™B4stek","reproduces the reported wrong correction");
+  assert.equal(rozniGracze(walki,"Sonny","B4stek"),true);
+  const safe=bezpieczneAliasy(aliases,walki);
+  assert.deepEqual(Object.keys(safe),["b4stck"],"an ordinary OCR correction stays");
+  assert.equal(dopasujNick("Sonny",roster,safe),"Sonny");
+  // Same numbers can be one old reading saved twice; activity-only or missing data prove nothing.
+  assert.equal(rozniGracze([{gracze:[row("B4stek",300),row("Sonny",300)]}],"Sonny","B4stek"),false);
+  assert.equal(rozniGracze([{gracze:[row("B4stek",300),row("Sonny",0,{tylkoAktywnosc:true})]}],"Sonny","B4stek"),false);
+  assert.equal(rozniGracze([{gracze:[row("B4stek",300)]},{gracze:[row("Sonny",200)]}],"Sonny","B4stek"),false);
+  assert.equal(rozniGracze([{gracze:[row("B4stek",300),row("Sonny",null)]}],"Sonny","B4stek"),false);
+  assert.deepEqual(bezpieczneAliasy(aliases,[]),aliases);
+  // The former member keeps the exact nick from history, never a current member's one.
+  assert.equal(nickBylego("SONNY",roster,walki),"™FAM™Sonny");
+  assert.equal(nickBylego("Nowy",roster,walki),null);
+  assert.equal(nickBylego("B4stek",roster,walki),null);
+  const former=row("™FAM™Sonny",50,{bylyCzlonek:true});
+  assert.equal(bylyCzlonekOk(former,roster),true);
+  for(const bad of [row("™FAM™Sonny",50),{...former,bylyCzlonek:"true"},{...former,nazwa:"B4stek"},{...former,nazwa:"★★"},{...former,nazwa:" Sonny"},{...former,nazwa:null}])assert.equal(bylyCzlonekOk(bad,roster),false);
+  const current=row("™FAM™B4stek",300);
+  assert.deepEqual(check([current,former],roster).obcy,[]);
+  assert.deepEqual(check([current,row("™FAM™Sonny",50)],roster).obcy,["™FAM™Sonny"]);
+  assert.deepEqual(check([current,former,former],roster).duplikaty,["™FAM™Sonny"]);
+  assert.deepEqual(check([current,former],[...roster,{id:3,nazwa:"Sonny"}]).obcy,["™FAM™Sonny"],"back in the roster means choosing the member");
+});

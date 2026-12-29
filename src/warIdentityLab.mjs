@@ -1,6 +1,6 @@
 // MVP IDENTITY LAB: pure planners. No Firestore, network, authorization or production activation.
 import {warIdentityVersion,createWarIdentityVisualResolver} from "./warIdentityVisual.mjs";
-import {normNick} from "./walkiQuality.js";
+import {normNick,bylyCzlonekOk} from "./walkiQuality.js";
 import {IDENTITY_FIELD} from "./familyIdentities.mjs";
 import {applyAttendancePatches} from "./walkiAttendance.mjs";
 export const WAR_IDENTITY_FIELD="warIdentityV1";
@@ -160,7 +160,7 @@ export function assertIdentityBudget(before,next){
 function requireData(d){if(!plain(d)||!Array.isArray(d.walki)||!Array.isArray(d.czlonkowie)||epoch(d)===undefined)throw Error("Nieprawidłowy snapshot.");}
 export async function planLabAppend(d,w,aliases={},confirmation=null){
  requireData(d);
- if(!validBattle(w)||!w.gracze.every(g=>d.czlonkowie.some(m=>m.nazwa===g.nazwa)))throw Error("Nieprawidłowy ranking lub zmieniony skład.");
+ if(!validBattle(w)||!w.gracze.every(g=>d.czlonkowie.some(m=>m.nazwa===g.nazwa)||bylyCzlonekOk(g,d.czlonkowie)))throw Error("Nieprawidłowy ranking lub zmieniony skład.");
  if(confirmation?.mode==="auto-v1"){
   const expected=automaticWarIdentityConfirmation(prepareAutomaticWarIdentityReview(d,w,true,confirmation.rosterKey,aliases));
   if(!expected||!same(expected,confirmation))throw Error("Dopasowania lub skład zmieniły się. Sprawdź ponownie odczyt.");

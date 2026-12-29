@@ -204,6 +204,12 @@ function IdentityLabFixture(){
  const [role,setRole]=useState(()=>new URLSearchParams(window.location.search).get("role")||"admin");
  const owner=role==="admin",admin=owner||role==="zastepca";
  const [data,setData]=useState(()=>{
+  if(new URLSearchParams(window.location.search).has("former")){
+   // Sonny left the roster; the old correction wrongly remembers him as B4stek.
+   const row=(nazwa,obrazenia,poziom)=>({nazwa:"™FAM™"+nazwa,nazwaOCR:"™FAM™"+nazwa,obrazenia,tarcze:1,poziom,bylNaWalce:null});
+   return {czlonkowie:["B4stek","Kasia","Krystian"].map((n,i)=>({id:830001+i,nazwa:"™FAM™"+n})),walkiAliasy:{sonny:{id:"830001",nazwa:"™FAM™B4stek"}},
+    walki:[{id:"former-history",nazwa:"LAB - Walka 28",data:"2026-12-01T18:00:00Z",wygrana:true,wazna:false,gracze:[row("B4stek",3150000,2618),row("Sonny",857610,2635),row("Kasia",1370000,1416)]}]};
+  }
   const full=new URLSearchParams(window.location.search).has("full");
   // 19 existing assets, 20 roster members: the last member deliberately has no asset.
   const czlonkowie=Array.from({length:full?20:3},(_,i)=>({id:820001+i,nazwa:"Testowy "+String(i+1).padStart(2,"0")+(i===19?" BardzoDługiNickBezSpacjiDoTestuResponsywności":""),...(ASSET_KEYS[i]?{[IDENTITY_FIELD]:{version:1,approved:true,memberId:String(820001+i),assetKey:ASSET_KEYS[i],restoreRevision:null}}:{})}));
@@ -222,8 +228,8 @@ function IdentityLabFixture(){
  <label>Rola testowa IDENTITIES <select aria-label="Rola testowa IDENTITIES" value={role} onChange={e=>setRole(e.target.value)}><option value="admin">Admin</option><option value="zastepca">Zastępca</option><option value="member">Członek</option></select></label>
  <button onClick={()=>setReady(v=>!v)}>Zmień gotowość LAB</button><button onClick={()=>setFail(v=>!v)}>Symuluj awarię zapisu LAB</button>
  <button onClick={()=>{const s=server.current,p=planLabRoster(s,s.czlonkowie.map((m,i)=>i?m:{id:m.id+100000,nazwa:m.nazwa}));update({...s,...p.fields});}}>Zmień ID testowego gracza</button>
- <output hidden data-testid="lab-saved">{JSON.stringify(data.walki)}</output><output hidden data-testid="lab-proofs">{JSON.stringify(data[WAR_IDENTITY_FIELD]||null)}</output>
- <WalkiView key={role} isAdmin={admin} identityOwner={owner} czlonkowie={data.czlonkowie} walki={data.walki} identityLab={identityLab} dodajWalke={(w,aliases)=>writer.saveBattle(w,aliases,null)} identityVisual={visual?.data===data&&visual.ready===ready?visual.v:undefined} backupWalki={async()=>true} zapiszWalki={next=>writer.editBattles(data.walki,next)}/>
+ <output hidden data-testid="lab-saved">{JSON.stringify(data.walki)}</output><output hidden data-testid="lab-aliases">{JSON.stringify(data.walkiAliasy||null)}</output><output hidden data-testid="lab-proofs">{JSON.stringify(data[WAR_IDENTITY_FIELD]||null)}</output>
+ <WalkiView key={role} isAdmin={admin} identityOwner={owner} czlonkowie={data.czlonkowie} walki={data.walki} aliases={data.walkiAliasy||{}} identityLab={identityLab} dodajWalke={(w,aliases)=>writer.saveBattle(w,aliases,null)} identityVisual={visual?.data===data&&visual.ready===ready?visual.v:undefined} backupWalki={async()=>true} zapiszWalki={next=>writer.editBattles(data.walki,next)}/>
  </main>;
 }
 function IdentitiesWarFixture(){

@@ -104,7 +104,8 @@
       "feature/command-frames": false,
       "feature/family-districts": false,
       "feature/family-records": false,
-      "fix/remove-version-bar": false
+      "fix/remove-version-bar": false,
+      "fix/walki-former-members": false
     }
   }
 }

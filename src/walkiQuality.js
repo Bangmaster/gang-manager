@@ -84,12 +84,41 @@ export function dolaczAktywnosc(gracze,aktywnosc,delay) {
   }
   return rows;
 }
+// FORMER MEMBERS: a result may stay with somebody who already left the roster.
+// Only an explicit administrator choice sets the flag; it never overrides a current member.
+export function bylyCzlonekOk(g,roster=[]){
+  if(g?.bylyCzlonek!==true||typeof g.nazwa!=="string"||g.nazwa.trim()!==g.nazwa||g.nazwa.length>200)return false;
+  const key=normNick(g.nazwa);
+  return !!key&&!roster.some(c=>normNick(c.nazwa)===key);
+}
+// Nick already used in this season's battles by somebody outside the roster, newest battle first.
+export function nickBylego(raw,roster=[],walki=[]){
+  const key=normNick(raw);
+  if(!key||roster.some(c=>normNick(c.nazwa)===key))return null;
+  const sorted=[...walki].sort((a,b)=>new Date(b?.data||0)-new Date(a?.data||0));
+  for(const w of sorted)for(const g of w?.gracze||[])if(typeof g.nazwa==="string"&&normNick(g.nazwa)===key)return g.nazwa;
+  return null;
+}
+// Both nicks hold different ranking results in one battle, so they cannot be one player.
+// Identical numbers may be an old duplicated reading and activity-only rows prove nothing.
+export function rozniGracze(walki,rawA,rawB){
+  const a=normNick(rawA),b=normNick(rawB);
+  if(!a||!b||a===b)return false;
+  return (walki||[]).some(w=>{
+    const row=k=>(w?.gracze||[]).filter(g=>!g.tylkoAktywnosc&&normNick(g.nazwa)===k);
+    return row(a).some(x=>row(b).some(y=>liczbaNieujemna(x.obrazenia)!==null&&liczbaNieujemna(y.obrazenia)!==null&&x.obrazenia!==y.obrazenia));
+  });
+}
+// Ignore a remembered nick correction that history proves to join two different players.
+export function bezpieczneAliasy(aliases={},walki=[]){
+  return Object.fromEntries(Object.entries(aliases).filter(([key,v])=>!rozniGracze(walki,key,v?.nazwa)));
+}
 export function kontrolaWalki(rows,roster) {
   const names=new Set(roster.map(c=>c.nazwa)),seen=new Set(),duplikaty=[],obcy=[],poziomy=[],liczby=[];
   for(const g of rows){
     if(seen.has(g.nazwa))duplikaty.push(g.nazwa);
     seen.add(g.nazwa);
-    if(!names.has(g.nazwa))obcy.push(g.nazwa);
+    if(!names.has(g.nazwa)&&!bylyCzlonekOk(g,roster))obcy.push(g.nazwa);
     if((!g.tylkoAktywnosc&&(!poziomLiczba(g.poziom)||g.poziomNiepewny))||g.poziomAktNiepewny)poziomy.push(g.nazwa);
     if(liczbaNieujemna(g.obrazenia)===null||liczbaNieujemna(g.tarcze)===null||g.konfliktOdczytu)liczby.push(g.nazwa);
   }

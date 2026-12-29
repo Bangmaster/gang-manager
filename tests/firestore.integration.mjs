@@ -237,6 +237,17 @@ test("Battle rejects unknown member and duplicate rows",async()=>{
   assert.equal(await api.dodajWalkeAtomowo({id:"b",gracze:[g,g]}),"konflikt");
   assert.deepEqual((await read(mainRef)).walki,main.walki);
 });
+test("FORMER MEMBERS: only an explicitly flagged outsider result is saved",async()=>{
+  const g={nazwa:"Test",obrazenia:5,tarcze:0},former={nazwa:"Dawny Gracz",obrazenia:7,tarcze:1,bylyCzlonek:true};
+  assert.equal(await api.dodajWalkeAtomowo({id:"former",gracze:[g,{...former,obrazenia:-1}]}),"konflikt");
+  assert.equal(await api.dodajWalkeAtomowo({id:"former",gracze:[g,{...former,nazwa:"TEST."}]}),"konflikt");
+  assert.equal(await api.dodajWalkeAtomowo({id:"former",gracze:[g,former]},{dawnygracz:{id:"99",nazwa:"Dawny Gracz"}}),"konflikt");
+  assert.deepEqual((await read(mainRef)).walki,main.walki);
+  assert.equal(await api.dodajWalkeAtomowo({id:"former",gracze:[g,former]}),true);
+  const d=await read(mainRef);
+  assert.deepEqual(d.walki.at(-1).gracze,[g,former]);
+  assert.deepEqual(d.czlonkowie,main.czlonkowie);
+});
 test("Stale history edit does not erase new battle",async()=>{
   await api.dodajWalkeAtomowo({id:"new",gracze:[{nazwa:"Test",obrazenia:1,tarcze:0}]});
   assert.equal(await api.edytujWalkiAtomowo(main.walki,[]),"konflikt");

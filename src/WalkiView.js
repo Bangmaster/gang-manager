@@ -4,7 +4,7 @@ import { useState, useEffect, useRef, useLayoutEffect, useMemo } from "react";
 import {attendanceKey} from "./walkiAttendance.mjs";
 import {useAttendanceView} from "./walkiAttendanceUI";
 import { withProtectedOperation, setBattleDraft, measurePerformance, startProtectedBackup } from "./versionGuard";
-import { dopasujNick, sugestiaNicku, normNick, poziomLiczba, liczbaNieujemna, kontrolaPoziomu, dopasujDrugiOdczyt, opisPoziomu, obszarPoziomow, scalGraczy, scalAktywnosc, statusAktywnosci, dolaczAktywnosc, kontrolaWalki, udzialProcent, formaPieciu, poprawPoziomHistoryczny, frekwencjaDane, przygotujGraczaDoZapisu, aktywnoscDane, polaczPotwierdzonyDuplikatRankingu } from "./walkiQuality";
+import { dopasujNick, sugestiaNicku, normNick, poziomLiczba, liczbaNieujemna, kontrolaPoziomu, dopasujDrugiOdczyt, opisPoziomu, obszarPoziomow, scalGraczy, scalAktywnosc, statusAktywnosci, dolaczAktywnosc, kontrolaWalki, udzialProcent, formaPieciu, poprawPoziomHistoryczny, frekwencjaDane, przygotujGraczaDoZapisu, aktywnoscDane, polaczPotwierdzonyDuplikatRankingu, bylyCzlonekOk, nickBylego, rozniGracze, bezpieczneAliasy } from "./walkiQuality";
 import { zapiszAutoBackup } from "./firebase";
 import { naglowekWalki, etykietaPoziomu, wskaznikWalki, herbPrzeciwnika, tloWalki, GANG_ART_PATH } from "./walkiPresentation";
 import { WALKI_PRESENTATION_STYLES } from "./walkiPresentationStyles";
@@ -254,7 +254,7 @@ export default function WalkiView({ czlonkowie, walki, zapiszWalki, isAdmin, arc
   const blokadaZapisu=useRef(false);
   const [noweAliasy,setNoweAliasy]=useState({});
   const [aktDolaczona,setAktDolaczona]=useState(false);
-  const wszyscyAliasy={...aliases,...noweAliasy};
+  const wszyscyAliasy=useMemo(()=>bezpieczneAliasy({...aliases,...noweAliasy},walki||[]),[aliases,noweAliasy,walki]);
   const kontrola=kontrolaWalki(wyniki?.gracze||[],czlonkowie||[]);
   const reviewDraft=useMemo(()=>identityLab&&isAdmin&&wyniki?{id:wyniki.id,nazwa:nazwaWalki.trim(),data:wyniki.dataAnalizy,gracze:wyniki.gracze.map(g=>przygotujGraczaDoZapisu(g,aktDolaczona)),wygrana:wynikWalki,wazna:waznaWalka,wersjaAktywnosci:2,opoznienieAktywnosci:aktDolaczona?liczbaNieujemna(opoznienie):null}:null,[identityLab,isAdmin,wyniki,nazwaWalki,aktDolaczona,wynikWalki,waznaWalka,opoznienie]);
   const identityRosterCurrent=newBattleIdentityRosterKey(identityLab?.data,identityLab?.ready);
@@ -323,7 +323,10 @@ export default function WalkiView({ czlonkowie, walki, zapiszWalki, isAdmin, arc
     if(liczbaNieujemna(opoznienie)===null){alert("Podaj poprawne opóźnienie screena.");return;}
     const members=new Set((czlonkowie||[]).map(c=>c.nazwa));
     const aktywnosc=scalAktywnosc(wynikiAktywnosci.map(c=>({...c,nazwa:members.has(c.nazwa)?c.nazwa:dopasujNick(c.nazwaOCR||c.nazwa,czlonkowie||[],wszyscyAliasy)})));
-    const unknown=aktywnosc.filter(c=>!members.has(c.nazwa));
+    // A former member kept in this ranking may still be visible on an older activity screen.
+    const byli=new Map(wyniki.gracze.filter(g=>bylyCzlonekOk(g,czlonkowie||[])).map(g=>[normNick(g.nazwa),g.nazwa]));
+    for(const c of aktywnosc){const byly=!members.has(c.nazwa)&&byli.get(normNick(c.nazwaOCR||c.nazwa));if(byly)c.nazwa=byly;}
+    const unknown=aktywnosc.filter(c=>!members.has(c.nazwa)&&byli.get(normNick(c.nazwa))!==c.nazwa);
     if(unknown.length){alert("Nierozpoznane nicki aktywności: "+unknown.map(c=>c.nazwa).join(", ")+". Popraw je przed połączeniem.");return;}
     setWyniki(prev=>({...prev,gracze:dolaczAktywnosc(prev.gracze,aktywnosc,opoznienie).map(g=>{
       if(!identityCorrection||!g.tylkoAktywnosc)return g;
@@ -338,6 +341,7 @@ export default function WalkiView({ czlonkowie, walki, zapiszWalki, isAdmin, arc
     const c=(czlonkowie||[]).find(x=>x.nazwa===name),key=normNick(raw);
     if(!c||!key||c.id==null||key===normNick(name)||["__proto__","constructor","prototype"].includes(key))return;
     if((czlonkowie||[]).some(x=>x.nazwa!==name&&normNick(x.nazwa)===key))return;
+    if(rozniGracze(walki||[],raw,name))return;
     setNoweAliasy(old=>({...old,[key]:{id:String(c.id),nazwa:c.nazwa}}));
   };
   const zapiszWalke = () => withProtectedOperation(async () => {
@@ -599,7 +603,7 @@ export default function WalkiView({ czlonkowie, walki, zapiszWalki, isAdmin, arc
                 }}>{zapisWalki?"Zapisywanie…":"✓ Zapisz walkę"}</button>
               </div>
 
-              {identityLab&&<div data-testid="identity-draft-status" role="status" style={{padding:8,border:"1px solid var(--family-line,#725c37)",borderRadius:6,marginBottom:8,color:"var(--family-tone,#e5c27b)",fontSize:12}}>{identityReview? <>{wyniki.identitySkip?"Ta walka zostanie zapisana bez personalizacji.":<>Automatyczne dopasowanie: {identityReview.rows.filter(r=>r.memberId!==null).length}/{identityReview.rows.length}. {identityReview.rows.some(r=>r.memberId===null)?"Przy niepewnym wierszu wybierz gracza. Bez korekty pozostanie bez personalizacji.":"Zapis walki utrwali dopasowania bez dodatkowego potwierdzenia."}</>}<button type="button" disabled={zapisWalki} onClick={()=>setWyniki(old=>({...old,identitySkip:!old.identitySkip}))} style={{display:"block",marginTop:6,minHeight:44,maxWidth:"100%",whiteSpace:"normal",color:"var(--family-tone,#e5c27b)",background:"var(--family-surface,#302719)",border:"1px solid var(--family-line,#725c37)",borderRadius:6,padding:6}}>{wyniki.identitySkip?"Włącz personalizację":"Wyłącz personalizację tej walki (np. stary screen)"}</button></>:identityDraftCurrent?"Dokończ korektę rankingu, aby zweryfikować dopasowania.":"Brak aktualnego składu do personalizacji. Ponów odczyt po ustabilizowaniu danych lub zapisz zwykłą walkę."}</div>}
+              {identityLab&&<div data-testid="identity-draft-status" role="status" style={{padding:8,border:"1px solid var(--family-line,#725c37)",borderRadius:6,marginBottom:8,color:"var(--family-tone,#e5c27b)",fontSize:12}}>{identityReview? <>{wyniki.identitySkip?"Ta walka zostanie zapisana bez personalizacji.":<>Automatyczne dopasowanie: {identityReview.rows.filter(r=>r.memberId!==null).length}/{identityReview.rows.length}. {identityReview.rows.some((r,i)=>r.memberId===null&&!wyniki.gracze[i]?.bylyCzlonek)?"Przy niepewnym wierszu wybierz gracza. Bez korekty pozostanie bez personalizacji.":"Zapis walki utrwali dopasowania bez dodatkowego potwierdzenia."}</>}<button type="button" disabled={zapisWalki} onClick={()=>setWyniki(old=>({...old,identitySkip:!old.identitySkip}))} style={{display:"block",marginTop:6,minHeight:44,maxWidth:"100%",whiteSpace:"normal",color:"var(--family-tone,#e5c27b)",background:"var(--family-surface,#302719)",border:"1px solid var(--family-line,#725c37)",borderRadius:6,padding:6}}>{wyniki.identitySkip?"Włącz personalizację":"Wyłącz personalizację tej walki (np. stary screen)"}</button></>:identityDraftCurrent?"Dokończ korektę rankingu, aby zweryfikować dopasowania.":"Brak aktualnego składu do personalizacji. Ponów odczyt po ustabilizowaniu danych lub zapisz zwykłą walkę."}</div>}
               {aktDolaczona&&<div role="status" data-testid="draft-attendance" style={{padding:8,border:"1px solid #395c48",borderRadius:6,fontSize:12,marginBottom:8}}>Obecność do zapisu: 🟢 {wyniki.gracze.filter(g=>g.bylNaWalce===true).length} obecnych · 🔴 {wyniki.gracze.filter(g=>g.bylNaWalce===false).length} nieobecnych · ⚪ {wyniki.gracze.filter(g=>g.bylNaWalce==null).length} nieustalonych. Zapisz walkę, aby utrwalić te statusy.</div>}
               <div style={{padding:8,border:"1px solid var(--family-line,#444)",borderRadius:6,fontSize:12,marginBottom:8}}>
                 Rozpoznano {kontrola.rozpoznano}/{(czlonkowie||[]).length} członków.
@@ -645,7 +649,7 @@ export default function WalkiView({ czlonkowie, walki, zapiszWalki, isAdmin, arc
                 gracze={wyniki.gracze}
                 edytowanyGracz={edytowanyGracz}
                 setEdytowanyGracz={setEdytowanyGracz}
-                czlonkowie={czlonkowie||[]} zapamietajAlias={zapamietajAlias}
+                czlonkowie={czlonkowie||[]} zapamietajAlias={zapamietajAlias} walki={walki||[]}
                 aktywnoscDolaczona={aktDolaczona} identityCorrection={identityCorrection} disabled={zapisWalki||analizujac||analizujacAktywnosc}
                 onChange={(now) => setWyniki(w => ({ ...w, gracze: now }))}
               />
@@ -674,7 +678,7 @@ export default function WalkiView({ czlonkowie, walki, zapiszWalki, isAdmin, arc
   );
 }
 
-function RankingTabelaEdycja({ gracze, edytowanyGracz, setEdytowanyGracz, onChange, czlonkowie=[], zapamietajAlias, aktywnoscDolaczona=false, identityCorrection, disabled=false }) {
+function RankingTabelaEdycja({ gracze, edytowanyGracz, setEdytowanyGracz, onChange, czlonkowie=[], zapamietajAlias, walki=[], aktywnoscDolaczona=false, identityCorrection, disabled=false }) {
   const [tempVal, setTempVal] = useState({});
 
   const fmt = (n) => {
@@ -696,15 +700,17 @@ function RankingTabelaEdycja({ gracze, edytowanyGracz, setEdytowanyGracz, onChan
 
   const zapiszEdycje = (i) => {
     const now = [...gracze];
-    const g=now[i],nazwa=dopasujNick(tempVal.nazwa,czlonkowie,{},false);
-    if(!czlonkowie.some(c=>c.nazwa===nazwa)){alert("Wybierz prawidłowy nick członka.");return;}
+    const g=now[i],byly=bylyCzlonekOk(g,czlonkowie)&&tempVal.nazwa===g.nazwa,nazwa=byly?g.nazwa:dopasujNick(tempVal.nazwa,czlonkowie,{},false);
+    if(!byly&&!czlonkowie.some(c=>c.nazwa===nazwa)){alert("Wybierz prawidłowy nick członka.");return;}
     if(aktywnoscDolaczona&&nazwa!==g.nazwa){alert("Usuń lub ponownie wybierz screeny aktywności przed zmianą nicku, żeby nie przypisać aktywności innej osobie.");return;}
     if(now.some((v,j)=>j!==i&&v.nazwa===nazwa)){alert("Ten członek jest już w rankingu. Jeśli liczby są zgodne, użyj przycisku Połącz; w przeciwnym razie porównaj oba wpisy ze screenem.");return;}
+    if(!byly&&!potwierdzInnegoGracza(g,nazwa))return;
     const obr=parseLiczbe(tempVal.obrazenia),tarcze=liczbaNieujemna(tempVal.tarcze),lvl=poziomLiczba(tempVal.poziom),lvlAkt=poziomLiczba(tempVal.poziomAkt);
     if(obr===null||tarcze===null||(tempVal.poziom&&!lvl)||(tempVal.poziomAkt&&!lvlAkt)){alert("Sprawdź liczby.");return;}
     if(nazwa!==g.nazwa)zapamietajAlias?.(g.nazwaOCR||g.nazwa,nazwa);
     now[i]={...g,nazwa,sugestiaNicku:null,obrazenia:obr,tarcze,poziom:lvl,poziomAkt:lvlAkt,poziomNiepewny:!lvl||(!tempVal.potwierdzLvl&&!!g.poziomNiepewny),poziomAktNiepewny:!tempVal.potwierdzLvlAkt&&!!g.poziomAktNiepewny,poziomAktRecznie:!!(g.poziomAktRecznie||tempVal.potwierdzLvlAkt||lvlAkt!==(g.poziomAkt??null)),konfliktOdczytu:false};
-    if(identityCorrection){
+    if(!byly)delete now[i].bylyCzlonek;
+    if(identityCorrection&&!byly){
       const chosen=czlonkowie.filter(c=>c.nazwa===nazwa);
       if(chosen.length===1&&tempVal.nazwaWybrana&&tempVal.nazwa===nazwa){
         zapamietajAlias?.(g.nazwaOCR||g.nazwa,nazwa);
@@ -718,6 +724,27 @@ function RankingTabelaEdycja({ gracze, edytowanyGracz, setEdytowanyGracz, onChan
     setEdytowanyGracz(null);
   };
 
+  const potwierdzInnegoGracza=(g,cel)=>{
+    const raw=g.nazwaOCR||g.nazwa;
+    return !rozniGracze(walki,raw,cel)||window.confirm(raw+" i "+cel+" grali w tej samej walce z różnymi wynikami, więc to dwie różne osoby. Na pewno przypisać ten wynik graczowi "+cel+"?");
+  };
+  // Explicit choice only: the result stays with a player who already left the roster.
+  const zachowajBylego=(i)=>{
+    const g=gracze[i];if(!g||disabled||edytowanyGracz!==null)return;
+    if(aktywnoscDolaczona){alert("Najpierw odłącz screeny aktywności, aby zmienić nick.");return;}
+    const raw=String(g.nazwaOCR||g.nazwa||"").trim(),znany=nickBylego(raw,czlonkowie,walki),nazwa=znany||raw;
+    const next={...g,nazwa,bylyCzlonek:true,sugestiaNicku:null};
+    delete next.memberId;delete next.identityManualMemberId;delete next.identityOverlapMemberId;
+    if(!bylyCzlonekOk(next,czlonkowie)){alert("Ten nick należy do obecnego członka albo jest nieczytelny. Wybierz gracza z listy.");return;}
+    if(gracze.some((v,j)=>j!==i&&normNick(v.nazwa)===normNick(nazwa))){alert("Ten gracz jest już w rankingu. Porównaj wpisy ze screenem.");return;}
+    if(!znany&&!window.confirm("Nie ma gracza "+nazwa+" w walkach tego sezonu. Sprawdź nick na screenie. Zapisać go jako byłego członka?"))return;
+    onChange(gracze.map((row,j)=>j===i?next:row));
+  };
+  const cofnijBylego=(i)=>{
+    if(disabled||edytowanyGracz!==null)return;
+    if(aktywnoscDolaczona){alert("Najpierw odłącz screeny aktywności, aby zmienić nick.");return;}
+    onChange(gracze.map((row,j)=>{if(j!==i)return row;const back={...row,nazwa:row.nazwaOCR||row.nazwa};delete back.bylyCzlonek;return back;}));
+  };
   // One explicit selection in the existing result row, no second approval panel.
   const wybierzTozsamosc=(i,value)=>{
     if(!identityCorrection||disabled||edytowanyGracz!==null||!value)return;
@@ -726,8 +753,9 @@ function RankingTabelaEdycja({ gracze, edytowanyGracz, setEdytowanyGracz, onChan
     const m=matches[0];
     if(aktywnoscDolaczona&&m.nazwa!==g.nazwa){alert("Najpierw odłącz screeny aktywności, aby zmienić nick.");return;}
     if(gracze.some((v,j)=>j!==i&&normNick(v.nazwa)===normNick(m.nazwa))){alert("Ten członek jest już w rankingu. Porównaj wpisy ze screenem.");return;}
+    if(!potwierdzInnegoGracza(g,m.nazwa))return;
     zapamietajAlias?.(g.nazwaOCR||g.nazwa,m.nazwa);
-    onChange(gracze.map((row,j)=>{if(j!==i)return row;const corrected={...row,nazwa:m.nazwa,sugestiaNicku:null,memberId:value,identityManualMemberId:value};delete corrected.identityOverlapMemberId;return corrected;}));
+    onChange(gracze.map((row,j)=>{if(j!==i)return row;const corrected={...row,nazwa:m.nazwa,sugestiaNicku:null,memberId:value,identityManualMemberId:value};delete corrected.identityOverlapMemberId;delete corrected.bylyCzlonek;return corrected;}));
   };
   const usun = (i) => {if(aktywnoscDolaczona){alert("Przed usunięciem wiersza usuń lub ponownie wybierz screeny aktywności.");return;}onChange(gracze.filter((_, idx) => idx !== i));};
   const polacz=(i,target)=>{
@@ -756,7 +784,9 @@ function RankingTabelaEdycja({ gracze, edytowanyGracz, setEdytowanyGracz, onChan
         const kolor = i === 0 ? "#ffd700" : i === 1 ? "#c0c0c0" : i === 2 ? "#cd7f32" : "#888";
         const edytuje = edytowanyGracz === i;
         const cel=g.sugestiaNicku;
-        const identityReason=identityCorrection?.(g)?.reason;
+        const byly=bylyCzlonekOk(g,czlonkowie);
+        const nieznany=!byly&&!!g.nazwaOCR&&!czlonkowie.some(c=>c.nazwa===g.nazwa);
+        const identityReason=byly?null:identityCorrection?.(g)?.reason;
         const duplikat=cel&&!czlonkowie.some(c=>c.nazwa===g.nazwa)&&gracze.some((v,j)=>j!==i&&v.nazwa===cel);
         return (
           <div key={i} style={{
@@ -765,6 +795,15 @@ function RankingTabelaEdycja({ gracze, edytowanyGracz, setEdytowanyGracz, onChan
             border: edytuje ? `1px solid ${kolor}88` : undefined,
           }}>
             {duplikat&&!aktywnoscDolaczona&&!edytuje&&<div className="walki-ocr-duplicate" style={{padding:8,color:"#fa0",fontSize:12}}>Możliwy duplikat: {g.nazwa} → {cel} <button type="button" onClick={()=>polacz(i,cel)} style={{display:"block",minHeight:44,color:"var(--family-tone,#ffd700)",background:"var(--family-surface,#302719)",border:"1px solid #8b713d",borderRadius:6,marginTop:4}}>Połącz jako {cel}</button></div>}
+            {nieznany&&!edytuje&&<div data-testid="unknown-player" style={{padding:10,color:"#ffc480",fontSize:13,lineHeight:1.4,overflowWrap:"anywhere"}}>
+              <strong>{g.nazwa}: nie ma go w składzie</strong>
+              <button type="button" disabled={disabled||edytowanyGracz!==null} onClick={()=>zachowajBylego(i)} style={{display:"block",width:"100%",minHeight:44,marginTop:6,padding:"8px 10px",textAlign:"left",font:"inherit",fontWeight:"bold",color:"var(--btn-text,#000)",background:"var(--btn,linear-gradient(135deg,#b8860b,#ffd700))",border:"none",borderRadius:6}}>Były członek, zachowaj jego wynik</button>
+              <span style={{display:"block",marginTop:6,color:"var(--family-muted,#aaa)"}}>Zły odczyt nicku? {identityReason?"Wybierz gracza z listy poniżej.":"Kliknij wiersz i wybierz gracza."}</span>
+            </div>}
+            {byly&&!edytuje&&<div data-testid="former-player" style={{display:"flex",flexWrap:"wrap",alignItems:"center",justifyContent:"space-between",gap:8,padding:"4px 10px",color:"#93d0a8",fontSize:13}}>
+              <span>Były członek. Wynik zostaje przy nim.</span>
+              <button type="button" disabled={disabled||edytowanyGracz!==null||aktywnoscDolaczona} onClick={()=>cofnijBylego(i)} style={{minHeight:44,padding:"6px 14px",font:"inherit",color:"var(--family-tone,#ffd700)",background:"none",border:"1px solid var(--family-line,#725c37)",borderRadius:6}}>Cofnij</button>
+            </div>}
             {identityReason&&!edytuje&&<div style={{padding:"7px 10px",color:"#ffc480",fontSize:12,overflowWrap:"anywhere"}}>
               <label>Tożsamość: {identityReason}
                 <select aria-label={"Wybierz gracza dla "+g.nazwa} value="" disabled={disabled||edytowanyGracz!==null} onChange={e=>wybierzTozsamosc(i,e.target.value)} style={{display:"block",width:"100%",minWidth:0,maxWidth:"100%",minHeight:44,background:"var(--family-surface,#302719)",color:"#fff",border:"1px solid #927646",borderRadius:6,marginTop:4}}>

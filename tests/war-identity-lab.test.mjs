@@ -165,3 +165,17 @@ test("IDENTITIES 1.0.2 exact overlapping screen rows are auto-confirmed; mismatc
  const n=apply(d,await planLabAppend(d,w,{},a));assert.ok((await visual(n)).winner);
  assert.equal(newBattleIdentityRow(d,{...rows[0],identityOverlapMemberId:"900002"}).memberId,null);
 });
+
+test("FORMER MEMBERS: flagged row saves without identity proof, unflagged or current nick is rejected",async()=>{
+ const d=labData(),w=labBattle(d),former={nazwa:"Dawny Gracz",nazwaOCR:"Dawny Gracz",obrazenia:7,tarcze:0,poziom:10,bylyCzlonek:true};
+ const battle={...w,gracze:[...w.gracze.slice(0,2),former]};
+ await assert.rejects(()=>planLabAppend(d,{...battle,gracze:[...w.gracze.slice(0,2),{...former,bylyCzlonek:undefined}]},{}));
+ await assert.rejects(()=>planLabAppend(d,{...battle,gracze:[w.gracze[0],{...former,nazwa:d.czlonkowie[1].nazwa.toUpperCase()+"."}]},{}));
+ const key=newBattleIdentityRosterKey(d,true),review=prepareAutomaticWarIdentityReview(d,battle,true,key);
+ assert.equal(review.rows[2].memberId,null);
+ const p=await planLabAppend(d,battle,{},automaticWarIdentityConfirmation(review));
+ assert.equal(p.status,"ok");
+ assert.deepEqual(p.fields.walki.at(-1).gracze[2],former);
+ assert.ok(!JSON.stringify(p.fields[WAR_IDENTITY_FIELD]).includes("Dawny"));
+ assert.equal(p.fields[WAR_IDENTITY_FIELD].entries.at(-1).rows.length,review.rows.filter(r=>r.memberId!==null).length);
+});
