@@ -1,6 +1,8 @@
 import test from "node:test";
 import assert from "node:assert/strict";
 import {buildFamilyV5,weekKey,LEGACY_FAMILIES} from "../src/familyV5.mjs";
+import {buildWarStatistics} from "../src/warStatistics.mjs";
+import {buildRecords} from "../src/familyRecords.mjs";
 const now=Date.UTC(2026,11,20,20),roster=[{id:"a",nazwa:"ALFA",krag:2},{id:"b",nazwa:"BRAVO",krag:1}];
 const battle=(i,damage=i<5?1e6:2e6)=>({id:"w"+i,data:Date.UTC(2026,11,i+10,12),nazwa:"Walka",wygrana:true,wazna:true,gracze:roster.map(m=>({nazwa:m.nazwa,obrazenia:damage,bylNaWalce:true}))});
 const walki=Array.from({length:10},(_,i)=>battle(i));
@@ -12,7 +14,10 @@ test("V5 all 40 unique tiers, inclusive thresholds, real metrics and immutable i
  const before=JSON.stringify({walki,roster,talie,posiadane});const r=make();
  assert.equal(LEGACY_FAMILIES.length,10);
  assert.equal(new Set(r.players[0].awards.map(a=>a.id+":"+a.tier)).size,40);
- for(const id of ["war","streak","damage","record","wins","priority","circles","trend"])assert.equal(award(r,id).earned,true,id);
+ for(const id of ["war","streak","wins","priority","trend"])assert.equal(award(r,id).earned,true,id);
+ for(const id of ["damage","record","circles"])assert.equal(award(r,id).earned,false,id);
+ const big=make({walki:walki.map(w=>({...w,gracze:w.gracze.map(g=>({...g,obrazenia:g.obrazenia*10}))}))});
+ assert.equal(award(big,"damage",1).value,150e6);assert.equal(award(big,"damage",1).earned,true);assert.equal(award(big,"damage",2).earned,false);assert.equal(award(big,"record").earned,true);
  assert.equal(award(r,"war",1).earned,false);
  assert.equal(award(r,"damage").value,15e6);assert.equal(award(r,"trend").value,100);assert.equal(award(r,"circles").value,1);assert.equal(award(r,"cards").value,4);assert.equal(award(r,"decks").value,1);
  assert.equal(JSON.stringify({walki,roster,talie,posiadane}),before);
@@ -21,14 +26,15 @@ test("V5 unknown/readiness, no zero from missing data or future observations",()
  assert.equal(make({ready:false}).ready,false);
  const r=make({walki:[],talie:null,posiadane:null});assert.ok(r.players.every(p=>p.awards.every(a=>a.value===null&&!a.earned)));
  assert.equal(r.issues.length,0);assert.ok(r.trophies.every(t=>t.value===null));
- const future=make({walki:[...walki,{...battle(0),id:"future",data:now+1}]});assert.equal(award(future,"war").value,10);assert.equal(award(future,"streak").value,null);
+ const future=make({walki:[...walki,{...battle(0),id:"future",data:now+1}]});assert.equal(award(future,"war").value,10);assert.equal(award(future,"streak").value,10);
 });
 test("V5 deduplication, conflicts, uncertain DMG and mismatched identity",()=>{
  assert.equal(award(make({walki:[...walki,walki[0]]}),"war").value,10);
- const conflict=make({walki:[...walki,{...walki[0],gracze:[]}]});assert.equal(award(conflict,"war").value,9);assert.equal(award(conflict,"streak").value,null);
+ const conflict=make({walki:[...walki,{...walki[0],gracze:[]}]});assert.equal(award(conflict,"war").value,9);assert.equal(award(conflict,"streak").value,9);
  const bad=structuredClone(walki);bad[0].gracze[0].obrazeniaNiepewne=true;
- assert.equal(award(make({walki:bad}),"damage").value,14e6);assert.equal(award(make({walki:bad}),"war").value,10);
- bad[0].gracze[0].memberId="wrong";assert.equal(award(make({walki:bad}),"war").value,9);
+ assert.equal(award(make({walki:bad}),"damage").value,15e6);assert.equal(award(make({walki:bad}),"war").value,10);
+ // Same attribution as the WALKI ranking: the recorded nick decides.
+ bad[0].gracze[0].memberId="wrong";assert.equal(award(make({walki:bad}),"war").value,10);
  assert.equal(make({roster:[...roster,{id:"c",nazwa:"alfa"}]}).players.some(p=>p.id==="a"),false);
 });
 test("V5 missing attendance, excused, unknown outcome and priority do not become false facts",()=>{
@@ -71,7 +77,7 @@ test("V5 mixed production-shaped week preserves attendance and documented partia
   {nazwa:"CHARLIE",obrazenia:0,bylNaWalce:true,tylkoAktywnosc:true}
  ]}));
  const r=make({roster:roster3,walki:rows}),m=r.issues[0].metrics;
- assert.equal(award(r,"war").value,7);assert.equal(award(r,"damage").value,6e6);
+ assert.equal(award(r,"war").value,7);assert.equal(award(r,"damage").value,7e6);
  assert.equal(award(r,"war",0,"c").value,7);assert.equal(award(r,"damage",0,"c").value,null);
  assert.deepEqual([m.battles,m.wins,m.losses,m.unknown],[7,6,0,1]);
  assert.deepEqual([m.damageTotal,m.damageRows,m.observations,m.damageBattles,m.completeDamageBattles,m.damage,m.recordPartial],[20e6,13,21,7,0,3e6,true]);
@@ -85,8 +91,8 @@ test("V5 OCR overlaps separate ranking confidence from attendance confidence",()
  Object.assign(rows[2].gracze[0],{duplikatOdczytu:true});
  Object.assign(rows[3].gracze[0],{konfliktAktywnosci:true});
  const r=make({walki:rows});
- assert.equal(award(r,"damage").value,13e6);assert.equal(award(r,"war").value,9);
- assert.equal(award(r,"streak").value,6);
+ assert.equal(award(r,"damage").value,15e6);assert.equal(award(r,"war").value,10);
+ assert.equal(award(r,"streak").value,10);
  assert.equal(r.issues[1].metrics.damageRows,6);
 });
 test("V5 conflicting identities and malformed duplicates cannot inflate totals or attendance",()=>{
@@ -95,8 +101,9 @@ test("V5 conflicting identities and malformed duplicates cannot inflate totals o
  Object.assign(rows[1].gracze[0],{memberId:"a",identityManualMemberId:"b"});
  rows.push({...rows[2],data:now+1});
  const r=make({walki:rows});
- assert.equal(award(r,"war").value,7);assert.equal(award(r,"war",0,"b").value,8);
- assert.equal(award(r,"damage").value,12e6);assert.equal(award(r,"streak").value,null);
+ // Badges follow WALKI: the future-dated copy is ignored and the original battle still counts once.
+ assert.equal(award(r,"war").value,10);assert.equal(award(r,"war",0,"b").value,10);
+ assert.equal(award(r,"damage").value,15e6);assert.equal(award(r,"streak").value,10);
  assert.equal(r.issues[1].metrics.damageRows,3);
  assert.ok(r.issues[1].sourceInvalid>0);
 });
@@ -127,4 +134,12 @@ test("V5 archive rankings never join conflicting historical player IDs",()=>{
  const issue=r.issues.find(i=>i.season==="Stary"&&i.start==="2026-11-16");
  assert.deepEqual(issue.hero.names,["BRAVO"]);assert.equal(issue.metrics.damageRows,6);
  assert.equal(award(r,"war").value,10);
+});
+test("V5 badges, Records and WALKI show the same player totals",()=>{
+ const rows=structuredClone(walki);Object.assign(rows[1].gracze[0],{duplikatOdczytu:true,konfliktOdczytu:true});rows[2].gracze[1].sugestiaNicku="X";rows[3].gracze[0].bylNaWalce=false;
+ const r=make({walki:rows}),stats=buildWarStatistics({walki:rows,roster,now}),records=buildRecords({ready:true,now,roster,walki:rows,archive:[],talie,posiadane});
+ for(const p of r.players){
+  const g=stats.byName.get(p.name),of=id=>p.awards.find(a=>a.id===id).value,rec=id=>records.players.find(x=>x.id===id).rows.find(x=>x.name===p.name).value;
+  assert.equal(of("damage"),g.damageTotal);assert.equal(of("damage"),rec("don"));assert.equal(of("record"),rec("record"));assert.equal(of("war"),rec("presence"));assert.equal(of("streak"),rec("streak"));assert.equal(of("wins"),rec("wins"));
+ }
 });

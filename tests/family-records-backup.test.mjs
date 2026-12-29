@@ -3,21 +3,20 @@ import assert from "node:assert/strict";
 import {resolve} from "node:path";
 import {pathToFileURL} from "node:url";
 import {chromium} from "playwright";
-import {analyse,nice,parseBackup,propose} from "./family-records-backup.mjs";
+import {analyse,parseBackup} from "./family-records-backup.mjs";
 const DAY=86400000,names=Array.from({length:20},(_,i)=>"TajnyNick"+i),end=Date.now();
 const wars=(p,n,off)=>Array.from({length:n},(_,b)=>({id:p+b,nazwa:"TajnyGang",data:end-(off+n-b)*DAY,wygrana:b%4!==0,wazna:b%3===0,gracze:names.map((nazwa,i)=>({nazwa,obrazenia:Math.round(633e6*(1-i*.045)*(.7+(b%4)*.1)),tarcze:2,bylNaWalce:(b+i)%(i+3)!==0,duplikatOdczytu:true,konfliktOdczytu:b%2===0}))}));
 const talie=Array.from({length:15},(_,t)=>({id:"t"+t,nazwa:"T"+t,karty:Array.from({length:9},(_,k)=>({nazwa:"K"+k}))}));
 const roster=names.map((nazwa,i)=>({id:i+1,nazwa,krag:1+i%5}));
 const posiadane=Object.fromEntries(roster.flatMap((m,i)=>talie.flatMap((t,j)=>t.karty.map(k=>[m.id+"_"+t.id+"_"+k.nazwa,j<i%14]))));
 const backup={wersja:"2.0",data:new Date().toISOString(),main:{walki:wars("w",15,0),czlonkowie:roster,archiwumWalk:[{data:end-20*DAY,sezon:"S1",walki:wars("a",40,21)},{data:end-70*DAY,sezon:"S2",walki:wars("b",36,71)}],talie,posiadane},event:{}};
-test("backup page: thresholds rise with results, totals agree, summary is anonymous",()=>{
+test("backup page: new thresholds counted, totals agree, summary is anonymous",()=>{
  const r=analyse(parseBackup(JSON.stringify(backup)));
  assert.equal(r.check.ok,true);assert.deepEqual([r.check.oldPlayers,r.check.newPlayers],[0,20]);
  assert.doesNotMatch(r.summary,/Tajny/);assert.equal(r.families.length,10);
- for(const f of r.families.filter(f=>f.next)){assert.ok(f.next.every((x,i,a)=>!i||x>a[i-1]),f.id+" ascending");assert.ok(f.next.every((x,i)=>x>=f.old[i]),f.id+" never easier");}
- const rec=r.families.find(f=>f.id==="record");assert.deepEqual(rec.oldCount,[20,20,20,20]);assert.ok(rec.next[3]>5e8&&rec.nextCount[3]<=3);
+ for(const f of r.families.filter(f=>f.next)){assert.ok(f.next.every((x,i,a)=>!i||x>a[i-1]),f.id+" ascending");}
+ const rec=r.families.find(f=>f.id==="record");assert.deepEqual(rec.oldCount,[20,20,20,20]);assert.ok(rec.nextCount[3]<20);
  assert.throws(()=>parseBackup("{"),/JSON/);assert.throws(()=>parseBackup("{}"),/backup/);
- assert.equal(propose([1,2,3]),null);assert.equal(nice(37),40);
 });
 test("backup page in Chromium: import, both tabs, bad file, no network",async()=>{
  const url=pathToFileURL(resolve("build-family-achievements-offline/FAMILY-PROGI-Z-BACKUPU.html")).href,browser=await chromium.launch();
@@ -29,7 +28,7 @@ test("backup page in Chromium: import, both tabs, bad file, no network",async()=
   await file.setInputFiles({name:"x.json",mimeType:"application/json",buffer:Buffer.from("nope")});await page.getByRole("alert").waitFor();
   await file.setInputFiles({name:"b.json",mimeType:"application/json",buffer:Buffer.from(JSON.stringify(backup))});
   await page.getByText("Sumy DMG zgadzają się",{exact:false}).waitFor();await fits("progi");
-  assert.match(await page.getByLabel("Podsumowanie").inputValue(),/FAMILY PROGI v1/);
+  assert.match(await page.getByLabel("Podsumowanie").inputValue(),/FAMILY PROGI v2/);
   await page.getByRole("button",{name:"Kopiuj podsumowanie"}).click();await page.getByText(/Skopiowane|Zaznacz tekst/).waitFor();
   if(width===393)await page.screenshot({path:"test-results/progi.png"});
   await page.getByRole("button",{name:"Moje Rekordy"}).click();await page.getByRole("button",{name:"Rekordy",exact:true}).click();

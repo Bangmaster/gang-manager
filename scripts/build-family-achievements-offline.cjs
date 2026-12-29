@@ -8,7 +8,7 @@ const reactScripts=path.dirname(require.resolve("react-scripts/package.json"));
 const dep=name=>require.resolve(name,{paths:[root,reactScripts]});
 const webpack=require(dep("webpack"));
 // Last commit that touched application code: the candidate itself, not the tester commit.
-const version=execFileSync("git",["merge-base","HEAD","27f2251de6675e8f25d28749a57c664da0254d14"],{cwd:root,encoding:"utf8"}).trim();
+const version=execFileSync("git",["merge-base","HEAD","6873421b580efa71f5d30252d766b6fe99e767b5"],{cwd:root,encoding:"utf8"}).trim();
 if(execFileSync("git",["diff","--name-only",version,"--","src","public"],{cwd:root,encoding:"utf8"}).trim())throw Error("Application sources differ from the candidate");
 if(!/^[a-f0-9]{40}$/.test(version))throw Error("Missing HEAD SHA");
 const tmp=fs.mkdtempSync(path.join(os.tmpdir(),"family-achievements-offline-"));

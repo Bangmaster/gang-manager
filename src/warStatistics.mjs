@@ -1,7 +1,7 @@
 // WALKI is the source of truth for the recorded battle view. Keep displayed
 // recorded metrics separate from guarded evidence used for awards/recommendations.
 import {timestamp} from "./intelligence.mjs";
-import {weekKey} from "./familyV5.mjs";
+import {weekKey} from "./warWeek.mjs";
 import {uporzadkujWalki} from "./walkiSeason.js";
 import {buildLevelReport,levelStatsFor} from "./levelProgress.mjs";
 import {summarize,verifiedBattles} from "./leadership.mjs";

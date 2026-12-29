@@ -20,7 +20,7 @@ function battles(count,end,seed,partial){
  return Array.from({length:count},(_,i)=>{
   const ts=end-(count-i)*DAY;
   return {id:seed+"-"+i,nazwa:["Wilki","Kobry","Czarne Kruki","Bardzo Długa Nazwa Gangu"][i%4]+" - Walka "+(i+1),data:ts,wygrana:partial===true&&i%5===0?undefined:(i+seed.length)%7!==0,wazna:i%3===0,
-   gracze:NAMES.slice(0,8).map((nazwa,k)=>({nazwa,obrazenia:Math.round((1500-k*150)*(1+(i%4)*.12+i*.012+(k===3?i*.02:0)))*250000,bylNaWalce:(i+k)%(5+k)!==0||k<2,tarcze:(i+k)%3,poziom:100+k*7+i,poziomAkt:100+k*7+i,...(partial==="dup"?{duplikatOdczytu:true,konfliktOdczytu:k%2===0}:{}),...(partial===true&&(i+k)%4===0?{obrazeniaNiepewne:true}:{})}))};
+   gracze:NAMES.slice(0,8).map((nazwa,k)=>({nazwa,obrazenia:Math.round((1500-k*150)*(1+(i%4)*.12+i*.012+(k===3?i*.02:0)))*60000,bylNaWalce:(i+k)%(5+k)!==0||k<2,tarcze:(i+k)%3,poziom:100+k*7+i,poziomAkt:100+k*7+i,...(partial==="dup"?{duplikatOdczytu:true,konfliktOdczytu:k%2===0}:{}),...(partial===true&&(i+k)%4===0?{obrazeniaNiepewne:true}:{})}))};
  });
 }
 const talie=Array.from({length:12},(_,t)=>({id:"t"+t,nazwa:"Talia "+(t+1),numer:t+1,karty:Array.from({length:6},(_,k)=>({nazwa:"Karta "+(k+1)}))}));
@@ -28,7 +28,7 @@ const posiadane=Object.fromEntries(roster.flatMap((m,i)=>talie.flatMap((t,ti)=>t
 const now=Date.now();
 const DATA={
  full:{walki:battles(47,now,"sezon",false),archive:[{data:now-60*DAY,sezon:"Poprzedni sezon",walki:battles(12,now-61*DAY,"stary",false)}]},
- dup:{walki:battles(30,now,"sezon","dup"),archive:[{data:now-40*DAY,sezon:"5.08.2026",walki:battles(20,now-41*DAY,"lato",false)},{data:now-80*DAY,sezon:"6.07.2026",walki:battles(31,now-81*DAY,"wiosna",false)}]},
+ dup:{walki:battles(28,now,"sezon","dup"),archive:[{data:now-40*DAY,sezon:"5.08.2026",walki:battles(20,now-41*DAY,"lato",false)},{data:now-80*DAY,sezon:"6.07.2026",walki:battles(31,now-81*DAY,"wiosna",false)}]},
  partial:{walki:battles(12,now,"sezon",true),archive:[]},
  empty:{walki:[],archive:[]}
 };

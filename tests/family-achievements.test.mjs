@@ -10,31 +10,31 @@ const awards=values=>LEGACY_FAMILIES.flatMap((f,i)=>f.targets.map((target,tier)=
 const empty=Array(10).fill(null);
 const set=o=>empty.map((v,i)=>o[LEGACY_FAMILIES[i].id]??v);
 test("achievements badge rows: level, next threshold, zero is not missing",()=>{
- const rows=badgeRows(awards(set({war:47,wins:0,circles:10})));
+ const rows=badgeRows(awards(set({war:24,wins:0,circles:10})));
  const row=id=>rows.find(r=>r.id===id);
  assert.equal(rows.length,10);
- assert.deepEqual([row("war").level,row("war").tier,row("war").next.target],[2,"Srebro",50]);
- assert.equal(progressText(row("war"),dmg),"47 z 50 do złota");
- assert.equal(progressText(badgeRows(awards(set({damage:3e6}))).find(r=>r.id==="damage"),dmg),"3000000 z 5000000 DMG do brązu");
- assert.equal(progressText(row("wins"),dmg),"0 z 5 do brązu");
+ assert.deepEqual([row("war").level,row("war").tier,row("war").next.target],[2,"Srebro",25]);
+ assert.equal(progressText(row("war"),dmg),"24 z 25 do złota");
+ assert.equal(progressText(badgeRows(awards(set({damage:3e6}))).find(r=>r.id==="damage"),dmg),"3000000 z 50000000 DMG do brązu");
+ assert.equal(progressText(row("wins"),dmg),"0 z 8 do brązu");
  assert.equal(progressText(row("streak"),dmg),"Brak potwierdzonych danych");
  assert.equal(row("circles").next,null);assert.match(progressText(row("circles"),dmg),/^Najwyższy próg/);
- assert.doesNotMatch(progressText(row("war"),dmg,false),/47/);
+ assert.doesNotMatch(progressText(row("war"),dmg,false),/24/);
  assert.equal(badgeRows(undefined).every(r=>r.level===0&&r.value===null),true);
 });
 test("achievements summary counts tiers cumulatively up to 40",()=>{
- const s=badgeSummary(awards(set({war:47,circles:10,cards:100})));
+ const s=badgeSummary(awards(set({war:24,circles:10,cards:300})));
  assert.equal(s.max,40);assert.equal(s.total,7);
  assert.deepEqual(s.tiers.map(t=>t.count),[3,2,1,1]);
  assert.equal(s.tiers.reduce((n,t)=>n+t.count,0),s.total);
 });
 test("achievements nearest badge uses only cumulative totals and correct Polish forms",()=>{
  const near=o=>nearestBadge(badgeRows(awards(set(o))),dmg);
- assert.equal(near({war:47,cards:90}).text,"Wojownik: jeszcze 3 walki do złota");
- assert.equal(near({war:49}).text,"Wojownik: jeszcze 1 walka do złota");
- assert.equal(near({cards:995}).text,"Skarbiec: jeszcze 5 kart do legendy");
+ assert.equal(near({war:22,cards:90}).text,"Wojownik: jeszcze 3 walki do złota");
+ assert.equal(near({war:24}).text,"Wojownik: jeszcze 1 walka do złota");
+ assert.equal(near({cards:895}).text,"Skarbiec: jeszcze 5 kart do legendy");
  // Streak, single-hit record and trend may reset, so they never promise a remainder.
- assert.equal(near({streak:19,record:4.9e6,trend:99}),null);
+ assert.equal(near({streak:27,record:299e6,trend:499}),null);
  assert.equal(near({}),null);assert.equal(near({war:0}),null);assert.equal(near({war:100}),null);
  assert.deepEqual([1,2,5,12,22,25].map(n=>plural(n,["walka","walki","walk"])),["walka","walki","walk","walk","walki","walk"]);
 });
@@ -75,4 +75,12 @@ test("achievements tab is wired for every role and replaces the Dane panels",()=
  assert.doesNotMatch(app,/HallOfFame|<FamilyV5/);
  assert.deepEqual(commandRoute({rola:"admin"},"achievements"),[ACHIEVEMENTS_TAB]);
  assert.equal(commandRoute({rola:"czlonek"},"achievements"),null);
+});
+test("badge scale fits the gang: attendance tiers fit one season and all tiers rise",()=>{
+ const t=id=>LEGACY_FAMILIES.find(f=>f.id===id).targets;
+ // Six full seasons in the owner's summary had 26-34 battles; most wins in a season: 31.
+ for(const id of ["war","streak","wins"])assert.ok(t(id)[3]<=30,id);
+ for(const f of LEGACY_FAMILIES)assert.ok(f.targets.every((x,i,a)=>!i||x>a[i-1]),f.id);
+ // Median player totals of 78M-390M per season must not already be a legend; the 633M record hit is one.
+ assert.ok(t("damage")[3]>39e7&&t("record")[3]<633e6);
 });

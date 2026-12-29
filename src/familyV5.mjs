@@ -1,18 +1,23 @@
 // FAMILY V5: derived, read-only season results. No persistence or account merging.
 import {summarize,verifiedBattles,cleanRows,usable,leadershipCollection,verifiedLeadershipSeasons,leadershipTrend} from "./leadership.mjs";
 import {canonical,validDamage} from "./intelligence.mjs";
+import {resolveWarStatistics} from "./warStatistics.mjs";
+import {shiftDay,weekKey} from "./warWeek.mjs";
+export {weekKey};
 const family=(id,title,icon,rule,targets,unit)=>Object.freeze({id,title,icon,rule,targets:Object.freeze(targets),unit});
+// Scale set 2026-12-29 from the owner's anonymous season summary: a full season has 26-34 battles,
+// so every tier must be reachable within one season and legend stays for the very best.
 export const LEGACY_FAMILIES=Object.freeze([
- family("war","Wojownik","⚔","Aktywne walki",[10,25,50,100],"walki"),
- family("streak","Niezłomny","⬟","Seria obecności",[5,10,20,40],"walki"),
- family("damage","Niszczyciel","✷","Suma poprawnych DMG",[5e6,20e6,50e6,100e6],"DMG"),
- family("record","Egzekutor","✦","Rekord DMG",[5e5,1e6,2e6,5e6],"DMG"),
- family("wins","Zwycięzca","♜","Obecność w wygranych walkach",[5,15,30,60],"walki"),
- family("priority","Elita","♛","Aktywność w ważnych walkach",[5,10,20,40],"walki"),
- family("circles","Kolekcjoner","♦","Ukończone kręgi",[1,3,5,10],"kręgi"),
- family("cards","Skarbiec","✧","Zebrane karty z kręgami",[100,250,500,1000],"karty"),
+ family("war","Wojownik","⚔","Aktywne walki",[10,18,25,30],"walki"),
+ family("streak","Niezłomny","⬟","Seria obecności",[5,10,20,28],"walki"),
+ family("damage","Niszczyciel","✷","Suma poprawnych DMG",[50e6,150e6,400e6,1e9],"DMG"),
+ family("record","Egzekutor","✦","Rekord DMG",[20e6,60e6,150e6,300e6],"DMG"),
+ family("wins","Zwycięzca","♜","Obecność w wygranych walkach",[8,15,20,25],"walki"),
+ family("priority","Elita","♛","Aktywność w ważnych walkach",[1,3,6,10],"walki"),
+ family("circles","Kolekcjoner","♦","Ukończone kręgi",[2,3,4,6],"kręgi"),
+ family("cards","Skarbiec","✧","Zebrane karty z kręgami",[300,450,600,900],"karty"),
  family("decks","Mistrz talii","▤","Zamknięte talie bieżącego kręgu",[3,6,10,15],"talie"),
- family("trend","Feniks","♨","Wzrost średniej DMG · 5 vs 5 wpisów",[10,25,50,100],"%")
+ family("trend","Feniks","♨","Wzrost średniej DMG · 5 vs 5 wpisów",[25,75,200,500],"%")
 ]);
 export const LEGACY_TIERS=Object.freeze(["Brązowa","Srebrna","Złota","Legendarna"]);
 const numeric=n=>Number.isFinite(n)?n:null;
@@ -76,12 +81,27 @@ const v5Summary=(evidence,roster,now)=>{
  const rows=evidence.rows.map(b=>roster?b.w:{...b.w,gracze:b.w.gracze.filter(g=>!(idsByName.get(g.nazwa)?.size>1))});
  return summarize(rows,roster,now,{independentAttendance:true,damageOk:v5DamageOk});
 };
-const playerAwards=(m,c,sourceInvalid)=>{
- // Each count is a documented minimum; an invalid battle cannot establish continuity.
- const known=m.known>0,damage=m.points.length>0;
- const completedWins=known&&m.attendance.some(a=>a.status===true&&typeof a.won==="boolean")?m.attendance.filter(a=>a.status===true&&a.won===true).length:null;
- const priority=known&&m.attendance.some(a=>a.status===true&&typeof a.important==="boolean")?m.attendance.filter(a=>a.status===true&&a.important===true).length:null;
- const values=[known?m.present:null,known&&!sourceInvalid?m.best:null,damage?m.total:null,damage?m.record:null,completedWins,priority,c?c.krag-1:null,c?.kartyLacznie??null,c?.zamkniete??null,damage?m.trends[0].change:null];
+// Badges read the same recorded WALKI snapshot as Records: a doubtful reading never removes a player.
+export function recordedBadgeValues(statistics){
+ const runs=new Map();let importantKnown=false,resultKnown=false;
+ for(const w of statistics.rows){
+  const here=new Set();
+  if(typeof w.wazna==="boolean")importantKnown=true;
+  if(typeof w.wygrana==="boolean")resultKnown=true;
+  for(const g of w.gracze)if(g.bylNaWalce===true){
+   const r=runs.get(g.nazwa)||{run:0,best:0,wins:0,priority:0};
+   here.add(g.nazwa);r.run++;r.best=Math.max(r.best,r.run);if(w.wygrana===true)r.wins++;if(w.wazna===true)r.priority++;runs.set(g.nazwa,r);
+  }
+  for(const [n,r] of runs)if(!here.has(n))r.run=0;
+ }
+ return new Map(statistics.wszyscy.map(g=>{
+  const r=runs.get(g.nazwa),known=(g.obecnosciLacznie||0)+(g.nieobecnosciLacznie||0)>0,hits=g.historiaObr.map(h=>h.obr);
+  return [g.nazwa,{war:known?g.obecnosciLacznie||0:null,streak:known?r?.best??0:null,damage:g.damageTotal,record:max(hits),
+   wins:known&&resultKnown?r?.wins??0:null,priority:known&&importantKnown?r?.priority??0:null,trend:leadershipTrend(hits.map(damage=>({damage})),5).change}];
+ }));
+}
+const playerAwards=(m,c)=>{
+ const values=[m?.war,m?.streak,m?.damage,m?.record,m?.wins,m?.priority,c?c.krag-1:null,c?.kartyLacznie,c?.zamkniete,m?.trend];
  return LEGACY_FAMILIES.flatMap((f,i)=>f.targets.map((target,tier)=>{
   const value=numeric(values[i]);
   return {...f,tier,target,value,earned:value!==null&&value>=target,progress:value===null?null:Math.min(100,Math.max(0,value/target*100))};
@@ -116,10 +136,6 @@ const trophyDefs=[
  ["cards","Potęga kolekcji","♦","Bieżąca liczba kart z uwzględnieniem kręgów. Nie archiwum."],
  ["active","Aktywne walki","♛","Walki z co najmniej jedną potwierdzoną obecnością."]
 ];
-const dateFmt=new Intl.DateTimeFormat("en-CA",{timeZone:"Europe/Warsaw",year:"numeric",month:"2-digit",day:"2-digit"});
-const isoDate=ts=>{const parts=Object.fromEntries(dateFmt.formatToParts(ts).map(p=>[p.type,p.value]));return parts.year+"-"+parts.month+"-"+parts.day;};
-const shiftDay=(day,n)=>new Date(Date.parse(day+"T00:00:00Z")+n*86400000).toISOString().slice(0,10);
-export function weekKey(ts){const day=isoDate(ts);return shiftDay(day,-((new Date(day+"T00:00:00Z").getUTCDay()+6)%7));}
 const bestNames=(players,score,eligible)=>{
  const rows=players.filter(eligible).map(p=>({name:p.name,value:score(p)})).filter(p=>Number.isFinite(p.value)&&p.value>0);
  const value=max(rows.map(p=>p.value));return value===null?null:{value,names:rows.filter(p=>p.value===value).map(p=>p.name).sort((a,b)=>a.localeCompare(b,"pl"))};
@@ -160,11 +176,12 @@ function weekIssues(season,evidence,summary,now){
    comparable:players.some(p=>Number.isFinite(p.change)),sourceInvalid:evidence.sourceInvalid};
  });
 }
-export function buildFamilyV5({walki,roster,archive,talie,posiadane,ready=false,now=Date.now()}={}){
+export function buildFamilyV5({walki,roster,archive,talie,posiadane,ready=false,now=Date.now(),statistics}={}){
  if(!ready||!Array.isArray(walki)||!Array.isArray(roster)||!Number.isFinite(now)||!Number.isFinite(new Date(now).getTime()))return {ready:false,players:[],trophies:[],issues:[]};
  const currentEvidence=v5Evidence(walki,roster,now),summary=v5Summary(currentEvidence,roster,now),collections=leadershipCollection(talie,roster,posiadane);
  const peers=new Map((collections?.stats||[]).map(c=>[c.id,c]));
- const players=summary.members.map(m=>({id:m.id,name:m.name,awards:playerAwards(m,peers.get(m.id),currentEvidence.sourceInvalid)}));
+ const badges=recordedBadgeValues(resolveWarStatistics(statistics,{walki,roster,ready,now}));
+ const players=summary.members.map(m=>({id:m.id,name:m.name,awards:playerAwards(badges.get(m.name),peers.get(m.id))}));
  const current={key:"current",label:"Bieżący sezon",ts:now,walki};
  const seasons=[current,...verifiedLeadershipSeasons(walki,archive,now)];
  const stats=seasons.map(s=>({key:s.key,label:s.label,metrics:teamMetrics(s.walki,s.ts)}));

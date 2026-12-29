@@ -31,7 +31,7 @@ function LegacyBoard({player,user}){
   })}</div>
   {!list.length&&<p className="fv5-note">Brak odznak w tej kategorii.</p>}
 
-  <p className="fv5-note">Odznaki wyliczane z dostępnych danych bieżącego sezonu według aktualnych nicków; nie są zapisane na stałe. Liczby walk i DMG pokazują potwierdzone minimum; brak danych nie jest zerem. Kolekcja główna.</p>
+  <p className="fv5-note">Odznaki liczone z tych samych zapisów co ranking w Walkach, dla aktualnego nicku i bieżącego sezonu; nie są zapisane na stałe. Brak danych nie jest zerem. Kolekcja główna.</p>
  </>;
 }
 function V5Content({data,user,member}){
