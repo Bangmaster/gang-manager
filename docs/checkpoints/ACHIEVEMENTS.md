@@ -55,3 +55,14 @@
 - CI 52471110281 na exact SHA: próba 1 zadanie browser anulowane po limicie 15 min, zawisł tests/war-identity-lab-browser.test.mjs (przyczyna nieustalona, plik i moduł tożsamości bez zmian w kandydacie); lokalnie pełny zestaw browser 66/66. Próba 2 (tylko zadanie browser) SUCCESS w ok. 6 min. Wynik: 1030/1030 PASS (787 unit, 174 emulator, 66 browser, 1 version, 2 offline), 0 FAIL/SKIP. Obserwować, czy zawieszenie wraca.
 - Testery: preview/family-records-tester 71e6d1a900573daf775d38f2229243df34a47743 (NIGDY nie scalać). FAMILY-REKORDY-TESTER.html SHA256 721aa66b3fa173997d9b435c658bab33a1bff4b4b3ad3888706fb55699ffcb4b; FAMILY-PROGI-Z-BACKUPU.html SHA256 a7fe16afec839bcfcedf3ac847b8897d43082101e05a81c5f0a01396f3479285 (sprawdza też sumę Tygodnika). Autotesty 3/3 PASS.
 - Następne: odbiór właściciela na testerze i backupie, osobna zgoda na exact SHA, wydanie, CI main, weryfikacja Vercel. TOKEN METER: brak odczytów.
+
+## 29.12.2026 — COMMAND i kartoteka na zapisach z WALKI, pełne CI PASS, przed zgodą na wydanie
+- Właściciel: wkleił podsumowanie v3 i poprosił "przy okazji zrób też poprawki w command". Brak zgody na produkcję.
+- Kandydat feature/family-records bf7cf31e811431c62088f8489be1ffd576cc4842 (6 commitów od main fa106d8772dce0781422a701eb58c4868fa3bf28, main bez zmian) zastępuje 46438c9. Bez zmian Firebase, danych, API i zależności.
+- COMMAND: alert HALL OF FAME podaje Don Family i liczbę wyróżnień sezonu; wyróżnienia tygodnia i sezonu (Don, Egzekutor, Niezłomny, Feniks) to pierwsze miejsca z Rekordów i Tygodnika. Niezłomny jako tytuł nadal od 5 walk. Były gracz może mieć tytuł, ale bez wejścia do kartoteki. Zastępuje zapisy o surowszych zasadach w COMMAND i BOSS ASSISTANT.
+- Kartoteka, Gablota/INTELLIGENCE 2.0: wyróżnienia i forma bojowa z tych samych zapisów. Dodane przez Claude, bo wyróżnienie w COMMAND prowadzi do kartoteki.
+- Bez zmian: ranking wzrostu LVL i jego zabezpieczenia, priorytet DMG/LVL, FAMILY INTELLIGENCE. Dwa testy BOSS pilnujące wycinania z wyróżnień zmienione na zasadę WALKI, asercje LVL zachowane.
+- REAL DATA v3 (anonimowe): sumy DMG Rekordów i Tygodnika zgodne z zapisami walk, 0 pominiętych walk. Elita 1/5/10/20 daje teraz 19/8/2/0 osób, w archiwach legenda łącznie 1. Progi bez zmian.
+- CI 52477934203 SUCCESS na exact SHA, za pierwszym razem: 1032/1032 PASS (789 unit, 174 emulator, 66 browser, 1 version, 2 offline), 0 FAIL/SKIP. Zawieszenie testu tożsamości nie wróciło.
+- Testery: preview/family-records-tester f6ae32344804a57f6644d8afa5bd5e43c8971a6e (NIGDY nie scalać). FAMILY-REKORDY-TESTER.html SHA256 898fcc11e0faeb880916a9a5582465cfa84474ddd35e054b42c7ae72a5039999; FAMILY-PROGI-Z-BACKUPU.html SHA256 4ff1153011980b8102d7a1fdae99dd1b94f7cf0bb73799a0fa46a7a13879ed95, nowa zakładka COMMAND. Autotesty 3/3 PASS.
+- Następne: odbiór właściciela, osobna zgoda na exact SHA, wydanie, CI main, weryfikacja Vercel, potem MASTER_CONTEXT. TOKEN METER: brak odczytów.
