@@ -13,3 +13,7 @@
 - Ograniczenia: prawdziwy ekran po zalogowaniu niesprawdzony (wymaga bazy). `tests/event-v4-lab-browser.test.mjs` zmieniony, ale nie uruchomiony: w CI działa tylko na wybranych gałęziach EVENT; sprawdzona wyłącznie składnia. Ekran logowania ma osobny nadmiar 40 px (padding przy 100vh), istniał wcześniej i nie był ruszany.
 - Bez zmian Firebase, danych, reguł i algorytmów. MASTER_CONTEXT niezaktualizowany.
 - Następne: potwierdzenie właściciela na telefonie (COMMAND przewinięty do końca), potem delta do MASTER_CONTEXT.
+
+## Zamknięcie etapu — 29.12.2026
+- Właściciel potwierdził działanie na produkcji: „No i elegancko działa”. Odbiór ogólny; nie jest to osobne potwierdzenie okna aktualizacji ani każdego widoku.
+- ETAP ZAKOŃCZONY. Produkcja `649e370e8db3e49544e6f79496b80dc6d012af6e`. Otwarte, niezlecone: nadmiar 40 px na ekranie logowania.
