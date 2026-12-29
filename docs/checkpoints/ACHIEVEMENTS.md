@@ -75,3 +75,7 @@
 - Punkt powrotu tylko za zgodą: dpl_39RyCmtZ1VuPwrjtFffRKTgfyQBy, SHA fa106d8772dce0781422a701eb58c4868fa3bf28.
 - Nie sprawdzano zalogowanej produkcji ani samoczynnej aktualizacji na telefonie; to część odbioru właściciela.
 - Następne: odbiór właściciela, potem pełny MASTER_CONTEXT. TOKEN METER: brak odczytów.
+
+## 29.12.2026 — REKORDY / PROGI / COMMAND odebrane przez właściciela
+- Odbiór ogólny po wydaniu bf7cf31e811431c62088f8489be1ffd576cc4842: „Ok działa”. Poszczególnych punktów listy sprawdzenia (samoczynna aktualizacja, Rekordy, odznaki, Tygodnik, COMMAND) właściciel nie potwierdzał osobno.
+- Etap zakończony. Otwarte: obserwować, czy wraca zawieszenie testu war-identity-lab-browser; globalne Rules Firestore allow true. Brak rozpoczętych prac.
