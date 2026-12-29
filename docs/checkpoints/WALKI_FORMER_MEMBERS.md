@@ -10,3 +10,11 @@
 - Ograniczenia: dowód „dwie osoby” liczony tylko z walk bieżącego sezonu. Nie sprawdzano danych produkcyjnych. Emulator bazy lokalnie niedostępny (sieć), tylko w CI.
 - Otwarte: właściciel sprawdza, czy w pierwszej walce po odejściu gracza jego wynik nie jest zapisany u kogoś innego; naprawa takiego wpisu wymaga osobnej zgody i kopii. Do czasu wydania nie klikać „Napraw i scal”.
 - Następne: osobna zgoda na produkcję dla `bad541b`, potem LIGA.
+
+## 30.12.2026 — wydanie na produkcję
+- Zgoda właściciela na `bad541b4099acb20d33d91bc4a6f9219b9e22997`; main przesunięty fast-forward z `649e370e8db3e49544e6f79496b80dc6d012af6e`, bez force.
+- Osobna pełna regresja main, CI 52639161356 na dokładnym SHA: 791 jednostkowych, 175 emulator, 70 przeglądarkowych, razem 1036, 0 FAIL/SKIP/CANCELLED.
+- Vercel `dpl_FYYZMQiJCnqp4Xqubxychq56WAD7` READY, production, zgodny SHA i alias gang-manager-beta.vercel.app. version.json HTTP 200, no-store, ID `f1117158-8a6a-4a3f-a18b-bf4ede737d72`, ten sam ID i nowy przycisk w dostarczonym JS. Brak błędów runtime w ostatniej godzinie.
+- Kontrola danych przez właściciela (screeny): wynik po odejściu gracza należy do właściwej osoby, naprawa historii niepotrzebna. Obaj gracze mają różne obrażenia we wspólnej walce, więc dowód „dwie osoby” istnieje.
+- Czeka: potwierdzenie właściciela, że baner „Napraw i scal” zniknął, i użycie przycisku przy prawdziwej walce, jeśli taki przypadek się pojawi. MASTER_CONTEXT niezaktualizowany.
+- Następne: LIGA (LIGA.md); do planu dochodzi jednorazowe powiązanie starych nazw rywali z gangami ligi.
