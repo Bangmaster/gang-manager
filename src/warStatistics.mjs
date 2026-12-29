@@ -6,6 +6,8 @@ import {uporzadkujWalki} from "./walkiSeason.js";
 import {buildLevelReport,levelStatsFor} from "./levelProgress.mjs";
 import {summarize,verifiedBattles} from "./leadership.mjs";
 export const recordedDamage=g=>!g.tylkoAktywnosc&&Number.isFinite(g.obrazenia)&&g.obrazenia>=0;
+// TOP 3 places in single battles. Zero damage never earns a place, ties share one.
+export const topThreeCount=g=>g.damageSamples?g.historiaPozyc.filter(h=>h.pozycja<=3&&h.obrazenia>0).length:null;
 
 export function buildWarStatistics({walki,roster,ready=true,now=Date.now(),period="season",from=null,to=null}={}){
  const at=timestamp(now);

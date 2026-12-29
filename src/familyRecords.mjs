@@ -1,9 +1,10 @@
 // Records section: read-only rankings over the same recorded snapshot as WALKI.
 // A doubtful reading never removes a player; a value that was not recorded is not a zero.
 import {timestamp} from "./intelligence.mjs";
-import {buildWarStatistics,resolveWarStatistics} from "./warStatistics.mjs";
+import {resolveWarStatistics,topThreeCount} from "./warStatistics.mjs";
+import {seasonList} from "./familySeasons.mjs";
 import {smartWarRanking,statystykiWarRoom} from "./walkiSeason.js";
-import {leadershipCollection,leadershipTrend,verifiedBattles} from "./leadership.mjs";
+import {leadershipCollection,leadershipTrend} from "./leadership.mjs";
 import {levelProvisional} from "./levelProgress.mjs";
 import {weekKey} from "./warWeek.mjs";
 
@@ -64,7 +65,7 @@ export function playerRecords(statistics,facts=battleFacts(statistics.rows)){
  const recorded=c=>g=>viaWalki.get(c).get(g.nazwa);
  const value={
   don:recorded("damage"),average:recorded("average"),attendance:recorded("attendance"),shields:recorded("shields"),level:recorded("level"),
-  record:g=>of(g)?.hit?.value,priority:g=>of(g)?.priority,podium:g=>g.historiaPozyc.filter(h=>h.pozycja<=3).length,
+  record:g=>of(g)?.hit?.value,priority:g=>of(g)?.priority,podium:topThreeCount,
   progress:g=>leadershipTrend(g.historiaObr.map(h=>({damage:h.obr})),5).change,
   presence:g=>g.obecnosciLacznie,streak:g=>of(g)?.best,wins:g=>of(g)?.wins
  };
@@ -81,22 +82,6 @@ export function collectionRecords(talie,roster,posiadane){
  if(!c)return COLLECTION_RECORDS.map(d=>({...d,rows:[]}));
  const value={collector:s=>s.kartyLacznie,decks:s=>s.zamkniete,circles:s=>s.krag-1};
  return COLLECTION_RECORDS.map(d=>({...d,rows:rankRows(c.stats.map(s=>({name:s.nazwa,value:value[d.id](s)}))).map(r=>({...r,note:""}))}));
-}
-// Every readable archived season counts. A battle already seen in a newer season is not counted twice.
-function seasonList(statistics,walki,archive,now){
- const seen=new Set(verifiedBattles(walki,now).rows.map(b=>b.id)),dates=new Set();
- const old=(Array.isArray(archive)?archive:[]).filter(s=>s&&Array.isArray(s.walki)&&timestamp(s.data)!==null&&timestamp(s.data)<=now)
-  .sort((a,b)=>timestamp(b.data)-timestamp(a.data)).flatMap(s=>{
-   const ts=timestamp(s.data);
-   if(dates.has(ts))return [];
-   dates.add(ts);
-   const scan=verifiedBattles(s.walki,now),fresh=scan.rows.filter(b=>!seen.has(b.id));
-   for(const b of fresh)seen.add(b.id);
-   if(!fresh.length)return [];
-   return [{key:String(s.data),label:typeof s.sezon==="string"&&s.sezon.trim()?s.sezon:"Sezon bez nazwy",ts,skipped:scan.invalid,
-    statistics:buildWarStatistics({walki:fresh.map(b=>b.w),roster:[],now})}];
-  });
- return [{key:"current",label:"Bieżący sezon",ts:now,skipped:verifiedBattles(walki,now).invalid,statistics},...old];
 }
 const top=(rows,n=10)=>rankRows(rows).filter(r=>r.rank<=n).slice(0,n);
 export function buildRecords({walki,roster,archive,talie,posiadane,ready=false,now=Date.now(),statistics}={}){

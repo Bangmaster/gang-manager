@@ -14,7 +14,7 @@ test("V5 all 40 unique tiers, inclusive thresholds, real metrics and immutable i
  const before=JSON.stringify({walki,roster,talie,posiadane});const r=make();
  assert.equal(LEGACY_FAMILIES.length,10);
  assert.equal(new Set(r.players[0].awards.map(a=>a.id+":"+a.tier)).size,40);
- for(const id of ["war","streak","wins","priority","trend"])assert.equal(award(r,id).earned,true,id);
+ for(const id of ["war","streak","wins","podium","trend"])assert.equal(award(r,id).earned,true,id);
  for(const id of ["damage","record","circles"])assert.equal(award(r,id).earned,false,id);
  const big=make({walki:walki.map(w=>({...w,gracze:w.gracze.map(g=>({...g,obrazenia:g.obrazenia*10}))}))});
  assert.equal(award(big,"damage",1).value,150e6);assert.equal(award(big,"damage",1).earned,true);assert.equal(award(big,"damage",2).earned,false);assert.equal(award(big,"record").earned,true);
@@ -37,11 +37,11 @@ test("V5 deduplication, conflicts, uncertain DMG and mismatched identity",()=>{
  bad[0].gracze[0].memberId="wrong";assert.equal(award(make({walki:bad}),"war").value,10);
  assert.equal(make({roster:[...roster,{id:"c",nazwa:"alfa"}]}).players.some(p=>p.id==="a"),false);
 });
-test("V5 missing attendance, excused, unknown outcome and priority do not become false facts",()=>{
+test("V5 missing attendance, excused, and unknown outcome do not become false facts",()=>{
  const rows=structuredClone(walki);rows[4].gracze.shift();rows[7].gracze[0].bylNaWalce="U";
  assert.equal(award(make({walki:rows}),"war").value,8);assert.equal(award(make({walki:rows}),"streak").value,4);
  for(const w of rows){delete w.wygrana;delete w.wazna;}
- const r=make({walki:rows});assert.equal(award(r,"wins").value,null);assert.equal(award(r,"priority").value,null);assert.equal(trophy(r,"wins").value,null);
+ const r=make({walki:rows});assert.equal(award(r,"wins").value,null);assert.equal(trophy(r,"wins").value,null);
 });
 test("V5 six team records, no cross-season personal awards, historic ties and overlaps",()=>{
  const old={data:Date.UTC(2026,10,30),sezon:"Listopad",walki:walki.map((w,i)=>({...w,id:"old"+i,data:Date.UTC(2026,10,i+1)}))};
@@ -80,7 +80,7 @@ test("V5 mixed production-shaped week preserves attendance and documented partia
  assert.equal(award(r,"war").value,7);assert.equal(award(r,"damage").value,7e6);
  assert.equal(award(r,"war",0,"c").value,7);assert.equal(award(r,"damage",0,"c").value,null);
  assert.deepEqual([m.battles,m.wins,m.losses,m.unknown],[7,6,0,1]);
- assert.deepEqual([m.damageTotal,m.damageRows,m.observations,m.damageBattles,m.completeDamageBattles,m.damage,m.recordPartial],[20e6,13,21,7,0,3e6,true]);
+ assert.deepEqual([m.damageTotal,m.damageRows,m.observations,m.damageBattles,m.completeDamageBattles,m.damage,m.recordPartial],[21e6,14,21,7,0,3e6,true]);
  assert.deepEqual(r.issues[0].hero.names,["BRAVO"]);assert.equal(r.issues[0].comparable,false);
  assert.equal(trophy(r,"damage").value,null);
 });
@@ -93,7 +93,7 @@ test("V5 OCR overlaps separate ranking confidence from attendance confidence",()
  const r=make({walki:rows});
  assert.equal(award(r,"damage").value,15e6);assert.equal(award(r,"war").value,10);
  assert.equal(award(r,"streak").value,10);
- assert.equal(r.issues[1].metrics.damageRows,6);
+ assert.equal(r.issues[1].metrics.damageRows,8);
 });
 test("V5 conflicting identities and malformed duplicates cannot inflate totals or attendance",()=>{
  const rows=structuredClone(walki);
@@ -104,7 +104,7 @@ test("V5 conflicting identities and malformed duplicates cannot inflate totals o
  // Badges follow WALKI: the future-dated copy is ignored and the original battle still counts once.
  assert.equal(award(r,"war").value,10);assert.equal(award(r,"war",0,"b").value,10);
  assert.equal(award(r,"damage").value,15e6);assert.equal(award(r,"streak").value,10);
- assert.equal(r.issues[1].metrics.damageRows,3);
+ assert.equal(r.issues[1].metrics.damageRows,8);
  assert.ok(r.issues[1].sourceInvalid>0);
 });
 test("V5 zero DMG is known, activity-only placeholders are not",()=>{
@@ -128,11 +128,11 @@ test("V5 weekly progress compares five valid entries to five earlier in the same
  const archive=[{data:Date.UTC(2026,11,13,20),sezon:"Poprzedni",walki:rows.slice(0,5)}];
  assert.equal(make({walki:rows.slice(5),archive}).issues[0].comparable,false);
 });
-test("V5 archive rankings never join conflicting historical player IDs",()=>{
+test("V5 archive week uses recorded nicks and never touches current badges",()=>{
  const archived=walki.map((w,i)=>({...w,id:"hist"+i,data:Date.UTC(2026,10,9+i,12),gracze:w.gracze.map(g=>({...g,memberId:g.nazwa==="ALFA"?(i<5?"old-a":"other-a"):"old-b"}))}));
  const r=make({archive:[{data:Date.UTC(2026,10,30),sezon:"Stary",walki:archived}]});
  const issue=r.issues.find(i=>i.season==="Stary"&&i.start==="2026-11-16");
- assert.deepEqual(issue.hero.names,["BRAVO"]);assert.equal(issue.metrics.damageRows,6);
+ assert.deepEqual(issue.hero.names,["ALFA","BRAVO"]);assert.equal(issue.metrics.damageRows,6);
  assert.equal(award(r,"war").value,10);
 });
 test("V5 badges, Records and WALKI show the same player totals",()=>{
@@ -142,4 +142,22 @@ test("V5 badges, Records and WALKI show the same player totals",()=>{
   const g=stats.byName.get(p.name),of=id=>p.awards.find(a=>a.id===id).value,rec=id=>records.players.find(x=>x.id===id).rows.find(x=>x.name===p.name).value;
   assert.equal(of("damage"),g.damageTotal);assert.equal(of("damage"),rec("don"));assert.equal(of("record"),rec("record"));assert.equal(of("war"),rec("presence"));assert.equal(of("streak"),rec("streak"));assert.equal(of("wins"),rec("wins"));
  }
+});
+test("V5 Elita counts TOP 3 places: ties share, fourth place and zero damage earn nothing",()=>{
+ const four=["A","B","C","D"].map((nazwa,i)=>({id:i,nazwa,krag:1}));
+ const war=(i,scores)=>({id:"p"+i,data:Date.UTC(2026,11,i+10,12),wygrana:true,gracze:scores.map((obrazenia,k)=>({nazwa:four[k].nazwa,obrazenia,bylNaWalce:true}))});
+ const rows=[war(0,[400,300,200,100]),war(1,[400,300,300,300]),war(2,[5,0,0,null]),war(3,[1,2,3,4])];
+ const r=buildFamilyV5({ready:true,now,roster:four,walki:rows,talie:null,posiadane:null,archive:[]}),records=buildRecords({ready:true,now,roster:four,walki:rows,archive:[],talie:null,posiadane:null});
+ assert.deepEqual(r.players.map(p=>[p.name,p.awards.find(a=>a.id==="podium").value]),[["A",3],["B",3],["C",3],["D",2]]);
+ assert.deepEqual(records.players.find(x=>x.id==="podium").rows.map(x=>[x.name,x.value]),[["A",3],["B",3],["C",3],["D",2]]);
+});
+test("V5 weekly totals equal Records weeks and WALKI sums, archives included",()=>{
+ const rows=structuredClone(walki);Object.assign(rows[1].gracze[0],{duplikatOdczytu:true,konfliktOdczytu:true});rows[2].gracze[1].sugestiaNicku="X";rows[3].gracze[0].obrazenia=null;
+ const old=walki.map((w,i)=>({...w,id:"old"+i,data:i===4?"zła":Date.UTC(2026,10,i+3,12)})),archive=[{data:Date.UTC(2026,10,30),sezon:"Listopad",walki:old}];
+ const r=make({walki:rows,archive}),records=buildRecords({ready:true,now,roster,walki:rows,archive,talie,posiadane});
+ const weekly=r.issues.map(i=>i.metrics.damageTotal).sort((a,b)=>b-a);
+ assert.deepEqual(weekly,records.gang.find(x=>x.id==="weeks").rows.map(x=>x.value));
+ assert.equal(r.issues.filter(i=>i.season==="Bieżący sezon").reduce((n,i)=>n+i.metrics.damageTotal,0),buildWarStatistics({walki:rows,roster,now}).wszyscy.reduce((n,g)=>n+g.damageTotal,0));
+ // One unreadable archived battle no longer hides that whole season.
+ assert.ok(r.issues.some(i=>i.season==="Listopad"&&i.sourceInvalid===1));
 });

@@ -16,9 +16,9 @@ const STAR="M12 3l2.7 5.7 6.3.8-4.6 4.3 1.2 6.2-5.6-3-5.6 3 1.2-6.2L3 9.5l6.3-.8
 const CARDS="M8 7h11v14H8zM5 17V3h11";
 const WING="M12 20V9M12 9c0-4 4-6 9-6 0 6-3 10-9 10M12 9C12 5 8 3 3 3c0 6 3 10 9 10";
 const CROWN="M4 8l4 4 4-7 4 7 4-4-2 10H6zM6 21h12";
-const ICONS={war:SWORDS,streak:SHIELD,damage:FLAME,record:TARGET,wins:CUP,priority:STAR,circles:CARDS,cards:"M7 4h10l4 6-9 11L3 10zM3 10h18M9 10l3 11 3-11",decks:"M4 8h16v12H4zM6 5h12M8 2h8M9 14l2 2 4-4",trend:WING};
+const ICONS={war:SWORDS,streak:SHIELD,damage:FLAME,record:TARGET,wins:CUP,podium:STAR,circles:CARDS,cards:"M7 4h10l4 6-9 11L3 10zM3 10h18M9 10l3 11 3-11",decks:"M4 8h16v12H4zM6 5h12M8 2h8M9 14l2 2 4-4",trend:WING};
 const LEVEL_UP="M12 20V5M5 12l7-7 7 7M5 21h14",CALENDAR="M4 6h16v14H4zM4 10h16M8 3v4M16 3v4";
-const RECORD_ICONS={don:CROWN,record:TARGET,average:FLAME,priority:STAR,podium:CUP,progress:WING,presence:SWORDS,attendance:ICONS.decks,streak:SHIELD,wins:CUP,shields:SHIELD,level:LEVEL_UP,
+const RECORD_ICONS={don:CROWN,record:TARGET,average:FLAME,priority:SWORDS,podium:STAR,progress:WING,presence:SWORDS,attendance:ICONS.decks,streak:SHIELD,wins:CUP,shields:SHIELD,level:LEVEL_UP,
  collector:CARDS,decks:ICONS.decks,circles:ICONS.cards,battles:FLAME,hits:TARGET,"season-damage":CROWN,weeks:CALENDAR,"win-streak":STAR,mobilization:SHIELD};
 const UNIT_NOUNS={battles:NOUNS.walki,cards:NOUNS.karty,decks:NOUNS.talie,circles:NOUNS["kręgi"],times:["raz","razy","razy"],shields:["tarcza","tarcze","tarcz"],levels:["poziom","poziomy","poziomów"],people:["osoba","osoby","osób"]};
 const decimal=v=>v.toLocaleString("pl-PL",{maximumFractionDigits:1});
@@ -109,12 +109,12 @@ function Weekly({issues}){
    <button type="button" aria-label="Nowszy tydzień" disabled={index===0} onClick={()=>go(index-1)}>›</button></div>
   <article className="fa-card fa-times"><header><h3>FAMILY TIMES</h3><small>{v.range}{issue.ongoing?" · tydzień trwa":""}</small></header><h4>{v.title}</h4>
    <div className="fa-stats"><div><b>{v.score}</b><small>bilans walk</small></div><div><b className="fa-week-damage">{formatWarDamage(m.damageTotal)}</b><small>zapisane DMG</small></div><div><b>{formatWarDamage(m.damage)}</b><small>rekord walki{m.recordPartial?" (niepełny)":""}</small></div></div>
-   <section><h5>Najwięcej DMG</h5>{issue.top.length?issue.top.map(t=><div key={t.name} className={"fa-top fa-"+["gold","silver","bronze"][t.rank-1]}><i>{t.rank}</i><b>{t.name}</b><span>{formatWarDamage(t.value)}</span></div>):<p className="fa-note">Brak graczy z min. 3 wpisami DMG.</p>}</section>
+   <section><h5>Najwięcej DMG</h5>{issue.top.length?issue.top.map(t=><div key={t.name} className={"fa-top fa-"+["gold","silver","bronze"][t.rank-1]}><i>{t.rank}</i><b>{t.name}</b><span>{formatWarDamage(t.value)}</span></div>):<p className="fa-note">Brak zapisanych DMG w tym tygodniu.</p>}</section>
    <div className="fa-progress"><small>Progres tygodnia</small><b>{v.progress}</b></div>
    {m.unknown>0&&<p className="fa-note">Walki bez zapisanego wyniku: {m.unknown}.</p>}
    {(v.partial||v.sourceNote)&&<p className="fa-note">{v.damageNote} {v.sourceNote}</p>}</article>
   <button type="button" className="fa-primary" onClick={copy}>Kopiuj tekst na czat</button><p className="fa-note" role="status">{notice}</p>
-  <Rules><p>Tydzień trwa od poniedziałku do niedzieli, osobno dla każdego sezonu. W zestawieniu są gracze z min. 3 poprawnymi wpisami DMG.</p><p>Progres porównuje 5 wpisów z tygodnia z 5 wcześniejszymi.</p><p>W tym wydaniu: {v.coverage}.</p><p>Wydania powstają z dostępnych zapisów, więc po zmianie danych mogą się zmienić.</p></Rules>
+  <Rules><p>Tydzień trwa od poniedziałku do niedzieli, osobno dla każdego sezonu. Liczby pochodzą z tych samych zapisów co ranking w Walkach, żaden gracz nie jest pomijany.</p><p>Progres porównuje 5 wpisów z tygodnia z 5 wcześniejszymi.</p><p>W tym wydaniu: {v.coverage}.</p><p>Wydania powstają z dostępnych zapisów, więc po zmianie danych mogą się zmienić.</p></Rules>
  </>;
 }
 export default function FamilyAchievements({data,warStatistics,user,resolveFamilyIdentity,onOpenProfile}){

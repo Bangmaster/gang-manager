@@ -80,7 +80,7 @@ test("ACHIEVEMENTS tab: own badges, public tiers, private progress, trophies, we
    assert.match(await panel.getByRole("button",{name:/Niszczyciel/}).innerText(),/Brak potwierdzonych danych/);
    assert.match(await panel.getByRole("button",{name:/Wojownik/}).innerText(),/10 z 18 do srebra/);
    await open("Tygodnik");
-   await panel.getByText(/Niepełny zapis — tylko potwierdzone DMG/).waitFor();
+   await panel.getByText(/Niepełny zapis — suma obejmuje tylko zapisane DMG/).waitFor();
    assert.notEqual(await panel.locator(".fa-week-damage").innerText(),"—");
    await fits("mixed");
    await page.getByRole("button",{name:"Zmień gotowość Leadership"}).click();
