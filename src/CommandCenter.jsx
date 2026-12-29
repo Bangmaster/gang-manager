@@ -25,7 +25,7 @@ function Center({warStatistics,onRefreshStats,user,data,history,statusOnline,gan
  const [calendarOpen,setCalendarOpen]=useState(false),[actionsOpen,setActionsOpen]=useState(false),[alertsOpen,setAlertsOpen]=useState(false);
  const [details,setDetails]=useState(false),[bossOpen,setBossOpen]=useState(false),[search,setSearch]=useState(""),[refresh,setRefresh]=useState(0);
  const ready=gangReady===true&&rosterReady===true;
- const report=useMemo(()=>buildCommandCenter({data,history,statusOnline,gangReady:ready,historyReady,now:clock(),refresh}),[data,history,statusOnline,ready,historyReady,clock,refresh]);
+ const report=useMemo(()=>buildCommandCenter({data,history,statusOnline,gangReady:ready,historyReady,now:clock(),refresh,statistics:warStatistics}),[data,history,statusOnline,ready,historyReady,clock,refresh,warStatistics]);
  const strategy=useMemo(()=>buildStrategyContext({strategyState:data?.warStrategyV1,walki:data?.walki,roster:data?.czlonkowie,ready,now:Math.max(warStatistics?.now??0,clock()),refresh}),[data?.warStrategyV1,data?.walki,data?.czlonkowie,ready,warStatistics,clock,refresh]);
  const boss=useMemo(()=>bossOpen?buildBossAssistant({walki:data?.walki,roster:data?.czlonkowie,ready,now:clock(),refresh,statistics:warStatistics}):null,[bossOpen,data?.walki,data?.czlonkowie,ready,clock,refresh,warStatistics]);
  const navigate=key=>{const route=commandRoute(user,key);if(route){if(key==="war")onNavigate?.(route[0],route[1],report.wars?.latest?.id);else onNavigate?.(...route);}};

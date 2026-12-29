@@ -3,6 +3,10 @@ import assert from "node:assert/strict";
 import {buildRecords,rankRows} from "../src/familyRecords.mjs";
 import {buildWarStatistics} from "../src/warStatistics.mjs";
 import {buildLeadership} from "../src/leadership.mjs";
+import {buildBossAssistant} from "../src/bossAssistant.mjs";
+import {buildCommandCenter} from "../src/commandCenter.mjs";
+import {buildFamilyV5} from "../src/familyV5.mjs";
+import {recordedAwards} from "../src/familyRecords.mjs";
 const DAY=86400000,now=Date.UTC(2026,11,28,20);
 const roster=["Al","Bo","Cy","Di"].map((nazwa,i)=>({id:i+1,nazwa,krag:i+1}));
 const make=(prefix,count,end,base=100000)=>Array.from({length:count},(_,b)=>({id:prefix+b,nazwa:"Walka "+prefix+b,data:end-(count-b)*DAY,wygrana:b%3!==0,wazna:b%2===0,
@@ -65,4 +69,22 @@ test("records: ties share a rank, collections and readiness",()=>{
  assert.deepEqual(rec(r,"don").rows,[]);assert.equal(r.totals.damage,null);
  assert.equal(build([],[],{ready:false}).ready,false);assert.ok(build([],[],{talie:null}).collection.every(c=>c.rows.length===0));
  const walki=make("w",4,now),before=JSON.stringify(walki);build(walki);assert.equal(JSON.stringify(walki),before);
+});
+test("COMMAND titles equal Records, week titles equal FAMILY TIMES, alert names the leader",()=>{
+ // Sunday evening: the running week already has battles.
+ const at=now-DAY+3600000,flags=[{duplikatOdczytu:true,konfliktOdczytu:false},{duplikatOdczytu:true,konfliktOdczytu:true},{obrazeniaNiepewne:true},{konfliktOdczytu:true}];
+ const walki=make("w",12,now).map(w=>({...w,gracze:w.gracze.map((g,i)=>({...g,...flags[i]}))}));
+ const boss=buildBossAssistant({walki,roster,ready:true,now:at}),r=build(walki,[],{now:at});
+ const first=id=>rec(r,id).rows.filter(x=>x.rank===1).map(x=>[x.name,x.value]);
+ for(const id of ["don","record","streak","progress"])assert.deepEqual(boss.season.awards.filter(a=>a.id===id).map(a=>[a.name,a.value]),first(id),id);
+ const week=buildFamilyV5({walki,roster,archive:[],talie,posiadane,ready:true,now:at}).issues[0];
+ assert.deepEqual(boss.week.awards.filter(a=>a.id==="don").map(a=>[a.name,a.value]),week.top.filter(t=>t.rank===1).map(t=>[t.name,t.value]));
+ const data={walki,czlonkowie:roster,talie,posiadane,archiwumWalk:[]},alert=buildCommandCenter({data,gangReady:true,historyReady:true,now:at}).alerts.find(a=>a.id==="leadership-awards");
+ // don, record, progress, four tied streaks and the collector.
+ assert.equal(alert.detail,"Don Family: Di. Wyróżnienia sezonu: "+(boss.season.awards.length+1)+".");
+});
+test("COMMAND titles: a former player keeps the title without a dossier link, short series is no title",()=>{
+ const walki=make("w",3,now);walki[0].gracze.push({nazwa:"Dawny",obrazenia:9e6,bylNaWalce:true});
+ const a=recordedAwards(buildWarStatistics({walki,roster,now}),roster);
+ assert.deepEqual(a.filter(x=>x.id==="don").map(x=>[x.name,x.memberId]),[["Dawny",null]]);assert.equal(a.some(x=>x.id==="streak"),false);
 });

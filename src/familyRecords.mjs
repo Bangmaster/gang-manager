@@ -84,6 +84,18 @@ export function collectionRecords(talie,roster,posiadane){
  return COLLECTION_RECORDS.map(d=>({...d,rows:rankRows(c.stats.map(s=>({name:s.nazwa,value:value[d.id](s)}))).map(r=>({...r,note:""}))}));
 }
 const top=(rows,n=10)=>rankRows(rows).filter(r=>r.rank<=n).slice(0,n);
+const AWARDS=[["don","DON FAMILY","♛"],["record","EGZEKUTOR","⚔"],["streak","NIEZŁOMNY","⬟"],["progress","FENIKS","✦"]];
+// Titles for COMMAND and the player dossier: first places of the same rankings as Records.
+// memberId is null for a recorded nick that is no longer in the roster.
+export function recordedAwards(statistics,roster=[]){
+ const ids=new Map((Array.isArray(roster)?roster:[]).map(m=>[m?.nazwa,m?.id])),records=new Map(playerRecords(statistics).map(r=>[r.id,r]));
+ // A title for a series needs at least five battles, otherwise every Monday crowns everybody.
+ return AWARDS.flatMap(([id,title,icon])=>{const r=records.get(id);return r.rows.filter(x=>x.rank===1&&(id!=="streak"||x.value>=5)).map(x=>({id,title,icon,memberId:ids.get(x.name)??null,name:x.name,value:x.value,unit:r.unit,rule:r.rule}));});
+}
+export function collectorAwards(talie,roster,posiadane){
+ const r=collectionRecords(talie,roster,posiadane).find(x=>x.id==="collector");
+ return r.rows.filter(x=>x.rank===1).map(x=>({id:"collector",title:"KOLEKCJONER",icon:"♦",memberId:roster.find(m=>m.nazwa===x.name)?.id??null,name:x.name,value:x.value,unit:r.unit,rule:"Najwięcej kart z ukończonymi kręgami."}));
+}
 export function buildRecords({walki,roster,archive,talie,posiadane,ready=false,now=Date.now(),statistics}={}){
  if(!ready||!Array.isArray(walki)||!Array.isArray(roster))return {ready:false,players:[],collection:[],gang:null,seasons:[]};
  const current=resolveWarStatistics(statistics,{walki,roster,ready,now});

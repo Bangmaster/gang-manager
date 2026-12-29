@@ -52,7 +52,7 @@ export default function PlayerProfile({warStatistics,member,roster,talie=[],posi
    </ProfileHero>
    {admin&&zapiszStrukture&&adminOpen&&<div className="pp-admin"><label>{event?"Krąg eventu":"Krąg kolekcji głównej"} <CircleSelect value={c.circle} label={"Krąg profilu "+member.nazwa} prefix={event?"🎉":""} onChange={k=>zapiszStrukture("czlonkowie",roster.map(p=>p.id===member.id?(event?{...p,kragEvent:k}:{...p,krag:k}):p))} style={{minHeight:44}}/></label><small>Dotychczasowy mechanizm zmiany kręgu.</small></div>}
    <DossierDetails privateVisible={admin||ownDossier(roster,zalogowany,leadershipData?.ready===true)?.id===member.id} onOpenDamage={onOpenDamage}/>
-   {leadershipData&&<LeadershipProfile data={leadershipData} member={member} analysisVisible={admin||own}/>}
+   {leadershipData&&<LeadershipProfile data={leadershipData} warStatistics={warStatistics} member={member} analysisVisible={admin||own}/>}
    {leadershipData&&<FamilyV5 data={leadershipData} user={zalogowany} member={member}/>}
    <Section title="⚔ WALKI · aktualny sezon">
     <div className="pp-metrics"><Metric label="Frekwencja" value={percent(war.attendance.procent)}/><Metric label="Średnio na wpis" value={formatWarDamage(war.average)}/><Metric label="Łączne obrażenia" value={formatWarDamage(war.total)}/><Metric label="Rekord obrażeń" value={formatWarDamage(war.record)}/><Metric label="Przyrost poziomu" value={delta(war.progress)+(levelProvisional(war.levelStats)?"*":"")}/><Metric label="Zdjęte tarcze" value={fmt(war.shields)}/></div>
