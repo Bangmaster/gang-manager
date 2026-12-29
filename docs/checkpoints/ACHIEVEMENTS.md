@@ -66,3 +66,12 @@
 - CI 52477934203 SUCCESS na exact SHA, za pierwszym razem: 1032/1032 PASS (789 unit, 174 emulator, 66 browser, 1 version, 2 offline), 0 FAIL/SKIP. Zawieszenie testu tożsamości nie wróciło.
 - Testery: preview/family-records-tester f6ae32344804a57f6644d8afa5bd5e43c8971a6e (NIGDY nie scalać). FAMILY-REKORDY-TESTER.html SHA256 898fcc11e0faeb880916a9a5582465cfa84474ddd35e054b42c7ae72a5039999; FAMILY-PROGI-Z-BACKUPU.html SHA256 4ff1153011980b8102d7a1fdae99dd1b94f7cf0bb73799a0fa46a7a13879ed95, nowa zakładka COMMAND. Autotesty 3/3 PASS.
 - Następne: odbiór właściciela, osobna zgoda na exact SHA, wydanie, CI main, weryfikacja Vercel, potem MASTER_CONTEXT. TOKEN METER: brak odczytów.
+
+## 29.12.2026 — REKORDY / PROGI / COMMAND wydane na produkcję, przed odbiorem właściciela
+- Zgoda właściciela na bf7cf31: "Ok git wdrazaj". Main fast-forward fa106d8772dce0781422a701eb58c4868fa3bf28 → bf7cf31e811431c62088f8489be1ffd576cc4842, tree 3283671040e3c4ef99419d0c44d14db5061614fb, bez force.
+- Vercel dpl_9zJTVShyBEDR9bgJ8cD1TR4C4eqq READY production, alias gang-manager-beta.vercel.app, SHA zgodny, aliasError null. Strona główna i version.json HTTP 200, UUID aafe0770-6879-4d7e-a5dc-86b4c45bca4e (poprzedni 8c2f9f91-b0d4-4693-a83a-94af2505c4aa), no-store. Produkcyjny plik JS zawiera nowe działy, dawny komunikat o wstrzymanym rankingu zniknął.
+- CI MAIN 52479287280 SUCCESS na exact SHA, próba 1: 1032/1032 PASS (789 unit, 174 emulator, 66 browser, 1 version, 2 offline), 0 FAIL/SKIP. Kandydat osobno 52477934203: 1032/1032. Nie sumować.
+- Brak zarejestrowanych błędów runtime w godzinie wokół wdrożenia (krótkie okno, bez błędów przeglądarki).
+- Punkt powrotu tylko za zgodą: dpl_39RyCmtZ1VuPwrjtFffRKTgfyQBy, SHA fa106d8772dce0781422a701eb58c4868fa3bf28.
+- Nie sprawdzano zalogowanej produkcji ani samoczynnej aktualizacji na telefonie; to część odbioru właściciela.
+- Następne: odbiór właściciela, potem pełny MASTER_CONTEXT. TOKEN METER: brak odczytów.
