@@ -97,3 +97,10 @@
 - Nowy kandydat `feature/liga-zwiad` `d46f3e3c389c9476edc46a27f17253ce91b16265`, 2 commity od main `b80554e1e87f048eaef23cca2495c1c549b63d78`, zastępuje `24be763`. Wygląd bez zmian. Tester offline nadal z `24be763`.
 - Testy: CI 52841316956 na dokładnym SHA SUCCESS: 817 jednostkowych, 176 emulator, 75 przeglądarkowych, razem 1068, 0 FAIL/SKIP/CANCELLED. Build CI=true PASS.
 - Następne: zgoda na dokładny SHA `d46f3e3`, wydanie z osobną regresją main, pierwszy prawdziwy odczyt zwiadu.
+
+## 30.12.2026 — wydanie ZWIADU na produkcję
+- Zgoda właściciela („Wdrażaj”) na `d46f3e3c389c9476edc46a27f17253ce91b16265`. Main fast-forward z `b80554e1e87f048eaef23cca2495c1c549b63d78`, bez force.
+- Osobna pełna regresja main, CI 52843861774 na dokładnym SHA: 817 jednostkowych, 176 emulator, 75 przeglądarkowych, razem 1068, 0 FAIL/SKIP/CANCELLED.
+- Vercel `dpl_DmFpAcuVfBgYZo2nVCeu5gxiaDtN` READY, production, zgodny SHA i alias gang-manager-beta.vercel.app. version.json HTTP 200, no-store, ID `b194a321-8146-4db5-8d84-c0cef1dc2a24`, ten sam ID i nowe funkcje w dostarczonym JS. Brak błędów runtime w ostatnich 12 godzinach. Poprzednie wydanie do cofnięcia: `dpl_Ge3VL19fdXPqcfYFVABGKqrtqrwd`.
+- Czeka na właściciela: pierwszy prawdziwy odczyt zwiadu (gracze, poziomy, obrażenia, moc) i kontrola, czy RANKING i BITWY czytają się jak wcześniej. Potem MASTER_CONTEXT.
+- Termin: 2.01.2027 walka o 9:00, po niej końcowy RANKING i BITWY przed zamknięciem sezonu 57; potem start sezonu 58. Zwiady są zapisywane w sezonie, więc wzrost rywala liczy się od nowa w 58.
