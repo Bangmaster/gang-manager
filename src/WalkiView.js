@@ -4,7 +4,7 @@ import { useState, useEffect, useRef, useLayoutEffect, useMemo } from "react";
 import {attendanceKey} from "./walkiAttendance.mjs";
 import {useAttendanceView} from "./walkiAttendanceUI";
 import LigaView, { useLiga, LigaSkrot, RywalWalki, godzinaWarszawa } from "./LigaView";
-import { aktywnySezon, sugestiaWalki, nazwaWalkiZLigi } from "./liga.mjs";
+import { aktywnySezon, sugestiaWalki, nazwaWalkiZLigi, zTurnieju } from "./liga.mjs";
 import { warsawDay } from "./calendarEvents.mjs";
 import { withProtectedOperation, setBattleDraft, measurePerformance, startProtectedBackup } from "./versionGuard";
 import { dopasujNick, sugestiaNicku, normNick, poziomLiczba, liczbaNieujemna, kontrolaPoziomu, dopasujDrugiOdczyt, opisPoziomu, obszarPoziomow, scalGraczy, scalAktywnosc, statusAktywnosci, dolaczAktywnosc, kontrolaWalki, udzialProcent, formaPieciu, poprawPoziomHistoryczny, frekwencjaDane, przygotujGraczaDoZapisu, aktywnoscDane, polaczPotwierdzonyDuplikatRankingu, bylyCzlonekOk, nickBylego, rozniGracze, bezpieczneAliasy } from "./walkiQuality";
@@ -197,6 +197,9 @@ export default function WalkiView({ czlonkowie, walki, zapiszWalki, isAdmin, arc
   const [waznaWalka, setWaznaWalka] = useState(false);
   const [podglad, setPodglad] = useState(()=>initialLiga?"liga":isAdmin&&initialHistory?"historia":"ranking");
   const liga=useLiga(subscribeLiga);
+  const [turniej,setTurniej]=useState(false),wynikZLigi=useRef(false);
+  // A tournament battle must not inherit the league opponent or result filled in a moment earlier.
+  const zmienTurniej=v=>{setTurniej(v);if(v){setNazwaWalki("");if(wynikZLigi.current)setWynikWalki(null);wynikZLigi.current=false;}};
   const sugestia=isAdmin?sugestiaWalki(aktywnySezon(liga.dane),walki||[],warsawDay,Date.now(),godzinaWarszawa(Date.now())):null;
   const strategy=useMemo(()=>podglad==="sezon"?buildStrategyContext({strategyState,walki,roster:czlonkowie,ready:levelReady,now:Math.max(warStatistics?.now??0,Date.now())}):null,[strategyState,walki,czlonkowie,levelReady,warStatistics,podglad]);
   const podsumowanieSezonu = useMemo(() => podglad==="sezon"?obliczPodsumowanieSezonu(walki || [], czlonkowie,{ready:levelReady,statistics:warStatistics}):null, [walki, czlonkowie, podglad,levelReady,warStatistics]);
@@ -233,7 +236,7 @@ export default function WalkiView({ czlonkowie, walki, zapiszWalki, isAdmin, arc
     if(analizujac||analizujacAktywnosc||blokadaZapisu.current)return;
     if(!window.confirm("Odrzucić niezapisane wyniki i screeny?"))return;
     podgladURL.forEach(u=>URL.revokeObjectURL(u));podgladAktywnosci.forEach(u=>URL.revokeObjectURL(u));
-    setPliki([]);setPlikiAktywnosci([]);setPodgladURL([]);setPodgladAktywnosci([]);setWyniki(null);setWynikiAktywnosci(null);setNoweAliasy({});setAktDolaczona(false);setNazwaWalki("");setWynikWalki(null);setWaznaWalka(false);setEdytowanyGracz(null);setZoomScreen(null);
+    setPliki([]);setPlikiAktywnosci([]);setPodgladURL([]);setPodgladAktywnosci([]);setWyniki(null);setWynikiAktywnosci(null);setNoweAliasy({});setAktDolaczona(false);setNazwaWalki("");setWynikWalki(null);setWaznaWalka(false);setTurniej(false);setEdytowanyGracz(null);setZoomScreen(null);
   };
 
   const handleFiles = (e) => {
@@ -245,9 +248,9 @@ export default function WalkiView({ czlonkowie, walki, zapiszWalki, isAdmin, arc
     setPodgladURL(urls);
     setWyniki(null);setAktywnyScreen(0);setAktDolaczona(false);setNoweAliasy({});
     // LIGA: opponent, number and known result are only a starting point, all stay editable.
-    if(fs.length&&!nazwaWalki.trim()&&sugestia){
+    if(fs.length&&!nazwaWalki.trim()&&sugestia&&!turniej){
       setNazwaWalki(nazwaWalkiZLigi(aktywnySezon(liga.dane).gangi[sugestia.rywal].nazwa,sugestia.numer));
-      if(wynikWalki===null&&sugestia.wynik&&sugestia.wynik[0]!==sugestia.wynik[1])setWynikWalki(sugestia.wynik[0]>sugestia.wynik[1]);
+      if(wynikWalki===null&&sugestia.wynik&&sugestia.wynik[0]!==sugestia.wynik[1]){setWynikWalki(sugestia.wynik[0]>sugestia.wynik[1]);wynikZLigi.current=true;}
     }
   };
 
@@ -330,7 +333,11 @@ export default function WalkiView({ czlonkowie, walki, zapiszWalki, isAdmin, arc
       void startProtectedBackup("walki.backup",()=>backupWalki("zapis_walki"),()=>alert("⚠️ Walka została zapisana, ale nie udało się wykonać kopii zapasowej. Nie dodawaj walki ponownie. Wykonaj kopię w panelu administracyjnym."));
       podgladURL.forEach(u=>URL.revokeObjectURL(u));podgladAktywnosci.forEach(u=>URL.revokeObjectURL(u));
       setWyniki(null);setPliki([]);setPodgladURL([]);setPlikiAktywnosci([]);setPodgladAktywnosci([]);setWynikiAktywnosci(null);setAktDolaczona(false);setNoweAliasy({});
-      setNazwaWalki("");setWynikWalki(null);setWaznaWalka(false);
+      // The battle is already safe; this only spares a later question about the name.
+      if(turniej&&liga.dane&&!zTurnieju(aktywnySezon(liga.dane),walka.nazwa)){
+        Promise.resolve(zapiszLige?.({rev:liga.dane.rev,sezon:liga.dane.aktywny,akcja:"turniej",nazwa:naglowekWalki(walka.nazwa).przeciwnik})).catch(()=>{});
+      }
+      setNazwaWalki("");setWynikWalki(null);setWaznaWalka(false);setTurniej(false);
       alert("✓ Zapisano walkę");
     }catch(e){alert("Nie zapisano walki: "+e.message);}
     finally{blokadaZapisu.current=false;setZapisWalki(false);}
@@ -431,7 +438,7 @@ export default function WalkiView({ czlonkowie, walki, zapiszWalki, isAdmin, arc
                 { val: null, label: "⬜ Nieokreślony", c: "#555", bg: "rgba(255,255,255,0.05)" },
                 { val: false, label: "💀 Przegrana", c: "#f55", bg: "rgba(255,50,50,0.12)" },
               ].map(opt => (
-                <button key={String(opt.val)} onClick={() => setWynikWalki(opt.val)} style={{
+                <button key={String(opt.val)} onClick={() => {setWynikWalki(opt.val);wynikZLigi.current=false;}} style={{
                   flex: 1, padding: "6px 4px", borderRadius: 6, cursor: "pointer", fontSize: 11, fontWeight: wynikWalki === opt.val ? "bold" : "normal",
                   background: wynikWalki === opt.val ? opt.bg : "rgba(255,255,255,0.03)",
                   border: `1px solid ${wynikWalki === opt.val ? opt.c : "#2a2a3a"}`,
@@ -445,7 +452,7 @@ export default function WalkiView({ czlonkowie, walki, zapiszWalki, isAdmin, arc
               border: `1px solid ${waznaWalka ? "#fa0" : "#2a2a3a"}`,
               color: waznaWalka ? "#fa0" : "var(--family-muted,#555)", marginBottom: 8,
             }}>{waznaWalka ? "⭐ Ważna walka" : "☆ Oznacz jako ważną"}</button>
-            <RywalWalki dane={liga.dane} walki={walki||[]} nazwa={nazwaWalki} setNazwa={setNazwaWalki} sugestia={sugestia} disabled={zapisWalki}/>
+            <RywalWalki dane={liga.dane} walki={walki||[]} nazwa={nazwaWalki} setNazwa={setNazwaWalki} sugestia={sugestia} disabled={zapisWalki} turniej={turniej} setTurniej={zmienTurniej}/>
             <input type="text" value={nazwaWalki} onChange={e => setNazwaWalki(e.target.value)}
               placeholder="Nazwa/data walki, np. Walka z 17.05.2026"
               style={{ width: "100%", padding: "8px 10px", background: "var(--family-surface,#12122a)", border: "1px solid var(--family-line,#333)", borderRadius: 6, color: "#fff", fontSize: 13, marginBottom: 10, boxSizing: "border-box" }} />
@@ -628,7 +635,7 @@ export default function WalkiView({ czlonkowie, walki, zapiszWalki, isAdmin, arc
       )}
 
       {podglad === "historia" && (
-        <HistoriaWalk initialBattleId={initialBattleId} walki={walki || []} usunWalke={usunWalke} isAdmin={isAdmin} zapiszWalki={zapiszWalki} attendanceQueue={attendanceQueue} identityVisual={identityVisual} identityLab={identityLab} />
+        <HistoriaWalk sezonLigi={aktywnySezon(liga.dane)} initialBattleId={initialBattleId} walki={walki || []} usunWalke={usunWalke} isAdmin={isAdmin} zapiszWalki={zapiszWalki} attendanceQueue={attendanceQueue} identityVisual={identityVisual} identityLab={identityLab} />
       )}
 
       {podglad === "sezon" && (
@@ -887,7 +894,7 @@ function RankingTabela({ gracze, edytowalne, onChange }) {
 }
 
 
-function HistoriaWalk({ walki, usunWalke, isAdmin, zapiszWalki, attendanceQueue, initialBattleId, identityVisual, identityLab }) {
+function HistoriaWalk({ walki, usunWalke, isAdmin, zapiszWalki, attendanceQueue, initialBattleId, identityVisual, identityLab, sezonLigi }) {
   const attendance=useAttendanceView(attendanceQueue);
   const [rozwiniete, setRozwiniete] = useState(()=>isAdmin&&walki.some(w=>w.id===initialBattleId)?initialBattleId:null);
   const [trybEdycji, setTrybEdycji] = useState(null); // id walki w trybie edycji obecności
@@ -981,6 +988,7 @@ function HistoriaWalk({ walki, usunWalke, isAdmin, zapiszWalki, attendanceQueue,
               <div className="family-battle-result">
                 <strong style={{color:isWygrana?"#20e66b":isPrzegrana?"#ff6262":"var(--family-ink,#ddd)"}}>{isWygrana?"🏆 WYGRANA":isPrzegrana?"💀 PRZEGRANA":"⬜ WALKA"}</strong>
                 {isAdmin?<button className="family-battle-star" onClick={()=>toggleWazna(w.id)} title={w.wazna?"Odznacz jako ważną":"Oznacz jako ważną walkę"} aria-label={w.wazna?"Odznacz jako ważną":"Oznacz jako ważną walkę"}>{w.wazna?"⭐":"☆"}</button>:w.wazna?<span>⭐</span>:null}
+                {zTurnieju(sezonLigi,w.nazwa)&&<span style={{fontSize:12,padding:"3px 8px",border:"1px solid currentColor",borderRadius:7,color:"#87CEEB"}}>Turniej</span>}
                 {naglowek.numer!==null&&<span className="family-battle-number">Walka #{naglowek.numer}</span>}
               </div>
               <div className="family-battle-match">

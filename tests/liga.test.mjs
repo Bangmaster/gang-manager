@@ -122,6 +122,30 @@ test("LIGA next battle and the form suggestion follow the schedule and saved bat
  assert.equal(L.nastepnyNumer([]),1);assert.equal(L.nastepnyNumer([{nazwa:"sparing"}]),2);
  assert.equal(L.nazwaWalkiZLigi("Polo",31),"Polo - Walka 31");
 });
+test("LIGA a corrected name stays, screenshots and old battles still find the gang",()=>{
+ const l=pelna(),id=L.znajdzGang(L.aktywnySezon(l),"P⭕rnZoo"),zmien=(x,nazwa,gang=id)=>L.planPowiazania(x,{rev:x.rev,sezon:"57",gang,nazwa,akcja:"zmien"});
+ const n=zmien(l,"  Zoo  Portugalia "),s=L.aktywnySezon(n);
+ assert.equal(s.gangi[id].nazwa,"Zoo Portugalia");assert.deepEqual(s.gangi[id].dawne,[]);assert.equal(L.znajdzGang(s,"P⭕rnZoo"),id);
+ const d=L.przygotujImport(n,[ranking()],"2026-12-30");assert.ok(d.ranking.every(w=>w.id),"the next screenshot asks nothing");
+ assert.equal(L.aktywnySezon(L.planImport(n,d,2)).gangi[id].nazwa,"Zoo Portugalia","and does not bring the old spelling back");
+ assert.throws(()=>zmien(l,"Polo"),/inny gang/);assert.throws(()=>zmien(l,"   "),/Podaj nazwę/);assert.throws(()=>zmien(l,"X","brak"),/Nieznany gang/);
+ assert.equal(L.aktywnySezon(zmien(l,"FAMILY",L.naszId(L.aktywnySezon(l)))).gangi[L.naszId(L.aktywnySezon(l))].nazwa,"FAMILY");
+ // Corrected already in the first review.
+ const p=importuj(pusta,[ranking()],DZIS,d=>{d.ranking[3].nazwa="Zoo Portugalia";return d;}).liga;
+ assert.ok(L.przygotujImport(p,[ranking()],"2026-12-30").ranking.every(w=>w.id));
+});
+test("LIGA tournament opponents are remembered, reversible and never counted as league battles",()=>{
+ const l=pelna(),w=[...WALKI,walka("Turniejowi - Walka 27","2026-12-27T20:00:00Z",true)],s=L.aktywnySezon(l),akcja=(x,akcja,nazwa,gang)=>L.planPowiazania(x,{rev:x.rev,sezon:"57",akcja,nazwa,gang});
+ assert.ok(L.niepowiazaneNazwy(s,w,warsawDay).some(o=>o.nazwa==="Turniejowi"));
+ const n=akcja(l,"turniej","Turniejowi"),ns=L.aktywnySezon(n);
+ assert.ok(!L.niepowiazaneNazwy(ns,w,warsawDay).some(o=>o.nazwa==="Turniejowi"));assert.equal(L.zTurnieju(ns,"TURNIEJOWI - Walka 31"),true);assert.equal(L.zTurnieju(ns,"Polo - Walka 3"),false);assert.equal(L.zTurnieju(s,"Turniejowi - Walka 27"),false);
+ assert.equal(L.nastepnyNumer(w),30);
+ assert.equal(L.sugestiaWalki(ns,[...w,walka("Turniejowi - Walka 30","2026-12-30T12:00:00Z",true)],warsawDay,Date.parse("2026-12-30T20:00:00Z"),"21:00").numer,31,"the league battle of that day still waits");
+ assert.equal(L.aktywnySezon(akcja(n,"turniej","Turniejowi")).turniej.length,1);
+ assert.deepEqual(L.aktywnySezon(akcja(n,"cofnij_turniej","Turniejowi")).turniej,[]);
+ assert.throws(()=>akcja(l,"turniej","Polo"),/w naszej lidze/);
+ assert.deepEqual(L.aktywnySezon(akcja(n,"polacz","Turniejowi","g1")).turniej,[],"moved from the tournament to the league");
+});
 test("GANGUS uses only known facts, readable Polish and no empty values",()=>{
  const s=L.aktywnySezon(pelna()),x=L.sytuacja(s),teksty=new Set();
  for(let i=0;i<40;i++)for(const [dzien,m] of Object.entries(s.mecze)){

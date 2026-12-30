@@ -65,7 +65,7 @@ export function dzienZEtykiety(etykieta,dzis){
 export function scalRanking(ekrany){
  const wiersze=new Map(),uwagi=[];
  for(const e of ekrany)for(const g of Array.isArray(e?.gangi)?e.gangi:[]){
-  const w={poz:liczba(g?.pozycja),nazwa:tekst(g?.nazwa),kor:liczba(g?.korony),pkt:liczba(g?.punkty),nasz:g?.nasz===true};
+  const w={poz:liczba(g?.pozycja),nazwa:tekst(g?.nazwa),ocr:tekst(g?.nazwa),kor:liczba(g?.korony),pkt:liczba(g?.punkty),nasz:g?.nasz===true};
   if(!w.nazwa&&w.poz===null)continue;
   const klucz=w.poz??"?"+wiersze.size,stary=wiersze.get(klucz);
   if(!stary){wiersze.set(klucz,w);continue;}
@@ -223,6 +223,9 @@ export function planImport(stara,request,ts){
      g.klucze=[...g.klucze,k];
     }
    }
+   // The raw reading joins too, so a name corrected by hand is not asked about again.
+   const surowy=tekst(r.ocr)?kluczGangu(r.ocr):null;
+   if(surowy&&!Object.values(s.gangi).some(x=>x.klucze.includes(surowy)))s.gangi[id].klucze=[...s.gangi[id].klucze,surowy];
    w[id]=[r.poz,r.kor,r.pkt];
   }
   s.tabele[request.dzien]={ts,w};
@@ -243,9 +246,22 @@ export function planImport(stara,request,ts){
 }
 export function planPowiazania(stara,request){
  const liga=czytajLige(stara);sprawdzRev(liga,request);
- const nowa=kopia(liga),s=nowa.sezony[request.sezon],g=s?.gangi?.[request.gang],k=kluczGangu(request.nazwa);
- if(!g||!k)throw Error("Nieznany gang.");
- if(request.akcja==="odlacz"){
+ const nowa=kopia(liga),s=nowa.sezony[request.sezon],k=kluczGangu(request.nazwa);
+ if(!s||!k)throw Error("Podaj nazwę gangu.");
+ // Tournament opponents play outside the league: remembered only so nobody is asked about them again.
+ if(request.akcja==="turniej"||request.akcja==="cofnij_turniej"){
+  if(request.akcja==="turniej"&&Object.values(s.gangi).some(x=>x.klucze.includes(k)))throw Error("Ten gang gra w naszej lidze.");
+  s.turniej=[...(s.turniej||[]).filter(t=>t.k!==k),...(request.akcja==="turniej"?[{k,nazwa:tekst(request.nazwa)}]:[])];
+  return zapisz(liga,nowa);
+ }
+ const g=s.gangi[request.gang];
+ if(!g)throw Error("Nieznany gang.");
+ if(request.akcja==="zmien"){
+  const nazwa=tekst(request.nazwa);
+  if(Object.entries(s.gangi).some(([id,x])=>id!==request.gang&&x.klucze.includes(k)))throw Error("Tak nazywa się już inny gang.");
+  // Every earlier spelling stays, so screenshots and old battles keep finding this gang.
+  g.nazwa=nazwa;if(!g.klucze.includes(k))g.klucze=[...g.klucze,k];
+ }else if(request.akcja==="odlacz"){
   if(k===kluczGangu(g.nazwa))throw Error("To obecna nazwa gangu, nie można jej odłączyć.");
   if(!g.klucze.includes(k))throw Error("Ta nazwa nie jest połączona z gangiem.");
   g.klucze=g.klucze.filter(x=>x!==k);
@@ -253,6 +269,7 @@ export function planPowiazania(stara,request){
   if(g.nasz)throw Error("Rywalem nie może być nasz gang.");
   if(Object.values(s.gangi).some(x=>x.klucze.includes(k)))throw Error("Ta nazwa jest już połączona z gangiem.");
   g.klucze=[...g.klucze,k];
+  if(s.turniej)s.turniej=s.turniej.filter(t=>t.k!==k);
  }else throw Error("Nieznana operacja.");
  return zapisz(liga,nowa);
 }
@@ -273,6 +290,7 @@ export function walkiSezonu(s,walki,naDzien){
  const od=poczatekSezonu(s);if(!od)return [];
  return (walki||[]).map(w=>{const n=naglowekWalki(w?.nazwa);return {id:w?.id,nazwa:n.przeciwnik,numer:n.numer?Number(n.numer):null,dzien:dzienWalki(w,naDzien),wygrana:typeof w?.wygrana==="boolean"?w.wygrana:null,gang:znajdzGang(s,n.przeciwnik)};}).filter(w=>w.dzien&&w.dzien>=od);
 }
+export const zTurnieju=(s,nazwa)=>!!s?.turniej?.some(t=>t.k===kluczGangu(naglowekWalki(nazwa).przeciwnik));
 // Schedule result first, the saved WALKI result otherwise; never the same battle twice.
 export function historiaZ(s,gang,walki,naDzien,przed){
  const out=Object.entries(s?.mecze||{}).filter(([d,m])=>m.rywal===gang&&m.wynik&&d<przed).map(([dzien,m])=>({dzien,wygrana:m.wynik[0]===m.wynik[1]?null:m.wynik[0]>m.wynik[1],wynik:m.wynik}));
@@ -301,7 +319,7 @@ export const nazwaWalkiZLigi=(nazwa,numer)=>nazwa+" - Walka "+numer;
 export function niepowiazaneNazwy(s,walki,naDzien){
  const m=new Map();
  for(const w of walkiSezonu(s,walki,naDzien)){
-  if(w.gang||!kluczGangu(w.nazwa))continue;
+  if(w.gang||!kluczGangu(w.nazwa)||s.turniej?.some(t=>t.k===kluczGangu(w.nazwa)))continue;
   const k=kluczGangu(w.nazwa),x=m.get(k)||{klucz:k,nazwa:w.nazwa,walki:[]};x.walki.push(w.numer);m.set(k,x);
  }
  return [...m.values()].map(x=>{

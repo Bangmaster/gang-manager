@@ -52,9 +52,14 @@ test("LIGA import, table, opponent card, gangus, battle form and COMMAND shortcu
   const tip=page.getByRole("region",{name:"Gangus radzi"}),first=await tip.locator("p").innerText();
   await tip.getByRole("button",{name:"Gadaj dalej"}).click();assert.notEqual(await tip.locator("p").innerText(),first);
   // The short name typed long ago is joined once.
-  const names=page.getByRole("region",{name:"Nazwy rywali"});assert.match(await names.innerText(),/13 \(walka 19\)/);
+  const names=page.getByRole("region",{name:"Nazwy gangów"});assert.match(await names.innerText(),/13 \(walka 19\)/);
   await names.getByRole("button",{name:/^To ✗13/}).click();await names.getByRole("button",{name:/Połączone nazwy/}).waitFor();
   assert.equal(await names.locator(".liga-pytanie").count(),0);
+  await names.getByRole("button",{name:/Zmień nazwy gangów \(16\)/}).click();await names.getByRole("button",{name:"Zmień nazwę P⭕rnZoo"}).click();
+  await names.getByLabel("Nowa nazwa").fill("Polo");await names.getByRole("button",{name:"Zapisz nazwę"}).click();await names.getByText(/inny gang/).waitFor();
+  await names.getByLabel("Nowa nazwa").fill("Zoo");await fits("rename");if(width===393)await names.screenshot({path:"test-results/liga-nazwy-393.png"});
+  await names.getByRole("button",{name:"Zapisz nazwę"}).click();await names.getByRole("button",{name:"Zmień nazwę Zoo"}).waitFor();
+  assert.match(await page.locator(".liga-tabela").innerText(),/Zoo/);await names.getByRole("button",{name:"Zwiń nazwy gangów"}).click();
   for(const b of await page.locator(".liga button:visible").all())assert.ok((await b.boundingBox()).height>=36);
   await fits("league");if(width===393||width===320)await page.screenshot({path:"test-results/liga-"+width+".png",fullPage:true});
   // Battle form: opponent list, number and free text stay in sync.
@@ -64,8 +69,8 @@ test("LIGA import, table, opponent card, gangus, battle form and COMMAND shortcu
   assert.equal(await text.inputValue(),"");
   await page.locator('input[type="file"]').first().setInputFiles(file("w.png"));
   assert.equal(await text.inputValue(),"","yesterday is saved, tomorrow has not started");
-  await page.getByLabel("Rywal z ligi").selectOption({label:"#4 P⭕rnZoo"});assert.equal(await text.inputValue(),"P⭕rnZoo - Walka 30");
-  await page.getByLabel("Numer walki").fill("31");assert.equal(await text.inputValue(),"P⭕rnZoo - Walka 31");
+  await page.getByLabel("Rywal z ligi").selectOption({label:"#4 Zoo"});assert.equal(await text.inputValue(),"Zoo - Walka 30");
+  await page.getByLabel("Numer walki").fill("31");assert.equal(await text.inputValue(),"Zoo - Walka 31");
   await text.fill("Sparing bez ligi");assert.equal(await page.getByLabel("Rywal z ligi").inputValue(),"");
   await fits("form with league");if(width===393)await page.screenshot({path:"test-results/liga-formularz-393.png",fullPage:true});
   await page.getByRole("button",{name:/Odrzuć niezapisany szkic/}).click();
@@ -90,6 +95,18 @@ test("LIGA today's played battle fills the form and saving it needs no league",(
  await page.waitForFunction(()=>JSON.parse(document.querySelector('[data-testid="liga-walki"]').textContent).length===4);
  assert.deepEqual(JSON.parse(await page.getByTestId("liga-walki").textContent()).at(-1),["Trudnee Sprawy - Walka 30",true]);
  assert.equal(await page.locator(".liga-formularz small").count(),0,"nothing more to add");
+ // Tournament battle on the same day: own name, no league result, no later question.
+ await page.getByLabel("Rywal z ligi").selectOption("turniej");await page.locator('input[type="file"]').first().setInputFiles(file("t.png"));
+ assert.equal(await page.getByPlaceholder(/Nazwa\/data walki/).inputValue(),"");
+ await page.getByLabel("Nazwa gangu z turnieju").pressSequentially("Obcy Gang ");assert.equal(await page.getByPlaceholder(/Nazwa\/data walki/).inputValue(),"Obcy Gang - Walka 31");
+ await page.screenshot({path:"test-results/liga-turniej-360.png"});
+ await page.getByRole("button",{name:/Analizuj screen/}).click();await page.getByText(/📊 Ranking — 1/).waitFor();await page.getByRole("button",{name:/Zapisz walkę/}).click();
+ await page.waitForFunction(()=>JSON.parse(document.querySelector('[data-testid="liga-walki"]').textContent).length===5);
+ assert.deepEqual(JSON.parse(await page.getByTestId("liga-walki").textContent()).at(-1),["Obcy Gang - Walka 31",null]);
+ await page.waitForFunction(()=>/Obcy Gang/.test(document.querySelector('[data-testid="liga-doc"]').textContent));
+ await page.getByRole("button",{name:/Historia \(5\)/}).click();assert.equal(await page.getByText("Turniej",{exact:true}).count(),1);
+ await page.getByRole("button",{name:"⚔️ Liga"}).click();const nazwy=page.getByRole("region",{name:"Nazwy gangów"});assert.doesNotMatch(await nazwy.innerText(),/Obcy Gang \(/);
+ await nazwy.getByRole("button",{name:"Gangi z turniejów (1)"}).click();await nazwy.getByRole("button",{name:"To nie turniej: Obcy Gang"}).click();await nazwy.getByRole("button",{name:"Turniej, spoza ligi"}).last().waitFor();
  assert.deepEqual(errors,[]);await page.close();
 }));
 test("LIGA renamed gang, unreadable value, failed save, unreadable screen and member view",()=>harness(async(browser,url)=>{

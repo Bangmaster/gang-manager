@@ -78,3 +78,8 @@ details .liga-odczyt{grid-template-columns:32px minmax(0,1fr) 28px 40px;min-heig
 .liga-formularz{margin-bottom:10px;gap:4px}
 .liga-formularz .liga-pola{padding:0;grid-template-columns:minmax(0,1fr) 92px}
 .liga-command{margin:0 -13px;gap:0}
+.liga-formularz .liga-obcy{display:grid;gap:4px;margin-top:8px;font-size:13px;color:var(--l-muted)}
+.liga-ramka>.liga-pytanie+.liga-zwin,.liga .liga-nazwy+.liga-zwin{border-top:1px solid var(--l-soft);border-radius:0}
+.liga-nazwy .liga-zmiana{display:grid;grid-template-columns:minmax(0,1fr);padding:10px 13px}
+.liga-zmiana label{display:grid;gap:4px;font-size:13px;color:var(--l-muted)}
+.liga-zmiana>div{display:flex;gap:8px}

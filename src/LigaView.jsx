@@ -67,7 +67,9 @@ export function LigaSkrot({dane,walki,onOpen,clock=Date.now}){
  </div></section>;
 }
 // Opponent and number for the battle form. The text field below stays the single source of the name.
-export function RywalWalki({dane,walki,nazwa,setNazwa,sugestia,disabled}){
+export function RywalWalki({dane,walki,nazwa,setNazwa,sugestia,disabled,turniej=false,setTurniej}){
+ const [obcy,setObcy]=useState("");
+ useEffect(()=>{if(!turniej||!nazwa)setObcy("");},[turniej,nazwa]);
  const s=aktywnySezon(dane);if(!s)return null;
  const n=naglowekWalki(nazwa),gang=n.przeciwnik?znajdzGang(s,n.przeciwnik):null,numer=n.numer||String(sugestia?.numer??nastepnyNumer(walki));
  const lista=Object.entries(s.gangi).filter(([,g])=>!g.nasz).map(([id,g])=>({id,nazwa:g.nazwa})),x=sytuacja(s);
@@ -75,10 +77,11 @@ export function RywalWalki({dane,walki,nazwa,setNazwa,sugestia,disabled}){
  const wiersz=gang?x?.tabela.find(g=>g.id===gang):null;
  return <div className="liga liga-formularz">
   <div className="liga-pola">
-   <label>Rywal z ligi<select value={gang||""} disabled={disabled} onChange={e=>{if(e.target.value)setNazwa(nazwaWalkiZLigi(s.gangi[e.target.value].nazwa,numer));}}><option value="">{n.przeciwnik?"Wpisany ręcznie":"Wybierz…"}</option>{lista.map(g=><option key={g.id} value={g.id}>{poz(g.id)<999?"#"+poz(g.id)+" ":""}{g.nazwa}</option>)}</select></label>
-   <label>Numer walki<input inputMode="numeric" value={numer} disabled={disabled||!gang} onChange={e=>{const v=e.target.value.replace(/\D/g,"").slice(0,4);if(gang&&v)setNazwa(nazwaWalkiZLigi(s.gangi[gang].nazwa,v));}}/></label>
+   <label>Rywal z ligi<select value={turniej?"turniej":gang||""} disabled={disabled} onChange={e=>{if(e.target.value==="turniej"){setTurniej(true);return;}if(turniej)setTurniej(false);if(e.target.value)setNazwa(nazwaWalkiZLigi(s.gangi[e.target.value].nazwa,numer));}}><option value="">{n.przeciwnik?"Wpisany ręcznie":"Wybierz…"}</option>{lista.map(g=><option key={g.id} value={g.id}>{poz(g.id)<999?"#"+poz(g.id)+" ":""}{g.nazwa}</option>)}<option value="turniej">Turniej, gang spoza ligi</option></select></label>
+   <label>Numer walki<input inputMode="numeric" value={numer} disabled={disabled||(turniej?!n.przeciwnik:!gang)} onChange={e=>{const v=e.target.value.replace(/\D/g,"").slice(0,4);if(v)setNazwa(nazwaWalkiZLigi(turniej?n.przeciwnik:s.gangi[gang].nazwa,v));}}/></label>
   </div>
-  {wiersz?<small>#{wiersz.poz} w lidze, {korony(wiersz.kor)}, {wiersz.pkt} pkt</small>:sugestia&&!nazwa.trim()?<small>Do dodania: {s.gangi[sugestia.rywal].nazwa}, walka {sugestia.numer}. Nazwa wstawi się po wybraniu screenów.</small>:null}
+  {turniej&&<label className="liga-obcy">Nazwa gangu z turnieju<input value={obcy} disabled={disabled} maxLength={80} onChange={e=>{const v=e.target.value;setObcy(v);setNazwa(v.trim()?nazwaWalkiZLigi(v.trim(),numer):"");}}/></label>}
+  {turniej?<small>Walka turniejowa nie liczy się do ligi.</small>:wiersz?<small>#{wiersz.poz} w lidze, {korony(wiersz.kor)}, {wiersz.pkt} pkt</small>:sugestia&&!nazwa.trim()?<small>Do dodania: {s.gangi[sugestia.rywal].nazwa}, walka {sugestia.numer}. Nazwa wstawi się po wybraniu screenów.</small>:null}
  </div>;
 }
 const zrodla={eliminacja:"wyliczony z pozostałych par",podobna:"podobna nazwa, sprawdź"};
@@ -105,7 +108,7 @@ function PodgladImportu({szkic,setSzkic,liga,onDate,onNumer,onSave,onCancel,zapi
     return <li key={i} className={nasz?"liga-nasz":undefined}>
      <div className="liga-odczyt"><b>#{w.poz??"?"}</b><span>{w.nazwa||"?"}</span><em>{w.kor??"?"}</em><em>{w.pkt??"?"}</em><button type="button" disabled={zapis} aria-expanded={edycja===i} aria-label={"Popraw "+(w.nazwa||"wiersz "+(i+1))} onClick={()=>setEdycja(edycja===i?null:i)}>{edycja===i?"Gotowe":"Popraw"}</button></div>
      {edycja===i&&<div className="liga-pola liga-edycja">
-      <label>Nazwa<input value={w.nazwa} onChange={e=>zmien(i,{nazwa:e.target.value,...(!nowy?{id:znajdzGang(s,e.target.value),propozycja:null}:{})})}/></label>
+      <label>Nazwa<input value={w.nazwa} onChange={e=>zmien(i,{nazwa:e.target.value,...(!nowy?{id:znajdzGang(s,e.target.value)||w.id}:{})})}/></label>
       {[["poz","Miejsce"],["kor","Korony"],["pkt","Punkty"]].map(([k,l])=><label key={k}>{l}<input inputMode="numeric" value={w[k]??""} onChange={e=>zmien(i,{[k]:liczba(e.target.value.replace(/\D/g,"").slice(0,6))})}/></label>)}
       <button type="button" onClick={()=>{setSzkic(d=>({...d,ranking:d.ranking.filter((_,j)=>j!==i)}));setEdycja(null);}}>Usuń wiersz</button>
      </div>}
@@ -131,13 +134,20 @@ function PodgladImportu({szkic,setSzkic,liga,onDate,onNumer,onSave,onCancel,zapi
 function NazwyRywali({s,sezon,rev,walki,onSave}){
  const [busy,setBusy]=useState(false),[blad,setBlad]=useState("");
  const obce=niepowiazaneNazwy(s,walki,warsawDay),dodatkowe=Object.entries(s.gangi).filter(([,g])=>!g.nasz).flatMap(([id,g])=>g.klucze.filter(k=>k!==kluczGangu(g.nazwa)).map(k=>({id,k,nazwa:g.nazwa})));
- const [otwarte,setOtwarte]=useState(false);
- if(!obce.length&&!dodatkowe.length)return null;
- const wyslij=async r=>{if(busy)return;setBusy(true);setBlad("");try{await onSave({rev,sezon,...r});}catch(e){setBlad(e.message||"Nie zapisano.");}finally{setBusy(false);}};
- return <section className="liga-ramka" aria-label="Nazwy rywali"><header><h3>Nazwy rywali</h3>{obce.length>0&&<span>{obce.length} do połączenia</span>}</header>
-  {obce.map(o=><div key={o.klucz} className="liga-pytanie"><p><b>{o.nazwa}</b>{o.walki.filter(Boolean).length?" (walka "+o.walki.filter(Boolean).join(", ")+")":""}. Który to gang z ligi?</p>
+ const [otwarte,setOtwarte]=useState(false),[lista,setLista]=useState(false),[turnieje,setTurnieje]=useState(false),[edycja,setEdycja]=useState(null);
+ const x=sytuacja(s),poz=id=>x?.tabela.find(g=>g.id===id)?.poz??999,gangi=Object.entries(s.gangi).sort((a,b)=>poz(a[0])-poz(b[0])),turniej=s.turniej||[];
+ const wyslij=async r=>{if(busy)return;setBusy(true);setBlad("");try{await onSave({rev,sezon,...r});return true;}catch(e){setBlad(e.message||"Nie zapisano.");return false;}finally{setBusy(false);}};
+ return <section className="liga-ramka" aria-label="Nazwy gangów"><header><h3>Nazwy gangów</h3>{obce.length>0&&<span>{obce.length} do połączenia</span>}</header>
+  {obce.map(o=><div key={o.klucz} className="liga-pytanie"><p><b>{o.nazwa}</b>{o.walki.filter(Boolean).length?" (walka "+o.walki.filter(Boolean).join(", ")+")":""}. Gang z ligi czy z turnieju?</p>
    {o.propozycja&&<button type="button" className="liga-glowny" disabled={busy} onClick={()=>wyslij({akcja:"polacz",gang:o.propozycja,nazwa:o.nazwa})}>To {s.gangi[o.propozycja].nazwa}</button>}
-   <label><span className="liga-ukryte">Gang dla {o.nazwa}</span><select value="" disabled={busy} onChange={e=>wyslij({akcja:"polacz",gang:e.target.value,nazwa:o.nazwa})}><option value="" disabled>Wybierz z listy…</option>{Object.entries(s.gangi).filter(([,g])=>!g.nasz).map(([id,g])=><option key={id} value={id}>{g.nazwa}</option>)}</select></label></div>)}
+   <label><span className="liga-ukryte">Gang dla {o.nazwa}</span><select value="" disabled={busy} onChange={e=>wyslij({akcja:"polacz",gang:e.target.value,nazwa:o.nazwa})}><option value="" disabled>Wybierz z listy…</option>{Object.entries(s.gangi).filter(([,g])=>!g.nasz).map(([id,g])=><option key={id} value={id}>{g.nazwa}</option>)}</select></label>
+   <button type="button" disabled={busy} onClick={()=>wyslij({akcja:"turniej",nazwa:o.nazwa})}>Turniej, spoza ligi</button></div>)}
+  <button type="button" className="liga-zwin" aria-expanded={lista} onClick={()=>{setLista(v=>!v);setEdycja(null);}}>{lista?"Zwiń nazwy gangów":"Zmień nazwy gangów ("+gangi.length+")"}</button>
+  {lista&&<ul className="liga-nazwy">{gangi.map(([id,g])=>edycja?.id===id?<li key={id} className="liga-zmiana"><label>Nowa nazwa<input value={edycja.nazwa} maxLength={80} disabled={busy} onChange={e=>setEdycja({id,nazwa:e.target.value})}/></label>
+    <div><button type="button" className="liga-glowny" disabled={busy||!edycja.nazwa.trim()||edycja.nazwa.trim()===g.nazwa} onClick={async()=>{if(await wyslij({akcja:"zmien",gang:id,nazwa:edycja.nazwa}))setEdycja(null);}}>Zapisz nazwę</button><button type="button" disabled={busy} onClick={()=>setEdycja(null)}>Anuluj</button></div></li>
+   :<li key={id}><span>{poz(id)<999?"#"+poz(id)+" ":""}<b>{g.nazwa}</b></span><button type="button" disabled={busy} aria-label={"Zmień nazwę "+g.nazwa} onClick={()=>{setBlad("");setEdycja({id,nazwa:g.nazwa});}}>Zmień</button></li>)}</ul>}
+  {turniej.length>0&&<><button type="button" className="liga-zwin" aria-expanded={turnieje} onClick={()=>setTurnieje(v=>!v)}>{turnieje?"Zwiń gangi z turniejów":"Gangi z turniejów ("+turniej.length+")"}</button>
+   {turnieje&&<ul className="liga-nazwy">{turniej.map(t=><li key={t.k}><b>{t.nazwa}</b><button type="button" disabled={busy} aria-label={"To nie turniej: "+t.nazwa} onClick={()=>wyslij({akcja:"cofnij_turniej",nazwa:t.nazwa})}>Cofnij</button></li>)}</ul>}</>}
   {dodatkowe.length>0&&<><button type="button" className="liga-zwin" aria-expanded={otwarte} onClick={()=>setOtwarte(v=>!v)}>{otwarte?"Zwiń połączone nazwy":"Połączone nazwy ("+dodatkowe.length+")"}</button>
    {otwarte&&<ul className="liga-nazwy">{dodatkowe.map(d=><li key={d.id+d.k}><span>{d.k} → <b>{d.nazwa}</b></span><button type="button" disabled={busy} aria-label={"Odłącz "+d.k+" od "+d.nazwa} onClick={()=>wyslij({akcja:"odlacz",gang:d.id,nazwa:d.k})}>Odłącz</button></li>)}</ul>}</>}
   {blad&&<p role="alert" className="liga-blad">{blad}</p>}
