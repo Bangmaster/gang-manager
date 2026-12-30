@@ -64,3 +64,8 @@
 - Vercel `dpl_Ge3VL19fdXPqcfYFVABGKqrtqrwd` READY, production, zgodny SHA i alias gang-manager-beta.vercel.app. version.json HTTP 200, no-store, ID `8cf566fd-744a-4280-a005-78d1fc6266db`, ten sam ID i nowe funkcje w dostarczonym JS. Brak błędów runtime w ostatnich 12 godzinach.
 - Czeka na właściciela: pierwszy prawdziwy import Ligi i odbiór całości (LIGA 1.0, 1.1, podsumowanie). Potem MASTER_CONTEXT razem z byłymi członkami.
 - Odłożone: zwiad DMG i moc rywala. Brak rozpoczętych prac.
+
+## 30.12.2026 — odbiór właściciela na produkcji
+- Właściciel: „Ok wygląda dobrze :) załadowałem wyniki i działa chyba dobrze jak coś będę dawać znać”. To pierwszy zgłoszony prawdziwy import do Ligi na produkcji `b80554e1e87f048eaef23cca2495c1c549b63d78`. Odbiór wstępny, bez zgłoszonych błędów.
+- Claude nie widział danych ani zapisu, więc dokładność odczytu poszczególnych nazw, liczb i sum nie jest niezależnie potwierdzona. Szczegóły zgłosi właściciel.
+- Nadal do sprawdzenia w praktyce: podpowiedź rywala i numeru przy dodaniu kolejnej walki, oznaczenie starych turniejów, końcowy RANKING i BITWY po walce 2 stycznia, podsumowanie zamkniętego sezonu i start następnego.
