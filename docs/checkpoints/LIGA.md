@@ -89,3 +89,11 @@
 - Tester offline: `preview/liga-zwiad-offline` `f6a5ff814fab8cc2c7a86e219d58ce5d452fb317` (NIE SCALAĆ), FAMILY-ZWIAD-TESTER.html, SHA256 1ed881d84a236e616863249abc34d57a710cfaba2cfa2532d2d88ff2000fefe5, 572023 B; 320/360/393/430 px bez błędów JS i bez sieci. Dane zmyślone.
 - Niesprawdzone: prawdziwy odczyt AI listy obrażeń oraz wpływ dłuższego polecenia na odczyt RANKINGU i BITEW; wygląd listy w starciu dwóch obcych gangów (założenie: lewa niebieska, prawa czerwona).
 - Następne: odbiór testera, zgoda na dokładny SHA, wydanie z osobną regresją main. Po 2.01.2027 (walka 9:00): kontrola końca sezonu 57 i startu 58.
+
+## 30.12.2026 — ZWIAD: odbiór testera i nowy kandydat, HOLD przed zgodą
+- Właściciel o testerze: „Wygląda że wszystko działa”. To odbiór testera `24be763`, bez osobnej zgody na wydanie. Przysłał 4 screeny starcia dwóch obcych gangów.
+- Potwierdzone na screenach: lewa strona niebieska, prawa czerwona także w cudzej walce; obie listy przepisane ręcznie i policzone logiką dały zgodność z mocą (76 966 wobec 76,97k; 37 061 wobec 37,07k przy 19 graczach, więc nagłówek może wyprzedzać listę o kilka poziomów). To nie jest test odczytu AI.
+- Poprawki: znaczek gangu przy nicku (Ⓡ albo ®) nie zmienia już tożsamości gracza (wcześniej do 20 zbędnych pytań); ozdobne litery liczone jak zwykłe; wspólny znak gangu nie podnosi podobieństwa nicków; tolerancja mocy 30; polecenie AI zna złoty wieniec z koroną przy najlepszym graczu i wieniec przy tarczach.
+- Nowy kandydat `feature/liga-zwiad` `d46f3e3c389c9476edc46a27f17253ce91b16265`, 2 commity od main `b80554e1e87f048eaef23cca2495c1c549b63d78`, zastępuje `24be763`. Wygląd bez zmian. Tester offline nadal z `24be763`.
+- Testy: CI 52841316956 na dokładnym SHA SUCCESS: 817 jednostkowych, 176 emulator, 75 przeglądarkowych, razem 1068, 0 FAIL/SKIP/CANCELLED. Build CI=true PASS.
+- Następne: zgoda na dokładny SHA `d46f3e3`, wydanie z osobną regresją main, pierwszy prawdziwy odczyt zwiadu.
