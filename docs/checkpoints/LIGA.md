@@ -50,3 +50,10 @@
 - Vercel `dpl_Hw3nLGUxcY6UjLJnA2xy5bQNdurY` READY, production, zgodny SHA i alias gang-manager-beta.vercel.app. version.json HTTP 200, no-store, ID `3d17118c-1785-4a84-9eaa-f106a2cca50c`, ten sam ID i nowe funkcje w dostarczonym JS. Brak błędów runtime w ostatnich 12 godzinach.
 - Czeka na właściciela: pierwszy prawdziwy import Ligi, zmiana nazwy, oznaczenie turnieju. Po odbiorze MASTER_CONTEXT (byli członkowie, LIGA 1.0 i 1.1).
 - Następne: podsumowanie sezonu ligi (koniec sezonu 57 dnia 2.01.2027), potem zwiad DMG i moc rywala.
+
+## 30.12.2026 — podsumowanie sezonu ligi, HOLD przed zgodą
+- Gałąź `feature/liga-podsumowanie`, kandydat `b80554e1e87f048eaef23cca2495c1c549b63d78`, 1 commit od main `46312dd2216b27b9d68d022a934391b857947a70`, 0 wdrożeń. Bez nowych pól w bazie, tylko odczyt i wyliczenia.
+- Sekcja dla wszystkich w Lidze: miejsce, bilans, dzielnice, najlepsza i najgorsza znana walka, zakres miejsc, turnieje, epitafium, kopiowanie tekstu na czat. Wybór wcześniejszych sezonów z tabelą (wcześniej niedostępne po wgraniu nowego sezonu).
+- Zasady: bilans tylko z pełnej tabeli, gdy korony dzielą się na pełne kolejki; dzielnice przy założeniu 17 na walkę (obserwacja, nie regulamin). Sezon zakończony dzień po dacie końca, w dniu końca po wyniku naszej walki albo gdy aktywny jest nowszy. Starszy ranking po końcu ma ostrzeżenie. Turnieje osobno.
+- Testy: CI 52722110767 na dokładnym SHA SUCCESS: 805 jednostkowych, 176 emulator, 74 przeglądarkowe, razem 1055, 0 FAIL/SKIP/CANCELLED. Build CI=true PASS.
+- Następne: zgoda na dokładny SHA i wydanie przed 2.01.2027; pierwszy prawdziwy import Ligi nadal niepotwierdzony.
