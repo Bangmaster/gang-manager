@@ -69,3 +69,11 @@
 - Właściciel: „Ok wygląda dobrze :) załadowałem wyniki i działa chyba dobrze jak coś będę dawać znać”. To pierwszy zgłoszony prawdziwy import do Ligi na produkcji `b80554e1e87f048eaef23cca2495c1c549b63d78`. Odbiór wstępny, bez zgłoszonych błędów.
 - Claude nie widział danych ani zapisu, więc dokładność odczytu poszczególnych nazw, liczb i sum nie jest niezależnie potwierdzona. Szczegóły zgłosi właściciel.
 - Nadal do sprawdzenia w praktyce: podpowiedź rywala i numeru przy dodaniu kolejnej walki, oznaczenie starych turniejów, końcowy RANKING i BITWY po walce 2 stycznia, podsumowanie zamkniętego sezonu i start następnego.
+
+## 30.12.2026 — MIGRACJA do nowego czatu
+- Stan: main i produkcja `b80554e1e87f048eaef23cca2495c1c549b63d78`, `dpl_Ge3VL19fdXPqcfYFVABGKqrtqrwd` READY, brak błędów runtime Vercel w 24 h przy kontroli 30.12. Etap LIGA 1.0, 1.1, podsumowanie sezonu i byli członkowie zamknięty, bez otwartych gałęzi do wydania.
+- MASTER_CONTEXT z §123 (1563472 B, SHA256 a075ac15fd1da2de6c06cb0b745e3c98076ac33666eb6cfa9ce27c764797b079) podmieniony w Projekcie, potwierdzone hashem. Synchronizacja docs w Masterze: `3666763944bd5c4f696b66a95ad638e318dcc77f`; nowsze zapisy to tylko wpis SMART_DOCS i ta migracja.
+- Niepotwierdzone: dokładność odczytu AI ze screenów Ligi (miejsca, korony, punkty, nazwy), podpowiedź rywala i numeru przy kolejnej walce, oznaczenie starych turniejów, przycisk „Były członek” w prawdziwym przypadku.
+- Termin: 2.01.2027 walka o 9:00, po niej końcowy RANKING i BITWY z wynikiem, zanim gra zamknie sezon 57; potem sprawdzić podsumowanie i start sezonu 58.
+- Następne, tylko koncepcja i za zgodą: zwiad DMG rywali i moc rywala na karcie (screeny rankingu obrażeń i profilu gangu). Brak projektu, danych i kodu. Do ustalenia: które screeny, jak często, co pokazać, gdzie zapisać w `gang/liga` przy limicie 700 KB.
+- Środowisko Claude: lokalny emulator Firestore niedostępny (sieć), testy bazy tylko w CI; build, testy jednostkowe i Chromium działają lokalnie. `preview/liga-offline` NIE SCALAĆ.
