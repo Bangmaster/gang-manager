@@ -92,3 +92,16 @@ details .liga-odczyt{grid-template-columns:32px minmax(0,1fr) 28px 40px;min-heig
 .liga-archiwum .liga-odczyt{grid-template-columns:32px minmax(0,1fr) 28px 40px;min-height:32px}
 .liga-kopiuj{display:flex;align-items:center;gap:10px;padding:0 13px 13px}
 .liga-archiwum+.liga-kopiuj{padding-top:13px}
+.liga-zwiad-szkic{border-top:1px solid var(--l-line);padding-top:2px}
+.liga .liga-zwiad-opis{padding:8px 13px 0}
+.liga .liga-zwiad-brak{padding:12px 13px;border-bottom:1px solid var(--l-soft)}
+.liga .liga-zwiad-brak:last-child{border-bottom:0}
+.liga-odczyt.liga-gracz{grid-template-columns:32px minmax(0,1fr) auto auto}
+.liga-zwiad-suma strong{font-size:28px;flex:none}
+.liga .liga-strzelcy{display:grid;gap:10px;padding:6px 13px 12px}
+.liga-strzelcy li>div{display:flex;justify-content:space-between;gap:10px}
+.liga-strzelcy li>div>span:last-child{flex:none;white-space:nowrap}.liga-strzelcy b{color:var(--l-tone)}
+.liga-strzelcy i{display:block;height:6px;margin-top:4px;border-radius:3px;background:var(--l-surface);overflow:hidden}
+.liga-strzelcy i>i{margin:0;background:var(--l-tone)}
+.liga .liga-blok{display:block}.liga-prawo{text-align:right}
+.liga-pytanie .liga-akcje{padding:0}

@@ -1,6 +1,6 @@
 // GANGUS RADZI: ready-made lines picked only from known league facts. No AI, no network.
 // House rule: he mocks gangs, never a named player, and says nothing the data does not show.
-import {korony,odmiana} from "./liga.mjs";
+import {korony,odmiana,dataPl} from "./liga.mjs";
 import {shiftDay} from "./calendarEvents.mjs";
 const pick=(lista,ziarno)=>lista[Math.abs(ziarno)%lista.length];
 const ziarnoDnia=d=>[...String(d)].reduce((a,c)=>(a*31+c.charCodeAt(0))|0,7);
@@ -18,7 +18,7 @@ export function epitafium(p){
   :dol?["Tu spoczywa nasz sezon. Zginął szybko, świadkowie mówią, że nawet nie krzyczał.","Sezon pochowany w zamkniętej trumnie. Tak było lepiej dla rodziny."]
   :["Nie podium, ale i nie kostnica. Następny sezon kopie dół, my przynosimy łopaty.","Sezon zmarł śmiercią naturalną: skończyły się naboje. Pogrzeb skromny, stypa huczna."],z);
 }
-export function gangusRadzi({sytuacja:s,mecz,rywal,historia=[],ostatni=null,ostatniRywal="",dzis,koniec=null}){
+export function gangusRadzi({sytuacja:s,mecz,rywal,historia=[],ostatni=null,ostatniRywal="",dzis,koniec=null,zwiad=null}){
  const z=ziarnoDnia(dzis),out=[],dodaj=(id,zrodlo,lista)=>out.push({id,zrodlo,tekst:pick(lista,z+out.length)});
  // Last known result.
  if(ostatni?.wynik){
@@ -59,6 +59,19 @@ export function gangusRadzi({sytuacja:s,mecz,rywal,historia=[],ostatni=null,osta
    else dodaj("rowny",skad,[
     n+": "+korony(rywal.kor)+", u nas "+s.my.kor+". Jeden gang wyjdzie stąd na nogach, drugi nogami do przodu.",
     n+" stoi blisko nas w tabeli. W jednej trumnie się nie zmieścimy, więc ktoś musi zostać na górze."]);
+  }
+  // Scouting: the gang is mocked, no player is ever named.
+  if(zwiad?.dmg>0&&zwiad.gracze.length>=8){
+   const skad="Zwiad z "+dataPl(zwiad.dzien)+", jedna walka",ile=zwiad.gracze.length,pierwszy=zwiad.gracze[0].dmg/zwiad.dmg,widzowie=zwiad.gracze.filter(g=>g.dmg<zwiad.dmg/1000).length;
+   if(pierwszy>=0.5)dodaj("zwiad_jeden",skad,[
+    n+": jeden człowiek robi "+Math.round(pierwszy*100)+"% obrażeń. Reszta niesie trumnę, jeszcze nie wie czyją.",
+    n+" stoi na jednej lufie. Zdjąć ją i zostaje stypa z cateringiem."]);
+   else if(zwiad.top3<=0.35)dodaj("zwiad_rowno",skad,[
+    n+": strzelają wszyscy po równo. Jedna trumna nie wystarczy, brać hurt.",
+    n+" nie ma jednej gwiazdy, ma pluton. Kłaść po kolei, grabarz liczy od sztuki."]);
+   if(widzowie>=5)dodaj("zwiad_widzowie",skad,[
+    n+": "+widzowie+" z "+ile+" ledwo dotknęło spustu. Nie przyszli walczyć, przyszli wybrać sobie trumny.",
+    n+": "+widzowie+" z "+ile+" strzelało tak, że nawet gołębie nie odleciały."]);
   }
   const wczesniej=historia.at(-1);
   if(wczesniej?.wygrana===false)dodaj("rewanz","Poprzedni mecz",[

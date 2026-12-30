@@ -5,6 +5,8 @@ import {odczytajScreenyLigi} from "./ligaOcr";
 import {gangusRadzi,epitafium} from "./gangus.mjs";
 import {podsumowanieSezonu,sezonyLigi,DZIELNICE,odmiana,aktywnySezon,przygotujImport,kontrolaTabeli,gangiDoTerminarza,koniecZOdliczania,znajdzGang,naszId,tabelaDnia,dniTabel,sytuacja,nastepnaWalka,historiaZ,nastepnyNumer,nazwaWalkiZLigi,niepowiazaneNazwy,kluczGangu,etykietaDnia,dataPl,korony} from "./liga.mjs";
 import {naglowekWalki} from "./walkiPresentation";
+import {kontrolaZwiadu,ostatniZwiad,skrotZwiadu} from "./ligaZwiad.mjs";
+import {ZwiadSzkic,SekcjaZwiad} from "./LigaZwiad";
 import "./liga.css";
 
 const zegar=new Intl.DateTimeFormat("pl-PL",{timeZone:"Europe/Warsaw",hour:"2-digit",minute:"2-digit",hourCycle:"h23"});
@@ -28,7 +30,8 @@ export function obrazLigi(dane,walki,teraz){
  const historia=mecz?historiaZ(s,mecz.rywal,walki,warsawDay,mecz.dzien):[];
  const ostatniDzien=Object.keys(s.mecze).sort().reverse().find(d=>d<=dzis&&s.mecze[d].wynik&&Date.parse(dzis)-Date.parse(d)<=2*86400000);
  const ostatni=ostatniDzien?s.mecze[ostatniDzien]:null;
- return {s,x,dzis,mecz,rywal,historia,porady:gangusRadzi({sytuacja:x,mecz,rywal,historia,ostatni,ostatniRywal:ostatni?s.gangi[ostatni.rywal].nazwa:"",dzis,koniec:s.koniec})};
+ const zwiad=mecz?ostatniZwiad(s,mecz.rywal):null;
+ return {s,x,dzis,mecz,rywal,historia,zwiad,porady:gangusRadzi({zwiad,sytuacja:x,mecz,rywal,historia,ostatni,ostatniRywal:ostatni?s.gangi[ostatni.rywal].nazwa:"",dzis,koniec:s.koniec})};
 }
 
 function GangusPortret(){
@@ -51,11 +54,12 @@ export function Gangus({porady}){
 }
 const opisWyniku=h=>(h.wygrana===true?"wygrana":h.wygrana===false?"przegrana":"remis")+(h.wynik?" "+h.wynik.join(":"):"")+", "+dataPl(h.dzien);
 export function KartaRywala({obraz,tekst=true}){
- const {x,dzis,mecz,rywal,historia,porady}=obraz,my=x.my,h=historia.at(-1);
+ const {x,dzis,mecz,rywal,historia,zwiad,porady}=obraz,my=x.my,h=historia.at(-1);
  const strona=(g,opis,klasa)=><div className={klasa}><small>{opis}</small><strong>{g.nazwa}</strong><span>{g.poz?"#"+g.poz+", "+korony(g.kor)+", "+g.pkt+" pkt":"brak w ostatniej tabeli"}</span></div>;
  return <><div className="liga-duel">{strona(my,"My","liga-my")}{strona(rywal,"Rywal","liga-rywal")}</div>
   <dl className="liga-fakty"><div><dt>Kiedy</dt><dd>{etykietaDnia(mecz.dzien,dzis)}{mecz.godz?", "+mecz.godz:""}</dd></div>
-   <div><dt>Poprzedni mecz</dt><dd className={h?.wygrana===true?"liga-w":h?.wygrana===false?"liga-p":undefined}>{h?opisWyniku(h):"brak w historii"}</dd></div></dl>
+   <div><dt>Poprzedni mecz</dt><dd className={h?.wygrana===true?"liga-w":h?.wygrana===false?"liga-p":undefined}>{h?opisWyniku(h):"brak w historii"}</dd></div>
+   {tekst&&zwiad&&<div><dt>Zwiad</dt><dd>{skrotZwiadu(zwiad)}</dd></div>}</dl>
   {tekst&&<p className="liga-cytat">{(porady.find(p=>["slabszy","mocniejszy","rowny"].includes(p.id))||porady[0]).tekst}</p>}</>;
 }
 // Small card above the WALKI tabs, visible to every member.
@@ -93,8 +97,10 @@ function PodgladImportu({szkic,setSzkic,liga,onDate,onNumer,onSave,onCancel,zapi
  const gangi=gangiDoTerminarza(s,szkic.ranking),rywale=gangi.filter(g=>!g.nasz);
  const zmien=(i,v)=>setSzkic(d=>({...d,ranking:d.ranking.map((w,j)=>j===i?{...w,...v}:w)}));
  const mecz=(i,v)=>setSzkic(d=>({...d,mecze:v?d.mecze.map((m,j)=>j===i?{...m,...v}:m):d.mecze.filter((_,j)=>j!==i)}));
- const zajete=new Set(szkic.ranking.map(w=>w.id)),blokady=[...(!szkic.numer?["Podaj numer sezonu."]:[]),...kontrola.blokady,...szkic.mecze.filter(m=>!m.rywal).map(m=>"Wybierz rywala na "+dataPl(m.dzien)+".")];
- const uwagi=[...szkic.uwagi,...kontrola.uwagi],puste=!szkic.ranking.length&&!szkic.mecze.length;
+ const zwiady=szkic.zwiady||[],zwiad=(i,v)=>setSzkic(d=>({...d,zwiady:v?d.zwiady.map((z,j)=>j===i?{...z,...v}:z):d.zwiady.filter((_,j)=>j!==i)}));
+ const kontrole=zwiady.map(z=>kontrolaZwiadu(z,s)),podwojny=zwiady.some((z,i)=>z.gang&&zwiady.some((y,j)=>j<i&&y.gang===z.gang&&y.dzien===z.dzien));
+ const zajete=new Set(szkic.ranking.map(w=>w.id)),blokady=[...(!szkic.numer?["Podaj numer sezonu."]:[]),...kontrola.blokady,...szkic.mecze.filter(m=>!m.rywal).map(m=>"Wybierz rywala na "+dataPl(m.dzien)+"."),...kontrole.flatMap(k=>k.blokady),...(podwojny?["Dwa zwiady jednego gangu mają tę samą datę."]:[])];
+ const uwagi=[...szkic.uwagi,...kontrola.uwagi,...kontrole.flatMap(k=>k.blokady.length?[]:k.uwagi)],puste=!szkic.ranking.length&&!szkic.mecze.length&&!zwiady.length;
  const liczba=v=>v===""?null:Number(v);
  return <section className="liga-ramka liga-import" aria-label="Sprawdź odczyt">
   <header><h3>Sprawdź przed zapisem</h3><span>{szkic.numer?"Sezon "+szkic.numer:""}</span></header>
@@ -127,6 +133,7 @@ function PodgladImportu({szkic,setSzkic,liga,onDate,onNumer,onSave,onCancel,zapi
    <button type="button" disabled={zapis} aria-label={"Pomiń walkę "+dataPl(m.dzien)} onClick={()=>mecz(i,null)}>Pomiń</button>
    {zrodla[m.zrodlo]&&<small>{zrodla[m.zrodlo]}</small>}
   </li>)}</ul></>}
+  {zwiady.map((z,i)=><ZwiadSzkic key={z.nazwa+"|"+z.nazwaRywala} z={z} s={s} rywale={rywale} dzis={dzis} zapis={zapis} onChange={v=>zwiad(i,v)} onRemove={()=>zwiad(i,null)}/>)}
   {blokady.length>0&&<ul className="liga-blokady" aria-label="Do uzupełnienia">{blokady.slice(0,6).map((b,i)=><li key={i}>{b}</li>)}</ul>}
   {uwagi.length>0&&<ul className="liga-uwagi" aria-label="Sprawdź ze screenem">{uwagi.slice(0,6).map((b,i)=><li key={i}>{b}</li>)}</ul>}
   <div className="liga-akcje"><button type="button" className="liga-glowny" disabled={zapis||puste||blokady.length>0} onClick={onSave}>{zapis?"Zapisuję…":uwagi.length?"Sprawdzone, zapisz":"Zapisz"}</button><button type="button" disabled={zapis} onClick={onCancel}>Odrzuć</button></div>
@@ -203,7 +210,7 @@ export default function LigaView({stan,walki,isAdmin,onSave,odczytaj=odczytajScr
   const wejscie=numer?lista.map(e=>({...e,sezon:numer})):lista,ts=clock();
   const koniec=data===warsawDay(ts)?koniecZOdliczania(wejscie.map(e=>e.koniec).find(Boolean),ts,warsawDay):null;
   const d=przygotujImport(dane,wejscie,data,koniec);
-  setSzkic({...d,bledy:[...bledy,...d.bledy],brakNumeru:!lista.some(e=>e.sezon)});
+  setSzkic({...d,bledy:[...bledy,...d.bledy],brakNumeru:lista.some(e=>e.typ!=="obrazenia")&&!lista.some(e=>e.sezon)});
  };
  const wgraj=e=>{
   const pliki=Array.from(e.target.files||[]);e.target.value="";
@@ -234,6 +241,7 @@ export default function LigaView({stan,walki,isAdmin,onSave,odczytaj=odczytajScr
   {szkic&&<PodgladImportu szkic={szkic} setSzkic={setSzkic} liga={dane} dzis={dzis} zapis={zapis} onDate={d=>przelicz(ekrany,d,[],szkic.brakNumeru?szkic.numer:null)} onNumer={n=>przelicz(ekrany,szkic.dzien,[],n)} onSave={zapisz} onCancel={()=>{setSzkic(null);setEkrany([]);}}/>}
   {!obraz&&gotowe&&!szkic&&<section className="liga-ramka liga-pusto"><h3>Nie ma jeszcze tabeli</h3><p>{isAdmin?"Wgraj z gry screeny RANKING (cała tabela, zwykle dwa) i BITWY na kolejne dni. Możesz zaznaczyć wszystkie naraz.":"Zastępca lub admin musi wgrać screeny ligi."}</p></section>}
   {obraz?.mecz&&<section className="liga-ramka" aria-label="Następna walka"><header><h3>Następna walka</h3></header><KartaRywala obraz={obraz} tekst={false}/></section>}
+  {s&&<SekcjaZwiad s={s} sezon={dane.aktywny} rev={dane.rev} mecz={obraz.mecz} isAdmin={isAdmin&&!szkic} onSave={onSave}/>}
   {obraz&&<Gangus porady={obraz.porady}/>}
   {obraz&&<section className="liga-ramka" aria-label="Tabela ligi"><header><h3>Tabela</h3>{dni.length>1?<label><span className="liga-ukryte">Dzień tabeli</span><select value={wybrany} onChange={e=>setDzien(e.target.value)}>{dni.map(d=><option key={d} value={d}>{etykietaDnia(d,dzis)}</option>)}</select></label>:<span>{etykietaDnia(wybrany,dzis)}</span>}</header>
    <table className="liga-tabela"><thead><tr><th scope="col">#</th><th scope="col">Gang</th><th scope="col">Korony</th><th scope="col">Punkty</th></tr></thead>

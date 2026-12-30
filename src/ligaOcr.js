@@ -1,8 +1,8 @@
 // Reads league screenshots. Every file is recognized on its own, so ranking and schedule screens can be mixed.
 let klucz=0;
-const PROMPT=`To screen z gry The Gang. Rozpoznaj, czy pokazuje RANKING ligi, czy listę BITWY, i odczytaj go.
+const PROMPT=`To screen z gry The Gang. Rozpoznaj, czy pokazuje RANKING ligi, listę BITWY czy OBRAŻENIA graczy jednego gangu ("DAMAGE RANKING"), i odczytaj go.
 
-Nagłówek (oba ekrany): "SEZON 57" -> sezon: 57, duży tytuł pod spodem -> nazwaSezonu, "DYWIZJA 1" -> dywizja: 1, "Sezon zakończy się za: 3d 14g" -> koniec: "3d 14g".
+Nagłówek (RANKING i BITWY): "SEZON 57" -> sezon: 57, duży tytuł pod spodem -> nazwaSezonu, "DYWIZJA 1" -> dywizja: 1, "Sezon zakończy się za: 3d 14g" -> koniec: "3d 14g".
 
 RANKING — wiersze z miejscem #1, #2..., nazwą gangu, liczbą przy koronie i liczbą przy skrzyżowanych kijach:
 {"typ":"ranking","sezon":57,"nazwaSezonu":"New Valhalla","dywizja":1,"koniec":"3d 14g","gangi":[{"pozycja":1,"nazwa":"Ludwig Von","korony":5,"punkty":85,"nasz":false}]}
@@ -15,6 +15,14 @@ BITWY — pary gangów z "VS", a pod "VS" godzina (np. "11:00") albo wynik (np. 
 - nasza: true tylko dla pary wyróżnionej złotym tłem.
 - ucieta: true, gdy para jest częściowo zasłonięta lub ucięta na krawędzi listy.
 - Dolnego paska nie wpisuj do walk.
+
+OBRAŻENIA — tytuł "DAMAGE RANKING", u góry dwa gangi z "VS": wynik, nazwa gangu i moc przy ikonie bicepsa, niżej lista graczy jednego z nich:
+{"typ":"obrazenia","lewy":{"nazwa":"Ludwig Von","moc":"43,98k"},"prawy":{"nazwa":"Polo","moc":"36,28k"},"wynik":"17 - 0","strona":"prawa","gracze":[{"miejsce":1,"nick":"★Neo★","poziom":1131,"obrazenia":"29,36M"},{"miejsce":2,"nick":"Kot","poziom":2457,"obrazenia":"8 727"}]}
+- strona: czyja to lista. Niebieskie wiersze -> "lewa", czerwone wiersze -> "prawa".
+- poziom: mała liczba na dole awatara gracza. obrazenia: tekst przy pistolecie, dokładnie z literą k lub M. Liczbę przy tarczy pomiń.
+- moc i obrazenia zwracaj jako tekst, bez przeliczania.
+- Dymek czatu, własny profil u góry i dolne menu gry to nie są gracze z listy.
+- Wiersz ucięty podaj tylko, gdy widać w nim miejsce, nick, poziom i obrażenia.
 
 Nazwy przepisz DOKŁADNIE, z ozdobnikami i w oryginalnym alfabecie. Nieczytelną wartość zwróć jako null, niczego nie zgaduj.
 Inny ekran: {"typ":"inny"}. Zwróć WYŁĄCZNIE JSON, bez markdown.`;
@@ -51,8 +59,8 @@ export async function odczytajScreenyLigi(files,postep){
   postep?.("Czytam screen "+(i+1)+" z "+files.length);
   try{
    const e=await odczytaj(await obraz(files[i]));
-   if(e.typ==="ranking"||e.typ==="bitwy")ekrany.push(e);
-   else bledy.push("Screen "+(i+1)+" nie pokazuje RANKINGU ani BITEW.");
+   if(["ranking","bitwy","obrazenia"].includes(e.typ))ekrany.push(e);
+   else bledy.push("Screen "+(i+1)+" nie pokazuje RANKINGU ani BITEW, ani listy obrażeń.");
   }catch(e){bledy.push("Screen "+(i+1)+": "+(e instanceof SyntaxError?"nieczytelny odczyt":e.message)+".");}
  }
  return {ekrany,bledy};

@@ -108,7 +108,8 @@
       "fix/walki-former-members": false,
       "feature/liga": false,
       "feature/liga-turnieje": false,
-      "feature/liga-podsumowanie": false
+      "feature/liga-podsumowanie": false,
+      "feature/liga-zwiad": false
     }
   }
 }

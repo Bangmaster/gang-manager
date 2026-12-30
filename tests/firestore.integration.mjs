@@ -262,10 +262,15 @@ test("LIGA: isolated document, roles, concurrent saves, live view and backup cov
   await assert.rejects(api.zapiszLige({...request,rev:1,ranking:[{...wiersze[0],kor:null},wiersze[1]]},"admin"));
   assert.equal(await api.zapiszLige({rev:1,sezon:"57",akcja:"polacz",gang:"g1",nazwa:"Ryw"},"admin"),true);
   assert.ok((await read(ligaRef)).sezony["57"].gangi.g1.klucze.includes("ryw"));
+  // ZWIAD: the real database accepts the record and refuses a member and a stale device.
+  const zwiad={rev:2,numer:57,ranking:[],mecze:[],zwiady:[{gang:"g1",rywal:"g2",nazwaRywala:"Family",wynik:[0,17],moc:2100,krok:1,mocR:43980,krokR:10,dzien:"2026-12-30",gracze:[{m:1,nick:"★Alfa★",lvl:1100,dmg:29360000},{m:2,nick:"Bravo",lvl:1000,dmg:0}]}]};
+  await assert.rejects(api.zapiszLige(zwiad,"czlonek"),/Brak uprawnień/);assert.equal(await api.zapiszLige(zwiad,"zastepca"),true);
+  await assert.rejects(api.zapiszLige(zwiad,"admin"),/Ktoś zmienił Ligę/);
+  const zapisany=(await read(ligaRef)).sezony["57"];assert.equal(zapisany.zwiady.g1["2026-12-30"].g,"★Alfa★\t1100\t29360000\nBravo\t1000\t0");assert.deepEqual(zapisany.tabele,saved.sezony["57"].tabele);
   assert.deepEqual(await read(mainRef),before,"main data and battles are untouched");
-  await new Promise(r=>setTimeout(r,200));stop();assert.equal(seen.at(-1),2);
+  await new Promise(r=>setTimeout(r,200));stop();assert.equal(seen.at(-1),3);
   // Full copy carries the league; restoring brings it back and older copies leave it alone.
-  const copy=await api.pobierzPelnyBackup();assert.equal(copy.liga.rev,2);
+  const copy=await api.pobierzPelnyBackup();assert.equal(copy.liga.rev,3);assert.ok(copy.liga.sezony["57"].zwiady.g1);
   await setDoc(ligaRef,{v:1,rev:9,aktywny:null,sezony:{}});
   const {liga,...older}=copy;await api.przywrocPelnyBackup(older);assert.equal((await read(ligaRef)).rev,9);
   await api.przywrocPelnyBackup(copy);assert.deepEqual(await read(ligaRef),liga);

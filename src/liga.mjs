@@ -2,35 +2,16 @@
 // One document holds every season: gangs with stable IDs, one table per day and our battles.
 import {shiftDay} from "./calendarEvents.mjs";
 import {naglowekWalki} from "./walkiPresentation.js";
+import {dzienOk,tekst,odmiana,dataPl,kluczGangu,podobienstwo} from "./ligaNazwy.mjs";
+import {przygotujZwiady,dodajZwiady,usunZwiad,zmienNick} from "./ligaZwiad.mjs";
+export {dzienOk,odmiana,dataPl,kluczGangu,podobienstwo};
 
 export const LIGA_WERSJA=1;
 export const DZIELNICE=17; // observed number of districts in a battle, used for warnings only
 const MAX_BAJTOW=700*1024;
 const obiekt=v=>v!==null&&typeof v==="object"&&!Array.isArray(v);
 const liczba=v=>typeof v==="number"?(Number.isSafeInteger(v)&&v>=0?v:null):typeof v==="string"&&/^\d{1,6}$/.test(v.trim())?Number(v):null;
-const DZIEN=/^\d{4}-\d{2}-\d{2}$/;
-export const dzienOk=v=>typeof v==="string"&&DZIEN.test(v)&&!Number.isNaN(Date.parse(v+"T12:00:00Z"))&&new Date(v+"T12:00:00Z").toISOString().slice(0,10)===v;
 const godzinaOk=v=>typeof v==="string"&&/^([01]\d|2[0-3]):[0-5]\d$/.test(v);
-const tekst=(v,max=80)=>typeof v==="string"?v.replace(/\s+/g," ").trim().slice(0,max):"";
-
-// Letters and digits of any alphabet; decorations, emoji and accents do not count.
-export function kluczGangu(v){
- const raw=String(v??"").normalize("NFKC").normalize("NFD").replace(/[\u0300-\u036f]/g,"").replace(/ł/gi,"l").toLowerCase();
- return raw.replace(/[^\p{L}\p{N}]/gu,"")||raw.replace(/\s+/g,"");
-}
-function odleglosc(a,b){
- const x=[...a],y=[...b];let p=Array.from({length:y.length+1},(_,i)=>i);
- for(let i=1;i<=x.length;i++){const n=[i];for(let j=1;j<=y.length;j++)n[j]=Math.min(p[j]+1,n[j-1]+1,p[j-1]+(x[i-1]===y[j-1]?0:1));p=n;}
- return p[y.length];
-}
-// 0..1. A short name fully contained in the long one ("13" in "13asianheroes") is only a hint.
-export function podobienstwo(a,b){
- const x=kluczGangu(a),y=kluczGangu(b);
- if(!x||!y)return 0;
- if(x===y)return 1;
- const [k,d]=x.length<=y.length?[x,y]:[y,x];
- return Math.max(1-odleglosc(x,y)/Math.max(x.length,y.length),k.length>=2&&d.includes(k)?0.7:0);
-}
 
 export function czytajLige(data){
  if(data==null)return {v:LIGA_WERSJA,rev:0,aktywny:null,sezony:{}};
@@ -182,8 +163,11 @@ export function przygotujImport(liga,ekrany,dzis,koniec=null){
  const ranking=dopasujWiersze(s,wiersze),gangi=gangiDoTerminarza(s,ranking);
  const odczyty=poprawne.filter(e=>e.typ==="bitwy").map(e=>odczytajMecz(e,gangi,dzis));
  const {mecze,bledy:zle}=scalMecze(odczyty);
+ // Damage lists: the known schedule tells on which day we met this gang.
+ const terminy=[...Object.entries(s?.mecze||{}).map(([dzien,m])=>({dzien,rywal:m.rywal})),...mecze];
+ const {zwiady,bledy:bezZwiadu}=przygotujZwiady(poprawne.filter(e=>e.typ==="obrazenia"),gangi,terminy,dzis);
  const pierwszy=k=>poprawne.map(e=>e[k]).find(v=>v!=null&&v!=="");
- return {rev:liga.rev,numer,nazwa:tekst(pierwszy("nazwaSezonu"),60),dywizja:liczba(pierwszy("dywizja")),dzien:dzis,koniec,ranking,mecze,bledy:[...bledy,...zle],uwagi};
+ return {rev:liga.rev,numer,nazwa:tekst(pierwszy("nazwaSezonu"),60),dywizja:liczba(pierwszy("dywizja")),dzien:dzis,koniec,ranking,mecze,zwiady,bledy:[...bledy,...zle,...bezZwiadu],uwagi};
 }
 
 // ---------- writing ----------
@@ -202,8 +186,8 @@ export function planImport(stara,request,ts){
  if(tekst(request.nazwa,60))s.nazwa=tekst(request.nazwa,60);
  if(liczba(request.dywizja))s.dywizja=liczba(request.dywizja);
  if(dzienOk(request.koniec))s.koniec=request.koniec;
- const ranking=Array.isArray(request.ranking)?request.ranking:[],mecze=Array.isArray(request.mecze)?request.mecze:[],mapa={};
- if(!ranking.length&&!mecze.length)throw Error("Nie ma czego zapisać.");
+ const ranking=Array.isArray(request.ranking)?request.ranking:[],mecze=Array.isArray(request.mecze)?request.mecze:[],zwiady=Array.isArray(request.zwiady)?request.zwiady:[],mapa={};
+ if(!ranking.length&&!mecze.length&&!zwiady.length)throw Error("Nie ma czego zapisać.");
  if(ranking.length){
   if(!dzienOk(request.dzien))throw Error("Podaj poprawną datę rankingu.");
   if(ranking.length>60)throw Error("Za dużo gangów w tabeli.");
@@ -241,6 +225,7 @@ export function planImport(stara,request,ts){
   s.mecze[m.dzien]={rywal,godz:m.godz??ten?.godz??null,wynik:wynik||ten?.wynik||null};
  }
  if(!Object.keys(s.tabele).length)throw Error("Najpierw wgraj RANKING tego sezonu.");
+ dodajZwiady(s,zwiady,mapa,ts);
  if(!nowa.aktywny||numer>=Number(nowa.aktywny))nowa.aktywny=klucz;
  return zapisz(liga,nowa);
 }
@@ -254,6 +239,8 @@ export function planPowiazania(stara,request){
   s.turniejWalki=[...(s.turniejWalki||[]).filter(v=>v!==String(id)),...(request.akcja==="turniej_walka"?[String(id)]:[])];
   return zapisz(liga,nowa);
  }
+ if(request.akcja==="nick"){zmienNick(s,request);return zapisz(liga,nowa);}
+ if(request.akcja==="usun_zwiad"){usunZwiad(s,request);return zapisz(liga,nowa);}
  if(!k)throw Error("Podaj nazwę gangu.");
  // Tournament opponents play outside the league: remembered only so nobody is asked about them again.
  if(request.akcja==="turniej"||request.akcja==="cofnij_turniej"){
@@ -282,9 +269,7 @@ export function planPowiazania(stara,request){
 }
 
 // ---------- questions asked by the views ----------
-export const odmiana=(n,jedna,kilka,wiele)=>n===1?jedna:n%10>=2&&n%10<=4&&(n%100<12||n%100>14)?kilka:wiele;
 export const korony=n=>n+" "+odmiana(n,"korona","korony","koron");
-export function dataPl(d){return dzienOk(d)?Number(d.slice(8))+"."+d.slice(5,7):"—";}
 export const etykietaDnia=(d,dzis)=>d===dzis?"Dzisiaj":d===shiftDay(dzis,1)?"Jutro":d===shiftDay(dzis,-1)?"Wczoraj":dataPl(d);
 // Every battle gives exactly one crown, so the crowns tell how many rounds were played.
 export function poczatekSezonu(s){

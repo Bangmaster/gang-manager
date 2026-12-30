@@ -161,3 +161,44 @@ test("LIGA renamed gang, unreadable value, failed save, unreadable screen and me
  await m.page.getByText(/Zastępca lub admin musi wgrać/).waitFor();assert.equal(await m.page.getByRole("button",{name:"Wgraj screeny"}).count(),0);assert.equal(await m.page.locator(".liga input").count(),0);
  assert.deepEqual(m.errors,[]);await m.page.close();
 }));
+// ZWIAD: synthetic players, layout and number formats of the game.
+const GRACZE=[["★Alfa2★",1131,"29,36M"],["WP™Bravo",2457,"8,85M"],["WP™Cezar",2257,"3,07M"],["Delta",2738,"1,93M"],["Echo",1380,"1,37M"],["ⱤØBERT",1484,"908,68k"],["Gamma",2094,"761,53k"],["Hektor",1535,"625,6k"],["Iwan",1476,"588,18k"],["Młody",1453,"34,28k"],["BardzoDługiNickBezSpacjiXXXXX",1883,"31,57k"],["Lew♥",1956,"14,33k"],["Mars☠️®",1476,"10,98k"],["Neon",1413,"10,48k"],["Oskar",1156,"8 727"],["Pirat",3164,"7 467"],["Rysiek",2511,"2 482"],["☆彡Sokół彡☆",2019,"2 015"],["Tytan",1559,"1 528"],["Wiktor",1136,"1 135"]];
+const dmg=(a,b,v={},t=GRACZE)=>({typ:"obrazenia",lewy:{nazwa:"Family ❤️☐❤️☐",moc:"43,98k"},prawy:{nazwa:"Trudnee Sprawy",moc:"36,28k"},wynik:"17 - 0",strona:"prawa",gracze:t.map(([nick,poziom,obrazenia],i)=>({miejsce:i+1,nick,poziom,obrazenia})).slice(a,b),...v});
+test("LIGA ZWIAD review, correction, card, question about a nick and removal on 320, 360, 393 and 430px",()=>harness(async(browser,url)=>{
+ for(const width of [320,360,393,430]){
+  const dzis=warsawDay(),dawniej=shiftDay(dzis,-9),zla=dmg(9,20);zla.gracze[5]={...zla.gracze[5],obrazenia:"7,4x"};
+  const starsi=GRACZE.map(([n,l,d],i)=>[i===5?"ROBERT":n,l-7,i?d:"25M"]),moc=((36278-140)/1000).toFixed(2).replace(".",",")+"k";
+  const {page,errors,fits,doc}=await open(browser,url,width,"",[rank(T,0,16),bitwy("Jutro",JUTRO),dmg(0,11),zla,dmg(0,20,{lewy:{nazwa:"Polo",moc:"30,1k"},prawy:{nazwa:"Trudnee Sprawy",moc}},starsi),dmg(0,20,{strona:"lewa"})]);
+  await page.getByRole("button",{name:"⚔️ Liga"}).click();const input=page.getByLabel("Screeny ligi");
+  await input.setInputFiles(["a","b","c","d"].map(n=>file(n+".png")));
+  const review=page.getByRole("region",{name:"Sprawdź odczyt"}),szkic=review.getByRole("region",{name:"Zwiad Trudnee Sprawy"});await szkic.waitFor();
+  assert.match(await szkic.innerText(),/36 278/);assert.match(await szkic.innerText(),/36 280/);
+  const save=review.getByRole("button",{name:/apisz/});assert.equal(await save.isDisabled(),true);assert.match(await review.getByLabel("Do uzupełnienia").innerText(),/uzupełnij gracza #15 Oskar/);
+  await szkic.getByRole("button",{name:"Sprawdź i popraw graczy"}).click();await fits("scouting players");
+  await szkic.getByRole("button",{name:"Popraw gracza Oskar"}).click();await fits("scouting correction");
+  if(width===393)await szkic.screenshot({path:"test-results/liga-zwiad-poprawka-393.png"});
+  await szkic.getByLabel("Obrażenia").fill("8 727");await szkic.getByText("Zgadza się, nikogo nie brakuje.").waitFor();assert.equal(await save.isDisabled(),false);
+  await save.click();await page.getByText("Liga zapisana.").waitFor();
+  const zwiad=page.getByRole("region",{name:"Zwiad",exact:true}),tresc=await zwiad.innerText();
+  assert.match(tresc,/47,6 mln/);assert.match(tresc,/62%/);assert.match(tresc,/Pozostali: 17/);assert.match(tresc,/mamy o 21% więcej/);assert.match(tresc,/czekamy na drugi/);assert.match(tresc,/Strzelało 20 z 20/);
+  await fits("scouting card");
+  const bok=async q=>(await zwiad.locator(q).first().boundingBox()).x;assert.ok(await bok(".liga-strzelcy li")-(await zwiad.boundingBox()).x>=12,"players keep the side margin");
+  // An earlier battle comes later: one nick needs an answer before the growth is split.
+  await input.setInputFiles(file("e.png"));await szkic.waitFor();await szkic.getByLabel("Data tej walki").fill(dawniej);await save.click();
+  await zwiad.getByText(/Ten sam gracz/).waitFor();assert.match(await zwiad.innerText(),/ROBERT \(1477\) i ⱤØBERT \(1484\)/);assert.doesNotMatch(await zwiad.innerText(),/Wbili levele/);await fits("nick question");
+  if(width===320||width===393)await zwiad.screenshot({path:"test-results/liga-zwiad-pytanie-"+width+".png"});
+  await zwiad.getByRole("button",{name:"Tak, ten sam"}).click();await zwiad.getByText("Wbili levele").waitFor();assert.match(await zwiad.innerText(),/\+140/);assert.match(await zwiad.innerText(),/bez zmian/);
+  await zwiad.getByRole("button",{name:"Poprzednie zwiady (1)"}).click();await zwiad.getByRole("button",{name:"Decyzje o nickach (1)"}).click();assert.match(await zwiad.innerText(),/Polo, 0:17/);await fits("scouting history");
+  for(const b of await zwiad.locator("button:visible").all())assert.ok((await b.boundingBox()).height>=44);
+  if(width===320||width===393)await zwiad.screenshot({path:"test-results/liga-zwiad-"+width+".png"});
+  await input.setInputFiles(file("f.png"));await page.getByText(/obrażenia FAMILY/).waitFor();assert.equal(await save.isDisabled(),true);await review.getByRole("button",{name:"Odrzuć"}).click();
+  await page.getByRole("button",{name:"📤 Wgraj walkę"}).click();assert.match(await page.getByRole("region",{name:"Następna walka"}).innerText(),/47,6 mln, TOP 3 dało 87%/);await fits("shortcut");
+  await page.getByRole("button",{name:"Przełącz COMMAND"}).click();const cc=page.getByRole("region",{name:"Następna walka"});await cc.waitFor();assert.match(await cc.innerText(),/47,6 mln, TOP 3 dało 87%/);await fits("COMMAND");
+  if(width===393)await cc.screenshot({path:"test-results/liga-zwiad-command-393.png"});
+  await page.getByRole("button",{name:"Przełącz COMMAND"}).click();await page.getByRole("button",{name:"⚔️ Liga"}).click();
+  await zwiad.getByRole("button",{name:"Usuń ten zwiad"}).click();await zwiad.getByRole("button",{name:"Zostaw"}).click();assert.equal(Object.keys((await doc()).sezony["57"].zwiady).length,1);
+  await zwiad.getByRole("button",{name:"Usuń ten zwiad"}).click();await zwiad.getByRole("button",{name:"Usuń zwiad",exact:true}).click();await zwiad.getByRole("button",{name:"Poprzednie zwiady (1)"}).waitFor({state:"detached"});
+  assert.deepEqual(Object.values((await doc()).sezony["57"].zwiady).map(z=>Object.keys(z)),[[dawniej]]);
+  assert.deepEqual(errors,[]);await page.close();
+ }
+}));
