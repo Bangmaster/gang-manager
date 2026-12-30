@@ -19,3 +19,10 @@
 - Tester offline: gałąź `preview/liga-offline` `30f4bf2b496b6a50efdeb590564b3d5c2d5c8113` (NIE SCALAĆ), plik FAMILY-LIGA-TESTER.html, SHA256 68394f0f62c5c51731a6c7dfd3bc5882764456c4199291625f352f2334c5aebc, 533290 B; 320/360/393/430 px bez błędów JS i bez sieci.
 - Niesprawdzone: prawdziwy odczyt AI ze screenów ligi (testy używają ręcznie przepisanych danych) i zapis nowego dokumentu przy regułach produkcyjnej bazy.
 - Następne: odbiór testera, zgoda na dokładny SHA, wydanie, osobna regresja main, pierwszy prawdziwy import właściciela.
+
+## 30.12.2026 — wydanie LIGA 1.0 na produkcję
+- Odbiór testera i zgoda właściciela: „Wygląda git wdrazaj”, na `c1034f1d180019c5e80a27e804caa0ad4c1ca77b`. Main fast-forward z `bad541b4099acb20d33d91bc4a6f9219b9e22997`, bez force.
+- Osobna pełna regresja main, CI 52644950969 na dokładnym SHA: 801 jednostkowych, 176 emulator, 73 przeglądarkowe, razem 1050, 0 FAIL/SKIP/CANCELLED.
+- Vercel `dpl_ivHeKcnXS1Pu1ALXpTWqCHePn9wG` READY, production, zgodny SHA i alias gang-manager-beta.vercel.app. version.json HTTP 200, no-store, ID `7f4e3af7-11d0-4c0c-9827-444eac966678`, ten sam ID w dostarczonym JS. Brak błędów runtime w ostatniej godzinie.
+- Czeka: pierwszy prawdziwy import właściciela (odczyt AI nazw, zapis `gang/liga` w produkcyjnej bazie). Uwaga na datę screenów zrobionych przed północą.
+- Potem: poprawki po imporcie, podsumowanie sezonu ligi, zwiad DMG i moc rywala. MASTER_CONTEXT niezaktualizowany (byli członkowie i LIGA do włączenia po odbiorze).
