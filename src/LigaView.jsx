@@ -2,8 +2,8 @@ import React,{useEffect,useLayoutEffect,useMemo,useRef,useState} from "react";
 import {warsawDay} from "./calendarEvents.mjs";
 import {withProtectedOperation,setBattleDraft} from "./versionGuard";
 import {odczytajScreenyLigi} from "./ligaOcr";
-import {gangusRadzi} from "./gangus.mjs";
-import {aktywnySezon,przygotujImport,kontrolaTabeli,gangiDoTerminarza,koniecZOdliczania,znajdzGang,naszId,tabelaDnia,dniTabel,sytuacja,nastepnaWalka,historiaZ,nastepnyNumer,nazwaWalkiZLigi,niepowiazaneNazwy,kluczGangu,etykietaDnia,dataPl,korony} from "./liga.mjs";
+import {gangusRadzi,epitafium} from "./gangus.mjs";
+import {podsumowanieSezonu,sezonyLigi,DZIELNICE,odmiana,aktywnySezon,przygotujImport,kontrolaTabeli,gangiDoTerminarza,koniecZOdliczania,znajdzGang,naszId,tabelaDnia,dniTabel,sytuacja,nastepnaWalka,historiaZ,nastepnyNumer,nazwaWalkiZLigi,niepowiazaneNazwy,kluczGangu,etykietaDnia,dataPl,korony} from "./liga.mjs";
 import {naglowekWalki} from "./walkiPresentation";
 import "./liga.css";
 
@@ -154,6 +154,40 @@ function NazwyRywali({s,sezon,rev,walki,onSave}){
   {blad&&!edycja&&<p role="alert" className="liga-blad">{blad}</p>}
  </section>;
 }
+const opisMeczu=m=>m.wynik.join(":")+" z "+m.nazwa+", "+dataPl(m.dzien);
+export function tekstPodsumowania(p){
+ return [(p.zakonczony?"🏁 Koniec sezonu ":"⏳ Sezon ")+p.numer+(p.nazwa?" "+p.nazwa:"")+(p.zakonczony?"":", stan na "+dataPl(p.dzien)),
+  "Miejsce: #"+p.my.poz+" z "+p.ile,
+  p.rundy===null?"Korony: "+p.my.kor:"Bilans: "+p.wygrane+" "+odmiana(p.wygrane,"wygrana","wygrane","wygranych")+", "+p.porazki+" "+odmiana(p.porazki,"porażka","porażki","porażek"),
+  p.dzielnice?"Dzielnice: "+p.dzielnice[0]+" z "+p.dzielnice[1]:"Punkty: "+p.my.pkt,
+  p.najlepsza&&"Najlepsza walka: "+opisMeczu(p.najlepsza),p.najgorsza&&"Najgorsza walka: "+opisMeczu(p.najgorsza),
+  p.turnieje&&"Turnieje: "+p.turnieje.wygrane+" wygranych z "+p.turnieje.ile,"","Gangus: "+epitafium(p)].filter(v=>v||v==="").join("\n");
+}
+function PodsumowanieSezonu({dane,walki,dzis}){
+ const klucze=sezonyLigi(dane),[wybor,setWybor]=useState(null),klucz=klucze.includes(wybor)?wybor:dane.aktywny;
+ const p=useMemo(()=>podsumowanieSezonu(dane,klucz,walki,warsawDay,dzis),[dane,klucz,walki,dzis]);
+ const [kopia,setKopia]=useState(""),[tabela,setTabela]=useState(false);
+ if(!p)return null;
+ const kopiuj=async()=>{try{await navigator.clipboard.writeText(tekstPodsumowania(p));setKopia("Skopiowano.");}catch(_){setKopia("Telefon nie pozwolił skopiować tekstu.");}};
+ const w=(l,v,klasa)=><div><dt>{l}</dt><dd className={klasa}>{v}</dd></div>,s=dane.sezony[klucz];
+ return <section className="liga-ramka" aria-label="Podsumowanie sezonu"><header><h3>{p.zakonczony?"Koniec sezonu "+p.numer:"Sezon "+p.numer+" na razie"}</h3>
+   {klucze.length>1&&<label><span className="liga-ukryte">Sezon podsumowania</span><select value={klucz} onChange={e=>{setWybor(e.target.value);setKopia("");setTabela(false);}}>{klucze.map(k=><option key={k} value={k}>Sezon {k}</option>)}</select></label>}</header>
+  <div className="liga-wielkie"><strong>#{p.my.poz}</strong><span>miejsce na {p.ile}<small>{p.zakonczony&&!p.niepelny?"wynik końcowy":"stan z "+dataPl(p.dzien)}</small></span></div>
+  <dl className="liga-fakty">
+   {p.rundy===null?w("Korony",p.my.kor):w("Bilans",p.wygrane+" W, "+p.porazki+" P")}
+   {p.dzielnice?w("Dzielnice",p.dzielnice[0]+" z "+p.dzielnice[1]+" ("+Math.round(p.dzielnice[0]/Math.max(1,p.dzielnice[1])*100)+"%)"):w("Punkty",p.my.pkt)}
+   {p.miejsca&&p.miejsca.najwyzsze!==p.miejsca.najnizsze&&w("Zakres miejsc","od #"+p.miejsca.najwyzsze+" do #"+p.miejsca.najnizsze)}
+   {p.najlepsza&&w("Najlepsza walka",opisMeczu(p.najlepsza),"liga-w")}{p.najgorsza&&w("Najgorsza walka",opisMeczu(p.najgorsza),"liga-p")}
+   {p.turnieje&&w("Turnieje",p.turnieje.wygrane+" z "+p.turnieje.ile+" wygranych")}
+  </dl>
+  <p className="liga-cytat">{epitafium(p)}</p>
+  {p.niepelny&&<p className="liga-przypis">Ostatni ranking jest z {dataPl(p.dzien)}, a sezon skończył się {dataPl(s.koniec)}. Wgraj końcowy RANKING, jeśli go masz.</p>}
+  {p.rundy!==null&&p.znane<p.rundy&&<p className="liga-przypis">{p.znane?"Znane wyniki walk: "+p.znane+" z "+p.rundy+". Tylko z nich wybieram najlepszą i najgorszą.":"Nie znam wyników pojedynczych walk tego sezonu."} Liczba dzielnic zakłada {DZIELNICE} na walkę.</p>}
+  {klucz!==dane.aktywny&&<><button type="button" className="liga-zwin" aria-expanded={tabela} onClick={()=>setTabela(v=>!v)}>{tabela?"Zwiń tabelę":"Pokaż tabelę sezonu "+p.numer}</button>
+   {tabela&&<ol className="liga-wiersze liga-archiwum">{tabelaDnia(s,p.dzien).map(g=><li key={g.id} className={g.nasz?"liga-nasz":undefined}><div className="liga-odczyt"><b>#{g.poz}</b><span>{g.nazwa}</span><em>{g.kor}</em><em>{g.pkt}</em></div></li>)}</ol>}</>}
+  <div className="liga-kopiuj"><button type="button" onClick={kopiuj}>Kopiuj na czat</button><span role="status">{kopia}</span></div>
+ </section>;
+}
 function StareRankingi({walki}){
  const stare=(walki||[]).flatMap(w=>w.ligSnapshots||[]).sort((a,b)=>new Date(b.data)-new Date(a.data));
  return stare.length?<details className="liga-ramka"><summary>Starsze rankingi ({stare.length})</summary>{stare.map(x=><div key={x.id}><h4>{x.nazwa}, {new Date(x.data).toLocaleDateString("pl-PL")}</h4><ol className="liga-wiersze">{(x.gangi||[]).map((g,i)=><li key={i}><div className="liga-odczyt"><b>#{g.pozycja}</b><span>{g.nazwa}</span><em>{g.wygrane}</em><em>{g.punkty}</em></div></li>)}</ol></div>)}</details>:null;
@@ -207,6 +241,7 @@ export default function LigaView({stan,walki,isAdmin,onSave,odczytaj=odczytajScr
    {obraz.x.wyzej&&<p className="liga-stopka">Do #{obraz.x.wyzej.poz}: {obraz.x.strata?korony(obraz.x.strata):"tyle samo koron"}{obraz.x.nizej?". Nad #"+obraz.x.nizej.poz+": "+(obraz.x.przewaga?korony(obraz.x.przewaga):"tyle samo koron"):""}.</p>}
   </section>}
   {s&&Object.keys(s.mecze).length>0&&<section className="liga-ramka" aria-label="Terminarz"><header><h3>Terminarz</h3></header><ul className="liga-terminarz">{Object.keys(s.mecze).sort().map(d=>{const m=s.mecze[d],w=m.wynik;return <li key={d} className={d===obraz.mecz?.dzien?"liga-cel":undefined}><span>{etykietaDnia(d,dzis)}{m.godz&&!w?", "+m.godz:""}</span><b>{s.gangi[m.rywal].nazwa}</b>{w?<strong className={w[0]>w[1]?"liga-w":w[0]<w[1]?"liga-p":undefined}>{w.join(":")}</strong>:<span>{obraz.x.tabela.find(g=>g.id===m.rywal)?"#"+obraz.x.tabela.find(g=>g.id===m.rywal).poz:""}</span>}</li>;})}</ul></section>}
+  {s&&<PodsumowanieSezonu dane={dane} walki={walki} dzis={dzis}/>}
   {s&&isAdmin&&!szkic&&<NazwyRywali s={s} sezon={dane.aktywny} rev={dane.rev} walki={walki} onSave={onSave}/>}
   <StareRankingi walki={walki}/>
  </div>;

@@ -107,7 +107,8 @@
       "fix/remove-version-bar": false,
       "fix/walki-former-members": false,
       "feature/liga": false,
-      "feature/liga-turnieje": false
+      "feature/liga-turnieje": false,
+      "feature/liga-podsumowanie": false
     }
   }
 }

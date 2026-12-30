@@ -347,3 +347,25 @@ export function sytuacja(s){
  const wczesniej=dni.at(-2)?tabelaDnia(s,dni.at(-2)).find(g=>g.nasz)||null:null;
  return {dzien,tabela,my,wyzej,nizej,strata:wyzej?wyzej.kor-my.kor:null,przewaga:nizej?my.kor-nizej.kor:null,awans:wczesniej?wczesniej.poz-my.poz:null};
 }
+// Season summary: totals come from the last table, single battles only from known league results.
+export const sezonyLigi=liga=>Object.keys(liga?.sezony||{}).filter(k=>ostatniDzien(liga.sezony[k])).sort((a,b)=>Number(b)-Number(a));
+export function podsumowanieSezonu(liga,klucz,walki,naDzien,dzis){
+ const s=liga?.sezony?.[klucz],x=s?sytuacja(s):null;if(!x)return null;
+ const n=x.tabela.length,suma=x.tabela.reduce((a,g)=>a+g.kor,0),pelna=n>1&&n%2===0&&x.tabela.every((g,i)=>g.poz===i+1);
+ // One crown per battle: the balance is shown only for a complete table that adds up.
+ const rundy=pelna&&suma%(n/2)===0&&suma/(n/2)>=x.my.kor?suma/(n/2):null;
+ const poprzedni=Number(klucz)<Number(liga.aktywny);
+ const zakonczony=poprzedni||(!!s.koniec&&(dzis>s.koniec||(x.dzien>=s.koniec&&!!s.mecze[s.koniec]?.wynik)));
+ const poz=id=>x.tabela.find(g=>g.id===id)?.poz??n+1;
+ const znane=Object.entries(s.mecze).filter(([,m])=>m.wynik).map(([dzien,m])=>({dzien,wynik:m.wynik,nazwa:s.gangi[m.rywal].nazwa,poz:poz(m.rywal),roznica:m.wynik[0]-m.wynik[1]}));
+ // Equal margins: beating a stronger gang and losing to a weaker one say more.
+ const najlepsza=znane.filter(m=>m.roznica>0).sort((a,b)=>b.roznica-a.roznica||a.poz-b.poz)[0]||null;
+ const najgorsza=znane.filter(m=>m.roznica<0).sort((a,b)=>a.roznica-b.roznica||b.poz-a.poz)[0]||null;
+ const miejsca=dniTabel(s).map(d=>tabelaDnia(s,d).find(g=>g.nasz)?.poz).filter(Boolean);
+ const doDnia=s.koniec||x.dzien,turnieje=walkiSezonu(s,walki,naDzien).filter(w=>w.turniej&&(!poprzedni||w.dzien<=doDnia));
+ return {numer:s.numer,nazwa:s.nazwa,dywizja:s.dywizja,zakonczony,dzien:x.dzien,
+  niepelny:zakonczony&&!!s.koniec&&x.dzien<s.koniec,ile:n,my:x.my,podium:x.tabela.filter(g=>g.poz<=3),
+  rundy,wygrane:x.my.kor,porazki:rundy===null?null:rundy-x.my.kor,dzielnice:rundy===null?null:[x.my.pkt,rundy*DZIELNICE],
+  najlepsza,najgorsza,znane:znane.length,miejsca:miejsca.length>1?{pierwsze:miejsca[0],najwyzsze:Math.min(...miejsca),najnizsze:Math.max(...miejsca)}:null,
+  turnieje:turnieje.length?{ile:turnieje.length,wygrane:turnieje.filter(w=>w.wygrana===true).length}:null};
+}

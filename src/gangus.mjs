@@ -7,6 +7,17 @@ const ziarnoDnia=d=>[...String(d)].reduce((a,c)=>(a*31+c.charCodeAt(0))|0,7);
 const dzielnice=n=>n+" "+odmiana(n,"dzielnicę","dzielnice","dzielnic");
 const kor4=n=>n+" "+odmiana(n,"koronę","korony","koron");
 
+// Closing words for a season; an unfinished one is described as unfinished.
+export function epitafium(p){
+ const z=Number(p.numer)||0,poz=p.my.poz,gora=poz<=3,dol=poz>p.ile*0.7;
+ if(!p.zakonczony)return pick(gora?["Na razie na podium. Trumny dla reszty zamówione, ale jeszcze nie opłacone.","Stoimy wysoko. Nekrologi rywali w druku, daty wpiszemy na końcu."]
+  :dol?["Na razie leżymy w dole. Dobra wiadomość: nikt jeszcze nie zasypał.","Sezon trwa, puls słaby. Defibrylator podłączyć do magazynka."]
+  :["Sezon jeszcze dycha. My też, a to już więcej niż część rywali.","Akt zgonu sezonu czeka na podpis. Zostało trochę miejsca na nazwiska."],z);
+ return pick(poz===1?["Tu leży cała liga. Położyliśmy ją osobiście.","Pierwsi. Na pogrzeb rywali przyszliśmy w bieli, bo czerń brudziła się od krwi."]
+  :gora?["Podium. Po trupach, ale za to po cudzych.","Skończyliśmy na podium. Kwiaty prosimy składać rywalom, my bierzemy skrzynki."]
+  :dol?["Tu spoczywa nasz sezon. Zginął szybko, świadkowie mówią, że nawet nie krzyczał.","Sezon pochowany w zamkniętej trumnie. Tak było lepiej dla rodziny."]
+  :["Nie podium, ale i nie kostnica. Następny sezon kopie dół, my przynosimy łopaty.","Sezon zmarł śmiercią naturalną: skończyły się naboje. Pogrzeb skromny, stypa huczna."],z);
+}
 export function gangusRadzi({sytuacja:s,mecz,rywal,historia=[],ostatni=null,ostatniRywal="",dzis,koniec=null}){
  const z=ziarnoDnia(dzis),out=[],dodaj=(id,zrodlo,lista)=>out.push({id,zrodlo,tekst:pick(lista,z+out.length)});
  // Last known result.

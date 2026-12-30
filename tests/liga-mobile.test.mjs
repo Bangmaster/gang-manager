@@ -61,6 +61,12 @@ test("LIGA import, table, opponent card, gangus, battle form and COMMAND shortcu
   await names.getByRole("button",{name:"Zapisz nazwę"}).click();await names.getByRole("button",{name:"Zmień nazwę Zoo"}).waitFor();
   assert.match(await page.locator(".liga-tabela").innerText(),/Zoo/);await names.getByRole("button",{name:"Zwiń nazwy gangów"}).click();
   for(const b of await page.locator(".liga button:visible").all())assert.ok((await b.boundingBox()).height>=36);
+  const pod=page.getByRole("region",{name:"Podsumowanie sezonu"}),tresc=await pod.innerText();
+  assert.match(tresc,/Sezon 57 na razie/);assert.match(tresc,/19 W, 7 P/);assert.match(tresc,/324 z 442 \(73%\)/);assert.match(tresc,/15:2 z GoodJob/);assert.match(tresc,/Znane wyniki walk: 1 z 26/);
+  await page.evaluate(()=>{Object.defineProperty(navigator,"clipboard",{configurable:true,value:{writeText:async t=>{window.__t=t;}}});});
+  await pod.getByRole("button",{name:"Kopiuj na czat"}).click();await pod.getByText("Skopiowano.").waitFor();
+  assert.match(await page.evaluate(()=>window.__t),/Miejsce: #5 z 16\nBilans: 19 wygranych, 7 porażek\nDzielnice: 324 z 442[\s\S]*\n\nGangus: /);
+  if(width===393)await pod.screenshot({path:"test-results/liga-podsumowanie-393.png"});
   await fits("league");if(width===393||width===320)await page.screenshot({path:"test-results/liga-"+width+".png",fullPage:true});
   // Battle form: opponent list, number and free text stay in sync.
   await page.getByRole("button",{name:"📤 Wgraj walkę"}).click();
@@ -117,6 +123,17 @@ test("LIGA today's played battle fills the form and saving it needs no league",(
  const znak=page.getByRole("button",{name:"🏆 Turniej"});assert.equal(await znak.count(),6);await page.locator('button[aria-pressed="true"]',{hasText:"Turniej"}).first().click();
  await page.waitForFunction(()=>JSON.parse(document.querySelector('[data-testid="liga-doc"]').textContent).sezony["57"].turniejWalki.length===1);assert.equal(await badge.count(),1);
  await page.getByRole("button",{name:"⚔️ Liga"}).click();const nazwy=page.getByRole("region",{name:"Nazwy gangów"});assert.ok(await nazwy.count());
+ assert.deepEqual(errors,[]);await page.close();
+}));
+test("LIGA earlier season stays readable after the next one starts",()=>harness(async(browser,url)=>{
+ const nowy={...rank(T.map(([n],i)=>[n,i<8?1:0,i<8?10:7]),0,16),sezon:58};
+ const {page,errors,fits}=await open(browser,url,320,"",[rank(T,0,16),nowy]);
+ await page.getByRole("button",{name:"⚔️ Liga"}).click();
+ for(const n of ["a","b"]){await page.getByLabel("Screeny ligi").setInputFiles(file(n+".png"));await page.getByRole("region",{name:"Sprawdź odczyt"}).getByRole("button",{name:/apisz/}).click();await page.getByText("Liga zapisana.").waitFor();}
+ const pod=page.getByRole("region",{name:"Podsumowanie sezonu"});assert.match(await pod.innerText(),/Sezon 58 na razie/);
+ await pod.getByLabel("Sezon podsumowania").selectOption("57");assert.match(await pod.innerText(),/Koniec sezonu 57/);assert.match(await pod.innerText(),/Nie znam wyników pojedynczych walk/);assert.match(await pod.innerText(),/19 W, 7 P/);
+ await pod.getByRole("button",{name:"Pokaż tabelę sezonu 57"}).click();assert.equal(await pod.locator(".liga-archiwum li").count(),16);await fits("archive");
+ await pod.screenshot({path:"test-results/liga-archiwum-320.png"});
  assert.deepEqual(errors,[]);await page.close();
 }));
 test("LIGA renamed gang, unreadable value, failed save, unreadable screen and member view",()=>harness(async(browser,url)=>{

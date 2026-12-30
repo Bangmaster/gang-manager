@@ -1,7 +1,7 @@
 import test from "node:test";
 import assert from "node:assert/strict";
 import * as L from "../src/liga.mjs";
-import {gangusRadzi} from "../src/gangus.mjs";
+import {gangusRadzi,epitafium} from "../src/gangus.mjs";
 import {warsawDay} from "../src/calendarEvents.mjs";
 // Season 57 table and schedule as printed by the game; only gang names, no players.
 const T=[["✗13♥ᵃˢⁱᵃⁿHERσES✗",26,442],["Spa®tans",24,404],["Blood☆Ravens",23,391],["P⭕rnZoo",21,358],["Family ❤️❤️",19,324],["©️CosaNostra",17,289],["Trudnee Sprawy",15,254],["Два ствола",15,247],["GoodJob",11,189],["Синяки⚔️UA⚔️",10,179],["Happy☆Trip",8,134],["Ӈ Ƭ",5,82],["ROZTENTEGOWANI",5,72],["TeBo Team",4,89],["Polo",3,48],["koszmarnesprawy",2,33]];
@@ -162,6 +162,28 @@ test("LIGA a league gang met in a tournament: only that battle leaves the league
  for(const zla of [undefined,"",{},"x".repeat(201)])assert.throws(()=>akcja(l,"turniej_walka",zla),/Nieznana walka/);
  // A name remembered from tournaments never overrides a gang that is in the league.
  const oba={...ns,turniejWalki:[],turniej:[{k:"trudneesprawy",nazwa:"Trudnee Sprawy"}]};assert.equal(L.zTurnieju(oba,liga14),null);
+});
+test("LIGA season summary counts only what the data proves",()=>{
+ const l=pelna(),p=(x=l,d="2026-12-30",w=WALKI,k="57")=>L.podsumowanieSezonu(x,k,w,warsawDay,d),a=p();
+ assert.deepEqual([a.my.poz,a.ile,a.rundy,a.wygrane,a.porazki,a.dzielnice,a.zakonczony],[5,16,26,19,7,[324,442],false]);
+ assert.deepEqual([a.najlepsza.nazwa,a.najlepsza.wynik,a.najgorsza,a.znane],["GoodJob",[15,2],null,1]);assert.equal(a.turnieje,null);assert.equal(a.miejsca,null);
+ // Finished on the day after, or on the last day once its battle has a result.
+ const k=JSON.parse(JSON.stringify(l)),s=k.sezony[57];s.koniec="2027-01-02";
+ assert.equal(p(k,"2027-01-02").zakonczony,false);const po=p(k,"2027-01-03");assert.deepEqual([po.zakonczony,po.niepelny],[true,true],"an old table is not called final");
+ s.tabele["2027-01-02"]={ts:2,w:Object.fromEntries(Object.entries(s.tabele[DZIS].w).map(([id,[a,b,c]])=>[id,[a===5?4:a===4?5:a,b,c]]))};assert.equal(p(k,"2027-01-02").zakonczony,false);
+ s.mecze["2027-01-02"].wynik=[0,17];const f=p(k,"2027-01-02");assert.deepEqual([f.zakonczony,f.niepelny,f.my.poz,f.najgorsza.wynik,f.miejsca],[true,false,4,[0,17],{pierwsze:5,najwyzsze:4,najnizsze:5}]);
+ // Incomplete or inconsistent table: no invented balance.
+ const luka=importuj(pusta,[ranking(T,2)]).liga;assert.deepEqual([p(luka).rundy,p(luka).porazki,p(luka).dzielnice],[null,null,null]);
+ const krzywa=T.map(r=>[...r]);krzywa[15]=["koszmarnesprawy",1,33];assert.equal(p(importuj(pusta,[ranking(krzywa)]).liga).rundy,null);
+ // Tournaments apart; an older season stays available and ignores later battles.
+ const t=L.planPowiazania(l,{rev:l.rev,sezon:"57",akcja:"turniej_walka",walka:"Tebo Team - Walka 20"});assert.deepEqual(p(t).turnieje,{ile:1,wygrane:0});
+ const dwa=importuj(t,[{...ranking(),sezon:58}],"2027-01-05").liga,pozna=walka("Tebo Team - Walka 20","2027-01-20T20:00:00Z",true);
+ assert.deepEqual(L.sezonyLigi(dwa),["58","57"]);const stary=p(dwa,"2027-01-21",[...WALKI,pozna]);assert.deepEqual([stary.zakonczony,stary.turnieje],[true,{ile:1,wygrane:0}]);
+ assert.equal(L.podsumowanieSezonu(L.czytajLige(null),"57",[],warsawDay,DZIS),null);
+ // Equal margins prefer the stronger opponent.
+ const r=JSON.parse(JSON.stringify(l));r.sezony[57].mecze={"2026-12-10":{rywal:L.znajdzGang(L.aktywnySezon(l),"Polo"),wynik:[17,0]},"2026-12-11":{rywal:L.znajdzGang(L.aktywnySezon(l),"Spa®tans"),wynik:[17,0]}};assert.equal(p(r).najlepsza.nazwa,"Spa®tans");
+ const e=new Set();for(let poz=1;poz<=16;poz++)for(let n=57;n<61;n++)for(const zakonczony of [true,false])e.add(epitafium({numer:n,ile:16,zakonczony,my:{poz}}));
+ assert.equal(e.size,14);for(const x of e)assert.doesNotMatch(x,/undefined|null|NaN/);
 });
 test("GANGUS uses only known facts, readable Polish and no empty values",()=>{
  const s=L.aktywnySezon(pelna()),x=L.sytuacja(s),teksty=new Set();
