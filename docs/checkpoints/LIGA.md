@@ -8,3 +8,14 @@
 - Obserwacje z gry (nie oficjalne reguły): korony decydują o miejscu, punkty przy remisie; punkty = wygrane dzielnice, 17 na walkę.
 - Makieta: „Liga FAMILY, makieta” w artefaktach właściciela; ostateczny odbiór wyglądu niepotwierdzony.
 - Następne: plan danych i zakres pierwszej wersji, potem gałąź testowa.
+
+## 30.12.2026 — LIGA 1.0 na gałęzi testowej, HOLD przed odbiorem
+- Gałąź `feature/liga`, kandydat `c1034f1d180019c5e80a27e804caa0ad4c1ca77b`, 1 commit od main `bad541b4099acb20d33d91bc4a6f9219b9e22997`. Vercel guard false, 0 wdrożeń.
+- Dane: osobny dokument `gang/liga` (format v1, rewizja, sezony, gangi ze stałym ID i znanymi zapisami nazw, tabela na dzień, walki na dzień). Zapis transakcyjny po sprawdzeniu, konflikt rewizji odrzuca zapis; admin i zastępca (kontrola w aplikacji). Limit 700 KB. Walki zapisują się bez zmian formatu; powiązanie po nazwie. Pełny backup i kopia przed przywracaniem obejmują Ligę, zwykły auto-backup nie.
+- Zakres: wspólny odczyt screenów RANKING i BITWY, podgląd z poprawkami przed zapisem, tabela, terminarz, karta następnego rywala dla wszystkich nad WALKAMI, skrót w COMMAND, podstawianie rywala, numeru i wyniku po wybraniu screenów walki, zmiana nazwy gangu i stare nazwy z jednorazowym potwierdzeniem i odłączaniem, „Gangus radzi” z gotowych tekstów. Ucięta nasza walka wyliczana tylko, gdy widać wszystkie pozostałe pary.
+- Usunięto stary widok Ligi i jego zapis wewnątrz walk; dawne rankingi, jeśli są w bieżących walkach, widoczne do odczytu.
+- Odłożone za wiedzą właściciela: podsumowanie sezonu ligi, zwiad DMG i moc rywala.
+- Testy: CI 52642545085 na dokładnym SHA SUCCESS: 801 jednostkowych, 176 emulator, 73 przeglądarkowe, razem 1050, 0 FAIL/SKIP/CANCELLED. Lokalnie dodatkowo build CI=true PASS.
+- Tester offline: gałąź `preview/liga-offline` `30f4bf2b496b6a50efdeb590564b3d5c2d5c8113` (NIE SCALAĆ), plik FAMILY-LIGA-TESTER.html, SHA256 68394f0f62c5c51731a6c7dfd3bc5882764456c4199291625f352f2334c5aebc, 533290 B; 320/360/393/430 px bez błędów JS i bez sieci.
+- Niesprawdzone: prawdziwy odczyt AI ze screenów ligi (testy używają ręcznie przepisanych danych) i zapis nowego dokumentu przy regułach produkcyjnej bazy.
+- Następne: odbiór testera, zgoda na dokładny SHA, wydanie, osobna regresja main, pierwszy prawdziwy import właściciela.

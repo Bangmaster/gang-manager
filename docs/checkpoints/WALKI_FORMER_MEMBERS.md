@@ -18,3 +18,6 @@
 - Kontrola danych przez właściciela (screeny): wynik po odejściu gracza należy do właściwej osoby, naprawa historii niepotrzebna. Obaj gracze mają różne obrażenia we wspólnej walce, więc dowód „dwie osoby” istnieje.
 - Czeka: potwierdzenie właściciela, że baner „Napraw i scal” zniknął, i użycie przycisku przy prawdziwej walce, jeśli taki przypadek się pojawi. MASTER_CONTEXT niezaktualizowany.
 - Następne: LIGA (LIGA.md); do planu dochodzi jednorazowe powiązanie starych nazw rywali z gangami ligi.
+
+## 30.12.2026 — odbiór
+- Właściciel: „Baner znikł”. ETAP ZAKOŃCZONY, produkcja `bad541b4099acb20d33d91bc4a6f9219b9e22997`. Przycisk „Były członek” czeka na pierwszy prawdziwy przypadek. MASTER_CONTEXT niezaktualizowany.
