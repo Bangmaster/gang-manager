@@ -26,3 +26,12 @@
 - Vercel `dpl_ivHeKcnXS1Pu1ALXpTWqCHePn9wG` READY, production, zgodny SHA i alias gang-manager-beta.vercel.app. version.json HTTP 200, no-store, ID `7f4e3af7-11d0-4c0c-9827-444eac966678`, ten sam ID w dostarczonym JS. Brak błędów runtime w ostatniej godzinie.
 - Czeka: pierwszy prawdziwy import właściciela (odczyt AI nazw, zapis `gang/liga` w produkcyjnej bazie). Uwaga na datę screenów zrobionych przed północą.
 - Potem: poprawki po imporcie, podsumowanie sezonu ligi, zwiad DMG i moc rywala. MASTER_CONTEXT niezaktualizowany (byli członkowie i LIGA do włączenia po odbiorze).
+
+## 30.12.2026 — LIGA 1.1: nazwy gangów i turnieje, HOLD przed zgodą
+- Zgłoszenie właściciela: edycja podstawowych nazw gangów oraz walki turniejowe z gangami spoza ligi w trakcie sezonu.
+- Gałąź `feature/liga-turnieje`, kandydat `b5e094fe57804e61f13c5b4318b2cd16181941ca`, 2 commity od main `c1034f1d180019c5e80a27e804caa0ad4c1ca77b`. Vercel guard false, 0 wdrożeń.
+- Nazwy: admin i zastępca zmieniają nazwę w Lidze; dawne zapisy zostają, więc kolejne screeny i stare walki trafiają do tego samego gangu. Poprawka nazwy przy imporcie zapamiętuje też surowy odczyt.
+- Turnieje: wybór „Turniej, gang spoza ligi” przy dodawaniu walki, usuwa podstawionego rywala i wynik ligi; oznaczanie starych walk przez „Turniej, spoza ligi”, cofanie; etykieta w historii. Lista turniejowych nazw jest w dokumencie Ligi (`turniej`), format zapisu walki bez zmian. Numeracja walk wspólna.
+- Testy: CI 52647793620 na dokładnym SHA SUCCESS: 803 jednostkowe, 176 emulator, 73 przeglądarkowe, razem 1052, 0 FAIL/SKIP/CANCELLED. Lokalnie build CI=true PASS dla `c7936aa` (przed poprawką miejsca komunikatu).
+- Ograniczenia: turniej rozpoznawany po nazwie, więc gang z ligi spotkany w turnieju nie może być tak oznaczony. Pierwszy prawdziwy import Ligi na produkcji nadal niepotwierdzony.
+- Następne: zgoda na dokładny SHA i wydanie.
