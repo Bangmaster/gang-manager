@@ -104,3 +104,9 @@
 - Vercel `dpl_DmFpAcuVfBgYZo2nVCeu5gxiaDtN` READY, production, zgodny SHA i alias gang-manager-beta.vercel.app. version.json HTTP 200, no-store, ID `b194a321-8146-4db5-8d84-c0cef1dc2a24`, ten sam ID i nowe funkcje w dostarczonym JS. Brak błędów runtime w ostatnich 12 godzinach. Poprzednie wydanie do cofnięcia: `dpl_Ge3VL19fdXPqcfYFVABGKqrtqrwd`.
 - Czeka na właściciela: pierwszy prawdziwy odczyt zwiadu (gracze, poziomy, obrażenia, moc) i kontrola, czy RANKING i BITWY czytają się jak wcześniej. Potem MASTER_CONTEXT.
 - Termin: 2.01.2027 walka o 9:00, po niej końcowy RANKING i BITWY przed zamknięciem sezonu 57; potem start sezonu 58. Zwiady są zapisywane w sezonie, więc wzrost rywala liczy się od nowa w 58.
+
+## 31.12.2026 — odbiór ZWIADU na produkcji i makieta WALK
+- Właściciel po pierwszym prawdziwym zwiadzie na `d46f3e3c389c9476edc46a27f17253ce91b16265`: „Wszystko wydaje się że działa dobrze”, pokazało się, że nikogo nie brakuje, nicki odczytane dobrze. Odczyt obrażeń i ponowny odczyt RANKINGU oraz BITEW nie były osobno potwierdzone.
+- Nowe zlecenie: odświeżyć wygląd zakładki WALKI. Makieta „Walki, makieta” w artefaktach właściciela, HOLD przed akceptacją, bez kodu. Zakres propozycji: jeden pasek nawigacji, zwijana historia, formularz „Dodaj walkę” w ramkach; Sezon (WAR ROOM) i Archiwum bez przebudowy.
+- Audyt obecnego widoku: pola wyboru plików w „Wgraj walkę” wystają poza ramkę przy 393 px. Nazwy przycisków WALK są używane w 7 plikach testów, zmiana wymaga ich dostosowania.
+- MASTER_CONTEXT jeszcze bez delty ZWIADU.
