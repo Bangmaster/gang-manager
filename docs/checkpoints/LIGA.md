@@ -43,3 +43,10 @@
 - Nieudany zapis oznaczenia: walka zostaje zapisana, komunikat kieruje do Historii.
 - Testy: CI 52718182850 na dokładnym SHA SUCCESS: 804 jednostkowe, 176 emulator, 73 przeglądarkowe, razem 1053, 0 FAIL/SKIP/CANCELLED. Build CI=true PASS.
 - Następne: zgoda na dokładny SHA i wydanie. Pierwszy prawdziwy import Ligi nadal niepotwierdzony.
+
+## 30.12.2026 — wydanie LIGA 1.1 na produkcję
+- Zgoda właściciela („Wdrazaj”) na `46312dd2216b27b9d68d022a934391b857947a70`. Main fast-forward z `c1034f1d180019c5e80a27e804caa0ad4c1ca77b`, bez force.
+- Osobna pełna regresja main, CI 52719685240 na dokładnym SHA: 804 jednostkowe, 176 emulator, 73 przeglądarkowe, razem 1053, 0 FAIL/SKIP/CANCELLED.
+- Vercel `dpl_Hw3nLGUxcY6UjLJnA2xy5bQNdurY` READY, production, zgodny SHA i alias gang-manager-beta.vercel.app. version.json HTTP 200, no-store, ID `3d17118c-1785-4a84-9eaa-f106a2cca50c`, ten sam ID i nowe funkcje w dostarczonym JS. Brak błędów runtime w ostatnich 12 godzinach.
+- Czeka na właściciela: pierwszy prawdziwy import Ligi, zmiana nazwy, oznaczenie turnieju. Po odbiorze MASTER_CONTEXT (byli członkowie, LIGA 1.0 i 1.1).
+- Następne: podsumowanie sezonu ligi (koniec sezonu 57 dnia 2.01.2027), potem zwiad DMG i moc rywala.
