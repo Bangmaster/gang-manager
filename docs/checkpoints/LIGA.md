@@ -35,3 +35,11 @@
 - Testy: CI 52647793620 na dokładnym SHA SUCCESS: 803 jednostkowe, 176 emulator, 73 przeglądarkowe, razem 1052, 0 FAIL/SKIP/CANCELLED. Lokalnie build CI=true PASS dla `c7936aa` (przed poprawką miejsca komunikatu).
 - Ograniczenia: turniej rozpoznawany po nazwie, więc gang z ligi spotkany w turnieju nie może być tak oznaczony. Pierwszy prawdziwy import Ligi na produkcji nadal niepotwierdzony.
 - Następne: zgoda na dokładny SHA i wydanie.
+
+## 30.12.2026 — LIGA 1.1: turniej przy konkretnej walce (zastępuje kandydata b5e094f)
+- Właściciel: w turnieju może trafić się gang z naszej ligi. Rozpoznawanie samą nazwą było niewystarczające; `b5e094f` nie wydano.
+- Kandydat `feature/liga-turnieje` `46312dd2216b27b9d68d022a934391b857947a70`, 3 commity od main `c1034f1d180019c5e80a27e804caa0ad4c1ca77b`, 0 wdrożeń.
+- Przełącznik „Walka turniejowa” w formularzu, rywal z ligi albo wpisany. Oznaczenie po ID walki w dokumencie Ligi (`turniejWalki`), format walki bez zmian. Przycisk „Turniej” w historii oznacza i cofa, także dla starych walk. Oznaczona walka nie wchodzi do historii z rywalem ani nie zamyka walki ligowej z terminarza. Lista nazw spoza ligi (`turniej`) nie nadpisuje gangu z ligi.
+- Nieudany zapis oznaczenia: walka zostaje zapisana, komunikat kieruje do Historii.
+- Testy: CI 52718182850 na dokładnym SHA SUCCESS: 804 jednostkowe, 176 emulator, 73 przeglądarkowe, razem 1053, 0 FAIL/SKIP/CANCELLED. Build CI=true PASS.
+- Następne: zgoda na dokładny SHA i wydanie. Pierwszy prawdziwy import Ligi nadal niepotwierdzony.
