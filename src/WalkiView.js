@@ -3,6 +3,9 @@ import {buildStrategyContext} from "./strategyContext.mjs";
 import { useState, useEffect, useRef, useLayoutEffect, useMemo } from "react";
 import {attendanceKey} from "./walkiAttendance.mjs";
 import {useAttendanceView} from "./walkiAttendanceUI";
+import LigaView, { useLiga, LigaSkrot, RywalWalki, godzinaWarszawa } from "./LigaView";
+import { aktywnySezon, sugestiaWalki, nazwaWalkiZLigi } from "./liga.mjs";
+import { warsawDay } from "./calendarEvents.mjs";
 import { withProtectedOperation, setBattleDraft, measurePerformance, startProtectedBackup } from "./versionGuard";
 import { dopasujNick, sugestiaNicku, normNick, poziomLiczba, liczbaNieujemna, kontrolaPoziomu, dopasujDrugiOdczyt, opisPoziomu, obszarPoziomow, scalGraczy, scalAktywnosc, statusAktywnosci, dolaczAktywnosc, kontrolaWalki, udzialProcent, formaPieciu, poprawPoziomHistoryczny, frekwencjaDane, przygotujGraczaDoZapisu, aktywnoscDane, polaczPotwierdzonyDuplikatRankingu, bylyCzlonekOk, nickBylego, rozniGracze, bezpieczneAliasy } from "./walkiQuality";
 import { zapiszAutoBackup } from "./firebase";
@@ -50,49 +53,6 @@ async function wolajGeminiObraz(prompt, base64, tryb) {
   let wewn = surowy;
   try { const o = JSON.parse(surowy); if (typeof o.error === "string") wewn = o.error; else if (o.error) wewn = JSON.stringify(o); } catch {}
   return { ok: false, status: r.status, text: async () => wewn, json: async () => { try { return JSON.parse(wewn); } catch { return {}; } } };
-}
-
-// Skleja screeny walki pionowo (ranking jest pionowy więc lepiej niż siatka)
-async function scaleScreenyWalki(files) {
-  const SZEROKOSC = 520;
-
-  // Załaduj wszystkie obrazy
-  const obrazy = await Promise.all(files.map(f => new Promise((res) => {
-    const img = new Image();
-    const url = URL.createObjectURL(f);
-    img.onload = () => { URL.revokeObjectURL(url); res(img); };
-    img.onerror = () => { URL.revokeObjectURL(url); res(null); };
-    img.src = url;
-  })));
-
-  // Oblicz wysokości zachowując proporcje
-  const wysok = obrazy.map(img => img ? Math.round((img.height / img.width) * SZEROKOSC) : 0);
-  const lacznie = wysok.reduce((s, h) => s + h, 0);
-
-  const canvas = document.createElement("canvas");
-  canvas.width = SZEROKOSC;
-  canvas.height = lacznie;
-  const ctx = canvas.getContext("2d");
-  ctx.fillStyle = "#0a0a1a";
-  ctx.fillRect(0, 0, canvas.width, canvas.height);
-
-  let y = 0;
-  obrazy.forEach((img, i) => {
-    if (!img) return;
-    ctx.drawImage(img, 0, y, SZEROKOSC, wysok[i]);
-    // Cienka linia między screenami
-    if (i < obrazy.length - 1) {
-      ctx.strokeStyle = "#ffd70066";
-      ctx.lineWidth = 2;
-      ctx.beginPath();
-      ctx.moveTo(0, y + wysok[i]);
-      ctx.lineTo(SZEROKOSC, y + wysok[i]);
-      ctx.stroke();
-    }
-    y += wysok[i];
-  });
-
-  return canvas.toDataURL("image/jpeg", 0.9).split(",")[1];
 }
 
 // Prompt dla screenów aktywności członków
@@ -224,7 +184,7 @@ async function odczytajWalki(files,roster,aliases,activity,onProgress){
   return {rows,errors};
 }
 // Główny komponent
-export default function WalkiView({ czlonkowie, walki, zapiszWalki, isAdmin, archiwumWalk=[], talie=[], posiadane={}, duplikaty={}, aliases={}, dodajWalke, attendanceQueue, backupWalki=zapiszAutoBackup, onOpenProfile, initialHistory=false, initialBattleId, identityVisual, identityLab:providedIdentityLab, identityOwner=false, levelReady=true, warStatistics, strategyState, canEditStrategy=false, onSaveStrategy }) {
+export default function WalkiView({ czlonkowie, walki, zapiszWalki, isAdmin, archiwumWalk=[], talie=[], posiadane={}, duplikaty={}, aliases={}, dodajWalke, attendanceQueue, backupWalki=zapiszAutoBackup, onOpenProfile, initialHistory=false, initialLiga=false, subscribeLiga, zapiszLige, initialBattleId, identityVisual, identityLab:providedIdentityLab, identityOwner=false, levelReady=true, warStatistics, strategyState, canEditStrategy=false, onSaveStrategy }) {
   // UI permission only: a separate trusted write adapter is required before live activation.
   const identityLab=isAdmin&&identityOwner===true?providedIdentityLab:undefined;
   const [pliki, setPliki] = useState([]);
@@ -235,7 +195,9 @@ export default function WalkiView({ czlonkowie, walki, zapiszWalki, isAdmin, arc
   const [nazwaWalki, setNazwaWalki] = useState("");
   const [wynikWalki, setWynikWalki] = useState(null); // null=nieokreślony, true=wygrana, false=przegrana
   const [waznaWalka, setWaznaWalka] = useState(false);
-  const [podglad, setPodglad] = useState(()=>isAdmin&&initialHistory?"historia":"ranking");
+  const [podglad, setPodglad] = useState(()=>initialLiga?"liga":isAdmin&&initialHistory?"historia":"ranking");
+  const liga=useLiga(subscribeLiga);
+  const sugestia=isAdmin?sugestiaWalki(aktywnySezon(liga.dane),walki||[],warsawDay,Date.now(),godzinaWarszawa(Date.now())):null;
   const strategy=useMemo(()=>podglad==="sezon"?buildStrategyContext({strategyState,walki,roster:czlonkowie,ready:levelReady,now:Math.max(warStatistics?.now??0,Date.now())}):null,[strategyState,walki,czlonkowie,levelReady,warStatistics,podglad]);
   const podsumowanieSezonu = useMemo(() => podglad==="sezon"?obliczPodsumowanieSezonu(walki || [], czlonkowie,{ready:levelReady,statistics:warStatistics}):null, [walki, czlonkowie, podglad,levelReady,warStatistics]);
   const [edytowanyGracz, setEdytowanyGracz] = useState(null);
@@ -282,6 +244,11 @@ export default function WalkiView({ czlonkowie, walki, zapiszWalki, isAdmin, arc
     setPliki(fs);
     setPodgladURL(urls);
     setWyniki(null);setAktywnyScreen(0);setAktDolaczona(false);setNoweAliasy({});
+    // LIGA: opponent, number and known result are only a starting point, all stay editable.
+    if(fs.length&&!nazwaWalki.trim()&&sugestia){
+      setNazwaWalki(nazwaWalkiZLigi(aktywnySezon(liga.dane).gangi[sugestia.rywal].nazwa,sugestia.numer));
+      if(wynikWalki===null&&sugestia.wynik&&sugestia.wynik[0]!==sugestia.wynik[1])setWynikWalki(sugestia.wynik[0]>sugestia.wynik[1]);
+    }
   };
 
   const [progressMsg, setProgressMsg] = useState("");
@@ -427,6 +394,7 @@ export default function WalkiView({ czlonkowie, walki, zapiszWalki, isAdmin, arc
         </div>
       )}
       <SeasonStrategyControl state={strategyState} ready={levelReady} canEdit={canEditStrategy} onSave={onSaveStrategy}/>
+      {podglad!=="liga"&&<LigaSkrot dane={liga.dane} walki={walki||[]} onOpen={()=>setPodglad("liga")}/>}
       {/* Tabs — wgrywanie tylko dla admina */}
       <div style={{ display: "flex", gap: 6, marginBottom: 12, flexWrap: "wrap" }}>
         {[
@@ -477,6 +445,7 @@ export default function WalkiView({ czlonkowie, walki, zapiszWalki, isAdmin, arc
               border: `1px solid ${waznaWalka ? "#fa0" : "#2a2a3a"}`,
               color: waznaWalka ? "#fa0" : "var(--family-muted,#555)", marginBottom: 8,
             }}>{waznaWalka ? "⭐ Ważna walka" : "☆ Oznacz jako ważną"}</button>
+            <RywalWalki dane={liga.dane} walki={walki||[]} nazwa={nazwaWalki} setNazwa={setNazwaWalki} sugestia={sugestia} disabled={zapisWalki}/>
             <input type="text" value={nazwaWalki} onChange={e => setNazwaWalki(e.target.value)}
               placeholder="Nazwa/data walki, np. Walka z 17.05.2026"
               style={{ width: "100%", padding: "8px 10px", background: "var(--family-surface,#12122a)", border: "1px solid var(--family-line,#333)", borderRadius: 6, color: "#fff", fontSize: 13, marginBottom: 10, boxSizing: "border-box" }} />
@@ -668,7 +637,7 @@ export default function WalkiView({ czlonkowie, walki, zapiszWalki, isAdmin, arc
       )}
 
       {podglad === "liga" && (
-        <LigaView isAdmin={isAdmin} zapiszWalki={zapiszWalki} walki={walki || []} />
+        <LigaView stan={liga} isAdmin={isAdmin} onSave={zapiszLige} walki={walki || []} />
       )}
 
       {podglad === "archiwum" && (
@@ -917,227 +886,6 @@ function RankingTabela({ gracze, edytowalne, onChange }) {
   );
 }
 
-
-// Prompt OCR dla screena ligi
-function buildLigaPrompt(ileScreenow) {
-  const multi = ileScreenow > 1
-    ? `Masz ${ileScreenow} screeny połączone pionowo. Każdy gang zwróć TYLKO RAZ.`
-    : "Masz jeden screen z rankingiem ligi.";
-  return `Odczytaj ranking ligi z gry The Gang. ${multi}
-
-Każdy wiersz zawiera:
-- pozycja (#1, #2, #3...)
-- nazwa gangu (skopiuj DOKŁADNIE)
-- liczba wygranych (ikona korony, np. 5)
-- liczba punktów (ikona skrzyżowanych kijów, np. 85)
-
-Zwróć WYŁĄCZNIE JSON (bez markdown):
-{"gangi":[{"pozycja":1,"nazwa":"Ludwig Von","wygrane":5,"punkty":85},{"pozycja":3,"nazwa":"Family","wygrane":4,"punkty":70}]}
-
-Nasz gang to "Family". Zwróć wszystkie gangi które widzisz.`;
-}
-
-// OCR ligi
-async function analyzeLigaImages(files, onProgress) {
-  try {
-    onProgress?.(`📸 Scalanie ${files.length} screenu ligi...`);
-    const base64 = files.length === 1
-      ? await new Promise((res, rej) => { const r = new FileReader(); r.onload = () => res(r.result.split(",")[1]); r.onerror = rej; r.readAsDataURL(files[0]); })
-      : await scaleScreenyWalki(files);
-
-    onProgress?.("🤖 Analizuję ranking ligi...");
-    for (let proba = 0; proba < 3; proba++) {
-      try {
-        const response = await wolajGeminiObraz(buildLigaPrompt(files.length), base64);
-        if (!response.ok) { nastepnyKlucz(); if (proba < 2) { await new Promise(r => setTimeout(r, 10000)); } continue; }
-        const data = await response.json();
-        let text = (data.candidates?.[0]?.content?.parts?.[0]?.text || "").trim();
-        if (text.startsWith("```json")) text = text.slice(7);
-        if (text.startsWith("```")) text = text.slice(3);
-        if (text.endsWith("```")) text = text.slice(0, -3);
-        const parsed = JSON.parse(text.trim());
-        nastepnyKlucz();
-        return { sukces: true, gangi: parsed.gangi || [] };
-      } catch (e) {
-        nastepnyKlucz();
-        if (proba < 2) { onProgress?.(`Błąd — próba ${proba + 2}/3...`); await new Promise(r => setTimeout(r, 10000)); }
-      }
-    }
-    return { sukces: false, blad: "Nie udało się po 3 próbach", gangi: [] };
-  } catch (e) {
-    return { sukces: false, blad: e.message, gangi: [] };
-  }
-}
-
-function LigaView({ isAdmin, walki, zapiszWalki }) {
-  const [tryb, setTryb] = useState("historia"); // historia / ocr
-  const [pliki, setPliki] = useState([]);
-  const [analizujac, setAnalizujac] = useState(false);
-  const [progress, setProgress] = useState("");
-  const [wyniki, setWyniki] = useState(null);
-  const [nazwaLigi, setNazwaLigi] = useState("");
-  const [sezonLigi, setSezonLigi] = useState("");
-
-  const analizujLige = async () => {
-    if (pliki.length === 0) return;
-    setAnalizujac(true);
-    setProgress("");
-    const wynik = await analyzeLigaImages(pliki, setProgress);
-    if (wynik.sukces) setWyniki(wynik.gangi);
-    setAnalizujac(false);
-  };
-
-  const zapiszLige = async () => {
-    if (!wyniki || !nazwaLigi.trim()) { alert("Wpisz nazwę/sezon ligi!"); return; }
-    const snapshot = {
-      id: Date.now(),
-      nazwa: nazwaLigi.trim(),
-      sezon: sezonLigi.trim(),
-      data: new Date().toISOString(),
-      gangi: wyniki,
-    };
-    const aktWalki = walki.map((w, i) => {
-      if (i !== 0) return w;
-      const snapshots = w.ligSnapshots || [];
-      return { ...w, ligSnapshots: [...snapshots, snapshot] };
-    });
-    await zapiszWalki(aktWalki.length > 0 ? aktWalki : walki);
-    alert(`✅ Zapisano ranking ligi "${nazwaLigi.trim()}"`);
-    setWyniki(null);
-    setNazwaLigi("");
-    setPliki([]);
-    setTryb("historia");
-  };
-
-  // Zbierz wszystkie snapshoty lig z walk
-  const wszystkieSnapshoty = [];
-  (walki || []).forEach(w => {
-    if (w.ligSnapshots) wszystkieSnapshoty.push(...w.ligSnapshots);
-  });
-  wszystkieSnapshoty.sort((a, b) => new Date(b.data) - new Date(a.data));
-
-  const naszGang = (gangi) => gangi.find(g => g.nazwa.toLowerCase().includes("family"));
-  const fmt = (g) => g ? `#${g.pozycja} · 🏆${g.wygrane} · ⚔️${g.punkty}` : "—";
-
-  return (
-    <div>
-      <div style={{ display: "flex", gap: 6, marginBottom: 12 }}>
-        {[{ id: "historia", label: "📊 Historia ligi" }, ...(isAdmin ? [{ id: "ocr", label: "📸 Wgraj ranking" }] : [])].map(t => (
-          <button key={t.id} onClick={() => setTryb(t.id)} style={{
-            padding: "7px 14px", borderRadius: 7, cursor: "pointer", fontSize: 12, fontWeight: tryb === t.id ? "bold" : "normal",
-            background: tryb === t.id ? "var(--btn,linear-gradient(135deg,#b8860b,#ffd700))" : "rgba(255,255,255,0.05)",
-            border: tryb === t.id ? "none" : "1px solid var(--family-line,#2a2a3a)",
-            color: tryb === t.id ? "var(--btn-text,#000)" : "var(--family-muted,#888)",
-          }}>{t.label}</button>
-        ))}
-      </div>
-
-      {/* OCR */}
-      {tryb === "ocr" && isAdmin && (
-        <div>
-          <div style={{ fontSize: 11, color: "var(--family-muted,#555)", marginBottom: 10 }}>
-            Wgraj screeny z rankingu ligi (scalone automatycznie). Gemini odczyta pozycje, wygrane i punkty wszystkich gangów.
-          </div>
-          <input type="file" accept="image/*" multiple onChange={e => setPliki(Array.from(e.target.files || []))}
-            style={{ width: "100%", padding: 8, background: "var(--family-surface,#12122a)", border: "1px solid var(--family-line,#333)", borderRadius: 6, color: "#fff", fontSize: 12, marginBottom: 8 }} />
-          {pliki.length > 0 && <div style={{ fontSize: 11, color: "var(--family-tone,#ffd700)", marginBottom: 8 }}>Wybrano {pliki.length} {pliki.length === 1 ? "plik" : "pliki"}</div>}
-          <button onClick={analizujLige} disabled={pliki.length === 0 || analizujac} style={{
-            width: "100%", padding: 10, borderRadius: 8, border: "none", fontSize: 13, fontWeight: "bold", cursor: pliki.length === 0 || analizujac ? "not-allowed" : "pointer",
-            background: pliki.length === 0 || analizujac ? "rgba(255,255,255,0.05)" : "var(--btn,linear-gradient(135deg,#b8860b,#ffd700))",
-            color: pliki.length === 0 || analizujac ? "var(--family-muted,#555)" : "var(--btn-text,#000)",
-          }}>{analizujac ? "⏳ Analizuję..." : "🤖 Analizuj ranking ligi"}</button>
-          {progress && <div style={{ fontSize: 11, color: "var(--family-tone,#ffd700)", marginTop: 6, textAlign: "center" }}>{progress}</div>}
-
-          {wyniki && (
-            <div style={{ marginTop: 12 }}>
-              <div style={{ fontSize: 12, color: "var(--family-muted,#aaa)", marginBottom: 8 }}>
-                Odczytano <strong style={{ color: "var(--family-tone,#ffd700)" }}>{wyniki.length}</strong> gangów
-                {naszGang(wyniki) && <span style={{ color: "#0c6", marginLeft: 8 }}>· Family: {fmt(naszGang(wyniki))}</span>}
-              </div>
-              {/* Tabela */}
-              <div style={{ marginBottom: 12 }}>
-                {wyniki.map((g, i) => {
-                  const jestNasz = g.nazwa.toLowerCase().includes("family");
-                  return (
-                    <div key={i} style={{
-                      display: "flex", gap: 8, alignItems: "center", padding: "6px 10px", marginBottom: 3, borderRadius: 6,
-                      background: jestNasz ? "var(--family-surface,rgba(255,215,0,0.08))" : "rgba(255,255,255,0.02)",
-                      border: `1px solid ${jestNasz ? "#ffd70033" : "#2a2a3a"}`,
-                    }}>
-                      <span style={{ fontSize: 12, color: g.pozycja <= 3 ? "#ffd700" : "var(--family-muted,#666)", width: 28, fontWeight: "bold" }}>#{g.pozycja}</span>
-                      <span style={{ flex: 1, fontSize: 11, color: jestNasz ? "#ffd700" : "var(--family-ink,#ddd)" }}>{g.nazwa}</span>
-                      <span style={{ fontSize: 11, color: "#fa0" }}>🏆{g.wygrane}</span>
-                      <span style={{ fontSize: 11, color: "#87CEEB" }}>⚔️{g.punkty}</span>
-                    </div>
-                  );
-                })}
-              </div>
-              {/* Zapis */}
-              <div style={{ display: "flex", gap: 6, marginBottom: 6 }}>
-                <input type="text" value={nazwaLigi} onChange={e => setNazwaLigi(e.target.value)} placeholder="Nazwa (np. Sezon 51 Mundial)"
-                  style={{ flex: 1, padding: "6px 10px", background: "var(--family-surface,#12122a)", border: "1px solid var(--family-line,#444)", borderRadius: 6, color: "#fff", fontSize: 12 }} />
-                <input type="text" value={sezonLigi} onChange={e => setSezonLigi(e.target.value)} placeholder="Sezon"
-                  style={{ width: 70, padding: "6px 10px", background: "var(--family-surface,#12122a)", border: "1px solid var(--family-line,#444)", borderRadius: 6, color: "#fff", fontSize: 12 }} />
-              </div>
-              <button onClick={zapiszLige} style={{
-                width: "100%", padding: 10, background: "linear-gradient(135deg,#0c6,#0fa)", border: "none", borderRadius: 8,
-                color: "#000", fontSize: 13, fontWeight: "bold", cursor: "pointer",
-              }}>💾 Zapisz ranking ligi</button>
-            </div>
-          )}
-        </div>
-      )}
-
-      {/* Historia */}
-      {tryb === "historia" && (
-        <div>
-          {wszystkieSnapshoty.length === 0 ? (
-            <div style={{ textAlign: "center", padding: 40, color: "var(--family-muted,#555)" }}>
-              <div style={{ fontSize: 32, marginBottom: 8 }}>⚔️</div>
-              <div style={{ fontSize: 13 }}>Brak zapisanych rankingów ligi</div>
-              <div style={{ fontSize: 11, color: "#444", marginTop: 4 }}>Wgraj screen z rankingu ligi w zakładce "Wgraj ranking"</div>
-            </div>
-          ) : (
-            wszystkieSnapshoty.map(snap => {
-              const nasz = naszGang(snap.gangi || []);
-              return (
-                <div key={snap.id} style={{ background: "rgba(0,0,0,0.25)", border: "1px solid var(--family-line,#2a2a3a)", borderRadius: 8, padding: 12, marginBottom: 10 }}>
-                  <div style={{ display: "flex", justifyContent: "space-between", alignItems: "center", marginBottom: 8, flexWrap: "wrap", gap: 4 }}>
-                    <div>
-                      <div style={{ fontWeight: "bold", color: "var(--family-tone,#ffd700)", fontSize: 13 }}>{snap.nazwa}</div>
-                      <div style={{ fontSize: 10, color: "var(--family-muted,#555)" }}>{new Date(snap.data).toLocaleDateString("pl-PL")} · {snap.gangi?.length || 0} gangów</div>
-                    </div>
-                    {nasz && (
-                      <div style={{ padding: "4px 10px", background: "var(--family-surface,rgba(255,215,0,0.1))", border: "1px solid var(--family-line,#ffd70033)", borderRadius: 6, fontSize: 11, color: "var(--family-tone,#ffd700)" }}>
-                        Family: #{nasz.pozycja} · 🏆{nasz.wygrane} · ⚔️{nasz.punkty}
-                      </div>
-                    )}
-                  </div>
-                  <div>
-                    {(snap.gangi || []).map((g, i) => {
-                      const jestNasz = g.nazwa.toLowerCase().includes("family");
-                      return (
-                        <div key={i} style={{
-                          display: "flex", gap: 8, alignItems: "center", padding: "4px 8px", borderRadius: 4,
-                          background: jestNasz ? "var(--family-surface,rgba(255,215,0,0.06))" : "transparent",
-                        }}>
-                          <span style={{ fontSize: 11, color: g.pozycja <= 3 ? "#ffd700" : "var(--family-muted,#555)", width: 24 }}>#{g.pozycja}</span>
-                          <span style={{ flex: 1, fontSize: 11, color: jestNasz ? "#ffd700" : "var(--family-muted,#888)" }}>{g.nazwa}</span>
-                          <span style={{ fontSize: 10, color: "#fa0" }}>🏆{g.wygrane}</span>
-                          <span style={{ fontSize: 10, color: "#87CEEB" }}>⚔️{g.punkty}</span>
-                        </div>
-                      );
-                    })}
-                  </div>
-                </div>
-              );
-            })
-          )}
-        </div>
-      )}
-    </div>
-  );
-}
 
 function HistoriaWalk({ walki, usunWalke, isAdmin, zapiszWalki, attendanceQueue, initialBattleId, identityVisual, identityLab }) {
   const attendance=useAttendanceView(attendanceQueue);

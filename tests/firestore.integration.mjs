@@ -25,7 +25,7 @@ const configPattern = /const firebaseConfig = \{[\s\S]*?\};/g;
 if ([...src.matchAll(configPattern)].length !== 1 || src.split("export const db = getFirestore(app);").length !== 2) throw new Error("Firebase initialization changed; refusing to run.");
 const logicSrc=await readFile(new URL("../src/gangiLogika.js",import.meta.url),"utf8");
 const logicUrl="data:text/javascript;base64,"+Buffer.from(logicSrc).toString("base64");
-const isolated = src.replace('"./warStrategy.mjs"','"../src/warStrategy.mjs"').replace('"./walkiQuality.js"','"../src/walkiQuality.js"').replace("const verification=await sprawdzSmartImport(approval.manifest);","await globalThis.__familyImportTestAfterCommit?.('main',approval.manifest);const verification=await sprawdzSmartImport(approval.manifest);").replace("const verification=await sprawdzSmartImportEvent(manifest);","await globalThis.__familyImportTestAfterCommit?.('event',manifest);const verification=await sprawdzSmartImportEvent(manifest);").replace('"./gangiLogika.js"',JSON.stringify(logicUrl)).replace('"./calendarEvents.mjs"','"../src/calendarEvents.mjs"').replace('"./exchangeIntelligenceCapture.mjs"','"../src/exchangeIntelligenceCapture.mjs"').replace('"./v4Safety.mjs"','"../src/v4Safety.mjs"').replace('"./ordinaryFairHistory.mjs"','"../src/ordinaryFairHistory.mjs"').replace('"./eventV4Membership.mjs"','"../src/eventV4Membership.mjs"').replace('"./eventV4Publication.mjs"','"../src/eventV4Publication.mjs"').replace('"./eventV4Lifecycle.mjs"','"../src/eventV4Lifecycle.mjs"').replace('"./smartImport.mjs"','"../src/smartImport.mjs"').replace('"./smartImportRepair.mjs"','"../src/smartImportRepair.mjs"').replace('"./smartImportEvent.mjs"','"../src/smartImportEvent.mjs"').replace('"./circleRewards.mjs"','"../src/circleRewards.mjs"').replace('"./activeReplacement.mjs"','"../src/activeReplacement.mjs"').replace('"./walkiAttendance.mjs"','"../src/walkiAttendance.mjs"').replace('"./identityLifecycle.mjs"','"../src/identityLifecycle.mjs"').replace('"./identityWriteAdapter.mjs"','"../src/identityWriteAdapter.mjs"').replace("export const identityEmulatorActive=identityLocalBuild;","export const identityEmulatorActive=true;").replace(configPattern, 'const firebaseConfig = {projectId:"demo-family-scanner",apiKey:"fake-key",appId:"1:123:web:test"};')
+const isolated = src.replace('"./warStrategy.mjs"','"../src/warStrategy.mjs"').replace('"./walkiQuality.js"','"../src/walkiQuality.js"').replace('"./liga.mjs"','"../src/liga.mjs"').replace("const verification=await sprawdzSmartImport(approval.manifest);","await globalThis.__familyImportTestAfterCommit?.('main',approval.manifest);const verification=await sprawdzSmartImport(approval.manifest);").replace("const verification=await sprawdzSmartImportEvent(manifest);","await globalThis.__familyImportTestAfterCommit?.('event',manifest);const verification=await sprawdzSmartImportEvent(manifest);").replace('"./gangiLogika.js"',JSON.stringify(logicUrl)).replace('"./calendarEvents.mjs"','"../src/calendarEvents.mjs"').replace('"./exchangeIntelligenceCapture.mjs"','"../src/exchangeIntelligenceCapture.mjs"').replace('"./v4Safety.mjs"','"../src/v4Safety.mjs"').replace('"./ordinaryFairHistory.mjs"','"../src/ordinaryFairHistory.mjs"').replace('"./eventV4Membership.mjs"','"../src/eventV4Membership.mjs"').replace('"./eventV4Publication.mjs"','"../src/eventV4Publication.mjs"').replace('"./eventV4Lifecycle.mjs"','"../src/eventV4Lifecycle.mjs"').replace('"./smartImport.mjs"','"../src/smartImport.mjs"').replace('"./smartImportRepair.mjs"','"../src/smartImportRepair.mjs"').replace('"./smartImportEvent.mjs"','"../src/smartImportEvent.mjs"').replace('"./circleRewards.mjs"','"../src/circleRewards.mjs"').replace('"./activeReplacement.mjs"','"../src/activeReplacement.mjs"').replace('"./walkiAttendance.mjs"','"../src/walkiAttendance.mjs"').replace('"./identityLifecycle.mjs"','"../src/identityLifecycle.mjs"').replace('"./identityWriteAdapter.mjs"','"../src/identityWriteAdapter.mjs"').replace("export const identityEmulatorActive=identityLocalBuild;","export const identityEmulatorActive=true;").replace(configPattern, 'const firebaseConfig = {projectId:"demo-family-scanner",apiKey:"fake-key",appId:"1:123:web:test"};')
   .replace("export const db = getFirestore(app);", 'export const db = getFirestore(app);\nconnectFirestoreEmulator(db, "127.0.0.1", 8080);');
 if (isolated.includes("gang-wymiana")) throw new Error("Production configuration remains in test module.");
 const temp = new URL("./firebase-isolated.generated.mjs", import.meta.url);
@@ -247,6 +247,29 @@ test("FORMER MEMBERS: only an explicitly flagged outsider result is saved",async
   const d=await read(mainRef);
   assert.deepEqual(d.walki.at(-1).gracze,[g,former]);
   assert.deepEqual(d.czlonkowie,main.czlonkowie);
+});
+test("LIGA: isolated document, roles, concurrent saves, live view and backup coverage",async()=>{
+  const ligaRef=doc(db,"gang","liga"),before=await read(mainRef);
+  const wiersze=[["Rywal",2,30],["Family",1,20]].map(([nazwa,kor,pkt],i)=>({poz:i+1,nazwa,kor,pkt,nasz:nazwa==="Family",id:"nowy:"+i}));
+  const request={rev:0,numer:57,nazwa:"Test",dywizja:1,dzien:"2026-12-29",koniec:null,ranking:wiersze,mecze:[{dzien:"2026-12-30",godz:"11:00",rywal:"nowy:0",nazwa:"Rywal",wynik:null}]};
+  await assert.rejects(api.zapiszLige(request,"czlonek"),/Brak uprawnień/);
+  assert.equal((await getDocFromServer(ligaRef)).exists(),false);
+  const seen=[];const stop=api.subscribeLiga((d,fresh)=>{if(fresh)seen.push(d.rev);},e=>{throw e;});
+  // Two devices save the same first import: exactly one wins, nothing is merged silently.
+  const both=await Promise.allSettled([api.zapiszLige(request,"admin"),api.zapiszLige(request,"zastepca")]);
+  assert.deepEqual(both.map(r=>r.status).sort(),["fulfilled","rejected"]);assert.match(both.find(r=>r.status==="rejected").reason.message,/Ktoś zmienił Ligę/);
+  const saved=await read(ligaRef);assert.equal(saved.rev,1);assert.equal(saved.sezony["57"].mecze["2026-12-30"].rywal,"g1");assert.deepEqual(saved.sezony["57"].tabele["2026-12-29"].w.g2,[2,1,20]);
+  await assert.rejects(api.zapiszLige({...request,rev:1,ranking:[{...wiersze[0],kor:null},wiersze[1]]},"admin"));
+  assert.equal(await api.zapiszLige({rev:1,sezon:"57",akcja:"polacz",gang:"g1",nazwa:"Ryw"},"admin"),true);
+  assert.ok((await read(ligaRef)).sezony["57"].gangi.g1.klucze.includes("ryw"));
+  assert.deepEqual(await read(mainRef),before,"main data and battles are untouched");
+  await new Promise(r=>setTimeout(r,200));stop();assert.equal(seen.at(-1),2);
+  // Full copy carries the league; restoring brings it back and older copies leave it alone.
+  const copy=await api.pobierzPelnyBackup();assert.equal(copy.liga.rev,2);
+  await setDoc(ligaRef,{v:1,rev:9,aktywny:null,sezony:{}});
+  const {liga,...older}=copy;await api.przywrocPelnyBackup(older);assert.equal((await read(ligaRef)).rev,9);
+  await api.przywrocPelnyBackup(copy);assert.deepEqual(await read(ligaRef),liga);
+  await setDoc(ligaRef,{v:99,rev:1,aktywny:null,sezony:{}});await assert.rejects(api.zapiszLige({...request,rev:1},"admin"),/nieznany format/);
 });
 test("Stale history edit does not erase new battle",async()=>{
   await api.dodajWalkeAtomowo({id:"new",gracze:[{nazwa:"Test",obrazenia:1,tarcze:0}]});

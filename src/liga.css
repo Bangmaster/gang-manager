@@ -1,0 +1,80 @@
+/* LIGA 1.0: framed sections like COMMAND, colors from the active theme with Gold fallbacks. */
+.liga{--l-panel:var(--family-panel,#101012);--l-surface:var(--family-surface,#30271a);--l-line:var(--family-line,#715c36);--l-tone:var(--family-tone,#efce85);--l-muted:var(--family-muted,#b0a695);--l-ink:var(--family-ink,#eee);--l-soft:color-mix(in srgb,var(--l-line) 45%,var(--l-panel));
+ display:grid;grid-template-columns:minmax(0,1fr);gap:12px;color:var(--l-ink);font-size:14px;line-height:1.4;overflow-wrap:anywhere}
+.liga *{box-sizing:border-box;min-width:0}
+.liga h2,.liga h3,.liga h4,.liga p,.liga ul,.liga ol,.liga dl,.liga dd{margin:0;padding:0}
+.liga ul,.liga ol{list-style:none}
+.liga h2{font-size:22px;line-height:1.2;color:var(--l-tone)}
+.liga h3{font-size:15px;line-height:1.3;color:var(--l-tone)}
+.liga h4{font-size:14px;padding:12px 13px 4px;color:var(--l-tone)}
+.liga small{font-size:12px;color:var(--l-muted)}
+.liga button,.liga select,.liga input{font:inherit;min-height:44px;color:var(--l-tone);background:var(--l-surface);border:1px solid var(--l-line);border-radius:8px;padding:8px 12px}
+.liga select,.liga input{width:100%;color:var(--l-ink);font-size:16px}
+.liga button{cursor:pointer;font-size:13px}
+.liga button:disabled,.liga select:disabled,.liga input:disabled{opacity:.6;cursor:default}
+.liga button:focus-visible,.liga select:focus-visible,.liga input:focus-visible{outline:2px solid var(--l-tone);outline-offset:2px}
+.liga .liga-glowny{background:var(--l-tone);color:#17120a;border-color:var(--l-tone);font-weight:bold}
+.liga .liga-ukryte{position:absolute;width:1px;height:1px;min-height:0;padding:0;margin:-1px;overflow:hidden;clip-path:inset(50%);white-space:nowrap;border:0}
+.liga-gora{display:flex;align-items:center;justify-content:space-between;gap:10px}
+.liga-gora>button{flex:none;max-width:60%}
+.liga-ramka{background:var(--l-panel);border:1px solid var(--l-line);border-radius:10px;overflow:hidden}
+.liga-ramka>header{display:flex;align-items:center;justify-content:space-between;gap:10px;min-height:44px;padding:4px 13px;background:var(--l-surface);border-bottom:1px solid var(--l-line)}
+.liga-ramka>header>span{font-size:13px}
+.liga-ramka>header select,.liga-ramka>header button{min-height:36px;padding:4px 10px;font-size:13px;width:auto}
+.liga-duel{display:grid;grid-template-columns:minmax(0,2fr) minmax(0,3fr);gap:10px;padding:13px 13px 10px}
+.liga-duel>div{display:grid;gap:2px;align-content:start}
+.liga-duel strong{font-size:18px;line-height:1.2}.liga-my strong{color:var(--l-tone)}
+.liga-duel span{font-size:13px}.liga-rywal{text-align:right}
+.liga-fakty{margin:0 13px!important;border-top:1px solid var(--l-soft)}
+.liga-fakty>div{display:flex;justify-content:space-between;gap:12px;padding:7px 0}
+.liga-fakty dt{color:var(--l-muted);flex:none}.liga-fakty dd{text-align:right}
+.liga .liga-cytat{margin:0 13px;padding:10px 0 13px;border-top:1px solid var(--l-soft)}
+.liga .liga-w{color:#93d0a8}.liga .liga-p{color:#ef9292}
+.liga-gangus{display:grid;grid-template-columns:56px minmax(0,1fr);gap:12px;padding:13px;align-items:start}
+.liga-gangus p{margin:6px 0 8px;font-size:15px;line-height:1.45}
+.liga-gangus-dol{display:flex;justify-content:space-between;align-items:center;gap:8px}.liga-gangus-dol button{flex:none}
+.liga-tabela{width:100%;border-collapse:collapse;table-layout:fixed}
+.liga-tabela th,.liga-tabela td{padding:7px 4px;border-bottom:1px solid var(--l-soft);text-align:right;font-weight:normal}
+.liga-tabela thead th{font-size:12px;color:var(--l-muted)}
+.liga-tabela th:nth-child(1),.liga-tabela td:nth-child(1){width:42px;padding-left:13px;text-align:left}
+.liga-tabela th:nth-child(2),.liga-tabela tbody th{text-align:left}
+.liga-tabela th:nth-child(3),.liga-tabela td:nth-child(3){width:58px}
+.liga-tabela th:nth-child(4),.liga-tabela td:nth-child(4){width:68px;padding-right:13px}
+.liga-tabela tbody th small{display:block}
+.liga-tabela tbody tr:last-child>*{border-bottom:0}
+.liga .liga-nasz{background:var(--l-surface)}.liga .liga-nasz>*{color:var(--l-tone);font-weight:bold}
+.liga .liga-cel>*{color:var(--l-ink);font-weight:bold}
+.liga .liga-stopka{padding:9px 13px;border-top:1px solid var(--l-soft);font-size:13px}
+.liga-terminarz li{display:grid;grid-template-columns:104px minmax(0,1fr) auto;gap:8px;padding:8px 13px;border-bottom:1px solid var(--l-soft)}
+.liga-terminarz li>b{font-weight:normal}.liga-terminarz li.liga-cel>b{font-weight:bold}
+.liga-terminarz li>span:first-child{color:var(--l-muted)}
+.liga-terminarz li:last-child{border-bottom:0}
+.liga-pola{display:grid;grid-template-columns:repeat(2,minmax(0,1fr));gap:10px;padding:12px 13px}
+.liga-pola label,.liga-pole{display:grid;gap:4px;font-size:13px;color:var(--l-muted)}
+.liga-pole{padding:12px 13px}
+.liga-edycja{grid-template-columns:repeat(3,minmax(0,1fr));padding:8px 0}
+.liga-edycja label:first-child,.liga-edycja button{grid-column:1/-1}
+.liga-wiersze li{padding:3px 13px;border-bottom:1px solid var(--l-soft)}
+.liga-odczyt{display:grid;grid-template-columns:32px minmax(0,1fr) 28px 40px auto;gap:6px;align-items:center;min-height:44px}
+.liga-odczyt em{font-style:normal;text-align:right}
+.liga .liga-odczyt button{padding:6px 2px;font-size:12px;background:none;border:0;text-decoration:underline;text-underline-offset:3px;font-weight:normal}
+details .liga-odczyt{grid-template-columns:32px minmax(0,1fr) 28px 40px;min-height:30px}
+.liga .liga-pytanie{display:grid;gap:8px;padding:10px 0;color:var(--l-ink);font-weight:normal}
+.liga-ramka>.liga-pytanie{padding:12px 13px;border-bottom:1px solid var(--l-soft)}
+.liga-pytanie label{display:grid;gap:4px;font-size:13px;color:var(--l-muted)}
+.liga-mecze li{display:grid;grid-template-columns:minmax(0,1fr) auto auto;gap:6px 10px;align-items:center;padding:9px 13px;border-bottom:1px solid var(--l-soft)}
+.liga-mecze li>b{grid-column:1}.liga-mecze li>strong{grid-column:2;grid-row:1}.liga-mecze li>button{grid-column:3;grid-row:1;padding:6px 10px}
+.liga-mecze li>label,.liga-mecze li>small{grid-column:1/-1}
+.liga .liga-blokady,.liga .liga-uwagi{padding:10px 13px;display:grid;gap:4px;font-size:13px}
+.liga-blokady,.liga .liga-blad{color:#ef9292}.liga-uwagi{color:#e5c27b}.liga .liga-ok{color:#93d0a8}
+.liga-import>.liga-blad{padding:4px 13px}
+.liga-akcje{display:grid;grid-template-columns:minmax(0,2fr) minmax(0,1fr);gap:10px;padding:12px 13px}
+.liga-nazwy li{display:flex;justify-content:space-between;align-items:center;gap:10px;padding:6px 13px;border-top:1px solid var(--l-soft)}
+.liga-nazwy button{flex:none}
+.liga .liga-zwin{width:100%;border:0;background:none;text-align:left;padding:10px 13px}
+.liga-pusto{padding:14px 13px;display:grid;gap:6px}
+.liga details{padding:0}.liga summary{padding:12px 13px;cursor:pointer;color:var(--l-tone)}
+.liga-skrot{margin-bottom:12px}
+.liga-formularz{margin-bottom:10px;gap:4px}
+.liga-formularz .liga-pola{padding:0;grid-template-columns:minmax(0,1fr) 92px}
+.liga-command{margin:0 -13px;gap:0}

@@ -10,6 +10,7 @@ import BossAssistant from "./BossAssistant";
 import {buildBossAssistant} from "./bossAssistant.mjs";
 import {CalendarEventForm} from "./CalendarView";
 import DailyEventReminder from "./DailyEventReminder";
+import {KartaRywala,obrazLigi,useLiga} from "./LigaView";
 
 const quick=[["trade","aktywna","Rozpiska"],["addWar","walki","Walki"],["calendar","calendar","Kalendarz"],["intel","command","Intelligence"]];
 const more=[["generate","Przygotuj rozpiskę V4"],["gangs","Gangi"],["members","Członkowie"],["announcement","Przygotuj ogłoszenie"],["calendar","Zaplanuj wydarzenie"]];
@@ -21,7 +22,13 @@ function AlertRow({alert:a,navigate}){
   <span><b>{a.title}</b><span>{a.detail}</span></span><span aria-hidden="true">›</span>
  </button>;
 }
-function Center({warStatistics,onRefreshStats,user,data,history,statusOnline,gangReady,rosterReady=gangReady,historyReady,onNavigate,onOpenProfile,onSaveCalendar,subscribeCalendar,onSaveStrategy,children,clock}){
+// Opponent shortcut: hidden until the league knows the next battle.
+function CommandLiga({subscribe,walki,onOpen,clock}){
+ const {dane}=useLiga(subscribe),obraz=useMemo(()=>obrazLigi(dane,walki,clock()),[dane,walki,clock]);
+ if(!obraz?.mecz)return null;
+ return <section className="cc-block" aria-label="Następna walka"><CommandCardHead icon="walki" title="Następna walka"/><div className="liga liga-command"><KartaRywala obraz={obraz}/></div><button type="button" className="cc-disclosure" onClick={onOpen}>Otwórz Ligę<span aria-hidden="true">›</span></button></section>;
+}
+function Center({warStatistics,onRefreshStats,user,data,history,statusOnline,gangReady,rosterReady=gangReady,historyReady,onNavigate,onOpenProfile,onSaveCalendar,subscribeCalendar,subscribeLiga,onSaveStrategy,children,clock}){
  const [calendarOpen,setCalendarOpen]=useState(false),[actionsOpen,setActionsOpen]=useState(false),[alertsOpen,setAlertsOpen]=useState(false);
  const [details,setDetails]=useState(false),[bossOpen,setBossOpen]=useState(false),[search,setSearch]=useState(""),[refresh,setRefresh]=useState(0);
  const ready=gangReady===true&&rosterReady===true;
@@ -42,6 +49,8 @@ function Center({warStatistics,onRefreshStats,user,data,history,statusOnline,gan
   <CommandSeasonControl state={data?.warStrategyV1} ready={ready} canEdit={user?.rola==="admin"} onSave={onSaveStrategy}/>
 
   {subscribeCalendar&&onSaveCalendar&&<DailyEventReminder subscribe={subscribeCalendar} onSave={onSaveCalendar} clock={clock}/>}
+
+  {subscribeLiga&&<CommandLiga subscribe={subscribeLiga} walki={data?.walki} onOpen={()=>navigate("league")} clock={clock}/>}
 
   <section className="cc-block" aria-label="Centrum operacyjne">
    <CommandCardHead icon="alert" title="Wymaga uwagi"><span className={"cc-attention"+(report.attention?" cc-attention-active":"")}>{report.attention}</span></CommandCardHead>

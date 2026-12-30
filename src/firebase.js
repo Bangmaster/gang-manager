@@ -1,5 +1,6 @@
 import {WAR_STRATEGY_FIELD,emptyWarStrategy,planWarStrategyChange} from "./warStrategy.mjs";
 import {bylyCzlonekOk} from "./walkiQuality.js";
+import {czytajLige,planImport,planPowiazania} from "./liga.mjs";
 import { initializeApp } from "firebase/app";
 import {validateSmartWrites,verifyMainImportServer} from "./smartImport.mjs";
 import {repairDeadline,repairContext,createImportRepairSessions,planImportRepair} from "./smartImportRepair.mjs";
@@ -201,6 +202,7 @@ const GANG_DOC = doc(db, "gang", "main");
 const ONLINE_DOC = doc(db, "gang", "online");
 const KALENDARZ_DOC = doc(db, "gang", "kalendarz"); // osobny dokument dla kalendarza
 const EVENT_DOC = doc(db, "gang", "event"); // osobny dokument dla danych eventowych
+const LIGA_DOC = doc(db, "gang", "liga"); // LIGA 1.0: osobno od głównych danych i walk
 
 // === OCHRONA PRZED NADPISANIEM (rewizje pól) ===
 // Każde pole zapisywane w całości (talie, członkowie, walki...) ma numer rewizji w polu `_rev`.
@@ -334,6 +336,21 @@ export function subscribeKalendarz(callback,onError) {
     catch(e){onError?.(e);}
   },err=>onError?.(err));
 }
+// LIGA 1.0. Read only while WALKI or COMMAND is open; written only after an administrator's review.
+export function subscribeLiga(callback,onError) {
+  return onSnapshot(LIGA_DOC,{includeMetadataChanges:true},snap=>{
+    try{callback(czytajLige(snap.data()),!snap.metadata.fromCache&&!snap.metadata.hasPendingWrites);}
+    catch(e){onError?.(e);}
+  },err=>onError?.(err));
+}
+export async function zapiszLige(request,role) {
+  if(!isCalendarLeader(role))throw Error("Brak uprawnień do Ligi.");
+  return runTransaction(db,async tx=>{
+    const snap=await tx.get(LIGA_DOC);
+    tx.set(LIGA_DOC,request?.akcja?planPowiazania(snap.data(),request):planImport(snap.data(),request,Date.now()));
+    return true;
+  });
+}
 // Plan the calendar write before staging any other transaction writes.
 async function planCalendarPublication(tx,kind,timing,planId,activePlan){
   if(!publicationType(kind))return null;
@@ -451,7 +468,7 @@ export async function zapiszAutoBackup(powod = "auto") {
     await runTransaction(db, async tx => {
       // All reads remain inside the same transaction, before any write.
       const sections = powod === "przed_przywracaniem"
-        ? [["historia", HISTORIA_DOC], ["kalendarz", KALENDARZ_DOC], ["taktyka", TAKTYKA_DOC], ["chat", CHAT_DOC]]
+        ? [["historia", HISTORIA_DOC], ["kalendarz", KALENDARZ_DOC], ["taktyka", TAKTYKA_DOC], ["chat", CHAT_DOC], ["liga", LIGA_DOC]]
         : [];
       const [main, event, ...extraSnaps] = await Promise.all(
         [GANG_DOC, EVENT_DOC, ...sections.map(([, ref]) => ref)].map(ref => tx.get(ref))
@@ -488,7 +505,7 @@ async function cleanupAutoBackups(){
         const eventId = old.get("eventBackupId");
         if (eventId) batch.delete(doc(db, BACKUP_COL, eventId));
         for(const [key,id] of Object.entries(old.get("extraBackupIds")||{})){
-          if(["historia","kalendarz","taktyka","chat"].includes(key)&&id===old.id+"_"+key)batch.delete(doc(db,BACKUP_COL,id));
+          if(["historia","kalendarz","taktyka","chat","liga"].includes(key)&&id===old.id+"_"+key)batch.delete(doc(db,BACKUP_COL,id));
         }
       }
       await batch.commit();
@@ -554,7 +571,7 @@ export async function przywrocAutoBackup(backupId) {
       if (!eventSnap.exists() || !eventSnap.data().event) throw new Error("Brak powiązanej kopii eventu.");
       batch.set(EVENT_DOC, eventSnap.data().event);
     }
-    for (const [key, ref] of [["historia", HISTORIA_DOC], ["kalendarz", KALENDARZ_DOC], ["taktyka", TAKTYKA_DOC], ["chat", CHAT_DOC]]) {
+    for (const [key, ref] of [["historia", HISTORIA_DOC], ["kalendarz", KALENDARZ_DOC], ["taktyka", TAKTYKA_DOC], ["chat", CHAT_DOC], ["liga", LIGA_DOC]]) {
       if (!extraBackupIds?.[key]) continue;
       const section = await getDocFromServer(doc(db, BACKUP_COL, extraBackupIds[key]));
       if (!section.exists() || !section.data().section) throw new Error("Brak powiązanej kopii: " + key);
@@ -1163,7 +1180,7 @@ export function subscribeChat(callback) {
 // === PEŁNY BACKUP ===
 export async function pobierzPelnyBackup() {
   const wyniki = {};
-  for (const [key, ref] of [["main", GANG_DOC], ["event", EVENT_DOC], ["historia", HISTORIA_DOC], ["kalendarz", KALENDARZ_DOC], ["taktyka", TAKTYKA_DOC], ["chat", CHAT_DOC]]) {
+  for (const [key, ref] of [["main", GANG_DOC], ["event", EVENT_DOC], ["historia", HISTORIA_DOC], ["kalendarz", KALENDARZ_DOC], ["taktyka", TAKTYKA_DOC], ["chat", CHAT_DOC], ["liga", LIGA_DOC]]) {
     const snap = await getDocFromServer(ref);
     if (snap.exists()) wyniki[key] = snap.data();
     else if (key === "main") throw new Error("Brak głównych danych gangu.");
@@ -1191,7 +1208,7 @@ export async function przywrocPelnyBackup(backup) {
     fields[WAR_IDENTITY_FIELD]=deleteField();
     batch.update(GANG_DOC, fields);
   }
-  for (const [key, ref] of [["event", EVENT_DOC], ["historia", HISTORIA_DOC], ["kalendarz", KALENDARZ_DOC], ["taktyka", TAKTYKA_DOC], ["chat", CHAT_DOC]]) {
+  for (const [key, ref] of [["event", EVENT_DOC], ["historia", HISTORIA_DOC], ["kalendarz", KALENDARZ_DOC], ["taktyka", TAKTYKA_DOC], ["chat", CHAT_DOC], ["liga", LIGA_DOC]]) {
     if (Object.prototype.hasOwnProperty.call(backup, key)) {
       if (!valid(backup[key])) throw new Error("Nieprawidłowa sekcja: " + key);
       batch.set(ref, backup[key]);

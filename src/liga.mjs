@@ -1,0 +1,318 @@
+// LIGA 1.0: pure league model. No Firestore, network, clock or UI access.
+// One document holds every season: gangs with stable IDs, one table per day and our battles.
+import {shiftDay} from "./calendarEvents.mjs";
+import {naglowekWalki} from "./walkiPresentation.js";
+
+export const LIGA_WERSJA=1;
+export const DZIELNICE=17; // observed number of districts in a battle, used for warnings only
+const MAX_BAJTOW=700*1024;
+const obiekt=v=>v!==null&&typeof v==="object"&&!Array.isArray(v);
+const liczba=v=>typeof v==="number"?(Number.isSafeInteger(v)&&v>=0?v:null):typeof v==="string"&&/^\d{1,6}$/.test(v.trim())?Number(v):null;
+const DZIEN=/^\d{4}-\d{2}-\d{2}$/;
+export const dzienOk=v=>typeof v==="string"&&DZIEN.test(v)&&!Number.isNaN(Date.parse(v+"T12:00:00Z"))&&new Date(v+"T12:00:00Z").toISOString().slice(0,10)===v;
+const godzinaOk=v=>typeof v==="string"&&/^([01]\d|2[0-3]):[0-5]\d$/.test(v);
+const tekst=(v,max=80)=>typeof v==="string"?v.replace(/\s+/g," ").trim().slice(0,max):"";
+
+// Letters and digits of any alphabet; decorations, emoji and accents do not count.
+export function kluczGangu(v){
+ const raw=String(v??"").normalize("NFKC").normalize("NFD").replace(/[\u0300-\u036f]/g,"").replace(/ł/gi,"l").toLowerCase();
+ return raw.replace(/[^\p{L}\p{N}]/gu,"")||raw.replace(/\s+/g,"");
+}
+function odleglosc(a,b){
+ const x=[...a],y=[...b];let p=Array.from({length:y.length+1},(_,i)=>i);
+ for(let i=1;i<=x.length;i++){const n=[i];for(let j=1;j<=y.length;j++)n[j]=Math.min(p[j]+1,n[j-1]+1,p[j-1]+(x[i-1]===y[j-1]?0:1));p=n;}
+ return p[y.length];
+}
+// 0..1. A short name fully contained in the long one ("13" in "13asianheroes") is only a hint.
+export function podobienstwo(a,b){
+ const x=kluczGangu(a),y=kluczGangu(b);
+ if(!x||!y)return 0;
+ if(x===y)return 1;
+ const [k,d]=x.length<=y.length?[x,y]:[y,x];
+ return Math.max(1-odleglosc(x,y)/Math.max(x.length,y.length),k.length>=2&&d.includes(k)?0.7:0);
+}
+
+export function czytajLige(data){
+ if(data==null)return {v:LIGA_WERSJA,rev:0,aktywny:null,sezony:{}};
+ if(!obiekt(data)||data.v!==LIGA_WERSJA||!Number.isSafeInteger(data.rev)||!obiekt(data.sezony)||(data.aktywny!==null&&!obiekt(data.sezony[data.aktywny])))throw Error("Dane ligi mają nieznany format. Odśwież aplikację.");
+ return data;
+}
+export const aktywnySezon=liga=>liga?.aktywny?liga.sezony[liga.aktywny]:null;
+const pustySezon=numer=>({numer,nazwa:"",dywizja:null,licznik:0,gangi:{},tabele:{},mecze:{}});
+export const naszId=s=>Object.keys(s?.gangi||{}).find(id=>s.gangi[id].nasz)||null;
+export function znajdzGang(s,nazwa){
+ const k=kluczGangu(nazwa);if(!k||!s)return null;
+ const ids=Object.keys(s.gangi).filter(id=>s.gangi[id].klucze.includes(k));
+ return ids.length===1?ids[0]:null;
+}
+export function tabelaDnia(s,dzien){
+ const t=s?.tabele?.[dzien];if(!t)return null;
+ return Object.entries(t.w).filter(([id])=>s.gangi[id]).map(([id,[poz,kor,pkt]])=>({id,nazwa:s.gangi[id].nazwa,nasz:!!s.gangi[id].nasz,poz,kor,pkt})).sort((a,b)=>a.poz-b.poz);
+}
+export const dniTabel=s=>Object.keys(s?.tabele||{}).sort();
+export const ostatniDzien=s=>dniTabel(s).at(-1)||null;
+export const ostatniaTabela=s=>tabelaDnia(s,ostatniDzien(s));
+
+// ---------- reading screenshots ----------
+export function dzienZEtykiety(etykieta,dzis){
+ const e=String(etykieta??"").trim().toLowerCase();
+ const d=e==="dzisiaj"||e==="dziś"?dzis:e==="jutro"?shiftDay(dzis,1):e==="wczoraj"?shiftDay(dzis,-1):null;
+ if(d)return d;
+ const m=e.match(/^(\d{1,2})\.(\d{1,2})\.(\d{4})$/);
+ const v=m?m[3]+"-"+m[2].padStart(2,"0")+"-"+m[1].padStart(2,"0"):null;
+ return dzienOk(v)?v:null;
+}
+export function scalRanking(ekrany){
+ const wiersze=new Map(),uwagi=[];
+ for(const e of ekrany)for(const g of Array.isArray(e?.gangi)?e.gangi:[]){
+  const w={poz:liczba(g?.pozycja),nazwa:tekst(g?.nazwa),kor:liczba(g?.korony),pkt:liczba(g?.punkty),nasz:g?.nasz===true};
+  if(!w.nazwa&&w.poz===null)continue;
+  const klucz=w.poz??"?"+wiersze.size,stary=wiersze.get(klucz);
+  if(!stary){wiersze.set(klucz,w);continue;}
+  // Overlapping screenshots: the same place twice is fine, different numbers need a look.
+  const lacz=(a,b)=>a===null?b:a;
+  if((w.kor!==null&&stary.kor!==null&&w.kor!==stary.kor)||(w.pkt!==null&&stary.pkt!==null&&w.pkt!==stary.pkt))uwagi.push("Miejsce #"+w.poz+" ma różne liczby na dwóch screenach. Sprawdź je.");
+  wiersze.set(klucz,{...stary,nazwa:stary.nazwa||w.nazwa,kor:lacz(stary.kor,w.kor),pkt:lacz(stary.pkt,w.pkt),nasz:stary.nasz||w.nasz});
+ }
+ return {wiersze:[...wiersze.values()].sort((a,b)=>(a.poz??999)-(b.poz??999)),uwagi};
+}
+// Exact known name joins by itself. Everything else is only a suggestion for the administrator.
+export function dopasujWiersze(s,wiersze){
+ const znane=Object.keys(s?.gangi||{});
+ if(!znane.length)return wiersze.map((w,i)=>({...w,id:"nowy:"+i,propozycja:null,powod:null}));
+ const poprzednia=new Map((ostatniaTabela(s)||[]).map(g=>[g.id,g]));
+ const out=wiersze.map(w=>({...w,id:znajdzGang(s,w.nazwa),propozycja:null,powod:null}));
+ for(const w of out)if(w.id&&out.filter(x=>x.id===w.id).length>1)w.dubel=true;
+ const zajete=new Set(out.map(w=>w.id).filter(Boolean)),wolne=znane.filter(id=>!zajete.has(id));
+ const bez=out.filter(w=>!w.id);
+ for(const w of bez){
+  const moze=wolne.filter(id=>{const p=poprzednia.get(id);return !p||w.kor===null||w.pkt===null||(p.kor<=w.kor&&p.pkt<=w.pkt);});
+  const oceny=moze.map(id=>[id,Math.max(...s.gangi[id].klucze.map(k=>podobienstwo(k,w.nazwa)))]).sort((a,b)=>b[1]-a[1]);
+  if(oceny.length&&oceny[0][1]>=0.6&&(oceny.length===1||oceny[0][1]-oceny[1][1]>=0.15)){w.propozycja=oceny[0][0];w.powod="podobna";}
+  else if(bez.length===1&&wolne.length===1&&moze.length===1){w.propozycja=moze[0];w.powod="brakujacy";}
+ }
+ // One gang cannot be suggested twice.
+ for(const w of bez)if(w.propozycja&&bez.some(x=>x!==w&&x.propozycja===w.propozycja)){for(const x of bez)if(x!==w&&x.propozycja===w.propozycja)x.propozycja=x.powod=null;w.propozycja=w.powod=null;}
+ return out;
+}
+export function kontrolaTabeli(wiersze,s,dzien){
+ const blokady=[],uwagi=[];
+ if(!wiersze.length)return {blokady:["Nie odczytano żadnego gangu."],uwagi};
+ const opis=w=>w.poz===null?"„"+(w.nazwa||"?")+"”":"#"+w.poz+" "+(w.nazwa||"?");
+ for(const w of wiersze){
+  if(w.poz===null||w.poz<1||w.kor===null||w.pkt===null||!w.nazwa)blokady.push("Uzupełnij dane: "+opis(w)+".");
+  else if(!w.id)blokady.push("Potwierdź, który to gang: "+opis(w)+".");
+ }
+ const pow=a=>a.filter((v,i)=>v!=null&&a.indexOf(v)!==i);
+ for(const p of new Set(pow(wiersze.map(w=>w.poz))))blokady.push("Dwa gangi mają miejsce #"+p+".");
+ for(const id of new Set(pow(wiersze.map(w=>w.id))))blokady.push("Dwa wiersze wskazują ten sam gang: "+(s?.gangi?.[id]?.nazwa||wiersze.find(w=>w.id===id).nazwa)+".");
+ const nasze=wiersze.filter(w=>s?.gangi?.[w.id]?.nasz||(!naszId(s)&&w.nasz)).length;
+ if(nasze!==1)blokady.push(nasze?"Zaznaczono więcej niż jeden nasz gang.":"Brakuje naszego gangu. Dodaj screen z FAMILY albo zaznacz go na liście.");
+ if(blokady.length)return {blokady,uwagi};
+ const max=Math.max(...wiersze.map(w=>w.poz)),brak=Array.from({length:max},(_,i)=>i+1).filter(p=>!wiersze.some(w=>w.poz===p));
+ if(brak.length)uwagi.push("Brakuje miejsc: "+brak.map(p=>"#"+p).join(", ")+".");
+ for(let i=1;i<wiersze.length;i++)if(wiersze[i].kor>wiersze[i-1].kor)uwagi.push(opis(wiersze[i])+" ma więcej koron niż miejsce wyżej.");
+ // A won battle needs at least 9 of 17 districts.
+ for(const w of wiersze)if(w.pkt<w.kor*Math.ceil(DZIELNICE/2))uwagi.push(opis(w)+": za mało punktów na "+w.kor+" "+odmiana(w.kor,"koronę","korony","koron")+".");
+ const wczesniej=dniTabel(s).filter(d=>d<dzien).at(-1);
+ if(wczesniej){const p=new Map(tabelaDnia(s,wczesniej).map(g=>[g.id,g]));for(const w of wiersze){const o=p.get(w.id);if(o&&(w.kor<o.kor||w.pkt<o.pkt))uwagi.push(opis(w)+" ma mniej koron lub punktów niż "+dataPl(wczesniej)+".");}}
+ return {blokady,uwagi};
+}
+// Our battle on one schedule screenshot. A hidden row can be worked out only when every other gang is visible.
+export function odczytajMecz(ekran,gangi,dzis){
+ const dzien=dzienZEtykiety(ekran?.dzien,dzis);
+ if(!dzien)return {blad:"Nie rozpoznano dnia na screenie BITWY."};
+ const nasz=gangi.find(g=>g.nasz);if(!nasz)return {blad:"Najpierw wgraj RANKING, żeby apka znała gangi."};
+ const szukaj=nazwa=>{const k=kluczGangu(nazwa);if(!k)return null;const m=gangi.filter(g=>g.klucze.includes(k));return m.length===1?m[0]:null;};
+ const zgadnij=(nazwa,wsrod)=>{const o=wsrod.map(g=>[g,Math.max(...g.klucze.map(k=>podobienstwo(k,nazwa)))]).sort((a,b)=>b[1]-a[1]);return o.length&&o[0][1]>=0.6&&(o.length===1||o[0][1]-o[1][1]>=0.15)?o[0][0]:null;};
+ const walki=(Array.isArray(ekran?.walki)?ekran.walki:[]).filter(obiekt);
+ const pelne=walki.filter(w=>w.ucieta!==true&&tekst(w.lewy)&&tekst(w.prawy));
+ const wynikZ=v=>{const m=String(v??"").match(/^\s*(\d{1,2})\s*[-–:]\s*(\d{1,2})\s*$/);return m&&!godzinaOk(String(v).trim())?[Number(m[1]),Number(m[2])]:null;};
+ const godzZ=v=>godzinaOk(String(v??"").trim())?String(v).trim():null;
+ const godziny=[...new Set(walki.map(w=>godzZ(w.srodek)).filter(Boolean))];
+ const nasza=pelne.filter(w=>szukaj(w.lewy)===nasz||szukaj(w.prawy)===nasz);
+ const kandydat=nasza.length===1?nasza[0]:nasza.length?null:pelne.filter(w=>w.nasza===true).length===1?pelne.find(w=>w.nasza===true):null;
+ if(kandydat){
+  let prawa=szukaj(kandydat.prawy)===nasz;
+  if(!prawa&&szukaj(kandydat.lewy)!==nasz)prawa=podobienstwo(kandydat.prawy,nasz.nazwa)>podobienstwo(kandydat.lewy,nasz.nazwa);
+  const nazwa=tekst(prawa?kandydat.lewy:kandydat.prawy),pewny=szukaj(nazwa);
+  const rywal=pewny&&pewny!==nasz?pewny:zgadnij(nazwa,gangi.filter(g=>g!==nasz)),w=wynikZ(kandydat.srodek);
+  return {dzien,godz:godzZ(kandydat.srodek)||(godziny.length===1?godziny[0]:null),nazwa,rywal:rywal?.id||null,zrodlo:pewny&&pewny!==nasz?"nazwa":rywal?"podobna":null,wynik:w?(prawa?[w[1],w[0]]:w):null};
+ }
+ const widoczne=new Set();let czyste=true;
+ for(const w of pelne)for(const n of [w.lewy,w.prawy]){const g=szukaj(n)||zgadnij(n,gangi.filter(x=>x!==nasz));if(!g||widoczne.has(g))czyste=false;else widoczne.add(g);}
+ const reszta=gangi.filter(g=>g!==nasz&&!widoczne.has(g));
+ if(czyste&&!nasza.length&&gangi.length%2===0&&reszta.length===1)return {dzien,godz:godziny.length===1?godziny[0]:null,nazwa:reszta[0].nazwa,rywal:reszta[0].id,zrodlo:"eliminacja",wynik:null};
+ return {dzien,blad:dataPl(dzien)+": nasza walka jest ucięta. Przewiń listę w grze i dodaj jeszcze jeden screen."};
+}
+export function scalMecze(odczyty){
+ const m=new Map(),waga={nazwa:3,podobna:2,eliminacja:2};
+ for(const o of odczyty.filter(x=>!x.blad)){const s=m.get(o.dzien);if(!s||(waga[o.zrodlo]||1)>(waga[s.zrodlo]||1))m.set(o.dzien,{...o,wynik:o.wynik||s?.wynik||null});else if(!s.wynik&&o.wynik)m.set(o.dzien,{...s,wynik:o.wynik});}
+ return {mecze:[...m.values()].sort((a,b)=>a.dzien<b.dzien?-1:1),bledy:odczyty.filter(x=>x.blad&&!m.has(x.dzien)).map(x=>x.blad)};
+}
+// Gangs visible to the schedule reader: known ones plus those just read from the ranking.
+export function gangiDoTerminarza(s,wiersze=[]){
+ const out=new Map(Object.entries(s?.gangi||{}).map(([id,g])=>[id,{id,nazwa:g.nazwa,nasz:!!g.nasz,klucze:[...g.klucze]}]));
+ for(const w of wiersze){
+  const id=w.id||w.propozycja;if(!id||!w.nazwa)continue;
+  const g=out.get(id);if(g){const k=kluczGangu(w.nazwa);if(!g.klucze.includes(k))g.klucze.push(k);}
+  else out.set(id,{id,nazwa:w.nazwa,nasz:!naszId(s)&&w.nasz,klucze:[kluczGangu(w.nazwa)]});
+ }
+ // Only gangs of the current table take part, a leftover entry must not break the elimination.
+ const wTabeli=wiersze.length?new Set(wiersze.map(w=>w.id||w.propozycja).filter(Boolean)):new Set((ostatniaTabela(s)||[]).map(g=>g.id));
+ return [...out.values()].filter(g=>wTabeli.has(g.id));
+}
+// "3d 14g" printed by the game, counted from the moment of the import.
+export function koniecZOdliczania(v,teraz,naDzien){
+ const d=String(v??"").match(/(\d{1,3})\s*d/i),g=String(v??"").match(/(\d{1,2})\s*[gh]/i);
+ if(!d&&!g)return null;
+ return naDzien(teraz+(Number(d?.[1]||0)*24+Number(g?.[1]||0))*3600000);
+}
+export function przygotujImport(liga,ekrany,dzis,koniec=null){
+ const poprawne=ekrany.filter(obiekt),bledy=[];
+ const numery=[...new Set(poprawne.map(e=>liczba(e.sezon)).filter(Boolean))];
+ if(numery.length>1)bledy.push("Screeny są z różnych sezonów: "+numery.join(", ")+". Wgraj każdy sezon osobno.");
+ const numer=numery.length===1?numery[0]:numery.length?null:liczba(liga.aktywny);
+ const s=numer?liga.sezony[String(numer)]||null:null;
+ const {wiersze,uwagi}=scalRanking(poprawne.filter(e=>e.typ==="ranking"));
+ if(wiersze.length&&!naszId(s)){
+  const f=wiersze.filter(w=>kluczGangu(w.nazwa).includes("family"));
+  for(const w of wiersze)w.nasz=f.length===1?w===f[0]:w.nasz;
+ }
+ const ranking=dopasujWiersze(s,wiersze),gangi=gangiDoTerminarza(s,ranking);
+ const odczyty=poprawne.filter(e=>e.typ==="bitwy").map(e=>odczytajMecz(e,gangi,dzis));
+ const {mecze,bledy:zle}=scalMecze(odczyty);
+ const pierwszy=k=>poprawne.map(e=>e[k]).find(v=>v!=null&&v!=="");
+ return {rev:liga.rev,numer,nazwa:tekst(pierwszy("nazwaSezonu"),60),dywizja:liczba(pierwszy("dywizja")),dzien:dzis,koniec,ranking,mecze,bledy:[...bledy,...zle],uwagi};
+}
+
+// ---------- writing ----------
+const kopia=v=>JSON.parse(JSON.stringify(v));
+function zapisz(liga,nowa){
+ nowa.rev=liga.rev+1;
+ if(new TextEncoder().encode(JSON.stringify(nowa)).length>MAX_BAJTOW)throw Error("Archiwum ligi jest pełne. Nic nie zapisano.");
+ return nowa;
+}
+function sprawdzRev(liga,request){if(request?.rev!==liga.rev)throw Error("Ktoś zmienił Ligę w międzyczasie. Wgraj screeny jeszcze raz.");}
+export function planImport(stara,request,ts){
+ const liga=czytajLige(stara);sprawdzRev(liga,request);
+ const numer=liczba(request.numer);if(!numer||numer>9999)throw Error("Podaj numer sezonu.");
+ if(!Number.isSafeInteger(ts))throw Error("Nieprawidłowy czas zapisu.");
+ const nowa=kopia(liga),klucz=String(numer),s=nowa.sezony[klucz]=nowa.sezony[klucz]||pustySezon(numer);
+ if(tekst(request.nazwa,60))s.nazwa=tekst(request.nazwa,60);
+ if(liczba(request.dywizja))s.dywizja=liczba(request.dywizja);
+ if(dzienOk(request.koniec))s.koniec=request.koniec;
+ const ranking=Array.isArray(request.ranking)?request.ranking:[],mecze=Array.isArray(request.mecze)?request.mecze:[],mapa={};
+ if(!ranking.length&&!mecze.length)throw Error("Nie ma czego zapisać.");
+ if(ranking.length){
+  if(!dzienOk(request.dzien))throw Error("Podaj poprawną datę rankingu.");
+  if(ranking.length>60)throw Error("Za dużo gangów w tabeli.");
+  const {blokady}=kontrolaTabeli(ranking,liga.sezony[klucz]||null,request.dzien);if(blokady.length)throw Error(blokady[0]);
+  const w={};
+  for(const r of ranking){
+   let id=r.id;const nazwa=tekst(r.nazwa),k=kluczGangu(nazwa);
+   if(Object.keys(s.gangi).some(x=>x!==id&&s.gangi[x].klucze.includes(k)))throw Error("Nazwa „"+nazwa+"” należy już do innego gangu.");
+   if(String(id).startsWith("nowy:")){
+    id="g"+(++s.licznik);mapa[r.id]=id;
+    s.gangi[id]={nazwa,klucze:[k],dawne:[],...(!naszId(s)&&r.nasz?{nasz:true}:{})};
+   }else{
+    const g=s.gangi[id];if(!g)throw Error("Nieznany gang w tabeli.");
+    if(!g.klucze.includes(k)){
+     // A similar name is another reading of the same nick; a different one is a renamed gang.
+     if(Math.max(...g.klucze.map(x=>podobienstwo(x,k)))<0.6){g.dawne=[...g.dawne.filter(d=>d!==g.nazwa),g.nazwa].slice(-5);g.nazwa=nazwa;}
+     g.klucze=[...g.klucze,k];
+    }
+   }
+   w[id]=[r.poz,r.kor,r.pkt];
+  }
+  s.tabele[request.dzien]={ts,w};
+ }
+ for(const m of mecze){
+  const rywal=mapa[m.rywal]||m.rywal;
+  if(!dzienOk(m.dzien)||!s.gangi[rywal]||s.gangi[rywal].nasz)throw Error("Wybierz rywala na "+(dzienOk(m.dzien)?dataPl(m.dzien):"wskazany dzień")+".");
+  if(m.godz!=null&&!godzinaOk(m.godz))throw Error("Nieprawidłowa godzina walki.");
+  const wynik=Array.isArray(m.wynik)&&m.wynik.length===2&&m.wynik.every(v=>Number.isSafeInteger(v)&&v>=0&&v<=99)?[...m.wynik]:null;
+  const stary=s.mecze[m.dzien],ten=stary?.rywal===rywal?stary:null,k=tekst(m.nazwa)?kluczGangu(m.nazwa):null;
+  // Remember the confirmed spelling, unless it already belongs to another gang.
+  if(k&&!Object.values(s.gangi).some(g=>g.klucze.includes(k)))s.gangi[rywal].klucze.push(k);
+  s.mecze[m.dzien]={rywal,godz:m.godz??ten?.godz??null,wynik:wynik||ten?.wynik||null};
+ }
+ if(!Object.keys(s.tabele).length)throw Error("Najpierw wgraj RANKING tego sezonu.");
+ if(!nowa.aktywny||numer>=Number(nowa.aktywny))nowa.aktywny=klucz;
+ return zapisz(liga,nowa);
+}
+export function planPowiazania(stara,request){
+ const liga=czytajLige(stara);sprawdzRev(liga,request);
+ const nowa=kopia(liga),s=nowa.sezony[request.sezon],g=s?.gangi?.[request.gang],k=kluczGangu(request.nazwa);
+ if(!g||!k)throw Error("Nieznany gang.");
+ if(request.akcja==="odlacz"){
+  if(k===kluczGangu(g.nazwa))throw Error("To obecna nazwa gangu, nie można jej odłączyć.");
+  if(!g.klucze.includes(k))throw Error("Ta nazwa nie jest połączona z gangiem.");
+  g.klucze=g.klucze.filter(x=>x!==k);
+ }else if(request.akcja==="polacz"){
+  if(g.nasz)throw Error("Rywalem nie może być nasz gang.");
+  if(Object.values(s.gangi).some(x=>x.klucze.includes(k)))throw Error("Ta nazwa jest już połączona z gangiem.");
+  g.klucze=[...g.klucze,k];
+ }else throw Error("Nieznana operacja.");
+ return zapisz(liga,nowa);
+}
+
+// ---------- questions asked by the views ----------
+export const odmiana=(n,jedna,kilka,wiele)=>n===1?jedna:n%10>=2&&n%10<=4&&(n%100<12||n%100>14)?kilka:wiele;
+export const korony=n=>n+" "+odmiana(n,"korona","korony","koron");
+export function dataPl(d){return dzienOk(d)?Number(d.slice(8))+"."+d.slice(5,7):"—";}
+export const etykietaDnia=(d,dzis)=>d===dzis?"Dzisiaj":d===shiftDay(dzis,1)?"Jutro":d===shiftDay(dzis,-1)?"Wczoraj":dataPl(d);
+// Every battle gives exactly one crown, so the crowns tell how many rounds were played.
+export function poczatekSezonu(s){
+ const d=dniTabel(s)[0];if(!d)return null;
+ const t=tabelaDnia(s,d),r=t.length>1?Math.ceil(t.reduce((a,g)=>a+g.kor,0)/(t.length/2)):0;
+ return shiftDay(d,-Math.min(r,120));
+}
+const dzienWalki=(w,naDzien)=>{const t=typeof w?.data==="number"?w.data:Date.parse(w?.data);return Number.isFinite(t)?naDzien(t):null;};
+export function walkiSezonu(s,walki,naDzien){
+ const od=poczatekSezonu(s);if(!od)return [];
+ return (walki||[]).map(w=>{const n=naglowekWalki(w?.nazwa);return {id:w?.id,nazwa:n.przeciwnik,numer:n.numer?Number(n.numer):null,dzien:dzienWalki(w,naDzien),wygrana:typeof w?.wygrana==="boolean"?w.wygrana:null,gang:znajdzGang(s,n.przeciwnik)};}).filter(w=>w.dzien&&w.dzien>=od);
+}
+// Schedule result first, the saved WALKI result otherwise; never the same battle twice.
+export function historiaZ(s,gang,walki,naDzien,przed){
+ const out=Object.entries(s?.mecze||{}).filter(([d,m])=>m.rywal===gang&&m.wynik&&d<przed).map(([dzien,m])=>({dzien,wygrana:m.wynik[0]===m.wynik[1]?null:m.wynik[0]>m.wynik[1],wynik:m.wynik}));
+ for(const w of walkiSezonu(s,walki,naDzien))if(w.gang===gang&&w.dzien<przed&&w.wygrana!==null&&!out.some(x=>x.dzien===w.dzien||shiftDay(x.dzien,1)===w.dzien))out.push({dzien:w.dzien,wygrana:w.wygrana,wynik:null});
+ return out.sort((a,b)=>a.dzien<b.dzien?-1:1);
+}
+const zapisana=(rozegrane,dzien,rywal)=>rozegrane.some(w=>w.gang===rywal&&w.dzien>=dzien&&w.dzien<=shiftDay(dzien,1));
+export function nastepnaWalka(s,walki,naDzien,teraz){
+ if(!s)return null;
+ const dzis=naDzien(teraz),rozegrane=walkiSezonu(s,walki,naDzien);
+ const d=Object.keys(s.mecze).sort().find(x=>x>dzis||(x===dzis&&!s.mecze[x].wynik&&!zapisana(rozegrane,x,s.mecze[x].rywal)));
+ return d?{dzien:d,...s.mecze[d]}:null;
+}
+// Suggestion for the battle form: the newest battle that already started and is not saved yet.
+export function sugestiaWalki(s,walki,naDzien,teraz,godzinaTeraz){
+ if(!s)return null;
+ const dzis=naDzien(teraz),rozegrane=walkiSezonu(s,walki,naDzien);
+ const d=Object.keys(s.mecze).sort().reverse().find(x=>(x===dzis?(!s.mecze[x].godz||s.mecze[x].godz<=godzinaTeraz||!!s.mecze[x].wynik):x===shiftDay(dzis,-1))&&!zapisana(rozegrane,x,s.mecze[x].rywal));
+ return d?{dzien:d,...s.mecze[d],numer:nastepnyNumer(walki)}:null;
+}
+export function nastepnyNumer(walki){
+ const n=(walki||[]).map(w=>Number(naglowekWalki(w?.nazwa).numer)).filter(v=>Number.isSafeInteger(v)&&v>0&&v<10000);
+ return n.length?Math.max(...n)+1:(walki||[]).length+1;
+}
+export const nazwaWalkiZLigi=(nazwa,numer)=>nazwa+" - Walka "+numer;
+export function niepowiazaneNazwy(s,walki,naDzien){
+ const m=new Map();
+ for(const w of walkiSezonu(s,walki,naDzien)){
+  if(w.gang||!kluczGangu(w.nazwa))continue;
+  const k=kluczGangu(w.nazwa),x=m.get(k)||{klucz:k,nazwa:w.nazwa,walki:[]};x.walki.push(w.numer);m.set(k,x);
+ }
+ return [...m.values()].map(x=>{
+  const o=Object.entries(s.gangi).filter(([,g])=>!g.nasz).map(([id,g])=>[id,Math.max(...g.klucze.map(k=>podobienstwo(k,x.klucz)))]).sort((a,b)=>b[1]-a[1]);
+  return {...x,propozycja:o.length&&o[0][1]>=0.6&&(o.length===1||o[0][1]-o[1][1]>=0.1)?o[0][0]:null};
+ });
+}
+export function sytuacja(s){
+ const dni=dniTabel(s),dzien=dni.at(-1);if(!dzien)return null;
+ const tabela=tabelaDnia(s,dzien),i=tabela.findIndex(g=>g.nasz);if(i<0)return null;
+ const my=tabela[i],wyzej=tabela[i-1]||null,nizej=tabela[i+1]||null;
+ const wczesniej=dni.at(-2)?tabelaDnia(s,dni.at(-2)).find(g=>g.nasz)||null:null;
+ return {dzien,tabela,my,wyzej,nizej,strata:wyzej?wyzej.kor-my.kor:null,przewaga:nizej?my.kor-nizej.kor:null,awans:wczesniej?wczesniej.poz-my.poz:null};
+}

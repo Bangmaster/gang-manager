@@ -8,7 +8,7 @@ const canonical=v=>v.toLowerCase().normalize("NFD").replace(/[\u0300-\u036f]/g,"
 const own=(o,k)=>Object.prototype.hasOwnProperty.call(o,k);
 export const commandLeader=user=>user?.rola==="admin"||user?.rola==="zastepca";
 export const commandStartTab=(user,active)=>commandLeader(user)?"command":active?"aktywna":"dane";
-const routes={trade:["aktywna"],intel:["raport","intelligence"],war:["walki","history"],addWar:["walki"],gangs:["gangi"],members:["czlonkowie"],cards:["dane"],achievements:["osiagniecia"],calendar:["testy","kalendarz"],announcement:["testy","push"],generate:["wynikV4"],legacy:["testy","dashboard"]};
+const routes={trade:["aktywna"],intel:["raport","intelligence"],war:["walki","history"],league:["walki","liga"],addWar:["walki"],gangs:["gangi"],members:["czlonkowie"],cards:["dane"],achievements:["osiagniecia"],calendar:["testy","kalendarz"],announcement:["testy","push"],generate:["wynikV4"],legacy:["testy","dashboard"]};
 export function commandRoute(user,key){return commandLeader(user)&&own(routes,key)?routes[key].slice():null;}
 export function commandTrade(active){
  if(active==null)return {state:"none",total:0,confirmed:0,pending:0,unknown:0};
