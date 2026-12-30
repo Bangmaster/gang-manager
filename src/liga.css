@@ -83,3 +83,5 @@ details .liga-odczyt{grid-template-columns:32px minmax(0,1fr) 28px 40px;min-heig
 .liga-nazwy .liga-zmiana{display:grid;grid-template-columns:minmax(0,1fr);padding:10px 13px}
 .liga-zmiana label{display:grid;gap:4px;font-size:13px;color:var(--l-muted)}
 .liga-zmiana>div{display:flex;gap:8px}
+.liga .liga-przelacznik{display:flex;align-items:center;gap:10px;min-height:44px;cursor:pointer}
+.liga .liga-przelacznik input{width:22px;height:22px;min-height:0;margin:0;accent-color:var(--l-tone)}

@@ -138,13 +138,30 @@ test("LIGA tournament opponents are remembered, reversible and never counted as 
  const l=pelna(),w=[...WALKI,walka("Turniejowi - Walka 27","2026-12-27T20:00:00Z",true)],s=L.aktywnySezon(l),akcja=(x,akcja,nazwa,gang)=>L.planPowiazania(x,{rev:x.rev,sezon:"57",akcja,nazwa,gang});
  assert.ok(L.niepowiazaneNazwy(s,w,warsawDay).some(o=>o.nazwa==="Turniejowi"));
  const n=akcja(l,"turniej","Turniejowi"),ns=L.aktywnySezon(n);
- assert.ok(!L.niepowiazaneNazwy(ns,w,warsawDay).some(o=>o.nazwa==="Turniejowi"));assert.equal(L.zTurnieju(ns,"TURNIEJOWI - Walka 31"),true);assert.equal(L.zTurnieju(ns,"Polo - Walka 3"),false);assert.equal(L.zTurnieju(s,"Turniejowi - Walka 27"),false);
+ assert.ok(!L.niepowiazaneNazwy(ns,w,warsawDay).some(o=>o.nazwa==="Turniejowi"));assert.equal(L.zTurnieju(ns,{nazwa:"TURNIEJOWI - Walka 31"}),"nazwa");assert.equal(L.zTurnieju(ns,{nazwa:"Polo - Walka 3"}),null);assert.equal(L.zTurnieju(s,{nazwa:"Turniejowi - Walka 27"}),null);
  assert.equal(L.nastepnyNumer(w),30);
  assert.equal(L.sugestiaWalki(ns,[...w,walka("Turniejowi - Walka 30","2026-12-30T12:00:00Z",true)],warsawDay,Date.parse("2026-12-30T20:00:00Z"),"21:00").numer,31,"the league battle of that day still waits");
  assert.equal(L.aktywnySezon(akcja(n,"turniej","Turniejowi")).turniej.length,1);
  assert.deepEqual(L.aktywnySezon(akcja(n,"cofnij_turniej","Turniejowi")).turniej,[]);
  assert.throws(()=>akcja(l,"turniej","Polo"),/w naszej lidze/);
  assert.deepEqual(L.aktywnySezon(akcja(n,"polacz","Turniejowi","g1")).turniej,[],"moved from the tournament to the league");
+});
+test("LIGA a league gang met in a tournament: only that battle leaves the league, by ID and reversibly",()=>{
+ const l=pelna(),s=L.aktywnySezon(l),ts=L.znajdzGang(s,"Trudnee Sprawy"),t=Date.parse("2026-12-30T20:00:00Z");
+ const liga14=WALKI[0],puchar=walka("Trudnee Sprawy - Walka 30","2026-12-30T12:00:00Z",false),w=[...WALKI,puchar];
+ const akcja=(x,akcja,walka)=>L.planPowiazania(x,{rev:x.rev,sezon:"57",akcja,walka});
+ assert.equal(L.sugestiaWalki(s,w,warsawDay,t,"21:00"),null,"unmarked it looks like today's league battle");
+ const n=akcja(l,"turniej_walka",puchar.id),ns=L.aktywnySezon(n);
+ assert.equal(L.zTurnieju(ns,puchar),"walka");assert.equal(L.zTurnieju(ns,liga14),null,"the earlier league battle is untouched");
+ const f=L.sugestiaWalki(ns,w,warsawDay,t,"21:00");assert.deepEqual([f.rywal,f.numer],[ts,31]);
+ assert.equal(L.nastepnaWalka(ns,w,warsawDay,t).rywal,ts);
+ assert.deepEqual(L.historiaZ(ns,ts,w,warsawDay,"2026-12-31"),[{dzien:"2026-12-15",wygrana:true,wynik:null}],"cup defeat is not league history");
+ assert.ok(!L.niepowiazaneNazwy(ns,w,warsawDay).some(o=>/Trudnee/.test(o.nazwa)));
+ assert.equal(L.aktywnySezon(akcja(n,"turniej_walka",puchar.id)).turniejWalki.length,1);
+ const back=L.aktywnySezon(akcja(n,"liga_walka",puchar.id));assert.deepEqual(back.turniejWalki,[]);assert.equal(L.historiaZ(back,ts,w,warsawDay,"2026-12-31").length,2);
+ for(const zla of [undefined,"",{},"x".repeat(201)])assert.throws(()=>akcja(l,"turniej_walka",zla),/Nieznana walka/);
+ // A name remembered from tournaments never overrides a gang that is in the league.
+ const oba={...ns,turniejWalki:[],turniej:[{k:"trudneesprawy",nazwa:"Trudnee Sprawy"}]};assert.equal(L.zTurnieju(oba,liga14),null);
 });
 test("GANGUS uses only known facts, readable Polish and no empty values",()=>{
  const s=L.aktywnySezon(pelna()),x=L.sytuacja(s),teksty=new Set();

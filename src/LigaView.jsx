@@ -68,19 +68,20 @@ export function LigaSkrot({dane,walki,onOpen,clock=Date.now}){
 }
 // Opponent and number for the battle form. The text field below stays the single source of the name.
 export function RywalWalki({dane,walki,nazwa,setNazwa,sugestia,disabled,turniej=false,setTurniej}){
- const [obcy,setObcy]=useState("");
- useEffect(()=>{if(!turniej||!nazwa)setObcy("");},[turniej,nazwa]);
+ const [obcy,setObcy]=useState(""),[spoza,setSpoza]=useState(true);
+ useEffect(()=>{if(!turniej)setSpoza(true);if(!turniej||!nazwa)setObcy("");},[turniej,nazwa]);
  const s=aktywnySezon(dane);if(!s)return null;
  const n=naglowekWalki(nazwa),gang=n.przeciwnik?znajdzGang(s,n.przeciwnik):null,numer=n.numer||String(sugestia?.numer??nastepnyNumer(walki));
  const lista=Object.entries(s.gangi).filter(([,g])=>!g.nasz).map(([id,g])=>({id,nazwa:g.nazwa})),x=sytuacja(s);
  const poz=id=>x?.tabela.find(g=>g.id===id)?.poz??999;lista.sort((a,b)=>poz(a.id)-poz(b.id));
  const wiersz=gang?x?.tabela.find(g=>g.id===gang):null;
  return <div className="liga liga-formularz">
+  <label className="liga-przelacznik"><input type="checkbox" checked={turniej} disabled={disabled} onChange={e=>setTurniej(e.target.checked)}/>Walka turniejowa</label>
   <div className="liga-pola">
-   <label>Rywal z ligi<select value={turniej?"turniej":gang||""} disabled={disabled} onChange={e=>{if(e.target.value==="turniej"){setTurniej(true);return;}if(turniej)setTurniej(false);if(e.target.value)setNazwa(nazwaWalkiZLigi(s.gangi[e.target.value].nazwa,numer));}}><option value="">{n.przeciwnik?"Wpisany ręcznie":"Wybierz…"}</option>{lista.map(g=><option key={g.id} value={g.id}>{poz(g.id)<999?"#"+poz(g.id)+" ":""}{g.nazwa}</option>)}<option value="turniej">Turniej, gang spoza ligi</option></select></label>
-   <label>Numer walki<input inputMode="numeric" value={numer} disabled={disabled||(turniej?!n.przeciwnik:!gang)} onChange={e=>{const v=e.target.value.replace(/\D/g,"").slice(0,4);if(v)setNazwa(nazwaWalkiZLigi(turniej?n.przeciwnik:s.gangi[gang].nazwa,v));}}/></label>
+   <label>Rywal<select aria-label="Rywal" value={turniej&&spoza?"obcy":gang||""} disabled={disabled} onChange={e=>{const v=e.target.value;if(v==="obcy"){setSpoza(true);setNazwa("");return;}setSpoza(false);if(v)setNazwa(nazwaWalkiZLigi(s.gangi[v].nazwa,numer));}}><option value="">{n.przeciwnik?"Wpisany ręcznie":"Wybierz…"}</option>{lista.map(g=><option key={g.id} value={g.id}>{poz(g.id)<999?"#"+poz(g.id)+" ":""}{g.nazwa}</option>)}{turniej&&<option value="obcy">Gang spoza ligi</option>}</select></label>
+   <label>Numer walki<input inputMode="numeric" value={numer} disabled={disabled||(turniej&&spoza?!n.przeciwnik:!gang)} onChange={e=>{const v=e.target.value.replace(/\D/g,"").slice(0,4);if(v)setNazwa(nazwaWalkiZLigi(turniej&&spoza?n.przeciwnik:s.gangi[gang].nazwa,v));}}/></label>
   </div>
-  {turniej&&<label className="liga-obcy">Nazwa gangu z turnieju<input value={obcy} disabled={disabled} maxLength={80} onChange={e=>{const v=e.target.value;setObcy(v);setNazwa(v.trim()?nazwaWalkiZLigi(v.trim(),numer):"");}}/></label>}
+  {turniej&&spoza&&<label className="liga-obcy">Nazwa gangu z turnieju<input value={obcy} disabled={disabled} maxLength={80} onChange={e=>{const v=e.target.value;setObcy(v);setNazwa(v.trim()?nazwaWalkiZLigi(v.trim(),numer):"");}}/></label>}
   {turniej?<small>Walka turniejowa nie liczy się do ligi.</small>:wiersz?<small>#{wiersz.poz} w lidze, {korony(wiersz.kor)}, {wiersz.pkt} pkt</small>:sugestia&&!nazwa.trim()?<small>Do dodania: {s.gangi[sugestia.rywal].nazwa}, walka {sugestia.numer}. Nazwa wstawi się po wybraniu screenów.</small>:null}
  </div>;
 }

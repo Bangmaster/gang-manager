@@ -199,7 +199,7 @@ export default function WalkiView({ czlonkowie, walki, zapiszWalki, isAdmin, arc
   const liga=useLiga(subscribeLiga);
   const [turniej,setTurniej]=useState(false),wynikZLigi=useRef(false);
   // A tournament battle must not inherit the league opponent or result filled in a moment earlier.
-  const zmienTurniej=v=>{setTurniej(v);if(v){setNazwaWalki("");if(wynikZLigi.current)setWynikWalki(null);wynikZLigi.current=false;}};
+  const zmienTurniej=v=>{setTurniej(v);setNazwaWalki("");if(wynikZLigi.current)setWynikWalki(null);wynikZLigi.current=false;};
   const sugestia=isAdmin?sugestiaWalki(aktywnySezon(liga.dane),walki||[],warsawDay,Date.now(),godzinaWarszawa(Date.now())):null;
   const strategy=useMemo(()=>podglad==="sezon"?buildStrategyContext({strategyState,walki,roster:czlonkowie,ready:levelReady,now:Math.max(warStatistics?.now??0,Date.now())}):null,[strategyState,walki,czlonkowie,levelReady,warStatistics,podglad]);
   const podsumowanieSezonu = useMemo(() => podglad==="sezon"?obliczPodsumowanieSezonu(walki || [], czlonkowie,{ready:levelReady,statistics:warStatistics}):null, [walki, czlonkowie, podglad,levelReady,warStatistics]);
@@ -333,12 +333,13 @@ export default function WalkiView({ czlonkowie, walki, zapiszWalki, isAdmin, arc
       void startProtectedBackup("walki.backup",()=>backupWalki("zapis_walki"),()=>alert("⚠️ Walka została zapisana, ale nie udało się wykonać kopii zapasowej. Nie dodawaj walki ponownie. Wykonaj kopię w panelu administracyjnym."));
       podgladURL.forEach(u=>URL.revokeObjectURL(u));podgladAktywnosci.forEach(u=>URL.revokeObjectURL(u));
       setWyniki(null);setPliki([]);setPodgladURL([]);setPlikiAktywnosci([]);setPodgladAktywnosci([]);setWynikiAktywnosci(null);setAktDolaczona(false);setNoweAliasy({});
-      // The battle is already safe; this only spares a later question about the name.
-      if(turniej&&liga.dane&&!zTurnieju(aktywnySezon(liga.dane),walka.nazwa)){
-        Promise.resolve(zapiszLige?.({rev:liga.dane.rev,sezon:liga.dane.aktywny,akcja:"turniej",nazwa:naglowekWalki(walka.nazwa).przeciwnik})).catch(()=>{});
+      // The battle is already safe; the tournament mark lives with the league and can be repeated in history.
+      let bezOznaczenia=false;
+      if(turniej&&liga.dane&&zapiszLige){
+        try{await zapiszLige({rev:liga.dane.rev,sezon:liga.dane.aktywny,akcja:"turniej_walka",walka:walka.id});}catch(_){bezOznaczenia=true;}
       }
       setNazwaWalki("");setWynikWalki(null);setWaznaWalka(false);setTurniej(false);
-      alert("✓ Zapisano walkę");
+      alert(bezOznaczenia?"✓ Zapisano walkę, ale nie udało się oznaczyć jej jako turniejowej. Kliknij „Turniej” przy tej walce w Historii.":"✓ Zapisano walkę");
     }catch(e){alert("Nie zapisano walki: "+e.message);}
     finally{blokadaZapisu.current=false;setZapisWalki(false);}
   });
@@ -635,7 +636,7 @@ export default function WalkiView({ czlonkowie, walki, zapiszWalki, isAdmin, arc
       )}
 
       {podglad === "historia" && (
-        <HistoriaWalk sezonLigi={aktywnySezon(liga.dane)} initialBattleId={initialBattleId} walki={walki || []} usunWalke={usunWalke} isAdmin={isAdmin} zapiszWalki={zapiszWalki} attendanceQueue={attendanceQueue} identityVisual={identityVisual} identityLab={identityLab} />
+        <HistoriaWalk sezonLigi={aktywnySezon(liga.dane)} oznaczTurniej={zapiszLige&&liga.dane?r=>zapiszLige({rev:liga.dane.rev,sezon:liga.dane.aktywny,...r}):null} initialBattleId={initialBattleId} walki={walki || []} usunWalke={usunWalke} isAdmin={isAdmin} zapiszWalki={zapiszWalki} attendanceQueue={attendanceQueue} identityVisual={identityVisual} identityLab={identityLab} />
       )}
 
       {podglad === "sezon" && (
@@ -894,7 +895,15 @@ function RankingTabela({ gracze, edytowalne, onChange }) {
 }
 
 
-function HistoriaWalk({ walki, usunWalke, isAdmin, zapiszWalki, attendanceQueue, initialBattleId, identityVisual, identityLab, sezonLigi }) {
+function HistoriaWalk({ walki, usunWalke, isAdmin, zapiszWalki, attendanceQueue, initialBattleId, identityVisual, identityLab, sezonLigi, oznaczTurniej }) {
+  const [zapisTurnieju,setZapisTurnieju]=useState(false);
+  const przelaczTurniej=async w=>{
+    if(zapisTurnieju)return;
+    const stan=zTurnieju(sezonLigi,w);setZapisTurnieju(true);
+    try{await oznaczTurniej(stan==="walka"?{akcja:"liga_walka",walka:w.id}:stan==="nazwa"?{akcja:"cofnij_turniej",nazwa:naglowekWalki(w.nazwa).przeciwnik}:{akcja:"turniej_walka",walka:w.id});}
+    catch(e){alert("Nie zapisano oznaczenia. "+(e.message||""));}
+    finally{setZapisTurnieju(false);}
+  };
   const attendance=useAttendanceView(attendanceQueue);
   const [rozwiniete, setRozwiniete] = useState(()=>isAdmin&&walki.some(w=>w.id===initialBattleId)?initialBattleId:null);
   const [trybEdycji, setTrybEdycji] = useState(null); // id walki w trybie edycji obecności
@@ -988,7 +997,7 @@ function HistoriaWalk({ walki, usunWalke, isAdmin, zapiszWalki, attendanceQueue,
               <div className="family-battle-result">
                 <strong style={{color:isWygrana?"#20e66b":isPrzegrana?"#ff6262":"var(--family-ink,#ddd)"}}>{isWygrana?"🏆 WYGRANA":isPrzegrana?"💀 PRZEGRANA":"⬜ WALKA"}</strong>
                 {isAdmin?<button className="family-battle-star" onClick={()=>toggleWazna(w.id)} title={w.wazna?"Odznacz jako ważną":"Oznacz jako ważną walkę"} aria-label={w.wazna?"Odznacz jako ważną":"Oznacz jako ważną walkę"}>{w.wazna?"⭐":"☆"}</button>:w.wazna?<span>⭐</span>:null}
-                {zTurnieju(sezonLigi,w.nazwa)&&<span style={{fontSize:12,padding:"3px 8px",border:"1px solid currentColor",borderRadius:7,color:"#87CEEB"}}>Turniej</span>}
+                {zTurnieju(sezonLigi,w)&&<span style={{fontSize:12,padding:"3px 8px",border:"1px solid currentColor",borderRadius:7,color:"#87CEEB"}}>Turniej</span>}
                 {naglowek.numer!==null&&<span className="family-battle-number">Walka #{naglowek.numer}</span>}
               </div>
               <div className="family-battle-match">
@@ -1083,6 +1092,11 @@ function HistoriaWalk({ walki, usunWalke, isAdmin, zapiszWalki, attendanceQueue,
                     padding: "5px 10px", borderRadius: 6, fontSize: 10, cursor: "pointer",
                     background: "rgba(255,50,50,0.06)", border: "1px solid #f5544433", color: "#f55", marginLeft: "auto",
                   }}>🗑</button>
+                  {sezonLigi&&oznaczTurniej&&<button type="button" disabled={zapisTurnieju} aria-pressed={!!zTurnieju(sezonLigi,w)} onClick={()=>przelaczTurniej(w)} style={{
+                    flex:"1 1 100%", padding: "5px 10px", borderRadius: 6, fontSize: 10, cursor: "pointer",
+                    background: zTurnieju(sezonLigi,w) ? "rgba(135,206,235,0.14)" : "rgba(255,255,255,0.04)",
+                    border: "1px solid "+(zTurnieju(sezonLigi,w)?"#87ceeb66":"var(--family-line,#333)"), color: zTurnieju(sezonLigi,w) ? "#87CEEB" : "var(--family-muted,#999)",
+                  }}>🏆 Turniej</button>}
                 </div>
               )}
 
