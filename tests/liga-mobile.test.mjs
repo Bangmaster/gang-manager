@@ -167,7 +167,7 @@ const dmg=(a,b,v={},t=GRACZE)=>({typ:"obrazenia",lewy:{nazwa:"Family ❤️☐�
 test("LIGA ZWIAD review, correction, card, question about a nick and removal on 320, 360, 393 and 430px",()=>harness(async(browser,url)=>{
  for(const width of [320,360,393,430]){
   const dzis=warsawDay(),dawniej=shiftDay(dzis,-9),zla=dmg(9,20);zla.gracze[5]={...zla.gracze[5],obrazenia:"7,4x"};
-  const starsi=GRACZE.map(([n,l,d],i)=>[i===5?"ROBERT":n,l-7,i?d:"25M"]),moc=((36278-140)/1000).toFixed(2).replace(".",",")+"k";
+  const starsi=GRACZE.map(([n,l,d],i)=>[i===5?"RobertPL":n,l-7,i?d:"25M"]),moc=((36278-140)/1000).toFixed(2).replace(".",",")+"k";
   const {page,errors,fits,doc}=await open(browser,url,width,"",[rank(T,0,16),bitwy("Jutro",JUTRO),dmg(0,11),zla,dmg(0,20,{lewy:{nazwa:"Polo",moc:"30,1k"},prawy:{nazwa:"Trudnee Sprawy",moc}},starsi),dmg(0,20,{strona:"lewa"})]);
   await page.getByRole("button",{name:"⚔️ Liga"}).click();const input=page.getByLabel("Screeny ligi");
   await input.setInputFiles(["a","b","c","d"].map(n=>file(n+".png")));
@@ -185,7 +185,7 @@ test("LIGA ZWIAD review, correction, card, question about a nick and removal on 
   const bok=async q=>(await zwiad.locator(q).first().boundingBox()).x;assert.ok(await bok(".liga-strzelcy li")-(await zwiad.boundingBox()).x>=12,"players keep the side margin");
   // An earlier battle comes later: one nick needs an answer before the growth is split.
   await input.setInputFiles(file("e.png"));await szkic.waitFor();await szkic.getByLabel("Data tej walki").fill(dawniej);await save.click();
-  await zwiad.getByText(/Ten sam gracz/).waitFor();assert.match(await zwiad.innerText(),/ROBERT \(1477\) i ⱤØBERT \(1484\)/);assert.doesNotMatch(await zwiad.innerText(),/Wbili levele/);await fits("nick question");
+  await zwiad.getByText(/Ten sam gracz/).waitFor();assert.match(await zwiad.innerText(),/RobertPL \(1477\) i ⱤØBERT \(1484\)/);assert.doesNotMatch(await zwiad.innerText(),/Wbili levele/);await fits("nick question");
   if(width===320||width===393)await zwiad.screenshot({path:"test-results/liga-zwiad-pytanie-"+width+".png"});
   await zwiad.getByRole("button",{name:"Tak, ten sam"}).click();await zwiad.getByText("Wbili levele").waitFor();assert.match(await zwiad.innerText(),/\+140/);assert.match(await zwiad.innerText(),/bez zmian/);
   await zwiad.getByRole("button",{name:"Poprzednie zwiady (1)"}).click();await zwiad.getByRole("button",{name:"Decyzje o nickach (1)"}).click();assert.match(await zwiad.innerText(),/Polo, 0:17/);await fits("scouting history");

@@ -71,11 +71,11 @@ test("ZWIAD the same battle cannot pretend to be a new one; the same day is repl
  assert.throws(()=>L.planImport({...l,rev:9},d,2),/Ktoś zmienił/);
 });
 // Two weeks later: levels up, one player renamed, one left, one joined.
-const POZNIEJ=(()=>{const t=poziomy(WILKI,v=>v+20).map(w=>[...w]);t[5][0]="ROBERT";t[19]=["Nowy Zenek",1900,"900"];t[0][2]="31M";return t;})();
+const POZNIEJ=(()=>{const t=poziomy(WILKI,v=>v+20).map(w=>[...w]);t[5][0]="RobertPL";t[19]=["Nowy Zenek",1900,"900"];t[0][2]="31M";return t;})();
 const drugi=(l,t=POZNIEJ,dzien="2027-01-13")=>wgraj(l,[ekran(gracze(t),{lewy:{nazwa:"Kruki",moc:"30k"},prawy:{nazwa:"Wilki Północy",moc:(razem(t)/1000).toFixed(2).replace(".",",")+"k"}})],dzien).l;
 test("ZWIAD proposes the same player, waits for the answer and splits growth only when sure",()=>{
  const l=drugi(wgraj(baza(),[ekran(gracze(WILKI))]).l),g=id(l,"Wilki Północy"),s=L.aktywnySezon(l),q=Z.pytaniaNicki(s,g);
- assert.deepEqual(q.map(p=>[p.stary.nick,p.nowy.nick,p.powod]),[["ⱤØBERT","ROBERT","nick"]]);
+ assert.deepEqual(q.map(p=>[p.stary.nick,p.nowy.nick,p.powod]),[["ⱤØBERT","RobertPL","nick"]]);
  const w=Z.wzrostGangu(s,g);assert.equal(w.delta,razem(POZNIEJ)-36278);assert.equal(w.poziomy,null,"no split while a question is open");assert.equal(w.my,null);
  const akcja=(x,decyzja,a=q[0].a,b=q[0].b)=>L.planPowiazania(x,{rev:x.rev,sezon:"57",akcja:"nick",gang:g,a,b,decyzja});
  const tak=akcja(l,"ten_sam"),t=Z.wzrostGangu(L.aktywnySezon(tak),g);
@@ -106,4 +106,18 @@ test("ZWIAD keeps old documents working and Gangus never names a player",()=>{
   assert.deepEqual(t.map(x=>x.id),["zwiad_jeden","zwiad_widzowie"]);assert.match(t[1].tekst,/11 z 20/);
   for(const [nick] of WILKI)assert.ok(!p.some(x=>x.tekst.includes(nick)));
  }
+});
+// Layout seen in the game: a gang badge before every nick, read differently on different days.
+test("ZWIAD gang badges and decorated letters do not multiply questions",()=>{
+ assert.equal(Z.kluczGracza("SpaⓇWilk"),Z.kluczGracza("Spa®️ Wilk"));assert.equal(Z.kluczGracza("TR™Kot"),Z.kluczGracza("TRKot"));assert.equal(Z.kluczGracza("ⓌⒾⓀⓉⓄⓇ"),"wiktor");
+ assert.equal(Z.kluczGracza("©ᴍᴀᴊᴀ"),Z.kluczGracza("ⒸMAJA"));assert.equal(Z.kluczGracza("₩ł₮₵ⱧɆⱤ"),"wltcher");assert.notEqual(Z.kluczGracza("★★"),"");
+ const nicki=["Romuald","Kosma","Celina","Rumcajs","Shiba","Anabela","Worek","Licho","Malina","Satyna","Pirat","Mika","Sajgon","Dozorca","Wariat","Cwaniak","Kajtek","Tomasz","Olgierd","Zenon"];
+ const t=nicki.map((n,i)=>["SpaⓇ"+n,2000+i*37,(30-i)+"M"]),p=t.map(([n,l,d],i)=>[i===12?"Spa®Satyr":n.replace("Ⓡ","®"),i===12?2600:l+9,d]);
+ const l=drugi(wgraj(baza(),[ekran(gracze(t),{prawy:{nazwa:"Wilki Północy",moc:(razem(t)/1000).toFixed(2).replace(".",",")+"k"}})]).l,p,"2027-01-03"),g=id(l,"Wilki Północy"),s=L.aktywnySezon(l),w=Z.wzrostGangu(s,g);
+ assert.deepEqual(Z.pytaniaNicki(s,g),[],"a leaver and a newcomer sharing only the gang tag are not a pair");
+ assert.deepEqual([w.poziomy,w.doszlo,w.odeszlo],[19*9,1,1]);
+});
+test("ZWIAD a header a few levels ahead of the list is still a complete list",()=>{
+ const l=baza(),z=m=>Z.kontrolaZwiadu(L.przygotujImport(l,[ekran(gracze(WILKI),{prawy:{nazwa:"Wilki Północy",moc:m}})],DZIS).zwiady[0],L.aktywnySezon(l)).pelny;
+ assert.equal(z("36,30k"),true);assert.equal(z("36,35k"),false);
 });

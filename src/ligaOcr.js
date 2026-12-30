@@ -19,7 +19,7 @@ BITWY — pary gangów z "VS", a pod "VS" godzina (np. "11:00") albo wynik (np. 
 OBRAŻENIA — tytuł "DAMAGE RANKING", u góry dwa gangi z "VS": wynik, nazwa gangu i moc przy ikonie bicepsa, niżej lista graczy jednego z nich:
 {"typ":"obrazenia","lewy":{"nazwa":"Ludwig Von","moc":"43,98k"},"prawy":{"nazwa":"Polo","moc":"36,28k"},"wynik":"17 - 0","strona":"prawa","gracze":[{"miejsce":1,"nick":"★Neo★","poziom":1131,"obrazenia":"29,36M"},{"miejsce":2,"nick":"Kot","poziom":2457,"obrazenia":"8 727"}]}
 - strona: czyja to lista. Niebieskie wiersze -> "lewa", czerwone wiersze -> "prawa".
-- poziom: mała liczba na dole awatara gracza. obrazenia: tekst przy pistolecie, dokładnie z literą k lub M. Liczbę przy tarczy pomiń.
+- poziom: mała liczba na dole awatara gracza. obrazenia: pierwsza liczba za nickiem, dokładnie z literą k lub M. Stoi przy pistolecie, a u najlepszego gracza przy złotym wieńcu z koroną. Druga liczba (tarcza albo złoty wieniec z celownikiem) to nie obrażenia, pomiń ją.
 - moc i obrazenia zwracaj jako tekst, bez przeliczania.
 - Dymek czatu, własny profil u góry i dolne menu gry to nie są gracze z listy.
 - Wiersz ucięty podaj tylko, gdy widać w nim miejsce, nick, poziom i obrażenia.

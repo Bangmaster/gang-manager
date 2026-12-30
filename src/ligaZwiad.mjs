@@ -6,6 +6,16 @@ const suma=a=>a.reduce((x,y)=>x+y,0);
 const dni=(a,b)=>Math.round((Date.parse(b)-Date.parse(a))/86400000);
 const calkowita=(v,max)=>Number.isSafeInteger(v)&&v>=0&&v<=max;
 const MAX_LVL=99999,MAX_DMG=1e13;
+// The header follows levels live and can run a few ahead of the list; a missing player costs hundreds.
+const LUZ=30;
+// Players write one letter in many ways, and the reader may return either the ornament or the plain letter.
+const OZDOBNE="ᴀʙᴄᴅᴇꜰɢʜɪᴊᴋʟᴍɴᴏᴘʀꜱᴛᴜᴠᴡʏᴢɇ₴₵ø₩ł₮ⱨɽ₲ɍƶɨɛŋƈʐƙƥ",ZWYKLE="abcdefghijklmnoprstuvwyzescowlthrgrzienczkp";
+const LITERY=new Map([...OZDOBNE].map((c,i)=>[c,[...ZWYKLE][i]])),KOLKO=/[\u24b6-\u24e9]/;
+export function kluczGracza(nick){
+ // A lone (R), (C) or TM is a gang badge read once as a sign and once as a circled letter; inside a circled word it is a letter.
+ const z=[...String(nick??"").replace(/[\u200b-\u200f\ufe00-\ufe0f]/g,"")],bez=z.filter((c,i)=>!/[®©™]/.test(c)&&!(/[ⓇⒸⓡⓒ]/.test(c)&&!KOLKO.test(z[i-1]||"")&&!KOLKO.test(z[i+1]||"")));
+ return kluczGangu([...bez.join("").toLowerCase()].map(c=>LITERY.get(c)||c).join(""))||kluczGangu(nick);
+}
 
 // "29,36M", "908,68k", "8 727". "krok" is the rounding used by the game: 36,28k means +-10.
 export function liczbaZGry(v){
@@ -65,7 +75,7 @@ export function przygotujZwiady(ekrany,gangi,mecze,dzis){
  return {zwiady:[...grupy.values()],bledy:[...new Set(bledy)]};
 }
 export const brakujaceMiejsca=gracze=>Array.from({length:Math.max(0,...gracze.map(g=>g.m??0))},(_,i)=>i+1).filter(m=>!gracze.some(g=>g.m===m));
-const zgodna=(poziomy,moc,krok)=>moc!==null&&Math.abs(poziomy-moc)<=Math.max(1,krok||1);
+const zgodna=(poziomy,moc,krok)=>moc!==null&&Math.abs(poziomy-moc)<=Math.max(LUZ,krok||1);
 // The power printed by the game is the sum of player levels, so a lost player or a misread level shows up here.
 export function kontrolaZwiadu(z,s){
  const blokady=[],uwagi=[...(z.uwagi||[])],nazwa=s?.gangi?.[z.gang]?.nazwa||z.nazwa||"zwiad";
@@ -73,7 +83,7 @@ export function kontrolaZwiadu(z,s){
  else if(s?.gangi?.[z.gang]?.nasz)blokady.push("Zwiad dotyczy rywala, nie naszego gangu.");
  if(!dzienOk(z.dzien))blokady.push("Zwiad "+nazwa+": podaj datę walki.");
  if(!z.gracze.length||z.gracze.length>60)blokady.push("Zwiad "+nazwa+": nie odczytano listy graczy.");
- for(const g of z.gracze)if(!g.nick||!kluczGangu(g.nick)||!calkowita(g.lvl,MAX_LVL)||g.lvl<1||!calkowita(g.dmg,MAX_DMG))blokady.push("Zwiad "+nazwa+": uzupełnij gracza #"+(g.m??"?")+(g.nick?" "+g.nick:"")+".");
+ for(const g of z.gracze)if(!g.nick||!kluczGracza(g.nick)||!calkowita(g.lvl,MAX_LVL)||g.lvl<1||!calkowita(g.dmg,MAX_DMG))blokady.push("Zwiad "+nazwa+": uzupełnij gracza #"+(g.m??"?")+(g.nick?" "+g.nick:"")+".");
  const poziomy=suma(z.gracze.map(g=>g.lvl||0)),dmg=suma(z.gracze.map(g=>g.dmg||0)),pelny=zgodna(poziomy,z.moc,z.krok);
  const ten=s?.zwiady?.[z.gang]||{};
  for(const d of Object.keys(ten))if(d!==z.dzien){const o=czytajZwiad(s,z.gang,d);if(o.dmg===dmg&&o.gracze.length===z.gracze.length&&o.rywal===z.rywal)blokady.push("Ta walka gangu "+nazwa+" jest już zapisana z datą "+dataPl(d)+".");}
@@ -82,7 +92,7 @@ export function kontrolaZwiadu(z,s){
  else if(!pelny)uwagi.push(nazwa+": poziomy dają "+tysiace(poziomy)+", a moc to "+tysiace(z.moc)+". Brakuje gracza albo poziom jest źle odczytany.");
  const brak=brakujaceMiejsca(z.gracze);if(brak.length)uwagi.push(nazwa+": brakuje miejsc "+brak.map(m=>"#"+m).join(", ")+".");
  for(let i=1;i<z.gracze.length;i++)if(z.gracze[i].dmg>z.gracze[i-1].dmg)uwagi.push(nazwa+": #"+(z.gracze[i].m??"?")+" ma więcej obrażeń niż miejsce wyżej.");
- const k=z.gracze.map(g=>kluczGangu(g.nick));if(new Set(k).size<k.length)uwagi.push(nazwa+": dwóch graczy ma ten sam nick.");
+ const k=z.gracze.map(g=>kluczGracza(g.nick));if(new Set(k).size<k.length)uwagi.push(nazwa+": dwóch graczy ma ten sam nick.");
  if(ten[z.dzien])uwagi.push(nazwa+": zastąpi zwiad z "+dataPl(z.dzien)+".");
  const m=s?.mecze?.[z.dzien];if(z.wynik&&m?.wynik&&m.rywal===z.gang&&s.gangi[z.rywal]?.nasz&&(m.wynik[0]!==z.wynik[1]||m.wynik[1]!==z.wynik[0]))uwagi.push(nazwa+": wynik nie zgadza się z terminarzem.");
  return {blokady,uwagi,poziomy,dmg,pelny};
@@ -124,7 +134,7 @@ export function zmienNick(s,{gang,a,b,decyzja}){
 // ---------- questions asked by the views ----------
 export function czytajZwiad(s,gang,dzien){
  const z=s?.zwiady?.[gang]?.[dzien];if(!z)return null;
- const gracze=z.g.split("\n").map(w=>{const [nick,lvl,dmg]=w.split("\t");return {nick,k:kluczGangu(nick),lvl:Number(lvl),dmg:Number(dmg)};}).sort((a,b)=>b.dmg-a.dmg);
+ const gracze=z.g.split("\n").map(w=>{const [nick,lvl,dmg]=w.split("\t");return {nick,k:kluczGracza(nick),lvl:Number(lvl),dmg:Number(dmg)};}).sort((a,b)=>b.dmg-a.dmg);
  const dmg=suma(gracze.map(g=>g.dmg)),poziomy=suma(gracze.map(g=>g.lvl)),pelny=zgodna(poziomy,z.moc,z.krok);
  return {dzien,gang,rywal:z.rywal,przeciwnik:s.gangi[z.rywal]?.nazwa||z.nazwaRywala||"nieznany gang",wynik:z.wynik,gracze,dmg,pelny,moc:pelny?poziomy:z.moc,strzelalo:gracze.filter(g=>g.dmg>0).length,top3:dmg?suma(gracze.slice(0,3).map(g=>g.dmg))/dmg:null};
 }
@@ -150,17 +160,24 @@ function korzen(s,gang){
  for(const p of s?.nicki?.[gang]||[])if(p.t){const a=f(p.a),b=f(p.b);if(a!==b)r.set(b,a);}
  return f;
 }
+// Gang tag at the start of most nicks ("spa", "tr"). Without it two strangers from one gang look alike.
+function wspolnyZnak(klucze){
+ const ile=new Map();for(const k of new Set(klucze))for(let i=2;i<Math.min(k.length,12);i++){const p=k.slice(0,i);ile.set(p,(ile.get(p)||0)+1);}
+ const prog=Math.max(3,new Set(klucze).size/2);
+ return [...ile].filter(([,n])=>n>=prog).map(([p])=>p).sort((a,b)=>b.length-a.length)[0]||"";
+}
 // "Is this the same player?" Asked only for nicks never seen together; nothing is joined without an answer.
 export function pytaniaNicki(s,gang){
  const lista=zwiadyGangu(s,gang);if(lista.length<2)return [];
  const f=korzen(s,gang),osoby=new Map();
  for(const z of lista)for(const g of z.gracze){const k=f(g.k),o=osoby.get(k)||{k,dni:new Set(),wpisy:[]};o.dni.add(z.dzien);o.wpisy.push({dzien:z.dzien,nick:g.nick,lvl:g.lvl,k:g.k});osoby.set(k,o);}
  const rozne=new Set((s.nicki?.[gang]||[]).filter(p=>!p.t).flatMap(p=>[f(p.a)+"|"+f(p.b),f(p.b)+"|"+f(p.a)]));
+ const znakGangu=wspolnyZnak(lista.flatMap(z=>z.gracze.map(g=>g.k))),rdzen=k=>znakGangu&&k.startsWith(znakGangu)&&k.length>znakGangu.length?k.slice(znakGangu.length):k;
  const pary=[],wszyscy=[...osoby.values()];
  for(const a of wszyscy)for(const b of wszyscy){
   const nowy=b.wpisy[0],stary=a.wpisy.filter(w=>w.dzien<nowy.dzien).at(-1);
   if(a===b||!stary||rozne.has(a.k+"|"+b.k)||[...b.dni].some(d=>a.dni.has(d)))continue;
-  const roznica=nowy.lvl-stary.lvl,czas=dni(stary.dzien,nowy.dzien),podobny=Math.max(...a.wpisy.flatMap(x=>b.wpisy.map(y=>podobienstwo(x.nick,y.nick))));
+  const roznica=nowy.lvl-stary.lvl,czas=dni(stary.dzien,nowy.dzien),podobny=Math.max(...a.wpisy.flatMap(x=>b.wpisy.map(y=>podobienstwo(rdzen(x.k),rdzen(y.k)))));
   const nick=podobny>=0.6&&roznica>=-5&&roznica<=100+20*czas,poziom=!nick&&a.wpisy.at(-1).dzien<nowy.dzien&&roznica>=0&&roznica<=5+3*czas;
   if(nick||poziom)pary.push({gang,a:stary.k,b:nowy.k,oa:a.k,ob:b.k,stary,nowy,powod:nick?"nick":"poziom",waga:nick?1+podobny:0,roznica:Math.abs(roznica)});
  }
