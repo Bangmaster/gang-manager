@@ -57,3 +57,10 @@
 - Zasady: bilans tylko z pełnej tabeli, gdy korony dzielą się na pełne kolejki; dzielnice przy założeniu 17 na walkę (obserwacja, nie regulamin). Sezon zakończony dzień po dacie końca, w dniu końca po wyniku naszej walki albo gdy aktywny jest nowszy. Starszy ranking po końcu ma ostrzeżenie. Turnieje osobno.
 - Testy: CI 52722110767 na dokładnym SHA SUCCESS: 805 jednostkowych, 176 emulator, 74 przeglądarkowe, razem 1055, 0 FAIL/SKIP/CANCELLED. Build CI=true PASS.
 - Następne: zgoda na dokładny SHA i wydanie przed 2.01.2027; pierwszy prawdziwy import Ligi nadal niepotwierdzony.
+
+## 30.12.2026 — wydanie podsumowania sezonu ligi na produkcję
+- Zgoda właściciela („Wdrażaj”) na `b80554e1e87f048eaef23cca2495c1c549b63d78`. Main fast-forward z `46312dd2216b27b9d68d022a934391b857947a70`, bez force.
+- Osobna pełna regresja main, CI 52723961277 na dokładnym SHA: 805 jednostkowych, 176 emulator, 74 przeglądarkowe, razem 1055, 0 FAIL/SKIP/CANCELLED.
+- Vercel `dpl_Ge3VL19fdXPqcfYFVABGKqrtqrwd` READY, production, zgodny SHA i alias gang-manager-beta.vercel.app. version.json HTTP 200, no-store, ID `8cf566fd-744a-4280-a005-78d1fc6266db`, ten sam ID i nowe funkcje w dostarczonym JS. Brak błędów runtime w ostatnich 12 godzinach.
+- Czeka na właściciela: pierwszy prawdziwy import Ligi i odbiór całości (LIGA 1.0, 1.1, podsumowanie). Potem MASTER_CONTEXT razem z byłymi członkami.
+- Odłożone: zwiad DMG i moc rywala. Brak rozpoczętych prac.
