@@ -67,7 +67,7 @@ details .liga-odczyt{grid-template-columns:32px minmax(0,1fr) 28px 40px;min-heig
 .liga-mecze li>label,.liga-mecze li>small{grid-column:1/-1}
 .liga .liga-blokady,.liga .liga-uwagi{padding:10px 13px;display:grid;gap:4px;font-size:13px}
 .liga-blokady,.liga .liga-blad{color:#ef9292}.liga-uwagi{color:#e5c27b}.liga .liga-ok{color:#93d0a8}
-.liga-import>.liga-blad{padding:4px 13px}
+.liga .liga-ramka>.liga-blad{padding:8px 13px}
 .liga-akcje{display:grid;grid-template-columns:minmax(0,2fr) minmax(0,1fr);gap:10px;padding:12px 13px}
 .liga-nazwy li{display:flex;justify-content:space-between;align-items:center;gap:10px;padding:6px 13px;border-top:1px solid var(--l-soft)}
 .liga-nazwy button{flex:none}

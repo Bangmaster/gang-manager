@@ -57,7 +57,7 @@ test("LIGA import, table, opponent card, gangus, battle form and COMMAND shortcu
   assert.equal(await names.locator(".liga-pytanie").count(),0);
   await names.getByRole("button",{name:/Zmień nazwy gangów \(16\)/}).click();await names.getByRole("button",{name:"Zmień nazwę P⭕rnZoo"}).click();
   await names.getByLabel("Nowa nazwa").fill("Polo");await names.getByRole("button",{name:"Zapisz nazwę"}).click();await names.getByText(/inny gang/).waitFor();
-  await names.getByLabel("Nowa nazwa").fill("Zoo");await fits("rename");if(width===393)await names.screenshot({path:"test-results/liga-nazwy-393.png"});
+  await names.getByLabel("Nowa nazwa").fill("Zoo");assert.equal(await names.getByRole("alert").count(),0);await fits("rename");if(width===393)await names.screenshot({path:"test-results/liga-nazwy-393.png"});
   await names.getByRole("button",{name:"Zapisz nazwę"}).click();await names.getByRole("button",{name:"Zmień nazwę Zoo"}).waitFor();
   assert.match(await page.locator(".liga-tabela").innerText(),/Zoo/);await names.getByRole("button",{name:"Zwiń nazwy gangów"}).click();
   for(const b of await page.locator(".liga button:visible").all())assert.ok((await b.boundingBox()).height>=36);

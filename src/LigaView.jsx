@@ -143,14 +143,14 @@ function NazwyRywali({s,sezon,rev,walki,onSave}){
    <label><span className="liga-ukryte">Gang dla {o.nazwa}</span><select value="" disabled={busy} onChange={e=>wyslij({akcja:"polacz",gang:e.target.value,nazwa:o.nazwa})}><option value="" disabled>Wybierz z listy…</option>{Object.entries(s.gangi).filter(([,g])=>!g.nasz).map(([id,g])=><option key={id} value={id}>{g.nazwa}</option>)}</select></label>
    <button type="button" disabled={busy} onClick={()=>wyslij({akcja:"turniej",nazwa:o.nazwa})}>Turniej, spoza ligi</button></div>)}
   <button type="button" className="liga-zwin" aria-expanded={lista} onClick={()=>{setLista(v=>!v);setEdycja(null);}}>{lista?"Zwiń nazwy gangów":"Zmień nazwy gangów ("+gangi.length+")"}</button>
-  {lista&&<ul className="liga-nazwy">{gangi.map(([id,g])=>edycja?.id===id?<li key={id} className="liga-zmiana"><label>Nowa nazwa<input value={edycja.nazwa} maxLength={80} disabled={busy} onChange={e=>setEdycja({id,nazwa:e.target.value})}/></label>
-    <div><button type="button" className="liga-glowny" disabled={busy||!edycja.nazwa.trim()||edycja.nazwa.trim()===g.nazwa} onClick={async()=>{if(await wyslij({akcja:"zmien",gang:id,nazwa:edycja.nazwa}))setEdycja(null);}}>Zapisz nazwę</button><button type="button" disabled={busy} onClick={()=>setEdycja(null)}>Anuluj</button></div></li>
+  {lista&&<ul className="liga-nazwy">{gangi.map(([id,g])=>edycja?.id===id?<li key={id} className="liga-zmiana"><label>Nowa nazwa<input value={edycja.nazwa} maxLength={80} disabled={busy} onChange={e=>{setBlad("");setEdycja({id,nazwa:e.target.value});}}/></label>{blad&&<p role="alert" className="liga-blad">{blad}</p>}
+    <div><button type="button" className="liga-glowny" disabled={busy||!edycja.nazwa.trim()||edycja.nazwa.trim()===g.nazwa} onClick={async()=>{if(await wyslij({akcja:"zmien",gang:id,nazwa:edycja.nazwa}))setEdycja(null);}}>Zapisz nazwę</button><button type="button" disabled={busy} onClick={()=>{setBlad("");setEdycja(null);}}>Anuluj</button></div></li>
    :<li key={id}><span>{poz(id)<999?"#"+poz(id)+" ":""}<b>{g.nazwa}</b></span><button type="button" disabled={busy} aria-label={"Zmień nazwę "+g.nazwa} onClick={()=>{setBlad("");setEdycja({id,nazwa:g.nazwa});}}>Zmień</button></li>)}</ul>}
   {turniej.length>0&&<><button type="button" className="liga-zwin" aria-expanded={turnieje} onClick={()=>setTurnieje(v=>!v)}>{turnieje?"Zwiń gangi z turniejów":"Gangi z turniejów ("+turniej.length+")"}</button>
    {turnieje&&<ul className="liga-nazwy">{turniej.map(t=><li key={t.k}><b>{t.nazwa}</b><button type="button" disabled={busy} aria-label={"To nie turniej: "+t.nazwa} onClick={()=>wyslij({akcja:"cofnij_turniej",nazwa:t.nazwa})}>Cofnij</button></li>)}</ul>}</>}
   {dodatkowe.length>0&&<><button type="button" className="liga-zwin" aria-expanded={otwarte} onClick={()=>setOtwarte(v=>!v)}>{otwarte?"Zwiń połączone nazwy":"Połączone nazwy ("+dodatkowe.length+")"}</button>
    {otwarte&&<ul className="liga-nazwy">{dodatkowe.map(d=><li key={d.id+d.k}><span>{d.k} → <b>{d.nazwa}</b></span><button type="button" disabled={busy} aria-label={"Odłącz "+d.k+" od "+d.nazwa} onClick={()=>wyslij({akcja:"odlacz",gang:d.id,nazwa:d.k})}>Odłącz</button></li>)}</ul>}</>}
-  {blad&&<p role="alert" className="liga-blad">{blad}</p>}
+  {blad&&!edycja&&<p role="alert" className="liga-blad">{blad}</p>}
  </section>;
 }
 function StareRankingi({walki}){
