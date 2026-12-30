@@ -77,3 +77,15 @@
 - Termin: 2.01.2027 walka o 9:00, po niej końcowy RANKING i BITWY z wynikiem, zanim gra zamknie sezon 57; potem sprawdzić podsumowanie i start sezonu 58.
 - Następne, tylko koncepcja i za zgodą: zwiad DMG rywali i moc rywala na karcie (screeny rankingu obrażeń i profilu gangu). Brak projektu, danych i kodu. Do ustalenia: które screeny, jak często, co pokazać, gdzie zapisać w `gang/liga` przy limicie 700 KB.
 - Środowisko Claude: lokalny emulator Firestore niedostępny (sieć), testy bazy tylko w CI; build, testy jednostkowe i Chromium działają lokalnie. `preview/liga-offline` NIE SCALAĆ.
+
+## 30.12.2026 — ZWIAD na gałęzi testowej, HOLD przed odbiorem
+- Właściciel: podpowiedź rywala przy dodawaniu walki działa na produkcji; zapis numeru walki nie był osobno potwierdzony. Zakładka Gangi służy do obserwacji światowej czołówki, więc ligowych rywali tam nie dodawać. Zgoda na 4 dodatkowe screeny dziennie (2 dzisiejszego rywala, 2 jutrzejszego), na makietę „Zwiad rywala, makieta” i na budowę na gałęzi testowej. Dopasowanie nicku ma być proponowane, nie automatyczne.
+- Main i produkcja bez zmian: `b80554e1e87f048eaef23cca2495c1c549b63d78`.
+- Gałąź `feature/liga-zwiad`, kandydat `24be763fb7750af5e20ed254c55a2ab9db1882f2`, 1 commit od main, Vercel guard false, 0 wdrożeń.
+- Działanie: ten sam przycisk „Wgraj screeny” rozpoznaje też DAMAGE RANKING; podgląd z poprawą graczy, gangu i daty; karta Zwiad w Lidze (obrażenia, TOP 3, moc, różnica, wzrost, poprzednie zwiady); jedna linia na karcie rywala w WALKACH i COMMAND; Gangus kpi z gangu, bez nicków. Usuwanie zwiadu z pytaniem.
+- Dane: w `gang/liga`, pola sezonu `zwiady` (gang, dzień) i `nicki`; gracze jako jeden tekst, żeby oszczędzać miejsce i indeksy. Format v1 i limit 700 KB bez zmian, stare dokumenty działają. Walki i Gangi bez zmian.
+- Zasady: moc gangu = suma poziomów (sprawdzone na jednym prawdziwym screenie, 36 278 wobec 36,28k), rozjazd daje ostrzeżenie. Ta sama walka pod inną datą jest blokowana. Podział wzrostu na levele i skład tylko przy dwóch pełnych listach i bez otwartych pytań o nicki. Nicki widziane w jednej walce nie dadzą się połączyć. Rywale spoza ligi pominięci.
+- Testy: CI 52838220011 na dokładnym SHA SUCCESS: 815 jednostkowych, 176 emulator, 75 przeglądarkowych, razem 1066, 0 FAIL/SKIP/CANCELLED. Lokalnie build CI=true PASS.
+- Tester offline: `preview/liga-zwiad-offline` `f6a5ff814fab8cc2c7a86e219d58ce5d452fb317` (NIE SCALAĆ), FAMILY-ZWIAD-TESTER.html, SHA256 1ed881d84a236e616863249abc34d57a710cfaba2cfa2532d2d88ff2000fefe5, 572023 B; 320/360/393/430 px bez błędów JS i bez sieci. Dane zmyślone.
+- Niesprawdzone: prawdziwy odczyt AI listy obrażeń oraz wpływ dłuższego polecenia na odczyt RANKINGU i BITEW; wygląd listy w starciu dwóch obcych gangów (założenie: lewa niebieska, prawa czerwona).
+- Następne: odbiór testera, zgoda na dokładny SHA, wydanie z osobną regresją main. Po 2.01.2027 (walka 9:00): kontrola końca sezonu 57 i startu 58.
