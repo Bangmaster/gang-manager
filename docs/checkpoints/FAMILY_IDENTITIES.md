@@ -530,3 +530,9 @@
 - CI 52956711639 SUCCESS na dokładnym SHA: 1070/1070 PASS (817 unit, 176 emulator, 74 browser, 1 version, 2 offline), 0 FAIL/SKIP/CANCELLED/TODO.
 - Ograniczenie: scena MVP Martura sprawdzona jako plik i ścieżka, nie osobnym testem ekranu walki. Benchmark wydajności LAB nie uruchamia się na tej gałęzi.
 - Następne: zgoda na exact SHA, fast-forward main, CI main, Vercel/version.json; potem właściciel sam przypisuje grafikę w CZŁONKACH.
+
+## 2026-12-31 — ZESTAW MARTUR wdrożony, przed odbiorem właściciela
+- Zgoda właściciela „Ok wdrażaj” na exact SHA. Main fast-forward bez force 1f3ff9bfdd664add820c708a63762eed93b93209 -> c37b281b91c5ea625657c78cb961247f2ecf6b12.
+- Main CI 52957738725 SUCCESS na dokładnym SHA: 1070/1070 PASS, 0 FAIL/SKIP/CANCELLED/TODO (osobny przebieg, nie sumować z kandydatem).
+- Vercel Production READY dpl_6qAGU4hYEeHwJb8coBFWnYYtW6Un, alias gang-manager-beta.vercel.app na tym wdrożeniu, version.json ID 6084e3d5-ee32-4f2f-af4b-3cbb7bdfa975. Trzy pliki v3/martur HTTP 200. Brak błędów runtime w oknie 1 h. Punkt powrotu: dpl_7UavR3qLwwDnyqrCoEiJS8Z5R9Lx (1f3ff9b).
+- Bez zmian danych i reguł Firebase. Oczekuje: właściciel przypisuje grafikę w CZŁONKACH i potwierdza wygląd; potem delta do MASTER_CONTEXT.
