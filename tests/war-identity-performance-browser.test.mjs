@@ -52,7 +52,7 @@ test("LAB performance: pinned baseline vs batch, real WebCrypto SHA-256 and Chro
     const compact=xs=>xs.map(({read,rank,full})=>({read,rank,full}));
     return {ok,baseline:compact(baseline),optimized:compact(optimized),players:groups.length,wars:source.length};
    });
-   assert.equal(result.ok,true);assert.equal(result.players,19);assert.equal(result.wars,100);
+   assert.equal(result.ok,true);assert.equal(result.players,20);assert.equal(result.wars,100);
    const med=(xs,k)=>xs.map(x=>x[k]).sort((a,b)=>a-b)[1];
    const median=xs=>Object.fromEntries(["read","rank","full"].map(k=>[k,med(xs,k)]));
    console.log("LAB_PERFORMANCE "+JSON.stringify({rate,...result,baselineMedian:median(result.baseline),optimizedMedian:median(result.optimized)}));

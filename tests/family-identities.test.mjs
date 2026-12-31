@@ -2,14 +2,16 @@ import test from "node:test";
 import assert from "node:assert/strict";
 import {identityFeatureMode,identityWriterTarget} from "../src/identityWriteAdapter.mjs";
 import {prepareIdentityAssignment,planIdentityAssignment,prepareIdentityRestoreReview,planIdentityRestoreReview} from "../src/identityManagement.mjs";
-import {ASSET_KEYS,ASSET_ROOT,EMBLEM_ROOT,IDENTITY_FIELD,createFamilyIdentityResolver,createFamilyIdentitySnapshotResolver} from "../src/familyIdentities.mjs";
+import {ADDED_KEYS,ADDED_ROOT,ASSET_KEYS,ASSET_ROOT,BASE_KEYS,EMBLEM_ROOT,IDENTITY_FIELD,createFamilyIdentityResolver,createFamilyIdentitySnapshotResolver} from "../src/familyIdentities.mjs";
 const binding=(id,key,rev=null)=>({version:1,memberId:String(id),assetKey:key,restoreRevision:rev,approved:true});
 const person=(id,name,key,rev=null)=>({id,nazwa:name,...(key?{[IDENTITY_FIELD]:binding(id,key,rev)}:{})});
 const resolver=(members,extra={})=>createFamilyIdentityResolver({members,ready:true,restoreRevision:null,...extra});
 const a=()=>person(100001,"Test A","arczi");
 const b=()=>person(100002,"Test B","bubu");
-test("19 complete catalogs, unique versioned paths and dimensions",()=>{
-  assert.equal(ASSET_KEYS.length,19);
+test("20 complete catalogs, unique versioned paths and dimensions",()=>{
+  assert.equal(BASE_KEYS.length,19);assert.deepEqual([...ADDED_KEYS],["martur"]);
+  assert.deepEqual([...ASSET_KEYS],[...BASE_KEYS,"martur"]);assert.equal(new Set(ASSET_KEYS).size,20);
+  assert.equal(ADDED_ROOT,"/static/family-identities/v3");
   assert.equal(ASSET_ROOT,"/static/family-identities/v1");
   assert.equal(EMBLEM_ROOT,"/static/family-identities/v2");
   const roster=ASSET_KEYS.map((key,i)=>person(100000+i,"Fixture "+i,key));
@@ -18,11 +20,11 @@ test("19 complete catalogs, unique versioned paths and dimensions",()=>{
     const art=resolve(member.id),key=member[IDENTITY_FIELD].assetKey;
     assert.ok(art);
     for(const [kind,folder,w,h] of [["emblem","emblematy",128,128],["portrait","portrety",768,1024],["mvp","mvp",1280,720]]) {
-      assert.deepEqual(art[kind],{src:(kind==="emblem"?EMBLEM_ROOT:ASSET_ROOT)+"/"+folder+"/"+key+".webp",width:w,height:h});
+      assert.deepEqual(art[kind],{src:(key==="martur"?ADDED_ROOT:kind==="emblem"?EMBLEM_ROOT:ASSET_ROOT)+"/"+folder+"/"+key+".webp",width:w,height:h});
       paths.add(art[kind].src);
     }
   }
-  assert.equal(paths.size,57);
+  assert.equal(paths.size,60);
 });
 test("rename preserves identity, not dependent on nickname",()=>assert.deepEqual(resolver([{...a(),nazwa:"New"}])(100001),resolver([a()])(100001)));
 test("reorder and event circle copies preserve identity",()=>assert.deepEqual(resolver([{...b(),krag:2},{...a(),krag:6}])(100001),resolver([a(),b()])(100001)));

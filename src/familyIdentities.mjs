@@ -4,7 +4,11 @@ export const IDENTITY_FIELD = "familyIdentityV1";
 export const ASSET_ROOT = "/static/family-identities/v1";
 // Transparent emblems use new immutable URLs; portraits and MVP stay on v1.
 export const EMBLEM_ROOT = "/static/family-identities/v2";
-export const ASSET_KEYS = Object.freeze(["arczi","b4stek","bangmasta","bubu","chupacabra","fallven","joker","kasia","kay4k","krime","krystian","ponton","sonny","szumi","tatus","trojkat71","wariacik","wolfgang","zielu"]);
+// Sets added after the first release live complete in v3; v1 and v2 never change.
+export const ADDED_ROOT = "/static/family-identities/v3";
+export const ADDED_KEYS = Object.freeze(["martur"]);
+export const BASE_KEYS = Object.freeze(["arczi","b4stek","bangmasta","bubu","chupacabra","fallven","joker","kasia","kay4k","krime","krystian","ponton","sonny","szumi","tatus","trojkat71","wariacik","wolfgang","zielu"]);
+export const ASSET_KEYS = Object.freeze([...BASE_KEYS,...ADDED_KEYS]);
 const kinds = Object.freeze({emblem:["emblematy",128,128],portrait:["portrety",768,1024],mvp:["mvp",1280,720]});
 const keys = new Set(ASSET_KEYS);
 const own = (o,k) => Object.prototype.hasOwnProperty.call(o,k);
@@ -15,7 +19,7 @@ const id = v => Number.isSafeInteger(v) && v > 0 ? String(v) :
 const validRevision = v => v === null || (typeof v === "string" && /^[A-Za-z0-9_-]{1,128}$/.test(v));
 const empty = () => null;
 const bundles = new Map(ASSET_KEYS.map(key => [key, Object.freeze(Object.fromEntries(
-  Object.entries(kinds).map(([kind,[folder,width,height]]) => [kind,Object.freeze({src:(kind==="emblem"?EMBLEM_ROOT:ASSET_ROOT)+"/"+folder+"/"+key+".webp",width,height})])
+  Object.entries(kinds).map(([kind,[folder,width,height]]) => [kind,Object.freeze({src:(ADDED_KEYS.includes(key)?ADDED_ROOT:kind==="emblem"?EMBLEM_ROOT:ASSET_ROOT)+"/"+folder+"/"+key+".webp",width,height})])
 ))]));
 // Explicit catalog preview, never a lookup of a member by nickname.
 export function familyIdentityAsset(assetKey){return bundles.get(assetKey)||null;}

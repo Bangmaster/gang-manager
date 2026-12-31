@@ -4,19 +4,19 @@ import {createServer} from "node:http";
 import {readFile,mkdir} from "node:fs/promises";
 import {resolve,extname} from "node:path";
 import {chromium} from "playwright";
-import {ASSET_KEYS,ASSET_ROOT,EMBLEM_ROOT} from "../src/familyIdentities.mjs";
-const portrait=key=>ASSET_ROOT+"/portrety/"+key+".webp";
+import {ADDED_ROOT,ASSET_KEYS as ALL_KEYS,ASSET_ROOT,BASE_KEYS as ASSET_KEYS,EMBLEM_ROOT} from "../src/familyIdentities.mjs";
+const portrait=key=>(key==="martur"?ADDED_ROOT:ASSET_ROOT)+"/portrety/"+key+".webp";
 async function isolated(run){
  const root=resolve("build"),mime={".html":"text/html",".js":"application/javascript",".css":"text/css",".json":"application/json",".webp":"image/webp"};
  const server=createServer(async(req,res)=>{try{const p=new URL(req.url,"http://localhost").pathname,f=resolve(root,"."+(p==="/"?"/index.html":p));if(!f.startsWith(root+"/"))throw Error("path");const bytes=await readFile(f);res.writeHead(200,{"Content-Type":mime[extname(f)]||"application/octet-stream"});res.end(bytes);}catch{if(!res.headersSent)res.writeHead(404);res.end();}});
  await new Promise(r=>server.listen(0,"127.0.0.1",r));let browser;
  try{browser=await chromium.launch();await run(browser,"http://127.0.0.1:"+server.address().port);}finally{if(browser)await browser.close();await new Promise(r=>server.close(r));}
 }
-async function open(browser,base,width,role="admin",broken=false){
+async function open(browser,base,width,role="admin",broken=false,added=false){
  const page=await browser.newPage({viewport:{width,height:800},deviceScaleFactor:1,isMobile:width<500,hasTouch:width<500,serviceWorkers:"block"});
  const errors=[],external=[],art=[];page.on("pageerror",e=>errors.push(e.message));page.on("request",r=>{if([ASSET_ROOT,EMBLEM_ROOT].some(root=>r.url().includes(root+"/")))art.push(new URL(r.url()).pathname);});
  await page.route("**/*",route=>{const url=route.request().url();if(!url.startsWith(base+"/")){external.push(url);return route.abort();}if(broken&&new URL(url).pathname===portrait(ASSET_KEYS[0]))return route.fulfill({status:404,body:"missing"});return route.continue();});
- await page.goto(base+"/?view=identities-profile&role="+role);await page.locator(".gm-members button").first().waitFor();
+ await page.goto(base+"/?view=identities-profile&role="+role+(added?"&added=1":""));await page.locator(".gm-members button").first().waitFor();
  return {page,errors,external,art};
 }
 const dialog=p=>p.getByRole("dialog");
@@ -78,6 +78,15 @@ test("KARTOTEKA IDENTITIES: all 19 approved portraits load on demand, no MVP or 
   for(let i=0;i<ASSET_KEYS.length;i++){try{await list(p).nth(i).click();await openSelected(p);await verifyArt(d,ASSET_KEYS[i]);await close(d);}catch(e){await diagnostic(p,"catalog-"+i);throw new Error("Portrait index "+i+" failed",{cause:e});}}
   assert.deepEqual([...new Set(x.art.filter(a=>a.includes("/portrety/")))].sort(),ASSET_KEYS.map(portrait).sort());assert.equal(await writes(p),"0");noBackend(x);
  }finally{await p.close();}
+}));
+test("KARTOTEKA IDENTITIES: added set martur opens its own portrait at four mobile widths",async()=>isolated(async(browser,base)=>{
+ for(const width of [320,360,393,430]){
+  const x=await open(browser,base,width,"admin",false,true),p=x.page,d=dialog(p);
+  try{
+   assert.equal(ALL_KEYS.at(-1),"martur");await list(p).nth(18).click();await openSelected(p);await verifyArt(d,"martur");
+   await p.screenshot({path:"test-results/family-identities-profile-martur-"+width+".png"});await close(d);assert.equal(await writes(p),"0");assert.deepEqual(x.errors,[]);
+  }finally{await p.close();}
+ }
 }));
 test("KARTOTEKA IDENTITIES: live readiness, rename, restore and missing member clear stale art",async()=>isolated(async(browser,base)=>{
  const x=await open(browser,base,393),p=x.page,d=dialog(p);
