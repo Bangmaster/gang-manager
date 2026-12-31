@@ -16,3 +16,7 @@
 - Osobna pełna regresja main, CI 52938834276 na dokładnym SHA: 817 jednostkowych, 176 emulator, 75 przeglądarkowych, razem 1068, 0 FAIL/SKIP/CANCELLED.
 - Vercel `dpl_7UavR3qLwwDnyqrCoEiJS8Z5R9Lx` READY, production, zgodny SHA i alias gang-manager-beta.vercel.app. version.json HTTP 200, no-store, ID `2c9a807b-53df-491a-a1d3-f8eb3cdf6921`, ten sam ID i nowy wygląd w dostarczonym JS. Brak błędów runtime w ostatnich 12 godzinach. Poprzednie wydanie do cofnięcia: `dpl_DmFpAcuVfBgYZo2nVCeu5gxiaDtN`.
 - Czeka na właściciela: potwierdzenie na telefonie, w tym dodanie prawdziwej walki przez nowy formularz. Potem MASTER_CONTEXT: ZWIAD (LIGA.md) i nowe WALKI.
+
+## 31.12.2026 — odbiór właściciela na produkcji
+- Właściciel po walce o 11:00: „Ok wygląda że gra”, produkcja `1f3ff9bfdd664add820c708a63762eed93b93209`. Odbiór ogólny. Zapis walki nowym formularzem, tryb członka i pozostałe motywy na prawdziwym telefonie nie były osobno potwierdzone.
+- ETAP ZAKOŃCZONY. Otwarte, niezlecone: 2.01.2027 kontrola końca sezonu 57 i startu 58 (LIGA.md).
