@@ -457,7 +457,7 @@ export default function WalkiView({ czlonkowie, walki, zapiszWalki, isAdmin, arc
               <div style={{ marginTop: 8, fontSize: 11, color: "#6496ff", textAlign: "center" }}>{progressAkt}</div>
             )}
 
-            {podgladAktywnosci.length>0&&<div style={{display:"flex",gap:6,flexWrap:"wrap",marginBottom:8}}>{podgladAktywnosci.map((url,i)=><button key={i} onClick={()=>openZoom(url)}>🔍 Aktywność {i+1}</button>)}</div>}
+            {podgladAktywnosci.length>0&&<div style={{display:"flex",gap:6,flexWrap:"wrap",marginBottom:8}}>{podgladAktywnosci.map((url,i)=><button type="button" className="wk-btn" style={{padding:"8px 12px"}} key={i} onClick={()=>openZoom(url)}>🔍 Aktywność {i+1}</button>)}</div>}
             {/* Wyniki aktywności */}
             {wynikiAktywnosci && (
               <div style={{ marginTop: 10 }}>
@@ -467,11 +467,11 @@ export default function WalkiView({ czlonkowie, walki, zapiszWalki, isAdmin, arc
                 <div style={{ display: "flex", flexWrap: "wrap", gap: 4, marginBottom: 10 }}>
                   {wynikiAktywnosci.map((c,i) => (
                     <div key={i} style={{
-                      fontSize: 10, padding: "2px 8px", borderRadius: 12,
+                      fontSize: 12, padding: "3px 9px", borderRadius: 12,
                       background:"rgba(255,255,255,.05)",border:"1px solid var(--family-line,#444)",color:statusAktywnosci(c,opoznienie)==="mozliwa"?"#fa0":"var(--family-muted,#aaa)",
                     }}>
                       {c.nazwa} {c.poziomNiepewny?<span title={opisPoziomu(c)}>⚠ {opisPoziomu(c)}</span>:""}
-                      <span style={{ color: "var(--family-muted,#555)", marginLeft: 3 }}>{c.minutTemu??"?"} min</span>
+                      <span style={{ color: "var(--family-muted,#aaa)", marginLeft: 3 }}>{c.minutTemu??"?"} min</span>
                       <span style={{color:"#6496ff",marginLeft:3}}>L{c.poziom??"?"}</span>
                       {!(czlonkowie||[]).some(x=>x.nazwa===c.nazwa)&&<select value="" onChange={e=>{const name=e.target.value;if(!name)return;zapamietajAlias(c.nazwaOCR||c.nazwa,name);setWynikiAktywnosci(old=>scalAktywnosc(old.map((v,j)=>j===i?{...v,nazwa:name,sugestiaNicku:null}:v)));setAktDolaczona(false);}}><option value="">{c.sugestiaNicku?"Sugestia: "+c.sugestiaNicku+" — wybierz":"Dopasuj…"}</option>{(czlonkowie||[]).map(x=><option key={x.id} value={x.nazwa}>{x.nazwa}</option>)}</select>}
                     </div>
@@ -479,11 +479,7 @@ export default function WalkiView({ czlonkowie, walki, zapiszWalki, isAdmin, arc
                 </div>
                 {wyniki&&(kontrola.obcy.length>0||kontrola.duplikaty.length>0)&&<p style={{color:"#fa0",fontSize:12}}>Najpierw popraw nierozpoznane nicki i duplikaty w rankingu poniżej.</p>}
                 {wyniki && (
-                  <button onClick={dołączAktywnoscDoWalki} disabled={!!(kontrola.obcy.length||kontrola.duplikaty.length||edytowanyGracz!==null||analizujac||analizujacAktywnosc||zapisWalki)} style={{
-                    width: "100%", padding: 8, background: "rgba(0,200,100,0.15)",
-                    border: "1px solid #0c633", borderRadius: 6,
-                    color: "#0c6", fontSize: 12, fontWeight: "bold", cursor: "pointer",
-                  }}>
+                  <button type="button" className={"wk-btn"+(aktDolaczona?"":" wk-glowny")} style={{width:"100%"}} onClick={dołączAktywnoscDoWalki} disabled={!!(kontrola.obcy.length||kontrola.duplikaty.length||edytowanyGracz!==null||analizujac||analizujacAktywnosc||zapisWalki)}>
                     {aktDolaczona?"✓ Aktywność i obecność dołączone":"➕ Dołącz aktywność do wyników walki"}
                   </button>
                 )}
