@@ -426,3 +426,9 @@ Checkpoint 2026-12-08. Documentation only. Historical details: MASTER_CONTEXT se
 - Artefakty poza repo: UPDATE SHA256 `82b3db56c37d6489d80374f1023abd5e88eca0366bdc8a8b06a479e17c98b8a2`; COFNIJ `81b9e265a6b8df0cc86bd39a2bfca45063bb5a590f075eaa8ebbd1bc55bb8dba`; SOURCE_BUILD `df14cc3018e45f08683b29ba28cacfea0d2aab5481c21ba2b0b332e54be16c3e`.
 - Otwarte: (1) nauka MAIN na żywo z nowym sezonem, najpierw jeden gracz; (2) natywny build EXE 1.1.0-rc1, stary EXE celowo odrzuca zmieniony CORE; (3) skan działał z folderu-kopii instalacji: ustalić jeden folder docelowy i przenieść SEZONY oraz pamięć przed buildem; (4) MASTER_CONTEXT po zamknięciu etapu.
 - Main odczytany tylko do sprawdzenia blokad importu: `1f3ff9bfdd664add820c708a63762eed93b93209`. Bez nicków, danych graczy i plików w repo.
+
+## 31.12.2026 — SCANNER 1.1.0-rc1: EVENT zamknięty, uruchamianie z BAT zamiast EXE
+- Zastępuje otwarte punkty 2 i 3 poprzedniego wpisu. Wzorce sezonu i pamięć przeniesione z folderu-kopii do głównej instalacji; właściciel potwierdził stan "NAUCZ PONOWNIE" dla EVENT. Kopia pozostaje zapasem.
+- Budowa EXE 1.1.0-rc1 na Windows: BUILD STOP, WinError 4551 (zasady kontroli aplikacji) przy uruchomieniu świeżo zbudowanego, niepodpisanego pliku. Najpewniej Smart App Control, ustawienia nie sprawdzono. EXE nie opublikowano. Decyzja: nie wyłączać zabezpieczeń, nie obchodzić blokady; EXE odłożone.
+- Bieżący sposób pracy: skrót na pulpicie do `FAMILY_SCANNER.bat` z ikoną `family.ico`; właściciel potwierdził działanie. EXE 1.0.0 nie używać z nowym CORE.
+- Otwarte: nauka MAIN na żywo z nowym sezonem (świeży katalog, jeden gracz, porównanie z grą, potem cały gang), następnie MASTER_CONTEXT. Kod, aplikacja, Firebase i produkcja bez zmian.
