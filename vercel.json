@@ -110,7 +110,8 @@
       "feature/liga-turnieje": false,
       "feature/liga-podsumowanie": false,
       "feature/liga-zwiad": false,
-      "feature/walki-wyglad": false
+      "feature/walki-wyglad": false,
+      "preview/walki-wyglad-offline": false
     }
   }
 }
