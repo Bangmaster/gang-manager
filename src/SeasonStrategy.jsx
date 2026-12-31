@@ -6,7 +6,7 @@ import CommandCardHead from "./CommandCardHead";
 const date=t=>new Date(t).toLocaleString("pl-PL",{timeZone:"Europe/Warsaw",dateStyle:"short",timeStyle:"short"});
 const label=m=>m==="DMG"?"DMG — obrażenia":m==="LVL"?"LVL — rozwój poziomu":"Nieustalona";
 const style={border:"1px solid var(--family-line,#6b5936)",borderRadius:10,padding:12,marginBottom:12,minWidth:0,overflowWrap:"anywhere"};
-export function SeasonStrategyControl({state,ready,canEdit,onSave}){
+export function SeasonStrategyControl({state,ready,canEdit,onSave,compact=false}){
  const selection=readWarStrategy(state,Date.now(),ready);
  const [choice,setChoice]=useState(""),[busy,setBusy]=useState(false),[message,setMessage]=useState("");
  const save=async()=>{
@@ -16,9 +16,10 @@ export function SeasonStrategyControl({state,ready,canEdit,onSave}){
   catch(e){setMessage(e?.message||"Nie udało się zapisać.");}finally{setBusy(false);}
  };
  return <section style={style} aria-label="Strategia sezonu">
+  {compact?<div className="wk-strategia"><span>Strategia: <strong style={{color:"var(--family-tone,#efce85)"}}>{selection.mode||"nieustalona"}</strong>, serwer {selection.region==="asia"?"Azja":selection.region==="europe"?"Europa":"nieustalony"}</span>{selection.from&&<small>od {date(selection.from).split(",")[0]}</small>}</div>:<>
   <strong>Strategia sezonu: {label(selection.mode)}</strong>
   <div>Serwer: {selection.region==="asia"?"Azja":selection.region==="europe"?"Europa":"nieustalony"}</div>
-  {selection.from&&<div>Od {date(selection.from)}</div>}
+  {selection.from&&<div>Od {date(selection.from)}</div>}</>}
   {selection.status==="unready"&&<p>Synchronizacja danych.</p>}
   {selection.status==="invalid"&&<p>Nieprawidłowe dane strategii. Oceny wstrzymane.</p>}
   {canEdit&&onSave&&<div style={{display:"flex",gap:8,flexWrap:"wrap",alignItems:"center",marginTop:8}}>

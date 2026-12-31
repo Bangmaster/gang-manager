@@ -67,7 +67,7 @@ export function LigaSkrot({dane,walki,onOpen,clock=Date.now}){
  const obraz=useMemo(()=>obrazLigi(dane,walki,clock()),[dane,walki,clock]);
  if(!obraz?.mecz)return null;
  return <section className="liga liga-skrot" aria-label="Następna walka"><div className="liga-ramka">
-  <header><h3>Następna walka</h3><button type="button" onClick={onOpen}>Liga</button></header><KartaRywala obraz={obraz}/>
+  <header><h3>Następna walka</h3><button type="button" aria-label="Otwórz Ligę" onClick={onOpen}>Liga</button></header><KartaRywala obraz={obraz}/>
  </div></section>;
 }
 // Opponent and number for the battle form. The text field below stays the single source of the name.

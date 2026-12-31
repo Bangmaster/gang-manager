@@ -67,7 +67,7 @@ test("KARTOTEKA IDENTITIES: mobile portrait and same-source background, roles, M
    await list(p).nth(1).dblclick();await verifyArt(d,ASSET_KEYS[1]);if(role==="czlonek")assert.equal(await d.getByText("Potwierdzone sesje",{exact:true}).count(),0);await p.keyboard.press("Escape");await d.waitFor({state:"detached"});
    await list(p).nth(18).click();await openSelected(p);await verifyArt(d,ASSET_KEYS[18]);await fit(d,width);await close(d);
    await list(p).last().click();await openSelected(p);await neutral(d);await fit(d,width);await close(d);
-   await p.getByRole("button",{name:"WALKI",exact:true}).click();await p.getByRole("button",{name:/Podsumowanie sezonu/}).click();await p.locator(".war-summary-damage").getByRole("button",{name:"Profil Testowy 01",exact:true}).click();await verifyArt(d,ASSET_KEYS[0]);await close(d);
+   await p.getByRole("button",{name:"WALKI",exact:true}).click();await p.getByRole("button",{name:/^Sezon, podsumowanie/}).click();await p.locator(".war-summary-damage").getByRole("button",{name:"Profil Testowy 01",exact:true}).click();await verifyArt(d,ASSET_KEYS[0]);await close(d);
    assert.equal(await writes(p),role==="czlonek"?"0":"2");noBackend(x);
   }catch(e){await diagnostic(p,String(width));throw e;}finally{await p.close();}
  }

@@ -18,7 +18,7 @@ test("WAR ROOM current and archived season role controls and mobile layout",asyn
    return route.continue();
   });
   const errors=[];page.on("pageerror",e=>errors.push(e.message));
-  await page.goto(base+"/?reportTest=1&role="+role);await page.getByRole("button",{name:/Podsumowanie sezonu/}).click();
+  await page.goto(base+"/?reportTest=1&role="+role);await page.getByRole("button",{name:/^Sezon, podsumowanie/}).click();
   const war=page.locator(".family-war-room");await war.waitFor();
   assert.equal(await war.locator(".war-kpi").count(),4);assert.equal(await war.locator(".war-podium-card").count(),3);
   assert.match(await war.locator(".war-kpi").nth(1).innerText(),/1 \/ 1/);
@@ -101,12 +101,12 @@ test("WAR ROOM current and archived season role controls and mobile layout",asyn
   await page.screenshot({path:"test-results/war-room-ranking-"+role+"-"+width+"-"+cssMode+".png"});
   await war.locator(".war-comparison summary").click();assert.equal(await war.locator(".war-comparison-row").count(),4);await fit();
   assert.equal(await war.locator("summary").filter({hasText:"Raport wywiadu AI"}).count(),role==="admin"?1:0);
-  await page.getByRole("button",{name:/Poprzednie sezony/}).click();await war.waitFor();await styled();await checkTables();
+  await page.getByRole("button",{name:/^Archiwum/}).click();await war.waitFor();await styled();await checkTables();
   await war.locator("summary").filter({hasText:"Ranking sezonu"}).click();
   assert.equal(await war.getByRole("button",{name:/Zmień nick/}).count(),0);
   assert.equal(await war.locator(".war-command").count(),0);
   assert.equal(await war.locator("summary").filter({hasText:"Raport wywiadu AI"}).count(),0);await fit();
-  await page.goto(base+"/?role="+role+"&empty=1");await page.getByRole("button",{name:/Podsumowanie sezonu/}).click();await war.waitFor();assert.equal(await war.locator(".war-kpi").count(),4);assert.equal(await war.locator(".war-podium-card").count(),0);assert.equal(await war.locator(".war-summary-damage,.war-summary-attendance").count(),0);assert.match(await war.locator(".war-empty").innerText(),/Brak zapisanych walk/);await fit();await styled(true);assert.deepEqual(errors,[]);await page.close();console.log("WAR ROOM "+role+" "+width+"px CSS "+cssMode+" PASS");
+  await page.goto(base+"/?role="+role+"&empty=1");await page.getByRole("button",{name:/^Sezon, podsumowanie/}).click();await war.waitFor();assert.equal(await war.locator(".war-kpi").count(),4);assert.equal(await war.locator(".war-podium-card").count(),0);assert.equal(await war.locator(".war-summary-damage,.war-summary-attendance").count(),0);assert.match(await war.locator(".war-empty").innerText(),/Brak zapisanych walk/);await fit();await styled(true);assert.deepEqual(errors,[]);await page.close();console.log("WAR ROOM "+role+" "+width+"px CSS "+cssMode+" PASS");
  }
  }finally{if(browser)await browser.close();await new Promise(r=>server.close(r));}
 });

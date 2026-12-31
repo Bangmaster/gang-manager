@@ -1158,7 +1158,7 @@ function App() {
       {wyglad.uklad==="top"&&<FamilyNavigation tabs={tabs} activeTab={generatorNavTab(zakładka)} onSelect={selectTab} position="top" hidden={navHidden} hasActiveExchange={!!dane?.aktywnaWymiana}/>}
       </div>
 
-      {isAdmin&&<AttendanceStatus queue={attendanceQueue} showIdle={zakładka==="walki"}/>}
+      {isAdmin&&<AttendanceStatus queue={attendanceQueue}/>}
       {/* Pasek z cytatem nad zakładkami */}
       {zakładka!=="testy"&&<div style={{
         background:"var(--family-panel,rgba(184,134,11,0.06))",borderBottom:"1px solid var(--family-line,rgba(184,134,11,0.15))",
@@ -4481,7 +4481,7 @@ function ResetSezonu({talie,czlonkowie,kto}) {
           • Statystyki GANGI (przeniesione do historii)<br/><br/>
           <strong style={{color:"var(--family-muted,#aaa)"}}>Co zostanie zachowane:</strong><br/>
           • <strong style={{color:"#0c6"}}>Nagrody za talie wszystkich zapisanych kręgów</strong><br/>
-          • <strong style={{color:"#0c6"}}>Historia walk → zakładka Poprzednie sezony</strong><br/>
+          • <strong style={{color:"#0c6"}}>Walki → Archiwum</strong><br/>
           • Członkowie gangu ({czlonkowie.length} osób)<br/>
           • Kalendarz eventów
         </div>

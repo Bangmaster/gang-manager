@@ -20,11 +20,17 @@ test("WALKI mobile cards, ranking and admin/member permissions fit 320, 360, 393
    let blocked=0;await page.route("**/*",route=>{if(!route.request().url().startsWith(base+"/"))return route.abort();if(cssMode==="blocked"&&route.request().resourceType()==="stylesheet"){blocked++;return route.abort();}return route.continue();});
    const errors=[];page.on("pageerror",e=>errors.push(e.message));
    await page.goto(base);
-   await page.getByRole("button",{name:/Historia \(2\)/}).click();
+   await page.getByRole("button",{name:/^Walki \(2\)/}).click();
    const win=page.locator(".family-battle-win"),loss=page.locator(".family-battle-loss");
    await win.waitFor();await loss.waitFor();
+   // Only the newest battle is open; the older one is a single row until it is tapped.
+   assert.equal(await win.locator(".family-battle-header").count(),1);assert.equal(await loss.locator(".family-battle-header").count(),0);
+   const row0=loss.getByRole("button",{expanded:false});assert.match(await row0.innerText(),/BardzoDługaNazwaPrzeciwnika[\s\S]*#28, 1\.12, ważna[\s\S]*37,6 mln/);assert.equal(await row0.getByRole("img",{name:"Przegrana"}).count(),1);assert.ok((await row0.boundingBox()).height>=60);
+   assert.ok(await page.evaluate(()=>document.documentElement.scrollWidth<=innerWidth+1));await row0.click();
+   await loss.getByRole("button",{name:"Zwiń walkę #28"}).click();assert.equal(await loss.locator(".family-battle-header").count(),0);assert.equal(await win.locator(".family-battle-header").count(),1);await row0.click();
+   const nav=page.getByRole("navigation",{name:"Sekcje walk"}),guziki=await nav.getByRole("button").all();assert.equal(guziki.length,5);const gory=await Promise.all(guziki.map(async b=>(await b.boundingBox()).y));assert.equal(new Set(gory).size,1,"one row of sections");for(const b of guziki)assert.ok(await b.evaluate(e=>e.scrollWidth<=e.clientWidth+1&&e.offsetHeight>=44));
    assert.equal(await page.locator("style[data-family-walki-styles]").count(),1);if(cssMode==="blocked")assert.ok(blocked>0);
-   for(const card of [win,loss]){const style=await card.evaluate(e=>{const q=s=>e.querySelector(s),r=s=>q(s).getBoundingClientRect();return {duel:getComputedStyle(q(".family-battle-duel")).display,podium:getComputedStyle(q(".family-battle-podium")).display,crest:r(".family-battle-art-crest").width,medal:r(".family-battle-art-medal").width,star:getComputedStyle(q(".family-battle-star")).backgroundColor};});assert.equal(style.duel,"grid");assert.equal(style.podium,"grid");assert.ok(style.crest<=65&&style.crest>0);assert.ok(style.medal<=55&&style.medal>0);assert.equal(style.star,"rgba(0, 0, 0, 0)");}
+   for(const card of [win,loss]){const style=await card.evaluate(e=>{const q=s=>e.querySelector(s),r=s=>q(s).getBoundingClientRect();return {duel:getComputedStyle(q(".family-battle-duel")).display,podium:getComputedStyle(q(".family-battle-podium")).display,crest:r(".family-battle-art-crest").width,medal:r(".family-battle-art-medal").width};});assert.equal(style.duel,"grid");assert.equal(style.podium,"grid");assert.ok(style.crest<=65&&style.crest>0);assert.ok(style.medal<=55&&style.medal>0);}
    assert.match(await win.locator(".family-battle-opponent").innerText(),/vs H_T/);
    assert.equal(await win.locator(".family-battle-number").innerText(),"Walka #29");
    assert.match(await loss.locator(".family-battle-opponent").innerText(),/BardzoDługaNazwaPrzeciwnika/);
@@ -50,7 +56,7 @@ test("WALKI mobile cards, ranking and admin/member permissions fit 320, 360, 393
     if(document.documentElement.scrollWidth>innerWidth+1)problems.push("document overflow");
     for(const card of document.querySelectorAll(".family-battle")){
      const b=card.getBoundingClientRect();
-     for(const e of card.querySelectorAll(".family-battle-header,.family-battle-duel,.family-battle-art,.family-battle-result,.family-battle-number,.family-battle-opponent,.family-battle-damage,.family-battle-medal,.family-battle-podium-name,.family-battle-actions button,.family-battle-details-toggle,.family-battle-level-row,.family-battle-level-row input,.family-battle-level-row select,.family-battle-ranking-row,.family-battle-player")){
+     for(const e of card.querySelectorAll(".family-battle-header,.family-battle-duel,.family-battle-art,.family-battle-result,.family-battle-number,.family-battle-opponent,.family-battle-damage,.family-battle-medal,.family-battle-podium-name,.wk-edycja button,.wk-zwin,.family-battle-details-toggle,.family-battle-level-row,.family-battle-level-row input,.family-battle-level-row select,.family-battle-ranking-row,.family-battle-player")){
       const r=e.getBoundingClientRect();
       if(r.left<b.left-1||r.right>b.right+1||e.scrollWidth>e.clientWidth+2)problems.push(e.className||e.tagName);
      }
@@ -93,7 +99,7 @@ test("WALKI mobile cards, ranking and admin/member permissions fit 320, 360, 393
    }
    // The accessible name changes when expanded. Keep a stable locator for both states.
    const toggle=win.locator(".family-battle-details-toggle");
-   assert.equal(await win.getByRole("button",{name:"Pokaż szczegóły walki",exact:true}).count(),1);
+   assert.equal(await win.getByRole("button",{name:"Szczegóły walki",exact:true}).count(),1);
    assert.equal(await toggle.getAttribute("aria-expanded"),"false");
    assert.ok(await toggle.evaluate(e=>e.getBoundingClientRect().height)>=44);
    await toggle.click();
@@ -106,7 +112,8 @@ test("WALKI mobile cards, ranking and admin/member permissions fit 320, 360, 393
    assert.equal(await row.getByRole("img",{name:"Był na walce"}).count(),1);
    assert.ok(await row.locator(".family-battle-dot").first().evaluate(e=>e.getBoundingClientRect().width)>=12);
    await win.getByText(/Próg 218 min/).waitFor();await fit();
-   await win.getByRole("button",{name:/Lvl/}).click();
+   await win.getByRole("button",{name:"Edytuj walkę"}).click();const panel=win.locator(".wk-edycja");assert.equal(await panel.getByRole("button",{name:"Wygrana"}).getAttribute("aria-pressed"),"true");for(const b of await panel.getByRole("button").all())assert.ok((await b.boundingBox()).height>=44);await fit();
+   await panel.getByRole("button",{name:"Poziomy"}).click();
    assert.equal(await win.locator(".family-battle-level-row").count(),19);
    assert.equal(await win.locator(".family-battle-level-grid").evaluate(e=>getComputedStyle(e).gridTemplateColumns.split(" ").length),1);
    const checkbox=win.getByRole("checkbox",{name:"Sprawdzono poziom MarTur"});
@@ -131,7 +138,7 @@ test("WALKI mobile cards, ranking and admin/member permissions fit 320, 360, 393
    await page.waitForFunction(()=>!document.querySelector('[data-attendance-pending="true"]'));
    for(const button of await editor.locator(".family-attendance-player").all())assert.ok(await button.evaluate(e=>{const r=e.getBoundingClientRect(),p=e.closest(".family-battle").getBoundingClientRect();return r.height>=44&&r.left>=p.left&&r.right<=p.right&&e.scrollWidth<=e.clientWidth+2;}));
    await fit();
-   await loss.getByRole("button",{name:/Obecność/}).click();
+   await loss.getByRole("button",{name:"Edytuj walkę"}).click();assert.equal(await win.locator(".wk-edycja,.family-attendance-editor").count(),0,"one battle is edited at a time");await loss.getByRole("button",{name:/Obecność/}).click();
    const oldEditor=loss.locator(".family-attendance-editor");
    assert.equal(await oldEditor.locator('.family-attendance-activity [aria-label="Brak danych aktywności"]').count(),19);
    assert.match(await oldEditor.getByRole("button",{name:/^MarTur ·/}).innerText(),/MarTur/);
@@ -140,14 +147,14 @@ test("WALKI mobile cards, ranking and admin/member permissions fit 320, 360, 393
    console.log("WALKI admin mobile layout PASS: "+width+"px");
    // Same real component and fixtures, but a regular member. All traffic stays local.
    await page.goto(base+"/?role=member");
-   await page.getByRole("button",{name:/Historia \(2\)/}).click();
-   await win.waitFor();await loss.waitFor();
-   assert.equal(await page.getByRole("button",{name:/Wgraj walkę/}).count(),0);
-   assert.equal(await page.locator(".family-battle-actions,.family-battle-star,.family-attendance-editor").count(),0);
+   await page.getByRole("button",{name:/^Walki \(2\)/}).click();
+   await win.waitFor();await loss.waitFor();await loss.getByRole("button",{expanded:false}).click();assert.equal(await page.getByRole("button",{name:"Edytuj walkę"}).count(),0);
+   assert.equal(await page.getByRole("button",{name:/^Dodaj walkę/}).count(),0);
+   assert.equal(await page.locator(".wk-edycja,.family-attendance-editor").count(),0);
    assert.equal(await page.getByRole("button",{name:"Usuń walkę"}).count(),0);
    for(const card of [win,loss]){
     const details=card.locator(".family-battle-details-toggle");
-    assert.equal(await card.getByRole("button",{name:"Pokaż szczegóły walki",exact:true}).count(),1);
+    assert.equal(await card.getByRole("button",{name:"Szczegóły walki",exact:true}).count(),1);
     assert.equal(await details.getAttribute("aria-expanded"),"false");
     assert.ok(await details.evaluate(e=>e.getBoundingClientRect().height)>=44);
     assert.ok(await details.evaluate(e=>{
@@ -170,7 +177,7 @@ test("WALKI mobile cards, ranking and admin/member permissions fit 320, 360, 393
      assert.equal(await first.getByRole("img",{name:"Był na walce"}).count(),1);
     }
     await details.click();
-    await card.getByRole("button",{name:"Pokaż szczegóły walki",exact:true}).waitFor();
+    await card.getByRole("button",{name:"Szczegóły walki",exact:true}).waitFor();
     assert.equal(await details.getAttribute("aria-expanded"),"false");
     assert.equal(await card.locator(".family-battle-ranking-row").count(),0);
    }
@@ -187,8 +194,8 @@ test("WALKI mobile cards, ranking and admin/member permissions fit 320, 360, 393
    page.once("dialog",d=>d.accept());await del.click();assert.equal(await members.count(),19);assert.deepEqual(errors,[]);
    if(width===393&&cssMode==="normal"){
     await page.goto(base+"/?attendanceSlow=1");
-    await page.getByRole("button",{name:/Historia \(2\)/}).click();
-    await win.getByRole("button",{name:/Obecność/}).click();
+    await page.getByRole("button",{name:/^Walki \(2\)/}).click();
+    await win.getByRole("button",{name:"Edytuj walkę"}).click();await win.getByRole("button",{name:/Obecność/}).click();
     const slow=win.locator(".family-attendance-editor");
     const start=await page.evaluate(()=>performance.now());
     await slow.getByRole("button",{name:/^MarTur ·/}).evaluate(b=>b.click());
@@ -204,8 +211,8 @@ test("WALKI mobile cards, ranking and admin/member permissions fit 320, 360, 393
     await win.locator(".family-battle-details-toggle").click();
     assert.equal(await win.locator(".family-battle-ranking-row").first().getByRole("img",{name:"Nie był na walce"}).count(),1);
     await page.goto(base+"/?attendanceFail=1");
-    await page.getByRole("button",{name:/Historia \(2\)/}).click();
-    await win.getByRole("button",{name:/Obecność/}).click();
+    await page.getByRole("button",{name:/^Walki \(2\)/}).click();
+    await win.getByRole("button",{name:"Edytuj walkę"}).click();await win.getByRole("button",{name:/Obecność/}).click();
     await win.locator(".family-attendance-editor").getByRole("button",{name:/^MarTur ·/}).click();
     await page.getByText(/Nie potwierdzono zapisu obecności/).waitFor();
     assert.equal(await win.locator('[data-attendance-pending="true"]').count(),1);
@@ -229,7 +236,7 @@ test("WALKI mobile cards, ranking and admin/member permissions fit 320, 360, 393
     const png=Buffer.from("iVBORw0KGgoAAAANSUhEUgAAABAAAAAQCAIAAACQkWg2AAAAGUlEQVR4nGP8//8/AymAiSTVoxpGNQwpDQBVbQMdPVIhQwAAAABJRU5ErkJggg==","base64");
     const file={name:"fixture.png",mimeType:"image/png",buffer:png};
     await page.getByPlaceholder(/Nazwa\/data walki/).fill("AUTO - Walka 30");
-    await page.getByRole("button",{name:/Wygrana/}).click();
+    await page.getByRole("button",{name:"Wygrana",exact:true}).click();
     await page.locator('input[type="file"]').nth(0).setInputFiles(file);
     await page.getByRole("button",{name:/Analizuj screen/}).click();
     await page.getByText("📊 Ranking — 3 graczy",{exact:true}).waitFor();
@@ -254,8 +261,8 @@ test("WALKI mobile cards, ranking and admin/member permissions fit 320, 360, 393
     const saved=JSON.parse(await page.getByTestId("saved-battle").textContent());
     assert.deepEqual(saved.gracze.map(g=>g.bylNaWalce),[true,false,null]);
     assert.deepEqual(saved.gracze.map(g=>g.statusAktywnosci),["mozliwa","brak_oznak","brak_danych"]);
-    await page.getByRole("button",{name:/Historia \(1\)/}).click();
-    await page.getByRole("button",{name:/Obecność/}).click();
+    await page.getByRole("button",{name:/^Walki \(1\)/}).click();
+    await page.getByRole("button",{name:"Edytuj walkę"}).click();await page.getByRole("button",{name:/Obecność/}).click();
     const imported=page.locator(".family-attendance-editor");
     assert.equal(await imported.locator('.family-attendance-manual [aria-label="Był na walce"]').count(),1);
     assert.equal(await imported.locator('.family-attendance-manual [aria-label="Nie był na walce"]').count(),1);
@@ -275,7 +282,7 @@ test("WALKI mobile cards, ranking and admin/member permissions fit 320, 360, 393
     try{await correction.tap({timeout:10000});}catch(e){console.error("Attendance correction failed geometry: "+JSON.stringify(await geometry()));throw e;}
     await page.waitForFunction(()=>!document.querySelector('[data-attendance-pending="true"]'));
     assert.equal(await imported.locator('.family-attendance-manual [aria-label="Usprawiedliwiony"]').count(),1);
-    await page.getByRole("button",{name:/Podsumowanie sezonu/}).click();
+    await page.getByRole("button",{name:/^Sezon, podsumowanie/}).click();
     assert.equal(await page.locator(".war-summary-attendance").isVisible(),true);
     assert.match(await page.locator(".war-attendance").innerText(),/100%/);
     page.off("dialog",dialogs);

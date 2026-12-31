@@ -39,7 +39,7 @@ test("FORMER MEMBERS: Sonny's result stays his own, on 320, 360, 393 and 430px f
    };
    await page.goto(base+"/?view=identity-lab&former=1&role="+role);
    // The wrong merge is no longer offered.
-   await page.getByRole("button",{name:/Wgraj walkę/}).waitFor();
+   await page.getByRole("button",{name:/^Dodaj walkę/}).waitFor();
    assert.equal(await page.getByRole("button",{name:"Napraw i scal"}).count(),0);
    await upload("Rywal - Walka 29");
    const unknown=page.getByTestId("unknown-player");

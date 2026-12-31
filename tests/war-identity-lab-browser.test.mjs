@@ -34,7 +34,7 @@ test("IDENTITIES 1.0.2: mobile draft automatically confirms credible OCR, no app
   await draft(p);assert.equal(await confirm(p).count(),0);assert.match(await p.getByTestId("identity-draft-status").innerText(),/3\/3/);
   assert.ok(await p.evaluate(()=>document.documentElement.scrollWidth<=innerWidth+1));await p.getByTestId("identity-draft-status").scrollIntoViewIfNeeded();await p.screenshot({path:"test-results/family-identities-lab-"+width+".png"});
   await save(p);await awaitSaved(p);assert.equal((await proofs(p)).entries[0].rows.length,3);assert.equal((await saved(p))[0].gracze.length,3);
-  await p.getByRole("button",{name:/Historia \(1\)/}).click();await p.getByRole("button",{name:"Pokaż szczegóły walki"}).click();await p.locator(".war-identity-mvp").waitFor();assert.equal(await p.locator(".family-battle-ranking-row .war-identity-emblem").count(),0);assert.equal(await p.locator(".family-battle-podium .war-identity-emblem img").count(),3);clean(x);
+  await p.getByRole("button",{name:/^Walki \(1\)/}).click();await p.getByRole("button",{name:"Szczegóły walki"}).click();await p.locator(".war-identity-mvp").waitFor();assert.equal(await p.locator(".family-battle-ranking-row .war-identity-emblem").count(),0);assert.equal(await p.locator(".family-battle-podium .war-identity-emblem img").count(),3);clean(x);
  }catch(e){await p.screenshot({path:"test-results/family-identities-lab-failure-"+width+".png"}).catch(()=>{});throw e;}finally{await p.close();}}
 }));
 test("IDENTITIES 1.0.2: new member ID invalidates old OCR roster; ordinary save remains available",async()=>isolated(async(browser,base)=>{
@@ -56,13 +56,13 @@ test("IDENTITIES 1.0.2: uncertain OCR manual roster selection in original result
 }));
 test("MVP IDENTITY LAB: failed save retains draft and member cannot review",async()=>isolated(async(browser,base)=>{
  const x=await open(browser,base,393),p=x.p;try{await draft(p);await p.getByRole("button",{name:"Symuluj awarię zapisu LAB"}).click();await save(p);await p.getByRole("button",{name:/Zapisz walkę/}).waitFor();assert.equal((await saved(p)).length,0);assert.match(await p.getByTestId("identity-draft-status").innerText(),/3\/3/);await p.getByRole("button",{name:"Symuluj awarię zapisu LAB"}).click();await save(p);await awaitSaved(p);clean(x);}finally{await p.close();}
- const y=await open(browser,base,360,"member");try{await y.p.getByRole("button",{name:/Historia \(0\)/}).waitFor();assert.equal(await box(y.p).count(),0);assert.equal(await y.p.getByRole("button",{name:/Zapisz walkę/}).count(),0);clean(y);}finally{await y.p.close();}
+ const y=await open(browser,base,360,"member");try{await y.p.getByRole("button",{name:/^Walki \(0\)/}).waitFor();assert.equal(await box(y.p).count(),0);assert.equal(await y.p.getByRole("button",{name:/Zapisz walkę/}).count(),0);clean(y);}finally{await y.p.close();}
 }));
 
 test("MVP IDENTITY LAB: historical review explicit opt-in, cancel, failure and replacement",async()=>isolated(async(browser,base)=>{
  const x=await open(browser,base,393,"admin","&history=1"),p=x.p;try{
   const before=await saved(p);assert.equal(await proofs(p),null);
-  await p.getByRole("button",{name:/Historia \(1\)/}).click();await p.getByRole("button",{name:"Pokaż szczegóły walki"}).click();
+  await p.getByRole("button",{name:/^Walki \(1\)/}).click();await p.getByRole("button",{name:"Szczegóły walki"}).click();
   const openReview=()=>p.getByRole("button",{name:"Zweryfikuj tożsamość historyczną"}).click();
   const choose=async name=>{await p.getByRole("checkbox",{name:"Przypisanie "+name}).check();await confirm(p).check();};
   await openReview();assert.match(await box(p).innerText(),/0\/3 wybrane/);assert.equal(await confirm(p).isDisabled(),true);
@@ -84,8 +84,8 @@ test("MVP IDENTITY LAB: historical review explicit opt-in, cancel, failure and r
 test("MVP IDENTITY LAB: historical authorization visibility and reset on readiness or rejoin",async()=>isolated(async(browser,base)=>{
  const x=await open(browser,base,393,"admin","&history=1"),p=x.p;
  try{
-  await p.getByRole("button",{name:/Historia \(1\)/}).click();
-  await p.getByRole("button",{name:"Pokaż szczegóły walki"}).click();
+  await p.getByRole("button",{name:/^Walki \(1\)/}).click();
+  await p.getByRole("button",{name:"Szczegóły walki"}).click();
   const openReview=()=>p.getByRole("button",{name:"Zweryfikuj tożsamość historyczną"}).click();
   const choose=async()=>{await p.getByRole("checkbox",{name:"Przypisanie Testowy 01"}).check();await confirm(p).check();};
   await openReview();await choose();
@@ -98,7 +98,7 @@ test("MVP IDENTITY LAB: historical authorization visibility and reset on readine
  }finally{await p.close();}
  const y=await open(browser,base,360,"member","&history=1");
  try{
-  await y.p.getByRole("button",{name:/Historia \(1\)/}).click();await y.p.getByRole("button",{name:"Pokaż szczegóły walki"}).click();
+  await y.p.getByRole("button",{name:/^Walki \(1\)/}).click();await y.p.getByRole("button",{name:"Szczegóły walki"}).click();
   assert.equal(await y.p.getByRole("button",{name:"Zweryfikuj tożsamość historyczną"}).count(),0);
   assert.equal(await box(y.p).count(),0);assert.equal(await proofs(y.p),null);clean(y);
  }finally{await y.p.close();}
@@ -133,8 +133,8 @@ for(const [width,role] of [[320,"admin"],[360,"admin"],[393,"admin"],[430,"admin
    const before=await saved(p);
    assert.equal(before[0].gracze.length,20);
    assert.equal((await proofs(p)).entries[0].rows.length,20);
-   await p.getByRole("button",{name:/Historia \(1\)/}).click();
-   await p.getByRole("button",{name:"Pokaż szczegóły walki"}).click();
+   await p.getByRole("button",{name:/^Walki \(1\)/}).click();
+   await p.getByRole("button",{name:"Szczegóły walki"}).click();
    await p.locator(".war-identity-mvp").waitFor();
    assert.equal(await p.locator(".family-battle-ranking-row .war-identity-emblem").count(),0);assert.equal(await p.locator(".family-battle-podium .war-identity-emblem img").count(),3);
    await p.getByRole("button",{name:"Zweryfikuj tożsamość historyczną"}).click();
@@ -161,7 +161,7 @@ test("ADMIN ONLY: deputy can save ordinary battle but cannot confirm new or hist
  try{
   await draft(p,false);assert.equal(await box(p).count(),0);assert.equal(await confirm(p).count(),0);
   await save(p);await awaitSaved(p);assert.equal((await saved(p))[0].gracze.length,3);assert.equal(await proofs(p),null);
-  await p.getByRole("button",{name:/Historia \(1\)/}).click();await p.getByRole("button",{name:"Pokaż szczegóły walki"}).click();
+  await p.getByRole("button",{name:/^Walki \(1\)/}).click();await p.getByRole("button",{name:"Szczegóły walki"}).click();
   assert.equal(await p.getByRole("button",{name:"Zweryfikuj tożsamość historyczną"}).count(),0);
   assert.equal(await box(p).count(),0);clean(x);
  }finally{await p.close();}
@@ -173,7 +173,7 @@ test("ADMIN ONLY: confirmed visuals stay visible for deputy and member without m
   const before=await saved(p),confirmed=await proofs(p);assert.equal(confirmed.entries[0].rows.length,3);
   for(const role of ["zastepca","member"]){
    await p.getByLabel("Rola testowa IDENTITIES").selectOption(role);
-   await p.getByRole("button",{name:/Historia \(1\)/}).click();await p.getByRole("button",{name:"Pokaż szczegóły walki"}).click();
+   await p.getByRole("button",{name:/^Walki \(1\)/}).click();await p.getByRole("button",{name:"Szczegóły walki"}).click();
    await p.locator(".war-identity-mvp").waitFor();
    assert.equal(await p.locator(".family-battle-ranking-row .war-identity-emblem").count(),0);assert.equal(await p.locator(".family-battle-podium .war-identity-emblem img").count(),3);
    assert.equal(await p.getByRole("button",{name:"Zweryfikuj tożsamość historyczną"}).count(),0);

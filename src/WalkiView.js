@@ -11,6 +11,9 @@ import { dopasujNick, sugestiaNicku, normNick, poziomLiczba, liczbaNieujemna, ko
 import { zapiszAutoBackup } from "./firebase";
 import { naglowekWalki, etykietaPoziomu, wskaznikWalki, herbPrzeciwnika, tloWalki, GANG_ART_PATH } from "./walkiPresentation";
 import { WALKI_PRESENTATION_STYLES } from "./walkiPresentationStyles";
+import { WALKI_WYGLAD_STYLES } from "./walkiWygladStyles";
+import { WalkiNav, Strzalka, PoleScreenow, WyborWyniku } from "./WalkiWyglad";
+import { obrazenia } from "./ligaZwiad.mjs";
 import WarRoastReport from "./WarRoastReport";
 import { uporzadkujWalki, statystykiWarRoom, pozycjeWspolnychWalk, WAR_RANK_CRITERIA, formatWarDamage, archiveChronology, smartWarRanking, warCommandCenter, premiumWarAwards } from "./walkiSeason";
 import WarSocialReport, {WarSummaryTables} from "./WarSocialReport";
@@ -205,6 +208,7 @@ export default function WalkiView({ czlonkowie, walki, zapiszWalki, isAdmin, arc
   const podsumowanieSezonu = useMemo(() => podglad==="sezon"?obliczPodsumowanieSezonu(walki || [], czlonkowie,{ready:levelReady,statistics:warStatistics}):null, [walki, czlonkowie, podglad,levelReady,warStatistics]);
   const [edytowanyGracz, setEdytowanyGracz] = useState(null);
   const [aktywnyScreen, setAktywnyScreen] = useState(0);
+  const [pomoc, setPomoc] = useState(false);
   const [zoomScreen,setZoomScreen]=useState(null);
   const [zoomScale,setZoomScale]=useState(1);
   const openZoom=url=>{setZoomScale(1);setZoomScreen(url);};
@@ -339,7 +343,7 @@ export default function WalkiView({ czlonkowie, walki, zapiszWalki, isAdmin, arc
         try{await zapiszLige({rev:liga.dane.rev,sezon:liga.dane.aktywny,akcja:"turniej_walka",walka:walka.id});}catch(_){bezOznaczenia=true;}
       }
       setNazwaWalki("");setWynikWalki(null);setWaznaWalka(false);setTurniej(false);
-      alert(bezOznaczenia?"✓ Zapisano walkę, ale nie udało się oznaczyć jej jako turniejowej. Kliknij „Turniej” przy tej walce w Historii.":"✓ Zapisano walkę");
+      alert(bezOznaczenia?"✓ Zapisano walkę, ale nie udało się oznaczyć jej jako turniejowej. Otwórz ją w Walkach, kliknij „Edytuj walkę” i „Turniej”.":"✓ Zapisano walkę");
     }catch(e){alert("Nie zapisano walki: "+e.message);}
     finally{blokadaZapisu.current=false;setZapisWalki(false);}
   });
@@ -383,9 +387,9 @@ export default function WalkiView({ czlonkowie, walki, zapiszWalki, isAdmin, arc
 
   return (
     <div className="family-walki-view">
-      <style data-family-walki-styles>{WALKI_PRESENTATION_STYLES+WAR_IDENTITY_STYLES+(identityLab?WAR_IDENTITY_REVIEW_STYLES:"")}</style>
+      <style data-family-walki-styles>{WALKI_PRESENTATION_STYLES+WALKI_WYGLAD_STYLES+WAR_IDENTITY_STYLES+(identityLab?WAR_IDENTITY_REVIEW_STYLES:"")}</style>
       {zoomScreen&&<div role="dialog" aria-modal="true" aria-label="Powiększony screen" style={{position:"fixed",inset:0,zIndex:99999,background:"#090910",display:"flex",flexDirection:"column"}}><div style={{display:"flex",gap:12,alignItems:"center",padding:12,color:"#fff"}}><button onClick={()=>setZoomScale(z=>Math.max(1,z-.5))}>−</button><span>{Math.round(zoomScale*100)}%</span><button onClick={()=>setZoomScale(z=>Math.min(4,z+.5))}>+</button><button autoFocus onClick={()=>setZoomScreen(null)} style={{marginLeft:"auto"}}>Zamknij ✕</button></div><div style={{overflow:"auto",flex:1}}><img src={zoomScreen} alt="Oryginalny screen gry" style={{width:zoomScale*100+"%",maxWidth:"none",display:"block"}}/></div></div>}
-      {dirty&&<button disabled={analizujac||analizujacAktywnosc||zapisWalki} onClick={odrzucSzkic} style={{marginBottom:8,color:"#f99",background:"#251818",border:"1px solid #633",borderRadius:6,padding:6}}>Odrzuć niezapisany szkic walki</button>}
+      {dirty&&<button disabled={analizujac||analizujacAktywnosc||zapisWalki} onClick={odrzucSzkic} type="button" className="wk-btn wk-usun" style={{marginBottom:12,padding:"8px 14px"}}>Odrzuć niezapisany szkic walki</button>}
       {/* Cofnięcie ostatnio usuniętej walki */}
       {ostatnioUsunieta && (
         <div style={{ display: "flex", alignItems: "center", gap: 10, background: "rgba(255,165,0,0.12)", border: "1px solid #fa0", borderRadius: 8, padding: "8px 12px", marginBottom: 12, fontSize: 12, color: "#fa0" }}>
@@ -401,82 +405,33 @@ export default function WalkiView({ czlonkowie, walki, zapiszWalki, isAdmin, arc
           <button onClick={naprawNicki} style={{ marginLeft: 10, padding: "4px 12px", borderRadius: 6, cursor: "pointer", fontSize: 12, fontWeight: "bold", background: "rgba(0,170,255,0.2)", border: "1px solid #0af", color: "#0af" }}>Napraw i scal</button>
         </div>
       )}
-      <SeasonStrategyControl state={strategyState} ready={levelReady} canEdit={canEditStrategy} onSave={onSaveStrategy}/>
-      {podglad!=="liga"&&<LigaSkrot dane={liga.dane} walki={walki||[]} onOpen={()=>setPodglad("liga")}/>}
-      {/* Tabs — wgrywanie tylko dla admina */}
-      <div style={{ display: "flex", gap: 6, marginBottom: 12, flexWrap: "wrap" }}>
-        {[
-          ...(isAdmin ? [{ id: "ranking", label: "📤 Wgraj walkę" }] : []),
-          { id: "historia", label: `📜 Historia (${(walki || []).length})` },
-          { id: "sezon", label: "🏆 Podsumowanie sezonu" },
-          { id: "liga", label: "⚔️ Liga" },
-          ...(archiwumWalk.length > 0 ? [{ id: "archiwum", label: `📚 Poprzednie sezony (${archiwumWalk.length})` }] : []),
-        ].map(t => (
-          <button key={t.id} onClick={() => { setPodglad(t.id); if (t.id === "sezon") generujPodsumowanie(); }} style={{
-            padding: "7px 14px", borderRadius: 8, cursor: "pointer", fontSize: 12,
-            background: podglad === t.id ? "var(--family-surface,rgba(255,215,0,0.15))" : "rgba(255,255,255,0.05)",
-            border: podglad === t.id ? "1px solid var(--family-tone,#ffd700)" : "1px solid var(--family-line,#2a2a3a)",
-            color: podglad === t.id ? "var(--family-tone,#ffd700)" : "var(--family-muted,#888)",
-          }}>{t.label}</button>
-        ))}
-      </div>
+      {podglad!=="ranking"&&<SeasonStrategyControl compact state={strategyState} ready={levelReady} canEdit={canEditStrategy} onSave={onSaveStrategy}/>}
+      <WalkiNav wybrana={podglad} isAdmin={isAdmin} ileWalk={(walki||[]).length} ileSezonow={archiwumWalk.length} onWybierz={id=>{setPodglad(id);if(id==="sezon")generujPodsumowanie();}}/>
+      {(podglad==="historia"||(podglad==="ranking"&&isAdmin))&&<LigaSkrot dane={liga.dane} walki={walki||[]} onOpen={()=>setPodglad("liga")}/>}
 
       {podglad === "ranking" && isAdmin && (
         <>
-          <div style={{ background: "var(--family-surface,rgba(255,215,0,0.06))", border: "1px solid var(--family-line,#b8860b33)", borderRadius: 8, padding: "10px 14px", marginBottom: 14, fontSize: 12, color: "var(--family-tone,#ffd700)" }}>
-            🎯 <strong>1. Ranking walki</strong> — wgraj screeny rankingu po walce
-            <div style={{ fontSize: 11, color: "var(--family-muted,#aaa)", marginTop: 4 }}>
-              Wgraj komplet screenów i kliknij Analizuj. Popraw nicki i duplikaty. Następnie wgraj screeny aktywności, przeanalizuj je, dołącz do rankingu i zapisz walkę. Poziomy są kontrolowane niezależnie w obu źródłach.
-            </div>
-          </div>
+          <div className="wk-tytul"><h2>Dodaj walkę</h2><button type="button" aria-expanded={pomoc} onClick={()=>setPomoc(v=>!v)}>{pomoc?"Zwiń pomoc":"Jak to zrobić?"}</button></div>
+          {pomoc&&<ol className="wk-pomoc">
+            <li>Wybierz rywala i wynik.</li>
+            <li>Wgraj komplet screenów rankingu po walce i kliknij Analizuj. Popraw nicki i duplikaty.</li>
+            <li>Jeśli chcesz ustalić obecność, wgraj screeny z zakładki Członkowie zrobione zaraz po walce, przeanalizuj je i dołącz. Próg to 30 minut plus opóźnienie. To oznaczenie umowne, nie dowód udziału, i możesz je potem poprawić.</li>
+            <li>Sprawdź wyniki i zapisz walkę. Poziomy są kontrolowane osobno na obu rodzajach screenów.</li>
+          </ol>}
 
-          <div style={{ background: "rgba(0,0,0,0.25)", border: "1px solid var(--family-line,#2a2a3a)", borderRadius: 10, padding: 14, marginBottom: 14 }}>
-            {/* Wynik walki */}
-            <div style={{ display: "flex", gap: 6, marginBottom: 8 }}>
-              <div style={{ fontSize: 11, color: "var(--family-muted,#aaa)", alignSelf: "center", flexShrink: 0 }}>Wynik:</div>
-              {[
-                { val: true, label: "🏆 Wygrana", c: "#0c6", bg: "rgba(0,200,100,0.15)" },
-                { val: null, label: "⬜ Nieokreślony", c: "#555", bg: "rgba(255,255,255,0.05)" },
-                { val: false, label: "💀 Przegrana", c: "#f55", bg: "rgba(255,50,50,0.12)" },
-              ].map(opt => (
-                <button key={String(opt.val)} onClick={() => {setWynikWalki(opt.val);wynikZLigi.current=false;}} style={{
-                  flex: 1, padding: "6px 4px", borderRadius: 6, cursor: "pointer", fontSize: 11, fontWeight: wynikWalki === opt.val ? "bold" : "normal",
-                  background: wynikWalki === opt.val ? opt.bg : "rgba(255,255,255,0.03)",
-                  border: `1px solid ${wynikWalki === opt.val ? opt.c : "#2a2a3a"}`,
-                  color: wynikWalki === opt.val ? opt.c : "#444",
-                }}>{opt.label}</button>
-              ))}
-            </div>
-            <button onClick={() => setWaznaWalka(v => !v)} style={{
-              width: "100%", padding: "7px 4px", borderRadius: 6, cursor: "pointer", fontSize: 11, fontWeight: waznaWalka ? "bold" : "normal",
-              background: waznaWalka ? "rgba(255,165,0,0.15)" : "rgba(255,255,255,0.03)",
-              border: `1px solid ${waznaWalka ? "#fa0" : "#2a2a3a"}`,
-              color: waznaWalka ? "#fa0" : "var(--family-muted,#555)", marginBottom: 8,
-            }}>{waznaWalka ? "⭐ Ważna walka" : "☆ Oznacz jako ważną"}</button>
+          <section className="wk-ramka" aria-label="Walka"><header><h3>1. Walka</h3></header><div className="wk-tresc">
             <RywalWalki dane={liga.dane} walki={walki||[]} nazwa={nazwaWalki} setNazwa={setNazwaWalki} sugestia={sugestia} disabled={zapisWalki} turniej={turniej} setTurniej={zmienTurniej}/>
-            <input type="text" value={nazwaWalki} onChange={e => setNazwaWalki(e.target.value)}
-              placeholder="Nazwa/data walki, np. Walka z 17.05.2026"
-              style={{ width: "100%", padding: "8px 10px", background: "var(--family-surface,#12122a)", border: "1px solid var(--family-line,#333)", borderRadius: 6, color: "#fff", fontSize: 13, marginBottom: 10, boxSizing: "border-box" }} />
+            <label className="wk-pole">Nazwa walki<input type="text" value={nazwaWalki} onChange={e => setNazwaWalki(e.target.value)} placeholder="Nazwa/data walki, np. Walka z 17.05"/></label>
+            <WyborWyniku wartosc={wynikWalki} onChange={v=>{setWynikWalki(v);wynikZLigi.current=false;}}/>
+            <button type="button" className="wk-btn" aria-pressed={waznaWalka} onClick={() => setWaznaWalka(v => !v)}>{waznaWalka?"⭐ Ważna walka":"☆ Oznacz jako ważną"}</button>
+          </div></section>
 
-            <input type="file" accept="image/*" multiple onChange={handleFiles} disabled={analizujac||analizujacAktywnosc||zapisWalki}
-              style={{ width: "100%", padding: 8, background: "var(--family-surface,#12122a)", border: "1px solid var(--family-line,#333)", borderRadius: 6, color: "#fff", fontSize: 12, marginBottom: 10 }} />
-
-            {pliki.length > 0 && (
-              <div style={{ fontSize: 12, color: "#0c6", marginBottom: 10 }}>
-                Wybrano {pliki.length} {pliki.length === 1 ? "plik" : "plików"}
-              </div>
-            )}
-
+          <section className="wk-ramka" aria-label="Ranking obrażeń"><header><h3>2. Ranking obrażeń</h3>{pliki.length>0&&<span>{liczbaScreenow(pliki.length)}</span>}</header><div className="wk-tresc">
+            <div className="wk-dwa">
+              <PoleScreenow nazwa="Screeny rankingu" ile={pliki.length} disabled={analizujac||analizujacAktywnosc||zapisWalki} onChange={handleFiles}/>
+              <button type="button" className="wk-btn wk-glowny" aria-label={"Analizuj "+(pliki.length>1?pliki.length+" screeny":"screen")+" rankingu"} onClick={()=>analizuj()} disabled={analysisDisabled||identityWaiting}>{analizujac?"Analizuję…":"Analizuj"}</button>
+            </div>
             {identityWaiting&&<p role="status" data-testid="identity-roster-wait" style={{fontSize:12,color:"var(--family-tone,#e5c27b)"}}>Synchronizacja składu FAMILY — analiza z personalizacją będzie dostępna automatycznie po pobraniu aktualnych danych.</p>}
-            <button onClick={()=>analizuj()} disabled={analysisDisabled||identityWaiting}
-              style={{
-                width: "100%", padding: 12,
-                background: analysisDisabled||identityWaiting ? "rgba(255,255,255,0.05)" : "var(--btn,linear-gradient(135deg,#b8860b,#ffd700))",
-                border: "none", borderRadius: 8, color: analysisDisabled||identityWaiting ? "var(--family-muted,#666)" : "var(--btn-text,#000)",
-                fontSize: 14, fontWeight: "bold", cursor: analysisDisabled||identityWaiting ? "not-allowed" : "pointer",
-              }}>
-              {analizujac ? `⏳ Analizuję...` : `🤖 Analizuj ${pliki.length > 1 ? `${pliki.length} screeny (scalone)` : "screen"}`}
-            </button>
             {identityWaiting&&pliki.length>0&&<button type="button" disabled={analysisDisabled} onClick={()=>analizuj(true)} style={{width:"100%",minHeight:44,marginTop:6,background:"transparent",color:"var(--family-tone,#e5c27b)",border:"1px solid var(--family-line,#725c37)",borderRadius:6}}>Kontynuuj bez personalizacji</button>}
 
             {analizujac && (
@@ -487,51 +442,17 @@ export default function WalkiView({ czlonkowie, walki, zapiszWalki, isAdmin, arc
                 </div>
               </div>
             )}
-          </div>
+          </div></section>
 
           {/* Sekcja aktywności członków */}
-          <div style={{ background: "rgba(0,100,200,0.06)", border: "1px solid #6496ff33", borderRadius: 10, padding: 14, marginBottom: 14 }}>
-            <div style={{ fontSize: 13, fontWeight: "bold", color: "#6496ff", marginBottom: 8 }}>
-              👥 2. Aktywność członków <span style={{ fontSize: 10, color: "var(--family-muted,#555)", fontWeight: "normal" }}>(opcjonalne)</span>
+          <section className="wk-ramka" aria-label="Aktywność"><header><h3>3. Aktywność</h3><span>{plikiAktywnosci.length?liczbaScreenow(plikiAktywnosci.length):"nieobowiązkowa"}</span></header><div className="wk-tresc">
+            <label className="wk-minuty"><span>Ile minut po walce robisz screen?<small>Próg obecności: {30+(parseInt(opoznienie)||0)} min</small></span><input type="number" inputMode="numeric" min="0" value={opoznienie} onChange={e=>{setOpoznienie(e.target.value);setAktDolaczona(false);}}/></label>
+            <div className="wk-dwa">
+              <PoleScreenow nazwa="Screeny aktywności" ile={plikiAktywnosci.length} disabled={analizujacAktywnosc||analizujac||zapisWalki} onChange={handleAktywnosc}/>
+              <button type="button" className="wk-btn wk-glowny" aria-label="Analizuj aktywność" onClick={analizujAktywnosc} disabled={plikiAktywnosci.length===0||analizujacAktywnosc||analizujac||zapisWalki||!wyniki}>{analizujacAktywnosc?"Analizuję…":"Analizuj"}</button>
             </div>
-            <div style={{ fontSize: 11, color: "var(--family-muted,#555)", marginBottom: 10, lineHeight: 1.6 }}>
-              Wgraj screeny z zakładki <strong style={{ color: "var(--family-muted,#aaa)" }}>Członkowie</strong> gangu zrobione zaraz po walce.
-              Dołączenie aktywności automatycznie ustala obecność według progu (30 min + opóźnienie). To oznaczenie umowne, nie dowód udziału; po zapisie możesz je poprawić w historii.
-            </div>
-
-            {plikiAktywnosci.length>0&&<button type="button" disabled={analizujac||analizujacAktywnosc||zapisWalki} onClick={()=>handleAktywnosc({target:{files:[]}})} style={{minHeight:44,marginBottom:8,background:"#211a1a",color:"#f99",border:"1px solid #633",borderRadius:6}}>Usuń screeny aktywności</button>}
-            {/* Opóźnienie */}
-            <div style={{ display: "flex", alignItems: "center", gap: 8, marginBottom: 10 }}>
-              <div style={{ fontSize: 11, color: "var(--family-muted,#aaa)", flexShrink: 0 }}>Ile minut po walce robisz screen?</div>
-              <input type="number" value={opoznienie} onChange={e => {setOpoznienie(e.target.value);setAktDolaczona(false);}}
-                min="0" style={{
-                  width: 60, padding: "4px 8px", background: "var(--family-surface,#12122a)", border: "1px solid #6496ff44",
-                  borderRadius: 6, color: "#6496ff", fontSize: 14, fontWeight: "bold", textAlign: "center"
-                }}/>
-              <div style={{ fontSize: 10, color: "var(--family-muted,#555)" }}>min (próg: {30 + (parseInt(opoznienie)||0)} min)</div>
-            </div>
-
-            <input type="file" accept="image/*" multiple onChange={handleAktywnosc} disabled={analizujacAktywnosc||analizujac||zapisWalki}
-              style={{ width: "100%", padding: 8, background: "var(--family-surface,#12122a)", border: "1px solid var(--family-line,#333)", borderRadius: 6, color: "#fff", fontSize: 12, marginBottom: 8 }} />
-
-            {plikiAktywnosci.length > 0 && (
-              <div style={{ fontSize: 11, color: "#6496ff", marginBottom: 8 }}>
-                Wybrano {plikiAktywnosci.length} {plikiAktywnosci.length === 1 ? "plik" : "pliki"} aktywności
-              </div>
-            )}
-
-            <button onClick={analizujAktywnosc} disabled={plikiAktywnosci.length === 0 || analizujacAktywnosc || analizujac || zapisWalki || !wyniki}
-              style={{
-                width: "100%", padding: 10,
-                background: plikiAktywnosci.length === 0 || analizujacAktywnosc ? "rgba(255,255,255,0.05)" : "linear-gradient(135deg,#1a3a8f,#6496ff)",
-                border: "none", borderRadius: 8,
-                color: plikiAktywnosci.length === 0 || analizujacAktywnosc ? "var(--family-muted,#666)" : "#fff",
-                fontSize: 13, fontWeight: "bold",
-                cursor: plikiAktywnosci.length === 0 || analizujacAktywnosc ? "not-allowed" : "pointer",
-              }}>
-              {analizujacAktywnosc ? "⏳ Analizuję aktywność..." : "🤖 Analizuj aktywność"}
-            </button>
-
+            {!wyniki&&<p>Najpierw przeanalizuj ranking.</p>}
+            {plikiAktywnosci.length>0&&<button type="button" disabled={analizujac||analizujacAktywnosc||zapisWalki} onClick={()=>handleAktywnosc({target:{files:[]}})} className="wk-btn wk-usun">Usuń screeny aktywności</button>}
             {progressAkt && (
               <div style={{ marginTop: 8, fontSize: 11, color: "#6496ff", textAlign: "center" }}>{progressAkt}</div>
             )}
@@ -568,16 +489,13 @@ export default function WalkiView({ czlonkowie, walki, zapiszWalki, isAdmin, arc
                 )}
               </div>
             )}
-          </div>
+          </div></section>
 
           {wyniki && (
-            <div style={{ background: "rgba(0,0,0,0.3)", border: "1px solid var(--family-line,#2a2a3a)", borderRadius: 10, padding: 14, marginBottom: 14 }}>
+            <div className="wk-ramka" style={{ padding: 13 }}>
               <div style={{ display: "flex", justifyContent: "space-between", alignItems: "center", marginBottom: 10, flexWrap: "wrap", gap: 8 }}>
                 <div style={{ fontWeight: "bold", color: "var(--family-tone,#ffd700)", fontSize: 14 }}>📊 Ranking — {wyniki.gracze.length} graczy</div>
-                <button onClick={zapiszWalke} disabled={zapisWalki||analizujac||analizujacAktywnosc||edytowanyGracz!==null} style={{
-                  padding: "8px 16px", background: "linear-gradient(135deg,#0c6,#0fa)", border: "none", borderRadius: 8,
-                  color: "#000", fontSize: 12, fontWeight: "bold", cursor: "pointer",
-                }}>{zapisWalki?"Zapisywanie…":"✓ Zapisz walkę"}</button>
+                <button type="button" className="wk-btn wk-glowny" style={{padding:"8px 16px"}} onClick={zapiszWalke} disabled={zapisWalki||analizujac||analizujacAktywnosc||edytowanyGracz!==null}>{zapisWalki?"Zapisywanie…":"✓ Zapisz walkę"}</button>
               </div>
 
               {identityLab&&<div data-testid="identity-draft-status" role="status" style={{padding:8,border:"1px solid var(--family-line,#725c37)",borderRadius:6,marginBottom:8,color:"var(--family-tone,#e5c27b)",fontSize:12}}>{identityReview? <>{wyniki.identitySkip?"Ta walka zostanie zapisana bez personalizacji.":<>Automatyczne dopasowanie: {identityReview.rows.filter(r=>r.memberId!==null).length}/{identityReview.rows.length}. {identityReview.rows.some((r,i)=>r.memberId===null&&!wyniki.gracze[i]?.bylyCzlonek)?"Przy niepewnym wierszu wybierz gracza. Bez korekty pozostanie bez personalizacji.":"Zapis walki utrwali dopasowania bez dodatkowego potwierdzenia."}</>}<button type="button" disabled={zapisWalki} onClick={()=>setWyniki(old=>({...old,identitySkip:!old.identitySkip}))} style={{display:"block",marginTop:6,minHeight:44,maxWidth:"100%",whiteSpace:"normal",color:"var(--family-tone,#e5c27b)",background:"var(--family-surface,#302719)",border:"1px solid var(--family-line,#725c37)",borderRadius:6,padding:6}}>{wyniki.identitySkip?"Włącz personalizację":"Wyłącz personalizację tej walki (np. stary screen)"}</button></>:identityDraftCurrent?"Dokończ korektę rankingu, aby zweryfikować dopasowania.":"Brak aktualnego składu do personalizacji. Ponów odczyt po ustabilizowaniu danych lub zapisz zwykłą walkę."}</div>}
@@ -895,6 +813,7 @@ function RankingTabela({ gracze, edytowalne, onChange }) {
 }
 
 
+const liczbaScreenow=n=>n+" "+(n===1?"screen":n%10>=2&&n%10<=4&&(n%100<12||n%100>14)?"screeny":"screenów");
 function HistoriaWalk({ walki, usunWalke, isAdmin, zapiszWalki, attendanceQueue, initialBattleId, identityVisual, identityLab, sezonLigi, oznaczTurniej }) {
   const [zapisTurnieju,setZapisTurnieju]=useState(false);
   const przelaczTurniej=async w=>{
@@ -907,6 +826,8 @@ function HistoriaWalk({ walki, usunWalke, isAdmin, zapiszWalki, attendanceQueue,
   const attendance=useAttendanceView(attendanceQueue);
   const [rozwiniete, setRozwiniete] = useState(()=>isAdmin&&walki.some(w=>w.id===initialBattleId)?initialBattleId:null);
   const [trybEdycji, setTrybEdycji] = useState(null); // id walki w trybie edycji obecności
+  // null: only the newest (or the requested) battle is open. After the first tap the user decides.
+  const [otwarte,setOtwarte]=useState(null),[edytowana,setEdytowana]=useState(null);
   const [trybEdycjiLvl, setTrybEdycjiLvl] = useState(null); // id walki w trybie edycji lvl
   const [edytowaneLvl, setEdytowaneLvl] = useState({}); // {nazwa: lvl}
 
@@ -916,7 +837,6 @@ function HistoriaWalk({ walki, usunWalke, isAdmin, zapiszWalki, attendanceQueue,
     walka.gracze.forEach(g => { const zrodlo=g.poziomAkt!=null?"aktywnosc":"ranking";init[g.nazwa]={zrodlo,wartosc:String((zrodlo==="aktywnosc"?g.poziomAkt:g.poziom)||""),potwierdzony:false}; });
     setEdytowaneLvl(init);
     setTrybEdycjiLvl(walka.id);
-    setRozwiniete(walka.id);
   };
 
   const zapiszLvl = async (walkaId) => {
@@ -945,21 +865,19 @@ function HistoriaWalk({ walki, usunWalke, isAdmin, zapiszWalki, attendanceQueue,
     if(!attendanceQueue.toggle(walkaId,graczNazwa))alert("Nie można zmienić obecności. Sprawdź stan zapisu i aktualne dane.");
   };
 
-  if (walki.length === 0) {
-    return (
-      <div style={{ textAlign: "center", padding: 40, color: "var(--family-muted,#666)" }}>
-        <div style={{ fontSize: 32, marginBottom: 8 }}>🎯</div>
-        <div style={{ fontSize: 13 }}>Brak zapisanych walk</div>
-        <div style={{ fontSize: 11, color: "var(--family-muted,#555)", marginTop: 4 }}>Wgraj screen z pierwszej walki w zakładce "Wgraj walkę"</div>
-      </div>
-    );
-  }
+  if (walki.length === 0) return <div className="wk-pusto">Brak zapisanych walk<small>{isAdmin?"Pierwszą dodasz w zakładce Dodaj.":"Pojawią się po dodaniu pierwszej walki."}</small></div>;
 
   const sorted = [...walki].sort((a, b) => new Date(b.data) - new Date(a.data));
+  const domyslna=isAdmin&&walki.some(w=>w.id===initialBattleId)?initialBattleId:sorted[0].id;
+  const czyOtwarta=id=>otwarte?otwarte.has(id):id===domyslna;
+  const przelacz=id=>{const now=new Set(otwarte||[domyslna]);if(now.has(id)){now.delete(id);if(rozwiniete===id)setRozwiniete(null);if(edytowana===id)zamknijEdycje();}else now.add(id);setOtwarte(now);};
+  const zamknijEdycje=()=>{setEdytowana(null);setTrybEdycji(null);setTrybEdycjiLvl(null);};
+  const edytuj=id=>{if(edytowana===id){zamknijEdycje();return;}zamknijEdycje();setOtwarte(new Set(otwarte||[domyslna]));setEdytowana(id);};
+  const wygrane=walki.filter(w=>w.wygrana===true).length,przegrane=walki.filter(w=>w.wygrana===false).length;
 
   return (
     <div>
-      <div style={{ fontSize: 12, color: "var(--family-muted,#aaa)", marginBottom: 10 }}>Zapisano <strong style={{ color: "var(--family-tone,#ffd700)" }}>{walki.length}</strong> walk</div>
+      <div className="wk-tytul"><h2>Walki</h2><span>{walki.length} {walki.length===1?"walka":walki.length%10>=2&&walki.length%10<=4&&(walki.length%100<12||walki.length%100>14)?"walki":"walk"}, <b className="wk-w">{wygrane} W</b> <b className="wk-p">{przegrane} P</b></span></div>
       {sorted.map(w => {
         const bylaNaWalce = w.gracze.filter(g => g.bylNaWalce === true).length;
         const czasowa=aktywnoscDane(w.gracze);
@@ -977,13 +895,23 @@ function HistoriaWalk({ walki, usunWalke, isAdmin, zapiszWalki, attendanceQueue,
           .sort((a, b) => (b.obrazenia || 0) - (a.obrazenia || 0))
           .slice(0, 3);
 
-        const identity=rozwiniete===w.id?identityVisual?.battle(w,walki):null;
+        const otwarta=czyOtwarta(w.id);
+        const identity=otwarta?identityVisual?.battle(w,walki):null;
         const historicalReview=rozwiniete===w.id&&isAdmin&&identityLab?.ready===true&&identityLab.data?.walki===walki&&typeof identityLab.reviewHistory==="function"&&trybEdycji!==w.id&&trybEdycjiLvl!==w.id&&!attendance.error&&!attendance.overlay.size?prepareLabHistoricalReview(identityLab.data,w,true):null;
         // Pasek postępu — nasza suma vs suma top3 przeciwników (szacunek)
         const naszeObr = w.gracze.reduce((s, g) => s + (g.obrazenia || 0), 0);
 
+        const klasy="family-battle "+(isWygrana?"family-battle-win":isPrzegrana?"family-battle-loss":"family-battle-neutral")+(w.wazna?" family-battle-important":"");
+        const turniejowa=!!zTurnieju(sezonLigi,w),dataWalki=new Date(w.data);
+        if(!otwarta)return <div key={w.id} className={klasy+" wk-zwinieta"}><button type="button" className="wk-wiersz" aria-expanded={false} onClick={()=>przelacz(w.id)}>
+          <BattleArtwork file={herbPrzeciwnika(naglowek.przeciwnik)} fallback="🛡"/>
+          <span><strong>{naglowek.przeciwnik||w.nazwa||"Walka gangów"}</strong><small>{[naglowek.numer!==null&&"#"+naglowek.numer,Number.isNaN(dataWalki.getTime())?null:dataWalki.toLocaleDateString("pl-PL",{day:"numeric",month:"2-digit"}),w.wazna&&"ważna",turniejowa&&"turniej"].filter(Boolean).join(", ")}</small></span>
+          <span>{obrazenia(naszeObr)}</span>
+          <span className={"wk-chip "+(isWygrana?"wk-w":isPrzegrana?"wk-p":"")} role="img" aria-label={isWygrana?"Wygrana":isPrzegrana?"Przegrana":"Wynik nieznany"}>{isWygrana?"W":isPrzegrana?"P":"?"}</span><Strzalka/>
+        </button></div>;
+
         return (
-          <div key={w.id} className={"family-battle "+(isWygrana?"family-battle-win":isPrzegrana?"family-battle-loss":"family-battle-neutral")+(w.wazna?" family-battle-important":"")} style={{
+          <div key={w.id} className={klasy} style={{
             background: isWygrana
               ? "linear-gradient(180deg,rgba(0,200,100,0.06),rgba(0,0,0,0.25))"
               : isPrzegrana
@@ -996,9 +924,10 @@ function HistoriaWalk({ walki, usunWalke, isAdmin, zapiszWalki, attendanceQueue,
             <div className="family-battle-header">
               <div className="family-battle-result">
                 <strong style={{color:isWygrana?"#20e66b":isPrzegrana?"#ff6262":"var(--family-ink,#ddd)"}}>{isWygrana?"🏆 WYGRANA":isPrzegrana?"💀 PRZEGRANA":"⬜ WALKA"}</strong>
-                {isAdmin?<button className="family-battle-star" onClick={()=>toggleWazna(w.id)} title={w.wazna?"Odznacz jako ważną":"Oznacz jako ważną walkę"} aria-label={w.wazna?"Odznacz jako ważną":"Oznacz jako ważną walkę"}>{w.wazna?"⭐":"☆"}</button>:w.wazna?<span>⭐</span>:null}
-                {zTurnieju(sezonLigi,w)&&<span style={{fontSize:12,padding:"3px 8px",border:"1px solid currentColor",borderRadius:7,color:"#87CEEB"}}>Turniej</span>}
+                {w.wazna&&<span role="img" aria-label="Ważna walka">⭐</span>}
+                {turniejowa&&<span style={{fontSize:12,padding:"3px 8px",border:"1px solid currentColor",borderRadius:7,color:"#87CEEB"}}>Turniej</span>}
                 {naglowek.numer!==null&&<span className="family-battle-number">Walka #{naglowek.numer}</span>}
+                <button type="button" className="wk-zwin" style={naglowek.numer===null?{marginLeft:"auto"}:undefined} aria-expanded={true} aria-label={"Zwiń walkę"+(naglowek.numer!==null?" #"+naglowek.numer:"")} onClick={()=>przelacz(w.id)}><Strzalka gora/></button>
               </div>
               <div className="family-battle-match">
                 <div className="family-battle-duel">
@@ -1015,7 +944,7 @@ function HistoriaWalk({ walki, usunWalke, isAdmin, zapiszWalki, attendanceQueue,
             </div>
 
             {/* === BODY === */}
-            <div style={{ padding: "10px 14px" }}>
+            <div className="wk-body">
 
               {w.wersjaAktywnosci===2&&<div className="family-battle-activity"><strong>Aktywność:</strong><span><BattleDot color="#37bd41" label="W progu aktywności"/>{czasowa.mozliwa}</span><span><BattleDot color="#f44" label="Poza progiem aktywności"/>{czasowa.brak_oznak}</span><span><BattleDot color="#aaa" label="Brak danych"/>{czasowa.brak_danych}</span><small className="family-battle-legend">w progu / poza progiem / brak danych</small></div>}
               {/* Uczestnictwo */}
@@ -1066,37 +995,25 @@ function HistoriaWalk({ walki, usunWalke, isAdmin, zapiszWalki, attendanceQueue,
 
               <WarRoastReport battle={w}/>
 
+              <div className={"wk-dwa"+(isAdmin?"":" wk-jeden")}>
+            <button type="button" className="family-battle-details-toggle" aria-label={rozwiniete === w.id ? "Zwiń szczegóły walki" : "Szczegóły walki"} aria-expanded={rozwiniete === w.id} onClick={() => setRozwiniete(current => current === w.id ? null : w.id)}>
+              <span>{rozwiniete === w.id ? "Zwiń szczegóły" : "Szczegóły"}</span>
+              <span aria-hidden="true">{rozwiniete === w.id ? "▴" : "▾"}</span>
+            </button>
+              {isAdmin&&<button type="button" className="wk-btn" aria-expanded={edytowana===w.id} onClick={()=>edytuj(w.id)}>{edytowana===w.id?"Zakończ edycję":"Edytuj walkę"}</button>}
+              </div>
+
               {/* Akcje admina */}
-              {isAdmin && (
-                <div className="family-battle-actions">
-                  <button onClick={() => {
-                    const noweWalki = walki.map(nw => nw.id === w.id
-                      ? { ...nw, wygrana: nw.wygrana === true ? false : nw.wygrana === false ? null : true }
-                      : nw);
-                    zapiszWalki(noweWalki);
-                  }} style={{
-                    padding: "5px 10px", borderRadius: 6, fontSize: 10, cursor: "pointer",
-                    background: "rgba(255,255,255,0.04)", border: "1px solid var(--family-line,#333)", color: "var(--family-muted,#999)",
-                  }}>🔄 Wynik</button>
-                  <button onClick={() => otworzyjedycjeLvl(w)} style={{
-                    padding: "5px 10px", borderRadius: 6, fontSize: 10, cursor: "pointer",
-                    background: trybEdycjiLvl === w.id ? "rgba(100,200,255,0.12)" : "rgba(255,255,255,0.04)",
-                    border: `1px solid ${trybEdycjiLvl === w.id ? "#64c8ff44" : "#333"}`, color: trybEdycjiLvl === w.id ? "#64c8ff" : "var(--family-muted,#999)",
-                  }}>⚡ Lvl</button>
-                  <button onClick={() => setTrybEdycji(trybEdycji === w.id ? null : w.id)} style={{
-                    padding: "5px 10px", borderRadius: 6, fontSize: 10, cursor: "pointer",
-                    background: trybEdycji === w.id ? "rgba(100,150,255,0.12)" : "rgba(255,255,255,0.04)",
-                    border: `1px solid ${trybEdycji === w.id ? "#6496ff44" : "#333"}`, color: trybEdycji === w.id ? "#6496ff" : "var(--family-muted,#999)",
-                  }}>👥 Obecność</button>
-                  <button aria-label="Usuń walkę" onClick={() => usunWalke(w.id)} style={{
-                    padding: "5px 10px", borderRadius: 6, fontSize: 10, cursor: "pointer",
-                    background: "rgba(255,50,50,0.06)", border: "1px solid #f5544433", color: "#f55", marginLeft: "auto",
-                  }}>🗑</button>
-                  {sezonLigi&&oznaczTurniej&&<button type="button" disabled={zapisTurnieju} aria-pressed={!!zTurnieju(sezonLigi,w)} onClick={()=>przelaczTurniej(w)} style={{
-                    flex:"1 1 100%", padding: "5px 10px", borderRadius: 6, fontSize: 10, cursor: "pointer",
-                    background: zTurnieju(sezonLigi,w) ? "rgba(135,206,235,0.14)" : "rgba(255,255,255,0.04)",
-                    border: "1px solid "+(zTurnieju(sezonLigi,w)?"#87ceeb66":"var(--family-line,#333)"), color: zTurnieju(sezonLigi,w) ? "#87CEEB" : "var(--family-muted,#999)",
-                  }}>🏆 Turniej</button>}
+              {isAdmin && edytowana===w.id && (
+                <div className="wk-edycja">
+                  <WyborWyniku wartosc={w.wygrana} onChange={v=>{if((w.wygrana??null)!==v)zapiszWalki(walki.map(nw=>nw.id===w.id?{...nw,wygrana:v}:nw));}}/>
+                  <div className="wk-dwa">
+                    <button type="button" className="wk-btn" aria-pressed={trybEdycjiLvl===w.id} onClick={()=>trybEdycjiLvl===w.id?setTrybEdycjiLvl(null):otworzyjedycjeLvl(w)}>Poziomy</button>
+                    <button type="button" className="wk-btn" aria-pressed={trybEdycji===w.id} onClick={()=>setTrybEdycji(trybEdycji===w.id?null:w.id)}>Obecność</button>
+                    <button type="button" className="wk-btn" aria-pressed={!!w.wazna} onClick={()=>toggleWazna(w.id)}>Ważna walka</button>
+                    {sezonLigi&&oznaczTurniej&&<button type="button" className="wk-btn" disabled={zapisTurnieju} aria-pressed={turniejowa} onClick={()=>przelaczTurniej(w)}>Turniej</button>}
+                  </div>
+                  <button type="button" className="wk-btn wk-usun" onClick={()=>usunWalke(w.id)}>Usuń walkę</button>
                 </div>
               )}
 
@@ -1159,10 +1076,6 @@ function HistoriaWalk({ walki, usunWalke, isAdmin, zapiszWalki, attendanceQueue,
               </div>
             )}
 
-            <button type="button" className="family-battle-details-toggle" aria-expanded={rozwiniete === w.id} onClick={() => setRozwiniete(current => current === w.id ? null : w.id)}>
-              <span>{rozwiniete === w.id ? "Zwiń szczegóły walki" : "Pokaż szczegóły walki"}</span>
-              <span aria-hidden="true">{rozwiniete === w.id ? "▴" : "▾"}</span>
-            </button>
             {rozwiniete === w.id && (
               <div className="family-battle-details" style={{ marginTop: 12 }}>
                 {w.wersjaAktywnosci===2&&<div className="family-battle-legend">Aktywność czasowa: zielona — w progu, czerwona — poza progiem, szara — brak danych. {w.opoznienieAktywnosci!=null?`Próg ${30+w.opoznienieAktywnosci} min.`:""} Zapisana obecność jest oznaczona osobno.</div>}
@@ -1191,24 +1104,10 @@ function ArchiwumSezonow({ archiwum }) {
 
   return (
     <div>
-      <div style={{ fontSize: 13, fontWeight: "bold", color: "var(--family-tone,#ffd700)", marginBottom: 10 }}>
-        📚 Poprzednie sezony ({archiwum.length})
-      </div>
+      <div className="wk-tytul"><h2>Archiwum</h2><span>Sezony: {archiwum.length}</span></div>
 
       {/* Wybór sezonu */}
-      <div style={{ display: "flex", flexWrap: "wrap", gap: 6, marginBottom: 14 }}>
-        {posortowane.map((s, i) => (
-          <button key={i} onClick={() => setWybranyIdx(i)} style={{
-            padding: "6px 12px", borderRadius: 8, cursor: "pointer", fontSize: 12,
-            background: wybranyIdx === i ? "var(--btn,linear-gradient(135deg,#b8860b,#ffd700))" : "rgba(255,255,255,0.05)",
-            border: wybranyIdx === i ? "none" : "1px solid var(--family-line,#2a2a3a)",
-            color: wybranyIdx === i ? "var(--btn-text,#000)" : "var(--family-muted,#888)",
-            fontWeight: wybranyIdx === i ? "bold" : "normal",
-          }}>
-            📅 {s.sezon} ({(s.walki || []).length} walk)
-          </button>
-        ))}
-      </div>
+      <div className="wk-sezony">{posortowane.map((s, i) => <button type="button" key={i} className="wk-btn" aria-pressed={wybranyIdx===i} onClick={() => setWybranyIdx(i)}>{s.sezon} ({(s.walki || []).length})</button>)}</div>
 
       {/* Podsumowanie wybranego sezonu */}
       {podsumowanie && (

@@ -55,8 +55,8 @@ test("Real App IDENTITIES: owner writes to emulator, reload and deputy/member se
     await until(async()=> (await read()).czlonkowie[1].familyIdentityV1?.assetKey==="bubu");
     const n=await read();assert.equal(n.czlonkowie[1].familyIdentityV1.restoreRevision,seed.eventImportRestoreRevision);assert.deepEqual(n.walki,seed.walki);assert.equal(n.fixturePadding,seed.fixturePadding);assert.equal(n.warIdentityV1,undefined);
     await tab(p,"🎯 Walki").click();
-    await p.getByRole("button",{name:/Historia \(1\)/}).click();
-    await p.getByRole("button",{name:"Pokaż szczegóły walki"}).click();
+    await p.getByRole("button",{name:/^Walki \(1\)/}).click();
+    await p.getByRole("button",{name:"Szczegóły walki"}).click();
     await p.getByRole("button",{name:"Zweryfikuj tożsamość historyczną"}).click();
     await p.getByRole("checkbox",{name:"Przypisanie Fixture A",exact:true}).check();
     await p.getByRole("checkbox",{name:"Potwierdzam tożsamość wybranych graczy"}).check();
@@ -100,8 +100,8 @@ test("Real App IDENTITIES: owner writes to emulator, reload and deputy/member se
      await tab(p,"📋 Dane gangu").click();
      await p.locator('.gm-members img[src$="/arczi.webp"]').waitFor();await p.locator('.gm-members img[src$="/bubu.webp"]').waitFor();
      await tab(p,"🎯 Walki").click();
-     await p.getByRole("button",{name:/Historia \(2\)/}).click();
-     await p.getByRole("button",{name:"Pokaż szczegóły walki"}).first().click();
+     await p.getByRole("button",{name:/^Walki \(2\)/}).click();
+     await p.getByRole("button",{name:"Szczegóły walki"}).first().click();
      await p.locator(".war-identity-mvp").waitFor();
      assert.equal(await p.getByRole("button",{name:"Zweryfikuj tożsamość historyczną"}).count(),0);
      assert.deepEqual(y.errors,[]);assert.ok(!y.external.some(u=>/firebase|firestore|googleapis|\/api\//i.test(u)),y.external.join("\n"));

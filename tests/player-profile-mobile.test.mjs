@@ -26,7 +26,7 @@ test("PLAYER PROFILE real DANE and WALKI entry points, mobile fit and circle per
   assert.match(await dialog.innerText(),/Krąg K4/);assert.equal(await page.getByTestId("profile-writes").textContent(),"1");
   await dialog.getByRole("button",{name:"Zamknij profil"}).click();await page.getByRole("button",{name:"GŁÓWNE",exact:true}).click();
   await open.click();assert.match(await dialog.innerText(),/Krąg K2/);await dialog.getByRole("button",{name:"Opcje administracyjne profilu"}).click();await dialog.getByRole("combobox",{name:"Krąg profilu VITO"}).selectOption("6");assert.match(await dialog.innerText(),/Krąg K6/);await dialog.getByRole("button",{name:"Zamknij profil"}).click();
-  await page.getByRole("button",{name:"WALKI",exact:true}).click();await page.getByRole("button",{name:/Podsumowanie sezonu/}).click();
+  await page.getByRole("button",{name:"WALKI",exact:true}).click();await page.getByRole("button",{name:/^Sezon, podsumowanie/}).click();
   await page.locator(".war-summary-damage").getByRole("button",{name:"Profil VITO",exact:true}).click();assert.match(await dialog.innerText(),/Krąg K4/);await dialog.getByRole("button",{name:"Zamknij profil"}).click();
   await page.locator(".war-summary-attendance").getByRole("button",{name:"Profil VITO",exact:true}).click();await dialog.getByRole("button",{name:"Zamknij profil"}).click();
   await page.getByRole("combobox",{name:"Rola demo"}).selectOption("czlonek");await page.locator(".war-summary-attendance").getByRole("button",{name:"Profil LUNA",exact:true}).click();

@@ -35,7 +35,7 @@ test("LIGA import, table, opponent card, gangus, battle form and COMMAND shortcu
  for(const width of [320,360,393,430]){
   const dzis=warsawDay(),poj=shiftDay(dzis,2);
   const {page,errors,fits,doc}=await open(browser,url,width,"",[rank(T,0,9),rank(T,7,16),bitwy("Jutro",JUTRO),bitwy("Wczoraj",[["GoodJob","Family ❤️☐❤️☐","2 - 15"]]),bitwy(poj.slice(8)+"."+poj.slice(5,7)+"."+poj.slice(0,4),[["P⭕rnZoo","Family ❤️☐❤️☐","09:00"]])]);
-  await page.getByRole("button",{name:"⚔️ Liga"}).click();
+  await page.getByRole("button",{name:"Liga",exact:true}).click();
   await page.getByText("Nie ma jeszcze tabeli").waitFor();
   await page.getByLabel("Screeny ligi").setInputFiles(["a","b","c","d","e"].map(n=>file(n+".png")));
   const review=page.getByRole("region",{name:"Sprawdź odczyt"});await review.waitFor();
@@ -69,7 +69,7 @@ test("LIGA import, table, opponent card, gangus, battle form and COMMAND shortcu
   if(width===393)await pod.screenshot({path:"test-results/liga-podsumowanie-393.png"});
   await fits("league");if(width===393||width===320)await page.screenshot({path:"test-results/liga-"+width+".png",fullPage:true});
   // Battle form: opponent list, number and free text stay in sync.
-  await page.getByRole("button",{name:"📤 Wgraj walkę"}).click();
+  await page.getByRole("button",{name:"Dodaj walkę"}).click();
   await page.getByRole("region",{name:"Następna walka"}).waitFor();await fits("form");
   const text=page.getByPlaceholder(/Nazwa\/data walki/);
   assert.equal(await text.inputValue(),"");
@@ -90,9 +90,9 @@ test("LIGA import, table, opponent card, gangus, battle form and COMMAND shortcu
 }));
 test("LIGA today's played battle fills the form and saving it needs no league",()=>harness(async(browser,url)=>{
  const {page,errors,fits}=await open(browser,url,360,"",[rank(T,0,16),bitwy("Dzisiaj",[["Trudnee Sprawy","Family ❤️❤️","5 - 12"]])]);
- await page.getByRole("button",{name:"⚔️ Liga"}).click();await page.getByLabel("Screeny ligi").setInputFiles([file("a.png"),file("b.png")]);
+ await page.getByRole("button",{name:"Liga",exact:true}).click();await page.getByLabel("Screeny ligi").setInputFiles([file("a.png"),file("b.png")]);
  await page.getByRole("button",{name:"Zapisz",exact:true}).click();await page.getByText("Liga zapisana.").waitFor();
- await page.getByRole("button",{name:"📤 Wgraj walkę"}).click();
+ await page.getByRole("button",{name:"Dodaj walkę"}).click();
  assert.match(await page.locator(".liga-formularz").innerText(),/Do dodania: Trudnee Sprawy, walka 30/);
  await page.locator('input[type="file"]').first().setInputFiles(file("w.png"));
  assert.equal(await page.getByPlaceholder(/Nazwa\/data walki/).inputValue(),"Trudnee Sprawy - Walka 30");
@@ -117,18 +117,25 @@ test("LIGA today's played battle fills the form and saving it needs no league",(
  await page.screenshot({path:"test-results/liga-turniej-liga-360.png"});
  await page.locator('input[type="file"]').first().setInputFiles(file("u.png"));await zapisz(6);
  await page.waitForFunction(()=>{const d=JSON.parse(document.querySelector('[data-testid="liga-doc"]').textContent);return d.sezony["57"].turniejWalki.length===2;});
- await page.getByRole("button",{name:/Historia \(6\)/}).click();const badge=page.getByText("Turniej",{exact:true});assert.equal(await badge.count(),2);await fits("history");
+ await page.getByRole("button",{name:/^Walki \(6\)/}).click();for(let zwiniete=page.locator(".wk-wiersz");await zwiniete.count();)await zwiniete.first().click();const badge=page.locator(".family-battle-result").getByText("Turniej",{exact:true});assert.equal(await badge.count(),2);await fits("history");
  await page.screenshot({path:"test-results/liga-historia-360.png",fullPage:true});
- const kosz=await page.getByRole("button",{name:"Usuń walkę"}).first().boundingBox();assert.ok(kosz.width<130,"the delete button never grows to a full row");
- const znak=page.getByRole("button",{name:"🏆 Turniej"});assert.equal(await znak.count(),6);await page.locator('button[aria-pressed="true"]',{hasText:"Turniej"}).first().click();
+ assert.equal(await page.getByRole("button",{name:"Usuń walkę"}).count(),0,"deleting needs the edit panel");
+ await page.getByRole("button",{name:"Edytuj walkę"}).first().click();await fits("battle edit");
+ // The result is chosen directly and only this battle changes.
+ const wyniki=()=>page.getByTestId("liga-walki").textContent().then(v=>JSON.parse(v)),przed=await wyniki(),panel=page.locator(".wk-edycja");
+ for(const [napis,v] of [["Wygrana",true],["Przegrana",false],["Nie wiem",null]]){
+  await panel.getByRole("button",{name:napis}).click();await panel.locator('button[aria-pressed="true"]',{hasText:napis}).waitFor();
+  const po=await wyniki(),zmiany=po.filter(([,w],i)=>w!==przed[i][1]);assert.ok(zmiany.length<=1);assert.ok(po.some(([,w])=>w===v));
+ }
+ await page.locator('.wk-edycja button[aria-pressed="true"]',{hasText:"Turniej"}).click();
  await page.waitForFunction(()=>JSON.parse(document.querySelector('[data-testid="liga-doc"]').textContent).sezony["57"].turniejWalki.length===1);assert.equal(await badge.count(),1);
- await page.getByRole("button",{name:"⚔️ Liga"}).click();const nazwy=page.getByRole("region",{name:"Nazwy gangów"});assert.ok(await nazwy.count());
+ await page.getByRole("button",{name:"Liga",exact:true}).click();const nazwy=page.getByRole("region",{name:"Nazwy gangów"});assert.ok(await nazwy.count());
  assert.deepEqual(errors,[]);await page.close();
 }));
 test("LIGA earlier season stays readable after the next one starts",()=>harness(async(browser,url)=>{
  const nowy={...rank(T.map(([n],i)=>[n,i<8?1:0,i<8?10:7]),0,16),sezon:58};
  const {page,errors,fits}=await open(browser,url,320,"",[rank(T,0,16),nowy]);
- await page.getByRole("button",{name:"⚔️ Liga"}).click();
+ await page.getByRole("button",{name:"Liga",exact:true}).click();
  for(const n of ["a","b"]){await page.getByLabel("Screeny ligi").setInputFiles(file(n+".png"));await page.getByRole("region",{name:"Sprawdź odczyt"}).getByRole("button",{name:/apisz/}).click();await page.getByText("Liga zapisana.").waitFor();}
  const pod=page.getByRole("region",{name:"Podsumowanie sezonu"});assert.match(await pod.innerText(),/Sezon 58 na razie/);
  await pod.getByLabel("Sezon podsumowania").selectOption("57");assert.match(await pod.innerText(),/Koniec sezonu 57/);assert.match(await pod.innerText(),/Nie znam wyników pojedynczych walk/);assert.match(await pod.innerText(),/19 W, 7 P/);
@@ -139,7 +146,7 @@ test("LIGA earlier season stays readable after the next one starts",()=>harness(
 test("LIGA renamed gang, unreadable value, failed save, unreadable screen and member view",()=>harness(async(browser,url)=>{
  const t=T.map(r=>[...r]);t[14]=["Bez Litości",3,50];t[1]=["Spa®tans",null,404];
  const {page,errors,fits,doc}=await open(browser,url,320,"",[rank(T,0,16),{typ:"inny"},rank(t,0,16),500,500,500]);
- await page.getByRole("button",{name:"⚔️ Liga"}).click();const input=page.getByLabel("Screeny ligi");
+ await page.getByRole("button",{name:"Liga",exact:true}).click();const input=page.getByLabel("Screeny ligi");
  await input.setInputFiles(file("a.png"));await page.getByRole("button",{name:"Zapisz",exact:true}).click();await page.getByText("Liga zapisana.").waitFor();
  await input.setInputFiles(file("b.png"));await page.getByText(/nie pokazuje RANKINGU ani BITEW/).waitFor();
  await input.setInputFiles(file("c.png"));const review=page.getByRole("region",{name:"Sprawdź odczyt"});await review.waitFor();
@@ -154,10 +161,10 @@ test("LIGA renamed gang, unreadable value, failed save, unreadable screen and me
  assert.match(await page.locator(".liga-tabela").innerText(),/dawniej Polo/);
  await input.setInputFiles(file("d.png"));await page.getByText(/błąd odczytu 500/).waitFor({timeout:15000});
  assert.deepEqual(errors,[]);await page.close();
- const zly=await open(browser,url,360,"&fail=1",[rank(T,0,16)]);await zly.page.getByRole("button",{name:"⚔️ Liga"}).click();
+ const zly=await open(browser,url,360,"&fail=1",[rank(T,0,16)]);await zly.page.getByRole("button",{name:"Liga",exact:true}).click();
  await zly.page.getByLabel("Screeny ligi").setInputFiles(file("a.png"));await zly.page.getByRole("button",{name:"Zapisz",exact:true}).click();
  await zly.page.getByText(/Nie zapisano\. Symulowana awaria/).waitFor();assert.equal(await zly.page.getByRole("region",{name:"Sprawdź odczyt"}).count(),1,"the review stays after a failure");await zly.page.close();
- const m=await open(browser,url,360,"&role=member",[]);await m.page.getByRole("button",{name:"⚔️ Liga"}).click();
+ const m=await open(browser,url,360,"&role=member",[]);await m.page.getByRole("button",{name:"Liga",exact:true}).click();
  await m.page.getByText(/Zastępca lub admin musi wgrać/).waitFor();assert.equal(await m.page.getByRole("button",{name:"Wgraj screeny"}).count(),0);assert.equal(await m.page.locator(".liga input").count(),0);
  assert.deepEqual(m.errors,[]);await m.page.close();
 }));
@@ -169,7 +176,7 @@ test("LIGA ZWIAD review, correction, card, question about a nick and removal on 
   const dzis=warsawDay(),dawniej=shiftDay(dzis,-9),zla=dmg(9,20);zla.gracze[5]={...zla.gracze[5],obrazenia:"7,4x"};
   const starsi=GRACZE.map(([n,l,d],i)=>[i===5?"RobertPL":n,l-7,i?d:"25M"]),moc=((36278-140)/1000).toFixed(2).replace(".",",")+"k";
   const {page,errors,fits,doc}=await open(browser,url,width,"",[rank(T,0,16),bitwy("Jutro",JUTRO),dmg(0,11),zla,dmg(0,20,{lewy:{nazwa:"Polo",moc:"30,1k"},prawy:{nazwa:"Trudnee Sprawy",moc}},starsi),dmg(0,20,{strona:"lewa"})]);
-  await page.getByRole("button",{name:"⚔️ Liga"}).click();const input=page.getByLabel("Screeny ligi");
+  await page.getByRole("button",{name:"Liga",exact:true}).click();const input=page.getByLabel("Screeny ligi");
   await input.setInputFiles(["a","b","c","d"].map(n=>file(n+".png")));
   const review=page.getByRole("region",{name:"Sprawdź odczyt"}),szkic=review.getByRole("region",{name:"Zwiad Trudnee Sprawy"});await szkic.waitFor();
   assert.match(await szkic.innerText(),/36 278/);assert.match(await szkic.innerText(),/36 280/);
@@ -192,10 +199,10 @@ test("LIGA ZWIAD review, correction, card, question about a nick and removal on 
   for(const b of await zwiad.locator("button:visible").all())assert.ok((await b.boundingBox()).height>=44);
   if(width===320||width===393)await zwiad.screenshot({path:"test-results/liga-zwiad-"+width+".png"});
   await input.setInputFiles(file("f.png"));await page.getByText(/obrażenia FAMILY/).waitFor();assert.equal(await save.isDisabled(),true);await review.getByRole("button",{name:"Odrzuć"}).click();
-  await page.getByRole("button",{name:"📤 Wgraj walkę"}).click();assert.match(await page.getByRole("region",{name:"Następna walka"}).innerText(),/47,6 mln, TOP 3 dało 87%/);await fits("shortcut");
+  await page.getByRole("button",{name:"Dodaj walkę"}).click();assert.match(await page.getByRole("region",{name:"Następna walka"}).innerText(),/47,6 mln, TOP 3 dało 87%/);await fits("shortcut");
   await page.getByRole("button",{name:"Przełącz COMMAND"}).click();const cc=page.getByRole("region",{name:"Następna walka"});await cc.waitFor();assert.match(await cc.innerText(),/47,6 mln, TOP 3 dało 87%/);await fits("COMMAND");
   if(width===393)await cc.screenshot({path:"test-results/liga-zwiad-command-393.png"});
-  await page.getByRole("button",{name:"Przełącz COMMAND"}).click();await page.getByRole("button",{name:"⚔️ Liga"}).click();
+  await page.getByRole("button",{name:"Przełącz COMMAND"}).click();await page.getByRole("button",{name:"Liga",exact:true}).click();
   await zwiad.getByRole("button",{name:"Usuń ten zwiad"}).click();await zwiad.getByRole("button",{name:"Zostaw"}).click();assert.equal(Object.keys((await doc()).sezony["57"].zwiady).length,1);
   await zwiad.getByRole("button",{name:"Usuń ten zwiad"}).click();await zwiad.getByRole("button",{name:"Usuń zwiad",exact:true}).click();await zwiad.getByRole("button",{name:"Poprzednie zwiady (1)"}).waitFor({state:"detached"});
   assert.deepEqual(Object.values((await doc()).sezony["57"].zwiady).map(z=>Object.keys(z)),[[dawniej]]);
