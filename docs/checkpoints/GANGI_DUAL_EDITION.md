@@ -114,3 +114,10 @@ Classic must reproduce original full UI, algorithm, photo upload, OCR, edits and
 - Lokalna próba na nickach ze zrzutu, bez zapisu w repo: 3 nowych, 2 odeszłych, 10 odzyskanych, w tym 1 z „?”.
 - Tester `preview/gangi-classic-account-offline` 8d48b82ae85cdfd1cbf93f6b4159c53bdbd53c00, HTML SHA256 4506c6ee6842b68db552bbe1bda943991dbf0275d741831f5e26384d2e40a5ce.
 - Ograniczenia: nick nadal wyświetla się tak, jak go odczytano; nieznane znaki ozdobne mogą nie dać się połączyć. Zadania: odbiór testera, zgoda na produkcję dla dokładnego SHA; ewentualna poprawa samego OCR osobno.
+
+## 2027-01-01 — nicki ze znaczkiem z nazwy gangu
+- Uwaga właściciela do testera: wszyscy powinni mieć Ⓡ, nie Ⓟ. Dodano `poprawNicki`: znaczek w kółku w tagu brany z zapisanej nazwy gangu, doklejona końcówka nazwy usuwana tylko, gdy co najmniej 2 te same nicki widać gdzieś bez niej. Działa przy odczycie (`posortowane`), zapisanych zdjęć nie zmienia. W podglądzie nowego zdjęcia rozpoznanego gangu nicki są już poprawione, więc takie trafią do zapisu.
+- Kandydat `fix/gangi-classic-account-switch` c792d8175deb2ab128fcd2616c7ac2af0851f847 (zastępuje f875597), main f779d64a57bde9c41c4cd015e8b64bdaca299fce. CI 53202579644 SUCCESS: pass 1094; cancelled 0; tests 1094; fail 0; skipped 0; 
+- Lokalna próba na nickach ze zrzutu: wszystkie z Ⓡ, 3 nowych, 2 odeszłych, 0 niepewnych (poprzednio 1).
+- Tester `preview/gangi-classic-account-offline` a538c23fb6eb492e53e2841860f9b0df4eb6fb21, HTML SHA256 8cb0fe683aa330dd73312c7e549cef343fe4cbf4ee9b145aa1ae84d9106f8b56.
+- Ograniczenia: wzorem jest zapisana nazwa gangu; jeśli ona ma zły znaczek, nicki dostaną ten sam zły (nazwę można poprawić w podglądzie nowego zdjęcia). Działa dla znaków w kółku na początku nicku; inne przekręcone litery zostają. Zadania: odbiór, zgoda na produkcję dla dokładnego SHA.
