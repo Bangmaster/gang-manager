@@ -17,3 +17,7 @@
 - Osobna pełna regresja main, CI 53167120561 na dokładnym SHA SUCCESS: 825 jednostkowych, 176 emulator, 80 przeglądarkowych, razem 1081, 0 FAIL/SKIP/CANCELLED.
 - Vercel `dpl_JD2qjjPw9VfCCVigps4LWeHn4vtN` READY, production, zgodny SHA i alias gang-manager-beta.vercel.app. version.json HTTP 200, no-store, ID `71cc0679-06a0-48e0-917e-0f33591348cd`, ten sam ID i nowy wygląd w dostarczonym JS i CSS. Brak błędów runtime w ostatnich 12 godzinach. Poprzednie wydanie do cofnięcia: `dpl_AGBnmDTvAx2z8XpbXmmdufdgY861`.
 - Czeka na właściciela: potwierdzenie na telefonie, w tym prawdziwe dodanie talii ze screena przy nowym sezonie. MASTER_CONTEXT jeszcze bez delty TALII.
+
+## 01.01.2027 — odbiór właściciela na produkcji
+- Właściciel: „Ok działa xd”, produkcja `f779d64a57bde9c41c4cd015e8b64bdaca299fce`. Odbiór ogólny. Dodanie prawdziwej talii ze screena i pozostałe motywy na telefonie nie były osobno potwierdzone.
+- ETAP ZAKOŃCZONY. Otwarte: przy nowym sezonie sprawdzić pierwszą talię dodaną ze screena, zanim pójdą następne.
