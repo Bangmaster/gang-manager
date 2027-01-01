@@ -1689,12 +1689,13 @@ test("IDENTITIES shared writer recovery uses actual restored emulator snapshot a
 // Regression for production screenshot: the previous assignment guard rejected any
 // growth of a large existing JSON document, even the first small binding.
 test("IDENTITIES hotfix: 20 assignments on a large existing document, history, new battle and revoke",async()=>{
- const members=ASSET_KEYS.map((_,i)=>({id:i+1,nazwa:i?"Fixture "+i:"Test"}));
+ // The gang holds 20 players at most, the catalog may hold more.
+ const assetKeys=ASSET_KEYS.slice(-20),members=assetKeys.map((_,i)=>({id:i+1,nazwa:i?"Fixture "+i:"Test"}));
  const w=identityBattle("large-history"),d={...main,czlonkowie:members,walki:[w],fixturePadding:"x".repeat(760*1024)};
  await setDoc(mainRef,d);assert.ok(labDocumentBytes(d)>700*1024);
  const writer=identityWriter();let n=await read(mainRef);
- for(let i=0;i<ASSET_KEYS.length;i++){
-  assert.equal(await writer.save(identityRequest(n,String(i+1),ASSET_KEYS[i])),true);
+ for(let i=0;i<assetKeys.length;i++){
+  assert.equal(await writer.save(identityRequest(n,String(i+1),assetKeys[i])),true);
   n=await read(mainRef);
  }
  assert.equal(n.czlonkowie.filter(m=>m[IDENTITY_FIELD]).length,20);

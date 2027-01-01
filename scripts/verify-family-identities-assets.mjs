@@ -48,7 +48,7 @@ assert(v2Files.length===19&&v2Total===423980&&digest(v2Lines)===expectedV2,"Tran
 console.log("FAMILY IDENTITIES transparent emblems: 19/19 PASS; "+v2Total+" bytes; digest "+expectedV2);
 
 // Sets added later: complete emblem, MVP and portrait in v3, one digest for all of them.
-const v3=resolve(base,"../v3"),expectedV3="2fc0caad83500ac35e1cc30a649d2edde654e1680a17c0c479c6ad9f78dca0fa";
+const v3=resolve(base,"../v3"),expectedV3="ad9e07e2e352341ee2281b3c6d473269a09d30d71aee9946d842e9a47a01aa44";
 assert(lstatSync(v3).isDirectory()&&!lstatSync(v3).isSymbolicLink(),"Invalid v3 root");
 assert(JSON.stringify(list(v3))===JSON.stringify(folders),"Unexpected v3 folders");
 let v3Lines="",v3Total=0,v3Count=0;
@@ -64,5 +64,5 @@ for(const folder of folders){
   v3Lines+=folder+"/"+file+"\t"+b.length+"\t"+digest(b)+"\n";
  }
 }
-assert(v3Count===3&&v3Total===302330&&digest(v3Lines)===expectedV3,"Added asset digest mismatch");
-console.log("FAMILY IDENTITIES added sets: "+v3Count+"/3 PASS; "+v3Total+" bytes; digest "+expectedV3);
+assert(v3Count===9&&v3Total===980818&&digest(v3Lines)===expectedV3,"Added asset digest mismatch");
+console.log("FAMILY IDENTITIES added sets: "+v3Count+"/9 PASS; "+v3Total+" bytes; digest "+expectedV3);

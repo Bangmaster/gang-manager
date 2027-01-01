@@ -4,19 +4,19 @@ import {createServer} from "node:http";
 import {readFile,mkdir} from "node:fs/promises";
 import {resolve,extname} from "node:path";
 import {chromium} from "playwright";
-import {ADDED_ROOT,ASSET_KEYS,ASSET_ROOT,EMBLEM_ROOT} from "../src/familyIdentities.mjs";
-const src=key=>(key==="martur"?ADDED_ROOT:EMBLEM_ROOT)+"/emblematy/"+key+".webp";
+import {ADDED_KEYS,ADDED_ROOT,ASSET_KEYS,ASSET_ROOT,EMBLEM_ROOT} from "../src/familyIdentities.mjs";
+const src=key=>(ADDED_KEYS.includes(key)?ADDED_ROOT:EMBLEM_ROOT)+"/emblematy/"+key+".webp";
 async function isolated(run){
  const root=resolve("build"),mime={".html":"text/html",".js":"application/javascript",".css":"text/css",".json":"application/json",".webp":"image/webp"};
  const server=createServer(async(req,res)=>{try{const p=new URL(req.url,"http://localhost").pathname,f=resolve(root,"."+(p==="/"?"/index.html":p));if(!f.startsWith(root+"/"))throw Error("path");const bytes=await readFile(f);res.writeHead(200,{"Content-Type":mime[extname(f)]||"application/octet-stream"});res.end(bytes);}catch{if(!res.headersSent)res.writeHead(404);res.end();}});
  await new Promise(r=>server.listen(0,"127.0.0.1",r));let browser;
  try{browser=await chromium.launch();await run(browser,"http://127.0.0.1:"+server.address().port);}finally{if(browser)await browser.close();await new Promise(r=>server.close(r));}
 }
-async function open(browser,base,width,role="admin",broken=false,added=false){
+async function open(browser,base,width,role="admin",broken=false,added=""){
  const page=await browser.newPage({viewport:{width,height:900},deviceScaleFactor:1,serviceWorkers:"block"});
  const errors=[],external=[],art=[];page.on("pageerror",e=>errors.push(e.message));page.on("request",r=>{if([ASSET_ROOT,EMBLEM_ROOT].some(root=>r.url().includes(root+"/")))art.push(new URL(r.url()).pathname);});
  await page.route("**/*",route=>{const url=route.request().url();if(!url.startsWith(base+"/")){external.push(url);return route.abort();}if(broken&&new URL(url).pathname===src(ASSET_KEYS[0]))return route.fulfill({status:404,body:"missing"});return route.continue();});
- await page.goto(base+"/?view=identities-dane&role="+role+(added?"&added=1":""));
+ await page.goto(base+"/?view=identities-dane&role="+role+(added?"&added="+added:""));
  await page.locator(".gm-members button").first().waitFor();return {page,errors,external,art};
 }
 const list=p=>p.locator(".gm-members button");
@@ -65,13 +65,13 @@ test("DANE IDENTITIES: broken WebP fallback holds size, switching member resets 
  }finally{await p.close();}
 }));
 
-test("DANE IDENTITIES: added set martur shows its emblem at four mobile widths",async()=>isolated(async(browser,base)=>{
- for(const width of [320,360,393,430]){
-  const x=await open(browser,base,width,"admin",false,true),p=x.page;
+test("DANE IDENTITIES: each added set shows its emblem at four mobile widths",async()=>isolated(async(browser,base)=>{
+ for(const key of ADDED_KEYS)for(const width of [320,360,393,430]){
+  const x=await open(browser,base,width,"admin",false,key),p=x.page;
   try{
-   await verifyImage(list(p).nth(18),"martur");await list(p).nth(18).click();await verifyImage(selected(p),"martur");await fit(p,width);
+   await verifyImage(list(p).nth(18),key);await list(p).nth(18).click();await verifyImage(selected(p),key);await fit(p,width);
    assert.equal(await list(p).last().locator(".gm-family-mark").textContent(),"F");noBackend(x);
-   await p.evaluate(()=>window.scrollTo(0,0));await p.screenshot({path:"test-results/family-identities-dane-martur-"+width+".png",fullPage:true});
+   await p.evaluate(()=>window.scrollTo(0,0));await p.screenshot({path:"test-results/family-identities-dane-"+key+"-"+width+".png",fullPage:true});
   }finally{await p.close();}
  }
 }));
@@ -112,9 +112,10 @@ test("IDENTITIES MANAGEMENT: admin assign, replace, revoke, occupied asset disab
    await panel(p).screenshot({path:"test-results/family-identities-management-"+width+".png"});
    await p.getByRole("button",{name:"Zapisz grafikę"}).click();await waitManagementWrites(p,1);
    assert.equal((await managementState(p)).czlonkowie[19].familyIdentityV1.assetKey,"joker");
-   await selectMember(p,"990020");await selectArt(p,"martur");
-   for(const img of await preview.locator("img").all()){await img.scrollIntoViewIfNeeded();await img.evaluate(e=>e.decode());assert.ok((await img.getAttribute("src")).startsWith(ADDED_ROOT+"/"));}
-   assert.equal(await preview.locator("img").count(),2);await panel(p).screenshot({path:"test-results/family-identities-management-martur-"+width+".png"});
+   await selectMember(p,"990020");
+   for(const key of ADDED_KEYS){await selectArt(p,key);
+   for(const img of await preview.locator("img").all()){await img.scrollIntoViewIfNeeded();await img.evaluate(e=>e.decode());assert.match(await img.getAttribute("src"),new RegExp("^"+ADDED_ROOT+"/\\w+/"+key+"\\.webp$"));}
+   assert.equal(await preview.locator("img").count(),2);await panel(p).screenshot({path:"test-results/family-identities-management-"+key+"-"+width+".png"});}
    await selectArt(p,"kasia");await p.getByRole("button",{name:"Zapisz grafikę"}).click();await waitManagementWrites(p,2);
    assert.equal((await managementState(p)).czlonkowie[19].familyIdentityV1.assetKey,"kasia");
    await selectMember(p,"990020");await p.getByRole("button",{name:"Usuń przypisanie"}).click();await waitManagementWrites(p,3);

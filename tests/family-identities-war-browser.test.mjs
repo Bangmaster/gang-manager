@@ -4,19 +4,19 @@ import {createServer} from "node:http";
 import {readFile,mkdir} from "node:fs/promises";
 import {resolve,extname} from "node:path";
 import {chromium} from "playwright";
-import {ASSET_ROOT,EMBLEM_ROOT,ASSET_KEYS} from "../src/familyIdentities.mjs";
-const art=(folder,key)=>(folder==="emblematy"?EMBLEM_ROOT:ASSET_ROOT)+"/"+folder+"/"+key+".webp";
+import {ADDED_KEYS,ADDED_ROOT,ASSET_ROOT,EMBLEM_ROOT,ASSET_KEYS} from "../src/familyIdentities.mjs";
+const art=(folder,key)=>(ADDED_KEYS.includes(key)?ADDED_ROOT:folder==="emblematy"?EMBLEM_ROOT:ASSET_ROOT)+"/"+folder+"/"+key+".webp";
 async function isolated(run){
  const root=resolve("build"),mime={".html":"text/html",".js":"application/javascript",".css":"text/css",".json":"application/json",".webp":"image/webp"};
  const server=createServer(async(req,res)=>{try{const p=new URL(req.url,"http://localhost").pathname,f=resolve(root,"."+(p==="/"?"/index.html":p));if(!f.startsWith(root+"/"))throw Error("path");const bytes=await readFile(f);res.writeHead(200,{"Content-Type":mime[extname(f)]||"application/octet-stream"});res.end(bytes);}catch{if(!res.headersSent)res.writeHead(404);res.end();}});
  await new Promise(r=>server.listen(0,"127.0.0.1",r));let browser;
  try{browser=await chromium.launch();await run(browser,"http://127.0.0.1:"+server.address().port);}finally{if(browser)await browser.close();await new Promise(r=>server.close(r));}
 }
-async function open(browser,base,width,scenario="verified",role="member",broken=false,blockCss=false){
+async function open(browser,base,width,scenario="verified",role="member",broken=false,blockCss=false,added=""){
  const page=await browser.newPage({viewport:{width,height:800},deviceScaleFactor:1,isMobile:true,hasTouch:true,serviceWorkers:"block"}),requests=[],external=[],errors=[];
  page.on("pageerror",e=>errors.push(e.message));page.on("request",r=>{if([ASSET_ROOT,EMBLEM_ROOT].some(root=>r.url().includes(root+"/")))requests.push(new URL(r.url()).pathname);});
  await page.route("**/*",route=>{const url=route.request().url();if(!url.startsWith(base+"/")){external.push(url);return route.abort();}if(blockCss&&new URL(url).pathname.endsWith(".css"))return route.abort();if(broken&&new URL(url).pathname===art("mvp",ASSET_KEYS[0]))return route.fulfill({status:404,body:"missing"});return route.continue();});
- await page.goto(base+"/?view=identities-war&role="+role+"&scenario="+scenario);
+ await page.goto(base+"/?view=identities-war&role="+role+"&scenario="+scenario+(added?"&added="+added:""));
  await page.getByRole("button",{name:/^Walki \(2\)/}).click();await page.locator(".family-battle").first().waitFor();
  return {page,requests,external,errors};
 }
@@ -28,13 +28,25 @@ async function decoded(img,src){await img.scrollIntoViewIfNeeded();assert.equal(
 async function verifyEmblems(locator){
  for(const img of await locator.all()){
   const src=await img.getAttribute("src");
-  assert.ok(src.startsWith(EMBLEM_ROOT+"/emblematy/"),src);
+  assert.ok([EMBLEM_ROOT,ADDED_ROOT].some(root=>src.startsWith(root+"/emblematy/")),src);
   await decoded(img,src);
   assert.deepEqual(await img.evaluate(e=>{const c=document.createElement("canvas");c.width=c.height=128;const ctx=c.getContext("2d");ctx.drawImage(e,0,0);return [[0,0],[127,0],[0,127],[127,127],[64,64]].map(([x,y])=>ctx.getImageData(x,y,1,1).data[3]);}),[0,0,0,0,255]);
  }
 }
 async function fit(p,width){assert.ok(await p.evaluate(()=>document.documentElement.scrollWidth<=innerWidth+1),width+" page overflow");for(const e of await p.locator(".war-identity-mvp,.family-battle-podium,.family-battle-ranking-row,.war-podium").all())assert.ok(await e.evaluate(n=>n.scrollWidth<=n.clientWidth+1),"Identity area overflow");}
 async function noBackend(x){assert.deepEqual(x.errors,[]);assert.ok(!x.external.some(u=>/firestore|firebase|googleapis\.com|\/api\//i.test(u)));assert.equal(await x.page.getByTestId("war-identity-writes").textContent(),"0");assert.ok(!x.requests.some(r=>r.includes("/portrety/")||r.startsWith(ASSET_ROOT+"/emblematy/")));}
+test("MVP VISUAL: each added set shows its own scene and podium emblem at four mobile widths",async()=>isolated(async(browser,base)=>{
+ await mkdir("test-results",{recursive:true});
+ for(const key of ADDED_KEYS)for(const width of [320,360,393,430]){
+  const x=await open(browser,base,width,"verified","member",false,false,key),p=x.page,card=first(p);
+  try{
+   await openBattle(p);await scene(p).waitFor();await decoded(scene(p).locator("img"),art("mvp",key));
+   const emblems=card.locator(".family-battle-podium .war-identity-emblem img");await verifyEmblems(emblems);
+   assert.ok((await emblems.evaluateAll(es=>es.map(e=>e.getAttribute("src")))).includes(art("emblematy",key)));
+   await fit(p,width);await scene(p).scrollIntoViewIfNeeded();await p.screenshot({path:"test-results/family-identities-war-"+key+"-"+width+".png"});await noBackend(x);
+  }finally{await p.close();}
+ }
+}));
 test("MVP VISUAL: mobile expanded scene, verified emblems, unchanged rank and no preload",async()=>isolated(async(browser,base)=>{
  await mkdir("test-results",{recursive:true});
  for(const [width,role,block] of [[320,"admin",false],[360,"member",true],[393,"member",false],[430,"admin",false]]){

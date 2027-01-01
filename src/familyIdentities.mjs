@@ -6,7 +6,7 @@ export const ASSET_ROOT = "/static/family-identities/v1";
 export const EMBLEM_ROOT = "/static/family-identities/v2";
 // Sets added after the first release live complete in v3; v1 and v2 never change.
 export const ADDED_ROOT = "/static/family-identities/v3";
-export const ADDED_KEYS = Object.freeze(["martur"]);
+export const ADDED_KEYS = Object.freeze(["martur","patros","czubak"]);
 export const BASE_KEYS = Object.freeze(["arczi","b4stek","bangmasta","bubu","chupacabra","fallven","joker","kasia","kay4k","krime","krystian","ponton","sonny","szumi","tatus","trojkat71","wariacik","wolfgang","zielu"]);
 export const ASSET_KEYS = Object.freeze([...BASE_KEYS,...ADDED_KEYS]);
 const kinds = Object.freeze({emblem:["emblematy",128,128],portrait:["portrety",768,1024],mvp:["mvp",1280,720]});

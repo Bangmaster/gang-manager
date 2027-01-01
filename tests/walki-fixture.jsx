@@ -47,8 +47,9 @@ import {membershipExpectation,readMembership,planMembershipChange,planMembership
 import {demoFixture} from "./eventV4Demo.mjs";
 import {czytajLige,planImport,planPowiazania} from "./liga.mjs";
 import "./gangStyles.css";
-// Gang limit is 20: 19 players with art plus one without. ?added swaps in the newest set.
-const rosterKeys=new URLSearchParams(window.location.search).has("added")?[...ASSET_KEYS.slice(0,18),ASSET_KEYS.at(-1)]:ASSET_KEYS.slice(0,19);
+// Gang limit is 20: 19 players with art plus one without. ?added=key swaps in that set.
+const addedKey=new URLSearchParams(window.location.search).get("added");
+const rosterKeys=addedKey?[...ASSET_KEYS.slice(0,18),addedKey]:ASSET_KEYS.slice(0,19);
 const raw=[["MarTur",3087,9960000,420],["Krystian",1983,6150000,120],["Ponton",1934,3850000,180],["B4stek",2618,3150000,240],["Trójkąt71",2381,2800000,60],["KaY4k",1721,2330000,420],["Arczi",2802,2330000,180],["Tatuś",2662,2100000,3],["Kasia",1416,1370000,120],["Chupacabra",2014,984940,60],["Sonny",2635,857610,4],["Bangmasta",2474,838190,0],["Zielu",1888,384880,180],["Szumi",2168,214590,480],["BUBU",2396,143800,38],["Krime",1909,66380,540],["CHMARSONN",2541,48560,120],["Joker",1784,41350,1],["Fallven",3072,11490,900]];
 const players=raw.map(([nazwa,poziom,obrazenia,minutTemu],i)=>({nazwa,poziom,poziomAkt:poziom,obrazenia,tarcze:0,minutTemu,statusAktywnosci:minutTemu<=218?"mozliwa":"brak_oznak",bylNaWalce:i===0?true:null}));
 const roster=players.map((g,i)=>({id:i+1,nazwa:g.nazwa}));
@@ -239,7 +240,7 @@ function IdentitiesWarFixture(){
  const role=new URLSearchParams(window.location.search).get("role")||"member";
  const scenario=new URLSearchParams(window.location.search).get("scenario")||"verified";
  const initial=useMemo(()=>{
-  const czlonkowie=ASSET_KEYS.slice(0,4).map((assetKey,i)=>({id:810001+i,nazwa:i===3?"BardzoDługiNickTestowyBezSpacji":"Testowy "+String(i+1).padStart(2,"0"),[IDENTITY_FIELD]:{version:1,approved:true,memberId:String(810001+i),assetKey,restoreRevision:null}}));
+  const czlonkowie=[addedKey||ASSET_KEYS[0],...ASSET_KEYS.slice(1,4)].map((assetKey,i)=>({id:810001+i,nazwa:i===3?"BardzoDługiNickTestowyBezSpacji":"Testowy "+String(i+1).padStart(2,"0"),[IDENTITY_FIELD]:{version:1,approved:true,memberId:String(810001+i),assetKey,restoreRevision:null}}));
   const rows=czlonkowie.map((m,i)=>({nazwa:m.nazwa,obrazenia:[8450000,7210000,6890000,1400000][i],tarcze:i+1,poziom:830-i,bylNaWalce:i!==3,statusAktywnosci:i===3?"brak_oznak":"mozliwa"}));
   if(scenario==="tie")rows[1].obrazenia=rows[0].obrazenia;
   const walki=[{id:"fixture-w29",nazwa:"H_T - Walka 29",data:"2026-12-02T18:00:00Z",wygrana:true,wersjaAktywnosci:2,opoznienieAktywnosci:0,gracze:rows},{id:"fixture-w28",nazwa:"Rywal testowy - Walka 28",data:"2026-12-01T18:00:00Z",wygrana:false,gracze:rows.map(g=>({...g,obrazenia:Math.round(g.obrazenia/2)}))}];

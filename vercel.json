@@ -120,7 +120,8 @@
       "feature/liga-podsumowanie": false,
       "feature/liga-zwiad": false,
       "feature/walki-wyglad": false,
-      "feature/family-identities-martur": false
+      "feature/family-identities-martur": false,
+      "feature/family-identities-patros-czubak": false
     }
   }
 }

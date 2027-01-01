@@ -24,7 +24,7 @@ test("LAB performance: pinned baseline vs batch, real WebCrypto SHA-256 and Chro
   await page.evaluate(async()=>{
    const {ASSET_KEYS,IDENTITY_FIELD}=await import("/src/familyIdentities.mjs");
    const {identityDigest}=await import("/src/warIdentityLab.mjs");
-   const czlonkowie=ASSET_KEYS.map((assetKey,i)=>({id:900001+i,nazwa:"Fixture "+i,[IDENTITY_FIELD]:{version:1,approved:true,memberId:String(900001+i),assetKey,restoreRevision:null}}));
+   const czlonkowie=ASSET_KEYS.slice(-20).map((assetKey,i)=>({id:900001+i,nazwa:"Fixture "+i,[IDENTITY_FIELD]:{version:1,approved:true,memberId:String(900001+i),assetKey,restoreRevision:null}}));
    const walki=Array.from({length:100},(_,j)=>({id:"fixture-"+j,nazwa:"Fixture war "+j,data:"2026-12-01T18:00:00Z",wygrana:true,wazna:false,gracze:czlonkowie.map((m,i)=>({nazwa:m.nazwa,nazwaOCR:m.nazwa,obrazenia:100000-j-i,tarcze:i,poziom:100+i,bylNaWalce:null}))}));
    const entries=await Promise.all(walki.map(async w=>({battleId:w.id,battleHash:await identityDigest(w),rows:await Promise.all(w.gracze.map(async(g,i)=>({memberId:String(czlonkowie[i].id),rowHash:await identityDigest(g)})))})));
    const data={czlonkowie,walki,warIdentityV1:{version:1,restoreRevision:null,entries}};
