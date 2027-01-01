@@ -77,3 +77,16 @@ test("An account switch is still named when the tag differs, and fast growth und
  assert.deepEqual(r.konta.map(x=>[x.nickPoprzedni,x.nick]),[["Martur2","™FAM™Martur"]]);
  assert.deepEqual(pair(run([["GRthomas",916]],[["GRthornas",2188]],"2026-12-04","2027-01-01")),[["GRthomas","GRthornas",1272,true]]);
 });
+test("Nicks show the tag sign from the gang name, stored photos stay as they were",()=>{
+ const g={id:"h",nazwa:"HeⓇnes",snapshoty:[shot("2026-12-04",HERO.map(([n,l])=>["HeⓇ"+n,l])),shot("2027-01-01",READ)]},before=JSON.stringify(g);
+ const [a,b]=L.posortowane(g);assert.ok([...a.gracze,...b.gracze].every(x=>x.n.startsWith("HeⓇ")&&!x.n.includes("nes ")));
+ const r=L.porownaj(a,b);assert.deepEqual(r.nowi.map(x=>x.n),["HeⓇNowik"]);assert.deepEqual(r.odeszli.map(x=>x.n),["HeⓇMorgana"]);
+ assert.equal(JSON.stringify(g),before);
+ assert.deepEqual(L.poprawNicki(g,[{m:1,n:"HeⓅnes Worma",l:1}]),[{m:1,n:"HeⓇWorma",l:1}]);
+});
+test("Without proof the glued ending stays, and other gangs and nicks are never rewritten",()=>{
+ const fix=(nazwa,...n)=>L.poprawNicki({nazwa,snapshoty:[]},n.map(x=>({m:1,n:x,l:1}))).map(x=>x.n);
+ assert.deepEqual(fix("HeⓇnes","HeⓅnes Worma","HeⓅnesik","ⓅAdam","Hela","HeⓅ"),["HeⓇnes Worma","HeⓇnesik","ⓅAdam","Hela","HeⓅ"]);
+ assert.deepEqual(fix("™FAMILY™","™FⒶM™™b4stek","™FAM™Bubu"),["™FⒶM™™b4stek","™FAM™Bubu"]);
+ assert.deepEqual(fix("",  "HeⓅX"),["HeⓅX"]);assert.deepEqual(fix("Ⓡx","ⓅX"),["ⓅX"]);
+});

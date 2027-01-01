@@ -523,7 +523,7 @@ function GangiSezon({ isAdmin, sezon, archiwalny, subscriptions, onEditionState 
     setPodglad({
       gangId: istn ? istn.id : "nowy", nazwa: istn ? istn.nazwa : scal.nazwa, nasz: false,
       data: L.dzisiajISO(), moc: scal.moc, liczba: scal.liczba, dywizja: scal.dywizja,
-      gracze: scal.gracze, uwagi: [...uwagi, ...scal.uwagi],
+      gracze: istn ? L.poprawNicki(istn, scal.gracze) : scal.gracze, uwagi: [...uwagi, ...scal.uwagi],
     });
     setPliki([]);
   };

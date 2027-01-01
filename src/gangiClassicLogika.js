@@ -244,8 +244,34 @@ export function mocSnapshotu(sn) {
   return sn.moc || sn.mocZLvl || (sn.gracze || []).reduce((t, x) => t + x.l, 0);
 }
 
+// Odczyt zdjęcia myli znaczek w kółku w tagu (SpaⓅ zamiast SpaⓇ). Wzorem jest zapisana nazwa gangu, np. „SpaⓇtans”.
+// Poprawiamy tylko ten znaczek i końcówkę nazwy doklejoną do nicku (gdy te same nicki widać gdzieś bez niej).
+// Zwraca nową listę graczy; zapisanych zdjęć nie zmienia.
+export function poprawNicki(gang, gracze) {
+  const KOLKO = "(?:[\\u24B6-\\u24E9®©℗]\\uFE0F?)";
+  const wzor = String(gang.nazwa || "").match(new RegExp(`^(.*?)(${KOLKO})(.*)$`, "u"));
+  const poczatek = wzor ? wzor[1].trimStart() : "";
+  if ([...poczatek].length < 2) return gracze;
+  const koniec = wzor[3].trim().toLowerCase();
+  const rozbij = (n) => {
+    const s = String(n || "").trimStart();
+    if (s.slice(0, poczatek.length).toLowerCase() !== poczatek.toLowerCase()) return null;
+    const z = s.slice(poczatek.length).match(new RegExp(`^${KOLKO}(.*)$`, "u"));
+    if (!z || !z[1].trim()) return null;
+    const reszta = z[1], doklejona = koniec.length > 0 && reszta.toLowerCase().startsWith(koniec) && /^\s+\S/.test(reszta.slice(koniec.length));
+    return { reszta, rdzen: doklejona ? reszta.slice(koniec.length).trim() : reszta, doklejona };
+  };
+  const wszystkie = [...(gang.snapshoty || []).flatMap((s) => s.gracze || []), ...gracze].map((g) => rozbij(g.n)).filter(Boolean);
+  const bezKonca = new Set(wszystkie.filter((x) => !x.doklejona).map((x) => szkielet(x.rdzen)));
+  const dowody = new Set(wszystkie.filter((x) => x.doklejona).map((x) => szkielet(x.rdzen)).filter((x) => bezKonca.has(x)));
+  return gracze.map((g) => {
+    const x = rozbij(g.n);
+    return x ? { ...g, n: poczatek + wzor[2] + (dowody.size >= 2 ? x.rdzen : x.reszta) } : g;
+  });
+}
+
 export function posortowane(gang) {
-  return [...(gang.snapshoty || [])].map((s) => ({ ...s, ts: s.ts || dataNaTs(s.data) })).filter((s) => s.ts).sort((a, b) => a.ts - b.ts);
+  return [...(gang.snapshoty || [])].map((s) => ({ ...s, gracze: poprawNicki(gang, s.gracze || []), ts: s.ts || dataNaTs(s.data) })).filter((s) => s.ts).sort((a, b) => a.ts - b.ts);
 }
 
 // moc w danym momencie (interpolacja liniowa); poza zakresem zwraca null

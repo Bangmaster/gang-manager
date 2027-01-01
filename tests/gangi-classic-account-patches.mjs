@@ -33,6 +33,10 @@ export const accountPatches = {
     [
       "prawdopodobnie błędny odczyt.`); }\n    });\n",
       "prawdopodobnie błędny odczyt.`); }\n    });\n    p.konta.forEach((z) => {\n      if (z.jest < z.bylo) { podejrzane.add(z.m); ostrzezenia.push(`${z.nick}: poziom spadł z ${z.bylo} (${z.nickPoprzedni}) do ${z.jest} — błędny odczyt albo zmiana konta.`); }\n    });\n"
+    ],
+    [
+      "export function posortowane(gang) {\n  return [...(gang.snapshoty || [])].map((s) => ({ ...s, ts: s.ts || dataNaTs(s.data) }))",
+      "// Odczyt zdjęcia myli znaczek w kółku w tagu (SpaⓅ zamiast SpaⓇ). Wzorem jest zapisana nazwa gangu, np. „SpaⓇtans”.\n// Poprawiamy tylko ten znaczek i końcówkę nazwy doklejoną do nicku (gdy te same nicki widać gdzieś bez niej).\n// Zwraca nową listę graczy; zapisanych zdjęć nie zmienia.\nexport function poprawNicki(gang, gracze) {\n  const KOLKO = \"(?:[\\\\u24B6-\\\\u24E9®©℗]\\\\uFE0F?)\";\n  const wzor = String(gang.nazwa || \"\").match(new RegExp(`^(.*?)(${KOLKO})(.*)$`, \"u\"));\n  const poczatek = wzor ? wzor[1].trimStart() : \"\";\n  if ([...poczatek].length < 2) return gracze;\n  const koniec = wzor[3].trim().toLowerCase();\n  const rozbij = (n) => {\n    const s = String(n || \"\").trimStart();\n    if (s.slice(0, poczatek.length).toLowerCase() !== poczatek.toLowerCase()) return null;\n    const z = s.slice(poczatek.length).match(new RegExp(`^${KOLKO}(.*)$`, \"u\"));\n    if (!z || !z[1].trim()) return null;\n    const reszta = z[1], doklejona = koniec.length > 0 && reszta.toLowerCase().startsWith(koniec) && /^\\s+\\S/.test(reszta.slice(koniec.length));\n    return { reszta, rdzen: doklejona ? reszta.slice(koniec.length).trim() : reszta, doklejona };\n  };\n  const wszystkie = [...(gang.snapshoty || []).flatMap((s) => s.gracze || []), ...gracze].map((g) => rozbij(g.n)).filter(Boolean);\n  const bezKonca = new Set(wszystkie.filter((x) => !x.doklejona).map((x) => szkielet(x.rdzen)));\n  const dowody = new Set(wszystkie.filter((x) => x.doklejona).map((x) => szkielet(x.rdzen)).filter((x) => bezKonca.has(x)));\n  return gracze.map((g) => {\n    const x = rozbij(g.n);\n    return x ? { ...g, n: poczatek + wzor[2] + (dowody.size >= 2 ? x.rdzen : x.reszta) } : g;\n  });\n}\n\nexport function posortowane(gang) {\n  return [...(gang.snapshoty || [])].map((s) => ({ ...s, gracze: poprawNicki(gang, s.gracze || []), ts: s.ts || dataNaTs(s.data) }))"
     ]
   ],
   "GangiClassicView.js": [
@@ -63,6 +67,10 @@ export const accountPatches = {
     [
       "                </tr>\n              ))}\n            </tbody>\n          </table>\n        </div>\n      ) : <div",
       "                </tr>\n              ))}\n              {roznica.konta.map((x) => { const start = startKonta(x); return (\n                <tr key={\"konto\" + x.m}>\n                  <td style={{ padding: \"2px 0\" }}>{x.nick} <span title=\"nowe konto, przyrost od pierwszego zdjęcia z tym kontem\">🔄</span></td>\n                  <td>{start == null ? \"—\" : fmt(start)}</td><td>{fmt(x.jest)}</td>\n                  <td style={{ color: start == null ? \"#4db8ff\" : kolorDelta(x.jest - start), fontWeight: \"bold\" }}>{start == null ? \"nowe konto\" : `${znak(x.jest - start)}${fmt(x.jest - start)}`}</td>\n                </tr>\n              ); })}\n            </tbody>\n          </table>\n        </div>\n      ) : <div"
+    ],
+    [
+      "gracze: scal.gracze, uwagi: [",
+      "gracze: istn ? L.poprawNicki(istn, scal.gracze) : scal.gracze, uwagi: ["
     ]
   ]
 };
