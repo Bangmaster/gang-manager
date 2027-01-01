@@ -82,3 +82,10 @@ Odbiór wyglądu przez właściciela. Opcjonalnie tester HTML. Scalenie i wdroż
 - Ograniczenia: krótkie ID z pierwszego składu nie niosą daty dodania; zmiana nicku istniejącego członka zachowuje stare ID, więc nie zeruje rund szacunkowych. Przy zerze gracz jest w tabelce tylko przy 5–6 brakach.
 - Testy: CI 53137911137 SUCCESS, próba 1: 820 unit + 176 emulator + 78 browser (1+75+1+1) = 1074 PASS, 0 fail/skip/cancel. Build lokalny PASS. 3 nowe testy.
 - Następne: zgoda na exact SHA, wdrożenie, osobna regresja main, weryfikacja Vercel, odbiór (licznik Martura), potem MASTER_CONTEXT.
+
+## 01.01.2027 — licznik od zera wdrożony, przed odbiorem właściciela
+- Zgoda właściciela „Wdrażaj” na exact 1f83c4f75c2c40fbf11f1625ac693608730941f1. Main fast-forward bez force z 92d6a864fb6b77541ed176600ae39c03fa33522e.
+- Main CI 53138780928 SUCCESS, próba 1, na dokładnym SHA: 1074/1074 PASS, 0 fail/skip/cancel (osobny przebieg, nie sumować z kandydatem).
+- Vercel Production READY dpl_8rx3wCEWfaCq1NeKCd3QEkDHpTVH, alias gang-manager-beta.vercel.app na tym wdrożeniu, version.json c550f422-411f-44bf-9ad0-366b42776c4f (poprzednio 30bdf184-0f40-42cd-a3f8-eb210048b6fc), strona główna HTTP 200. Punkt powrotu: dpl_GDAwjmJ58mmgXd1dwSsJjMdaqD8g (92d6a86).
+- Bez zmian danych i reguł Firebase. Okna aktualizacji na otwartej starej aplikacji nie sprawdzano w przeglądarce.
+- Oczekuje: odbiór właściciela (licznik Martura, złote i diamentowe osobno; potem dwaj powracający gracze), delta do MASTER_CONTEXT po odbiorze.
