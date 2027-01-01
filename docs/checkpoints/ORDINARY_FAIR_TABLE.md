@@ -93,3 +93,13 @@ Odbiór wyglądu przez właściciela. Opcjonalnie tester HTML. Scalenie i wdroż
 ## 01.01.2027 ok. 13:57 CET — odbiór właściciela
 - Po wdrożeniu 1f83c4f: „Ok Martur zniknął z tej tabelki”. Zgłoszony błąd usunięty na produkcji; nie podano, czy sprawdzono osobno złote i diamentowe.
 - Oczekuje: sprawdzenie dwóch powracających graczy po dodaniu (zapowiedziani na 02.01.2027), delta licznika oraz Martur/Patros/Czubak do MASTER_CONTEXT.
+
+## 01.01.2027 — ramka „Nic nie wyślą” (brak duplikatów), gałąź testowa po CI, przed zgodą na produkcję
+- Potrzeba właściciela: widzieć, kto nie ma duplikatów do wysłania, żeby wyłączyć go z odbioru („nieuczciwie wobec innych”). Zaakceptowano opisany układ i gałąź testową dla złotych i diamentowych. Brak zgody na wdrożenie; EVENT odłożony.
+- Baza main/produkcja 1f83c4f75c2c40fbf11f1625ac693608730941f1, bez zmian. Kandydat feature/fair-table-no-duplicates 674690eda8231f1fc4c67fad4132e737dd244989, 1 commit, 10 plików, Vercel guard false, 0 wdrożeń.
+- Działanie (tylko admin, każda strategia): ramka nad FAIR TRADE. Czerwony: zero duplikatów wybranego rodzaju. Pomarańczowy: ma duplikaty, lecz nikt w składzie ich nie potrzebuje. Przycisk „Wyłącz z odbioru”/„Przywróć” przełącza istniejący filtr Odbiorca. Znaczek także w wierszu FAIR TRADE. Gracz bez braków danego rodzaju nie jest pokazywany.
+- Decyzje: nic nie wyłącza się samo; ocena względem całego składu, więc wyłączenie jednej osoby nie zmienia oznaczeń innych. Filtr jak dotąd nie jest zapisywany i osobny dla złotych i diamentowych.
+- Bez zmian: silniki przydziału, zapis danych, Firebase, API, zależności.
+- Ograniczenia: opiera się na kartach zaznaczonych w aplikacji; nieaktualne dane dają fałszywe oznaczenie. Nowy gracz bez kart będzie czerwony.
+- Testy: CI 53153015563 SUCCESS, próba 1: 824 unit + 176 emulator + 79 browser (1+76+1+1) = 1079 PASS, 0 fail/skip/cancel. Nowe: 4 jednostkowe, 1 przeglądarkowy (320/360/393/430 px, prawdziwe przeliczenie V1/V4: wyłączony gracz dostaje 0 kart). Dane syntetyczne.
+- Następne: odbiór wyglądu, zgoda na exact SHA, wdrożenie, regresja main, Vercel.
