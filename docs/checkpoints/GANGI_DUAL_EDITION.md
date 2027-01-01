@@ -144,3 +144,9 @@ Classic must reproduce original full UI, algorithm, photo upload, OCR, edits and
 - Tester `preview/gangi-nicki-offline` 6c71563ea7f39ff56922fe3b4b10479cac475bac, nie scalać. HTML SHA256 4b2869645612733c41d29c7e787da8afb33a5dec89a09bdbea8f7ace2e35ba45; 320/360/393/430 bez błędów, sieci i overflow.
 - NIESPRAWDZONE: prawdziwy odczyt AI z nowym poleceniem (tester go udaje). Po wdrożeniu najpierw jedno zdjęcie jednego gangu i porównanie z grą.
 - Zadania: odbiór testera, zgoda na produkcję dla dokładnego SHA. Potem nowy ekran GANGI na tym silniku.
+
+## 2027-01-02 — tabelka przyrostów pokazuje cały skład
+- Uwaga właściciela do testera: nowych graczy nie było w tabelce, więc wyglądało, jakby nie byli w składzie. Teraz tabelka zawiera wszystkich obecnych; nowi mają 🆕 i przyrost od pierwszego zdjęcia po dołączeniu albo „nowy”, zmiany konta nadal 🔄, pod tabelką objaśnienie. Wzrost gangu liczony bez zmian.
+- Kandydat `feature/gangi-classic-clean-nicks` 7c2029fe3fcc2c3a658cb0c6f8f9e6d6bc8d1dcb (zastępuje 6238075), main c792d8175deb2ab128fcd2616c7ac2af0851f847. CI 53213264892 SUCCESS: pass 1106; cancelled 0; tests 1106; fail 0; skipped 0; 
+- Tester `preview/gangi-nicki-offline` ee7f96a2c93000cb45c368a4a2a70b5a4c90ec3f, HTML SHA256 17f3387078e7e165653d380d1ab556edd76347f0e2d10827b13161a79babcd81.
+- Zadania: odbiór, zgoda na produkcję dla dokładnego SHA; prawdziwy odczyt AI nadal niesprawdzony.
