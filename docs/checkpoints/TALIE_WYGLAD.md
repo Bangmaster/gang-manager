@@ -11,3 +11,9 @@
 - Testy: CI 53165359223 na dokładnym SHA SUCCESS: 825 jednostkowych, 176 emulator, 80 przeglądarkowych, razem 1081, 0 FAIL/SKIP/CANCELLED. Testy talie-mobile i event-mobile dostosowane do nowych nazw i rozszerzone o edycję, ostrzeżenia i nagrody puste/zero.
 - Tester offline: `preview/talie-wyglad-offline` `68d600c5d633266469627b0e59d52932b29eef0d` (NIE SCALAĆ), FAMILY-TALIE-TESTER.html, SHA256 bc49705ded4855e70bcfd1dfcd751c8a1657b9ae560997a37a5a5c086900bd80, 239189 B; 320/360/393/430 px, 8 motywów na liście TALII, bez błędów JS i bez sieci. Większość nazw kart i odczyt screena zmyślone; zapis do bazy i prawdziwy odczyt AI poza testerem.
 - Następne: odbiór testera, zgoda na dokładny SHA, wydanie z osobną regresją main, potwierdzenie na telefonie, potem MASTER_CONTEXT.
+
+## 01.01.2027 — wydanie na produkcję
+- Odbiór testera i zgoda właściciela: „Ok wszystko git xD wdrazaj”, na `f779d64a57bde9c41c4cd015e8b64bdaca299fce`. Main fast-forward z `290802059e3a9cbe7b53cd3f37d7ee2b22275e9f`, bez force.
+- Osobna pełna regresja main, CI 53167120561 na dokładnym SHA SUCCESS: 825 jednostkowych, 176 emulator, 80 przeglądarkowych, razem 1081, 0 FAIL/SKIP/CANCELLED.
+- Vercel `dpl_JD2qjjPw9VfCCVigps4LWeHn4vtN` READY, production, zgodny SHA i alias gang-manager-beta.vercel.app. version.json HTTP 200, no-store, ID `71cc0679-06a0-48e0-917e-0f33591348cd`, ten sam ID i nowy wygląd w dostarczonym JS i CSS. Brak błędów runtime w ostatnich 12 godzinach. Poprzednie wydanie do cofnięcia: `dpl_AGBnmDTvAx2z8XpbXmmdufdgY861`.
+- Czeka na właściciela: potwierdzenie na telefonie, w tym prawdziwe dodanie talii ze screena przy nowym sezonie. MASTER_CONTEXT jeszcze bez delty TALII.
