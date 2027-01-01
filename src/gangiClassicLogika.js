@@ -127,9 +127,12 @@ export function sprawdzSnapshot(sn, poprzedni = null) {
 // Zwraca { zmiany:[{nick,m,bylo,jest,delta,pewne}], konta:[{nick,nickPoprzedni,m,bylo,jest}], nowi:[{n,l,m,konto}], odeszli:[{n,l,m,konto}], deltaMoc }
 
 // Poziom w grze nie spada, a rośnie powoli. Podobny (nie identyczny) nick ze spadkiem albo skokiem ponad limit to inne konto.
-// Limit skoku: 250 lvl albo dziennie 30 lvl / 1,5% poziomu; bez dat zdjęć sprawdzamy tylko spadek.
+// Limit skoku: 250 lvl albo dziennie 60 lvl / 3% poziomu; gdy nicki różnią się cyfrą (typowe drugie konto), o połowę mniej.
+// Bez dat zdjęć sprawdzamy tylko spadek.
+const cyfry = (n) => normNazwa(n).replace(/\D/g, "");
 function inneKonto(a, b, dni) {
-  return b.l < a.l || (dni != null && b.l - a.l > Math.max(250, dni * Math.max(30, a.l * 0.015)));
+  const tempo = cyfry(a.n) === cyfry(b.n) ? 1 : 0.5;
+  return b.l < a.l || (dni != null && b.l - a.l > Math.max(250, dni * tempo * Math.max(60, a.l * 0.03)));
 }
 
 // „Zmianę konta” podpowiadamy tylko przy naprawdę bliskim nicku: wspólny tag gangu zawyża podobieństwo.
@@ -137,6 +140,39 @@ function bliskiNick(a, b) {
   const x = normNazwa(a), y = normNazwa(b);
   const rdzen = x.replace(/\d+/g, "");
   return odlegloscEdycyjna(x, y) <= 2 || (rdzen.length >= 4 && rdzen === y.replace(/\d+/g, ""));
+}
+
+// Odczyt zdjęcia potrafi przekręcić wspólny tag całego gangu (SpaⓇ → SpaⓅ, SpaⓅtans), dlatego porównujemy też sam rdzeń nicku.
+// Ozdobne litery sprowadzamy do zwykłych tylko w tym porównaniu.
+const PODOBNE = { "ƶ": "z", "ŧ": "t", "ʒ": "e", "3": "e", "ɇ": "e", "η": "n", "β": "b", "σ": "s", "ς": "s", "ħ": "h", "ҥ": "h", "ⱨ": "h", "ø": "o", "ο": "o", "0": "o", "¢": "c", "₵": "c", "α": "a", "ı": "i", "1": "i" };
+function szkielet(n) {
+  const zwykle = [...String(n || "").normalize("NFKD").replace(/[\u0300-\u036f]/g, "").toLowerCase()].map((z) => PODOBNE[z] || z).join("");
+  return normNazwa(zwykle);
+}
+
+// Tag = początek nicku (min. 3 znaki) wspólny dla co najmniej 3 graczy i 25% składu; najdłuższy z tak samo częstych.
+function tagiGangu(gracze) {
+  const szkielety = gracze.map((g) => szkielet(g.n)), ile = new Map();
+  szkielety.forEach((x) => { for (let i = 3; i <= x.length - 3; i++) ile.set(x.slice(0, i), (ile.get(x.slice(0, i)) || 0) + 1); });
+  const czeste = [...ile].filter(([, n]) => n >= 3 && n >= szkielety.length * 0.25);
+  return czeste.filter(([t, n]) => !czeste.some(([u, m]) => u !== t && u.startsWith(t) && m === n)).map(([t]) => t);
+}
+
+function rdzenie(nick, tagi) {
+  const x = szkielet(nick);
+  const bez = tagi.filter((t) => x.startsWith(t) && x.length - t.length >= 3).map((t) => x.slice(t.length));
+  return { lista: bez.length ? bez : [x], tag: bez.length > 0 };
+}
+
+// Zwraca { d, pewne } dla najbliższych rdzeni albo null; gdy żaden nick nie ma tagu, to nie ten przypadek.
+function zgodnyRdzen(a, b) {
+  if (!a.tag && !b.tag) return null;
+  let naj = null;
+  a.lista.forEach((x) => b.lista.forEach((y) => {
+    const dl = Math.max(x.length, y.length), d = odlegloscEdycyjna(x, y) / dl;
+    if (d <= 0.25 && (!naj || d < naj.d)) naj = { d, pewne: dl >= (d ? 5 : 4) };
+  }));
+  return naj;
 }
 
 export function porownaj(stare, nowe) {
@@ -165,8 +201,25 @@ export function porownaj(stare, nowe) {
   const wgNicku = (x, y) => x.d - y.d || Math.abs(x.gain) - Math.abs(y.gain);
   kandydaci.sort(wgNicku);
   kandydaci.forEach((c) => { if (!c.a.uzyty && !c.b.uzyty) polacz(c.a, c.b, true); });
+  // przebieg 2b: ten sam rdzeń nicku po obcięciu tagu gangu; przy dwóch pasujących graczach nie zgadujemy
+  const tagiA = tagiGangu(A), tagiB = tagiGangu(B);
+  if (tagiA.length || tagiB.length) {
+    const wolneA = A.filter((a) => !a.uzyty), wolneB = B.filter((b) => !b.uzyty);
+    const rA = new Map(wolneA.map((a) => [a, rdzenie(a.n, tagiA)])), rB = new Map(wolneB.map((b) => [b, rdzenie(b.n, tagiB)]));
+    const rdzen = [];
+    wolneB.forEach((b) => wolneA.forEach((a) => {
+      const z = zgodnyRdzen(rA.get(a), rB.get(b));
+      if (!z) return;
+      if (inneKonto(a, b, dni)) { if (z.pewne) innaOsoba.push({ a, b, d: z.d, gain: b.l - a.l, rdzen: true }); }
+      else rdzen.push({ a, b, ...z });
+    }));
+    [(c) => c.d === 0, () => true].forEach((etap) => {
+      const c = rdzen.filter((x) => etap(x) && !x.a.uzyty && !x.b.uzyty);
+      c.filter((x) => c.every((y) => y === x || (y.a !== x.a && y.b !== x.b))).forEach((x) => polacz(x.a, x.b, x.pewne));
+    });
+  }
   innaOsoba.sort(wgNicku);
-  innaOsoba.forEach((c) => { if (!c.a.uzyty && !c.b.uzyty && bliskiNick(c.a.n, c.b.n)) {
+  innaOsoba.forEach((c) => { if (!c.a.uzyty && !c.b.uzyty && (c.rdzen || bliskiNick(c.a.n, c.b.n))) {
     c.a.uzyty = c.b.uzyty = true; c.a.konto = c.b.konto = true;
     konta.push({ nick: c.b.n, nickPoprzedni: c.a.n, m: c.b.m, bylo: c.a.l, jest: c.b.l });
   } });
