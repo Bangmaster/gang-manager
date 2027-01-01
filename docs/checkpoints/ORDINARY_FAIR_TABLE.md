@@ -72,3 +72,13 @@ Odbiór wyglądu przez właściciela. Opcjonalnie tester HTML. Scalenie i wdroż
 
 ## 28.12.2026 ok. 00:35 CET — odbiór właściciela
 - Po wdrożeniu 3ef54b3: "Ok git wszystko ok". Odbiór ogólny pozytywny; liczników "≈" dla konkretnych graczy osobno nie potwierdzano. Etap tabelki zamknięty, teraz SMART DOCS.
+
+## 01.01.2027 — licznik od zera dla nowych i powracających, gałąź testowa po CI, przed zgodą na produkcję
+- Zgłoszenie właściciela: Martur wrócił do gangu 2 dni wcześniej (przerwa 1–2 miesiące), a tabelka pokazała "≈ 8 bez kart". Decyzja: licznik ma startować od 0 po dodaniu kogokolwiek do składu; zgoda na gałąź testową i pełne testy. Brak zgody na wdrożenie.
+- Przyczyna (z kodu, odtworzona na danych syntetycznych; danych produkcyjnych nie czytano): rundy bez fairRound liczono od pierwszego śladu nicku w sezonie, także sprzed odejścia gracza.
+- Main/produkcja przy starcie: 92d6a864fb6b77541ed176600ae39c03fa33522e, bez zmian. Kandydat fix/fair-table-returning-members 1f83c4f75c2c40fbf11f1625ac693608730941f1, 1 commit nad main, 4 pliki, Vercel guard false.
+- Działanie: ID członka dodanego w aplikacji to Date.now(), więc rundy sprzed tej chwili są pomijane. Bez rund po dodaniu: "0 bez kart" zamiast "brak historii". Gdy po dodaniu jest runda nieczytelna lub szacunkowa bez śladu gracza, zostaje "brak historii".
+- Bez zmian: przydział kart, zapis danych, reguły, API, zależności, EVENT V4.
+- Ograniczenia: krótkie ID z pierwszego składu nie niosą daty dodania; zmiana nicku istniejącego członka zachowuje stare ID, więc nie zeruje rund szacunkowych. Przy zerze gracz jest w tabelce tylko przy 5–6 brakach.
+- Testy: CI 53137911137 SUCCESS, próba 1: 820 unit + 176 emulator + 78 browser (1+75+1+1) = 1074 PASS, 0 fail/skip/cancel. Build lokalny PASS. 3 nowe testy.
+- Następne: zgoda na exact SHA, wdrożenie, osobna regresja main, weryfikacja Vercel, odbiór (licznik Martura), potem MASTER_CONTEXT.
