@@ -96,7 +96,7 @@ function GangiFixture(){
  const dual=new URLSearchParams(window.location.search).has("dual");
  const colors=new URLSearchParams(window.location.search).has("colors");
  const colorFixture=useMemo(()=>({...current,...Object.fromEntries(Array.from({length:3},(_,i)=>["extra"+i,{...other,id:"extra"+i,nazwa:"EXTRA "+i}]))}),[]);
- const [classicState,setClassicState]=useState(()=>new URLSearchParams(window.location.search).has("konto")?accountGangs:colors?colorFixture:{});
+ const [classicState,setClassicState]=useState(()=>new URLSearchParams(window.location.search).get("konto")==="swieze"?{konto:{...accountGangs.konto,snapshoty:accountGangs.konto.snapshoty.slice(0,2)}}:new URLSearchParams(window.location.search).has("konto")?accountGangs:colors?colorFixture:{});
  const [classicArchive,setClassicArchive]=useState({});
  const [classicSeason,setClassicSeason]=useState("classic-live");
  const single=new URLSearchParams(window.location.search).has("single");

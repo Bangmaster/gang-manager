@@ -55,6 +55,14 @@ export const accountPatches = {
     [
       "➖ Odeszli: {roznica.odeszli.map((x) => `${x.n} (${fmt(x.l)})`).join(\", \")}</div>}",
       "➖ Odeszli: {odeszli.map((x) => `${x.n} (${fmt(x.l)})`).join(\", \")}</div>}\n          {roznica.konta.map((x) => <div key={x.m} style={{ color: \"#4db8ff\", marginBottom: 3, overflowWrap: \"anywhere\" }}>🔄 Prawdopodobnie zmiana konta: {x.nickPoprzedni} ({fmt(x.bylo)}) → {x.nick} ({fmt(x.jest)})</div>)}"
+    ],
+    [
+      "  const nowi = roznica ? ",
+      "  // gracz po zmianie konta: przyrost od pierwszego zdjęcia, na którym widać nowe konto (nigdy względem starego)\n  const startKonta = (x) => {\n    const pierwsze = s.find((y) => y.ts > poprz.ts && (y.gracze || []).some((g) => L.normNazwa(g.n) === L.normNazwa(x.nick)));\n    const g = pierwsze && pierwsze.ts < ostatni.ts ? pierwsze.gracze.find((y) => L.normNazwa(y.n) === L.normNazwa(x.nick)) : null;\n    return g && g.l <= x.jest ? g.l : null;\n  };\n  const nowi = roznica ? "
+    ],
+    [
+      "                </tr>\n              ))}\n            </tbody>\n          </table>\n        </div>\n      ) : <div",
+      "                </tr>\n              ))}\n              {roznica.konta.map((x) => { const start = startKonta(x); return (\n                <tr key={\"konto\" + x.m}>\n                  <td style={{ padding: \"2px 0\" }}>{x.nick} <span title=\"nowe konto, przyrost od pierwszego zdjęcia z tym kontem\">🔄</span></td>\n                  <td>{start == null ? \"—\" : fmt(start)}</td><td>{fmt(x.jest)}</td>\n                  <td style={{ color: start == null ? \"#4db8ff\" : kolorDelta(x.jest - start), fontWeight: \"bold\" }}>{start == null ? \"nowe konto\" : `${znak(x.jest - start)}${fmt(x.jest - start)}`}</td>\n                </tr>\n              ); })}\n            </tbody>\n          </table>\n        </div>\n      ) : <div"
     ]
   ]
 };

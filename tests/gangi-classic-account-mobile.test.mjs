@@ -23,7 +23,8 @@ test("Classic GANGI names an account switch instead of a negative gain on phones
    const note=page.getByText(/Prawdopodobnie zmiana konta/);await note.waitFor();
    assert.equal(await note.innerText(),"🔄 Prawdopodobnie zmiana konta: Martur (3102) → Martur2 (1960)");
    const table=page.locator("table").filter({hasText:"Było"});
-   assert.doesNotMatch(await table.innerText(),/Martur|−/);
+   assert.doesNotMatch(await table.innerText(),/−|3102/);
+   assert.match(await table.innerText(),/Martur2 🔄\s+1929\s+1960\s+\+31/);
    assert.match(await table.innerText(),/Krystian\s+1995\s+2416\s+\+421/);
    assert.match(await page.getByText(/➖ Odeszli/).innerText(),/^➖ Odeszli: ™FAM™Sonny \(2653\)$/);
    assert.match(await page.getByText(/➕ Nowi/).innerText(),/^➕ Nowi: ™FAM™WariaciK \(1720\)$/);
@@ -33,6 +34,10 @@ test("Classic GANGI names an account switch instead of a negative gain on phones
    await page.getByRole("button",{name:"ostatni krok"}).click();
    assert.equal(await note.count(),0);
    assert.match(await table.innerText(),/Martur2\s+1929\s+1960\s+\+31/);
+   await page.goto(base+"/?view=gangi&dual=1&konto=swieze");
+   await page.locator("tr").filter({hasText:"FAMILY KONTA"}).first().click();
+   assert.match(await table.innerText(),/Martur2 🔄\s+—\s+1929\s+nowe konto/);
+   const last=await table.locator("tr").last().boundingBox();assert.ok(last.x>=0&&last.x+last.width<=width,"row overflows at "+width);
    assert.deepEqual(errors,[]);await page.close();
   }
  }finally{await browser?.close();await new Promise(r=>server.close(r));}
