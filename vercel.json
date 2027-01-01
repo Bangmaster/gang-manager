@@ -127,7 +127,8 @@
       "feature/event-no-duplicates": false,
       "feature/talie-wyglad": false,
       "fix/gangi-classic-account-switch": false,
-      "feature/gangi-classic-clean-nicks": false
+      "feature/gangi-classic-clean-nicks": false,
+      "preview/gangi-nicki-offline": false
     }
   }
 }
