@@ -274,7 +274,7 @@ function SzczegolyGangu({ gang, odTs, isAdmin, onUsunSnapshot, onUsunGang, onOzn
   // „okres”: od pierwszego zdjęcia w wybranym okresie do ostatniego; „ostatni”: tylko dwa ostatnie zdjęcia
   const poprz = tryb === "okres" && wOkresie.length > 1 ? wOkresie[0] : s.length > 1 ? s[s.length - 2] : null;
   const roznica = ostatni && poprz ? L.porownaj(poprz, ostatni) : null;
-  // gracz po zmianie konta: przyrost od pierwszego zdjęcia, na którym widać nowe konto (nigdy względem starego)
+  // tabelka pokazuje cały obecny skład: nowy gracz i nowe konto mają przyrost od pierwszego zdjęcia, na którym je widać
   const startKonta = (x) => {
     const pierwsze = s.find((y) => y.ts > poprz.ts && (y.gracze || []).some((g) => L.normNazwa(g.n) === L.normNazwa(x.nick)));
     const g = pierwsze && pierwsze.ts < ostatni.ts ? pierwsze.gracze.find((y) => L.normNazwa(y.n) === L.normNazwa(x.nick)) : null;
@@ -305,15 +305,16 @@ function SzczegolyGangu({ gang, odTs, isAdmin, onUsunSnapshot, onUsunGang, onOzn
                   <td style={{ color: kolorDelta(z.delta), fontWeight: "bold" }}>{znak(z.delta)}{fmt(Math.abs(z.delta))}</td>
                 </tr>
               ))}
-              {roznica.konta.map((x) => { const start = startKonta(x); return (
-                <tr key={"konto" + x.m}>
-                  <td style={{ padding: "2px 0" }}>{x.nick} <span title="nowe konto, przyrost od pierwszego zdjęcia z tym kontem">🔄</span></td>
+              {[...roznica.konta, ...nowi.map((x) => ({ nick: x.n, m: x.m, jest: x.l, nowy: true }))].sort((a, b) => b.jest - a.jest).map((x) => { const start = startKonta(x); return (
+                <tr key={"dolaczyl" + x.m}>
+                  <td style={{ padding: "2px 0" }}>{x.nick} <span title={x.nowy ? "nowy gracz" : "nowe konto"}>{x.nowy ? "🆕" : "🔄"}</span></td>
                   <td>{start == null ? "—" : fmt(start)}</td><td>{fmt(x.jest)}</td>
-                  <td style={{ color: start == null ? "#4db8ff" : kolorDelta(x.jest - start), fontWeight: "bold" }}>{start == null ? "nowe konto" : `${znak(x.jest - start)}${fmt(x.jest - start)}`}</td>
+                  <td style={{ color: start == null ? "#4db8ff" : kolorDelta(x.jest - start), fontWeight: "bold" }}>{start == null ? (x.nowy ? "nowy" : "nowe konto") : `${znak(x.jest - start)}${fmt(x.jest - start)}`}</td>
                 </tr>
               ); })}
             </tbody>
           </table>
+          {(nowi.length > 0 || roznica.konta.length > 0) && <div style={{ fontSize: 11, color: "var(--muted)", marginTop: 6, lineHeight: 1.5 }}>{[nowi.length > 0 && "🆕 nowy gracz", roznica.konta.length > 0 && "🔄 nowe konto"].filter(Boolean).join(", ")}: „Było” to poziom z pierwszego zdjęcia po dołączeniu.</div>}
         </div>
       ) : <div style={{ fontSize: 12, color: "var(--muted)", marginBottom: 8 }}>Jedno zdjęcie stanu — po kolejnym wgraniu zobaczysz zmiany.</div>}
       <div style={{ fontSize: 11, color: "var(--muted)", marginBottom: 4 }}>Historia zdjęć stanu:</div>

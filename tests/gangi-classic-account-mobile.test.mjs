@@ -25,6 +25,7 @@ test("Classic GANGI names an account switch instead of a negative gain on phones
    const table=page.locator("table").filter({hasText:"Było"});
    assert.doesNotMatch(await table.innerText(),/−|3102/);
    assert.match(await table.innerText(),/Martur2 🔄\s+1929\s+1960\s+\+31/);
+   assert.match(await table.innerText(),/WariaciK 🆕\s+1700\s+1720\s+\+20/);assert.equal(await table.locator('tbody tr').count(),5);
    assert.match(await table.innerText(),/Krystian\s+1995\s+2416\s+\+421/);
    assert.match(await page.getByText(/➖ Odeszli/).innerText(),/^➖ Odeszli: Sonny \(2653\)$/);
    assert.match(await page.getByText(/➕ Nowi/).innerText(),/^➕ Nowi: WariaciK \(1720\)$/);
