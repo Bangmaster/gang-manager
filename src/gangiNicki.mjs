@@ -1,7 +1,8 @@
 // Czyste nicki i rozpoznawanie graczy między zdjęciami stanu (stara wersja GANGÓW). Bez Reacta i Firebase.
 // Odczyt AI za każdym razem inaczej widzi ozdobne litery i tag gangu, dlatego nick sprowadzamy do zwykłych liter,
 // a gracza prowadzimy zdjęcie po zdjęciu: nick + możliwa zmiana poziomu. Zapisanych zdjęć tu nie zmieniamy.
-// Wpis gracza w zdjęciu: { m, n, l } oraz opcjonalnie decyzje człowieka: ten (surowy nick tej samej osoby), nowy, reczny.
+// Wpis gracza w zdjęciu: { m, n, l } oraz opcjonalnie decyzje człowieka:
+// ten (surowy nick tej samej osoby), nowy (inna osoba), reczny (n wpisany ręcznie), nick (poprawiony nick do wyświetlania).
 
 const DZIEN = 86400000;
 const DIAKRYTYKI = /[\u0300-\u036f]/g;
@@ -94,13 +95,13 @@ function ladny(z) {
   // nick w całości w obcym alfabecie (np. Κώστας, デー) zostaje w oryginale
   const obce = litery.every((x) => x.obcy || x.inny);
   const wielkie = litery.filter((x) => /[A-Z]/.test(x.d)).length > litery.length / 2;
-  const ozdobne = litery.filter((x) => x.obcy).length > 1;
+  const ozdobne = litery.filter((x) => x.obcy).length > 1, ozdobny = litery.some((x) => x.obcy || x.d === "ł");
   const slowa = [""];
   z.forEach((x) => {
     if (x.podkreslenie) { slowa[slowa.length - 1] += "_"; return; }
     if (x.przerwa) { if (slowa[slowa.length - 1]) slowa.push(""); return; }
     if (x.inny && !obce) return;
-    slowa[slowa.length - 1] += obce ? x.o : x.d === "Σ" ? (ozdobne ? "E" : "S") : x.d === "ł" && wielkie ? "I" : x.d;
+    slowa[slowa.length - 1] += obce ? x.o : x.d === "Σ" ? (ozdobne ? "E" : "S") : x.d === "ł" && wielkie ? "I" : x.d === "f" && wielkie && ozdobny ? "T" : x.d; // ₮ bywa czytane jako f
   });
   const s = slowa.map((x) => x.replace(/^_+|_+$/g, "")).filter(Boolean);
   return s.length > 1 && s.every((x) => [...x].length === 1) ? s.join("") : s.join(" ");
@@ -176,8 +177,10 @@ function osobyGangu(nazwa, zdjecia) {
     // 3. podobny nick u kogoś z poprzedniego zdjęcia; musi być jednoznacznie najlepszy dla obu stron
     const kand = [];
     wolne().forEach((x) => osoby.forEach((o) => {
-      if (zajete.has(o) || o.zdjecie !== nr - 1) return;
+      if (zajete.has(o)) return;
       const d = podobny(x, o);
+      // kogo nie było na poprzednim zdjęciu, rozpoznajemy tylko przy różnicy jednego znaku
+      if (o.zdjecie !== nr - 1 && (d > 1 || x.klucz.length < 5)) return;
       const dl = Math.max(x.klucz.length, Math.min(...[...o.klucze].map((k) => k.length)));
       // zdjęcia co kilka dni i mały przyrost to mocny dowód, więc nick może się różnić o jeden znak więcej
       const blisko = dl >= 5 && dni(o) <= 7 && x.g.l - o.l <= Math.max(60, dni(o) * 40) ? 1 : 0;
@@ -188,19 +191,40 @@ function osobyGangu(nazwa, zdjecia) {
       if (!x.osoba) { x.osoba = { id: osoby.length, klucze: new Set(), surowe: new Set(), nazwy: [], osobny: !!x.g.nowy }; osoby.push(x.osoba); }
       const o = x.osoba;
       x.poprzedni = o.zdjecie == null ? null : { l: o.l, ts: o.ts };
-      o.klucze.add(x.klucz); o.surowe.add(x.g.n); o.nazwy.push({ n: x.czysty, k: x.klucz, zwykly: x.czysty === x.g.n, reczny: !!x.g.reczny });
+      o.klucze.add(x.klucz); o.surowe.add(x.g.n); o.nazwy.push({ n: x.g.nick || x.czysty, k: x.klucz, zwykly: x.czysty === x.g.n, reczny: !!(x.g.nick || x.g.reczny) });
+      if (x.g.nick) o.klucze.add(porownawczy(kluczNicku(x.g.nick)) || x.g.nick.toLowerCase());
       o.l = x.g.l; o.ts = s.ts; o.zdjecie = nr;
     });
     wiersze.push(w);
   });
+  const wchloniete = polaczLuki(osoby, wiersze);
   const uzyte = new Map();
-  osoby.forEach((o) => {
+  osoby.filter((o) => !wchloniete.has(o)).forEach((o) => {
     const n = nazwaOsoby(o), k = n.toLowerCase(), ile = (uzyte.get(k) || 0) + 1;
     uzyte.set(k, ile); o.nazwa = ile > 1 ? `${n} (${ile})` : n;
   });
-  return { osoby, wiersze };
+  return { osoby: osoby.filter((o) => !wchloniete.has(o)), wiersze };
 }
 
+// Gracz znika na jednym zdjęciu, a dokładnie wtedy pojawia się ktoś „jednorazowy” z poziomem pomiędzy jego poziomami:
+// to ten sam gracz ze źle odczytanym nickiem. Łączymy tylko, gdy pasuje wyłącznie jedna osoba.
+function polaczLuki(osoby, wiersze) {
+  const gdzie = new Map(osoby.map((o) => [o, new Map()]));
+  wiersze.forEach((w, i) => w.forEach((x) => gdzie.get(x.osoba).set(i, x)));
+  const wchloniete = new Set();
+  for (let i = 1; i < wiersze.length - 1; i++) {
+    const jednorazowi = wiersze[i].filter((x) => gdzie.get(x.osoba).size === 1 && !x.g.nowy && !x.g.ten);
+    const luki = osoby.filter((o) => { const g = gdzie.get(o); return g.has(i - 1) && g.has(i + 1) && !g.has(i); });
+    const pary = jednorazowi.flatMap((x) => luki.filter((o) => gdzie.get(o).get(i - 1).g.l <= x.g.l && x.g.l <= gdzie.get(o).get(i + 1).g.l).map((o) => ({ x, o })));
+    pary.filter((p) => pary.every((q) => q === p || (q.x !== p.x && q.o !== p.o))).forEach(({ x, o }) => {
+      wchloniete.add(x.osoba); gdzie.get(o).set(i, x);
+      o.klucze.add(x.klucz); o.surowe.add(x.g.n); x.osoba = o; x.jak = "luka";
+    });
+  }
+  return wchloniete;
+}
+
+const POLSKIE = /[ąćęłńóśźż]/i;
 // Jedna pisownia: ostatnia wpisana ręcznie, potem najczęstsza zwykła, a z samych ozdobnych odczytów najnowsza.
 function nazwaOsoby(o) {
   const reczna = o.nazwy.filter((x) => x.reczny).pop();
@@ -208,7 +232,9 @@ function nazwaOsoby(o) {
   const zwykle = o.nazwy.filter((x) => x.zwykly);
   if (!zwykle.length) return o.nazwy[o.nazwy.length - 1].n;
   const ile = (x) => zwykle.filter((y) => y.n === x.n).length;
-  return zwykle.reduce((a, b) => (ile(b) > ile(a) ? b : a)).n;
+  const naj = zwykle.reduce((a, b) => (ile(b) > ile(a) ? b : a));
+  // „Swistaczek” ustępuje pisowni „Świstaczek”, jeśli taka była w którymś odczycie
+  return (o.nazwy.find((x) => x.k === naj.k && POLSKIE.test(x.n)) || naj).n;
 }
 
 // „Mob” to puste miejsce w gangu, a nie gracz.
@@ -233,7 +259,15 @@ export function nickiZOdczytu(gang, nazwaGangu, odczyt) {
   const nazwa = gang?.nazwa || nazwaGangu;
   const tagi = przygotuj(gang).map((s) => ustawieniaZdjecia(nazwa, s.gracze.map((g) => g.n)).tag);
   const u = ustawieniaZdjecia(nazwa, gracze.map((g) => g.pelny || g.n), tagi);
-  return gracze.map(({ pelny, ...g }) => ({ ...g, n: pelny && g.n ? oczysc(g.n, { ...u, tag: "", inneTagi: [u.tag, ...u.inneTagi].filter(Boolean), koncowyX: false }) : oczysc(pelny || g.n, u) }));
+  return gracze.map(({ pelny, ...g }) => {
+    const zNazwy = oczysc(pelny || g.n, u);
+    if (!pelny || !g.n) return { ...g, n: zNazwy };
+    const odAI = oczysc(g.n, { ...u, tag: "", inneTagi: [u.tag, ...u.inneTagi].filter(Boolean), koncowyX: false });
+    // ten sam nick w obu odczytach: wygrywa pisownia z polskimi literami albo z poprawionymi I/T („₳₦ł₮₳” czytane jako „ANLFA” -> „ANITA”)
+    const luzny = (n) => porownawczy(kluczNicku(n)).replace(/f/g, "t");
+    const lepszyKod = luzny(zNazwy) === luzny(odAI) && (POLSKIE.test(zNazwy) || (kluczNicku(zNazwy) !== kluczNicku(odAI) && /[IT]/.test(zNazwy) && zNazwy === zNazwy.toUpperCase()));
+    return { ...g, n: lepszyKod ? zNazwy : odAI };
+  });
 }
 
 // Podpowiedzi „kto to” do podglądu nowego zdjęcia.
@@ -269,8 +303,21 @@ export function polaczGraczy(gang, nowyNick, staryNick) {
   const wpis = z[gdzie].gracze.find((g) => g.n === nowyNick);
   return zmienWpis(gang, z[gdzie].data, wpis.surowy, wpis.m, ({ nowy, ...g }) => ({ ...g, ten: stary.surowy }));
 }
-export const rozlaczGracza = (gang, data, surowy, m) => zmienWpis(gang, data, surowy, m, ({ ten, ...g }) => g);
+export const rozlaczGracza = (gang, data, surowy, m) => zmienWpis(gang, data, surowy, m, ({ ten, nowy, ...g }) => g);
+// „Nie, to ktoś inny”: znacznik przy pierwszym zdjęciu tej osoby.
+export function oddzielGracza(gang, nick) {
+  const s = zdjeciaZNickami(gang).find((y) => y.gracze.some((g) => g.n === nick)), w = s?.gracze.find((g) => g.n === nick);
+  return w ? zmienWpis(gang, s.data, w.surowy, w.m, ({ ten, ...g }) => ({ ...g, nowy: true })) : null;
+}
+// Poprawiony nick dopisujemy przy najnowszym zdjęciu gracza; pusty usuwa wcześniejszą poprawkę. Odczytany nick zostaje w zapisie.
+export function poprawNick(gang, teraz, nowyNick) {
+  const nick = String(nowyNick || "").trim().slice(0, 40), z = zdjeciaZNickami(gang);
+  const jego = z.flatMap((s) => s.gracze.filter((g) => g.n === teraz).map((g) => ({ data: s.data, surowy: g.surowy, m: g.m })));
+  if (!jego.length) return null;
+  const bez = jego.reduce((g, w) => zmienWpis(g, w.data, w.surowy, w.m, ({ nick: stary, ...x }) => x), gang), ost = jego[jego.length - 1];
+  return nick ? zmienWpis(bez, ost.data, ost.surowy, ost.m, (x) => ({ ...x, nick })) : bez;
+}
 function zmienWpis(gang, data, surowy, m, zmiana) {
   return { ...gang, snapshoty: gang.snapshoty.map((s) => (s.data !== data ? s : { ...s, gracze: s.gracze.map((g) => (g.n === surowy && g.m === m ? zmiana(g) : g)) })) };
 }
-export const reczniePolaczeni = (gang) => zdjeciaZNickami(gang).flatMap((s) => s.gracze.filter((g) => g.ten).map((g) => ({ data: s.data, m: g.m, surowy: g.surowy, nazwa: g.n, ten: g.ten })));
+export const reczniePolaczeni = (gang) => zdjeciaZNickami(gang).flatMap((s) => s.gracze.filter((g) => g.ten || g.nowy).map((g) => ({ data: s.data, m: g.m, surowy: g.surowy, nazwa: g.n, inny: !g.ten })));

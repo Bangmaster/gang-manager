@@ -1,6 +1,6 @@
 import test from "node:test";
 import assert from "node:assert/strict";
-import {kluczNicku,tagZdjecia,zdjeciaZNickami,nickiZOdczytu,ktoToJest,polaczGraczy,rozlaczGracza,reczniePolaczeni} from "../src/gangiNicki.mjs";
+import {kluczNicku,tagZdjecia,zdjeciaZNickami,nickiZOdczytu,ktoToJest,polaczGraczy,rozlaczGracza,reczniePolaczeni,oddzielGracza,poprawNick} from "../src/gangiNicki.mjs";
 import * as L from "../src/gangiClassicLogika.js";
 // All gangs and nicks here are invented; the reading faults copy the reported kinds.
 const shot=(data,rows)=>({data,ts:Date.parse(data+"T12:00:00Z"),moc:rows.reduce((s,r)=>s+r[1],0),liczba:rows.length,gracze:rows.map(([n,l,x],i)=>({m:i+1,n,l,...x}))});
@@ -92,4 +92,38 @@ test("Joining by hand in history adds one marker, survives later photos and can 
 test("Recognition is stable: repeated reading gives equal results and survives odd data",()=>{
  assert.deepEqual(zdjeciaZNickami(base),zdjeciaZNickami({...base}));assert.deepEqual(zdjeciaZNickami(null),[]);assert.deepEqual(zdjeciaZNickami({snapshoty:[{data:"2026-12-01"}]})[0].gracze,[]);
  assert.equal(names("G","","™","🔥").length,3);assert.equal(kluczNicku(undefined),"");
+});
+
+test("A player misread on one photo in the middle is the same player, only when exactly one person fits",()=>{
+ const s=(d,x,l)=>shot(d,[["Filar",l+2000],[x,l]]),g={nazwa:"G",snapshoty:[s("2026-12-01","Brzoza",3000),s("2026-12-10","QQ#W!",3100),s("2026-12-20","Brzoza",3200)]};
+ const z=zdjeciaZNickami(g);assert.deepEqual(z.map(x=>x.gracze[1].n),["Brzoza","Brzoza","Brzoza"]);assert.equal(z[1].gracze[1].surowy,"QQ#W!");
+ assert.equal(L.wzrostOrganiczny(g,null).delta,400);
+ const two={nazwa:"G",snapshoty:[shot("2026-12-01",[["Brzoza",3000],["Modrzew",2990]]),shot("2026-12-10",[["QQW",3100],["ZZV",3090]]),shot("2026-12-20",[["Brzoza",3200],["Modrzew",3190]])]};
+ assert.deepEqual(zdjeciaZNickami(two)[1].gracze.map(x=>x.n),["QQW","ZZV"]);
+ const human={...g,snapshoty:g.snapshoty.map((x,i)=>i===1?{...x,gracze:x.gracze.map(y=>y.n==="QQ#W!"?{...y,nowy:true}:y)}:x)};
+ assert.notEqual(zdjeciaZNickami(human)[1].gracze[1].n,"Brzoza");
+ assert.equal(compare("G",shot("2026-12-01",[["Filar",5000],["Brzoza",3000]]),shot("2026-12-10",[["Filar",5050]]),shot("2026-12-20",[["Filar",5090],["Brzosa",3200]])).gain.Brzoza,200);
+});
+test("AI spelling gives way to Polish letters and to a crossed T read as F",()=>{
+ const rows=[["✨XY✨ Świerszcz","Swierszcz"],["✨XY✨ ₳₦łfØN","ANLFON"],["✨XY✨ Ola","Ola"],["✨XY✨ Felek","Felek"]].map(([pelny,n],i)=>({m:i+1,pelny,n,l:3000-i}));
+ assert.deepEqual(nickiZOdczytu(null,"✨✨XYLO✨✨",rows).map(x=>x.n),["Świerszcz","ANITON","Ola","Felek"]);
+ const g={nazwa:"G",snapshoty:[shot("2026-12-01",[["✨Świerszcz✨",3000]]),shot("2026-12-04",[["Swierszcz",3010]])]};
+ assert.deepEqual(zdjeciaZNickami(g).map(s=>s.gracze[0].n),["Świerszcz","Świerszcz"]);
+});
+test("A corrected nick holds in every photo and for later readings, keeps the raw reading and can be removed",()=>{
+ const g={nazwa:"G",snapshoty:[shot("2026-12-01",[["KRVSZVNA",3000],["Ala",2000]]),shot("2026-12-04",[["KRVSZYNA",3010],["Ala",2010]])]};
+ const p=poprawNick(g,zdjeciaZNickami(g)[0].gracze[0].n," Kruszyna ");
+ assert.deepEqual(zdjeciaZNickami(p).map(s=>s.gracze[0].n),["Kruszyna","Kruszyna"]);assert.equal(p.snapshoty[1].gracze[0].n,"KRVSZYNA");assert.deepEqual(p.snapshoty[0],g.snapshoty[0]);
+ const later={...p,snapshoty:[...p.snapshoty,shot("2026-12-07",[["KRVSZVNA",3020],["Ala",2020]])]};assert.ok(zdjeciaZNickami(later).every(s=>s.gracze[0].n==="Kruszyna"));
+ assert.equal(ktoToJest(later,"2026-12-10",[{m:1,n:"Kruszyna",l:3030}]).wiersze[0].jak,"nick");
+ const again=poprawNick(later,"Kruszyna","Kruszynka");assert.equal(again.snapshoty.flatMap(s=>s.gracze).filter(x=>x.nick).length,1);assert.equal(zdjeciaZNickami(again)[0].gracze[0].n,"Kruszynka");
+ assert.deepEqual(poprawNick(p,"Kruszyna",""),g);assert.equal(poprawNick(g,"Nikt","X"),null);
+});
+test("Someone else: the answer separates two similar players and can be undone",()=>{
+ const g={nazwa:"G",snapshoty:[shot("2026-12-01",[["Filar",5000],["Marianna",3000]]),shot("2026-12-04",[["Filar",5040],["Marcelka",3040]])]};
+ const z=zdjeciaZNickami(g),q=L.porownaj(z[0],z[1]).zmiany.find(x=>x.nick!=="Filar");
+ assert.equal(q.pewne,false);assert.equal(L.porownaj(...zdjeciaZNickami(polaczGraczy(g,"Marcelka","Marianna"))).zmiany.every(x=>x.pewne),true);
+ const o=oddzielGracza(g,z[1].gracze[1].n),y=zdjeciaZNickami(o),r=L.porownaj(y[0],y[1]);
+ assert.deepEqual(r.nowi.map(x=>x.n),["Marcelka"]);assert.deepEqual(r.odeszli.map(x=>x.n),["Marianna"]);
+ const [p]=reczniePolaczeni(o);assert.equal(p.inny,true);assert.deepEqual(rozlaczGracza(o,p.data,p.surowy,p.m),g);
 });
