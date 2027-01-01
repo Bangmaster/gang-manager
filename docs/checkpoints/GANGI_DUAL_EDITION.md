@@ -150,3 +150,10 @@ Classic must reproduce original full UI, algorithm, photo upload, OCR, edits and
 - Kandydat `feature/gangi-classic-clean-nicks` 7c2029fe3fcc2c3a658cb0c6f8f9e6d6bc8d1dcb (zastępuje 6238075), main c792d8175deb2ab128fcd2616c7ac2af0851f847. CI 53213264892 SUCCESS: pass 1106; cancelled 0; tests 1106; fail 0; skipped 0; 
 - Tester `preview/gangi-nicki-offline` ee7f96a2c93000cb45c368a4a2a70b5a4c90ec3f, HTML SHA256 17f3387078e7e165653d380d1ab556edd76347f0e2d10827b13161a79babcd81.
 - Zadania: odbiór, zgoda na produkcję dla dokładnego SHA; prawdziwy odczyt AI nadal niesprawdzony.
+
+## 2027-01-02 — czyste nicki, „Kto to?” i pełny skład na produkcji, przed odbiorem na żywo
+- Zgoda właściciela „Ok teraz git wdrazaj” na exact 7c2029fe3fcc2c3a658cb0c6f8f9e6d6bc8d1dcb. Main fast-forward bez force z c792d8175deb2ab128fcd2616c7ac2af0851f847.
+- CI kandydata 53213264892: 1106/1106. Osobna regresja main 53214237395: SUCCESS, 1106/1106, 0 pominiętych.
+- Vercel dpl_4yApGv5ZWFtby3aS7YVcMjbogKTD READY, production, ten sam SHA, alias gang-manager-beta.vercel.app. version.json HTTP 200, no-store, ID eef9d93e-e4f2-4827-9417-588c721add5a. Brak błędów runtime w oknie 1 h (nie obejmuje błędów przeglądarki).
+- Bez ręcznych zapisów w Firebase i zmian reguł. Punkt powrotu tylko za zgodą: dpl_2d8fWz9KQfxSAodH8V3GS7KJC7zc (c792d81).
+- Zadania: pierwszy prawdziwy odczyt AI na jednym gangu i porównanie z grą, odbiór właściciela, potem MASTER_CONTEXT. Następnie nowy ekran GANGI na tym silniku (najpierw makieta).
