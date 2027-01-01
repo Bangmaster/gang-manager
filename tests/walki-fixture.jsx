@@ -87,16 +87,20 @@ const singleGang={id:"single",nazwa:"FIRST ROSTER",nasz:true,snapshoty:[{data:"2
 const singleSeason={single:singleGang};
 const accountShot=(data,rows)=>({data,ts:Date.parse(data+"T12:00:00Z"),moc:rows.reduce((s,r)=>s+r[1],0),liczba:rows.length,gracze:rows.map(([n,l],i)=>({m:i+1,n,l}))});
 const accountGangs={konto:{id:"konto",nazwa:"FAMILY KONTA",nasz:true,snapshoty:[
- accountShot("2026-12-04",[["Martur",3102],["™FAM™Tatuś",2691],["™FAM™Sonny",2653],["Krystian",1995]]),
- accountShot("2026-12-30",[["™FAM™Tatuś",3300],["Krystlan",2400],["Martur2",1929],["™FAM™WariaciK",1700]]),
- accountShot("2027-01-01",[["™FAM™Tatuś",3331],["Krystian",2416],["Martur2",1960],["™FAM™WariaciK",1720]])]}};
+ accountShot("2026-12-04",[["Martur",3102],["™FAM™Tatuś",2691],["™FAM™Bubu",2655],["™FAM™Sonny",2653],["Krystian",1995]]),
+ accountShot("2026-12-30",[["™FAM™Tatuś",3300],["™FAM™Bubu",3200],["Krystlan",2400],["Martur2",1929],["™FAM™WariaciK",1700]]),
+ accountShot("2027-01-01",[["™FAM™Tatuś",3331],["™FAM™Bubu",3222],["Krystian",2416],["Martur2",1960],["™FAM™WariaciK",1720]])]}};
+// Invented gang with fancy nicks: two readings of the same people, one renamed and one new player.
+const nickGangs={nicki:{id:"nicki",nazwa:"✨✨XYLO✨✨",nasz:true,snapshoty:[
+ accountShot("2026-12-01",[["✨XY✨ Filar",5000],["✨✨XY✨✨ PłOŖUN✨✨",3852],["✨ XY ✨ Hejka ✨",3608],["✨XY✨ⓋⒺⓇⓄ",3100],["✨XY✨ Ala ✨CPT",2000]]),
+ accountShot("2026-12-20",[["✨XY✨ Filar",5300],["✨XY✨ PłØRUN ✨",4200],["✨XY✨ Hej1tu3byłem",3900],["✨XY✨ Lutek",2700],["✨XY✨ Ala",2300]])]}};
 function GangiFixture(){
  const [reset,setReset]=useState(false);
  const [archiveState,setArchiveState]=useState(archive);
  const dual=new URLSearchParams(window.location.search).has("dual");
  const colors=new URLSearchParams(window.location.search).has("colors");
  const colorFixture=useMemo(()=>({...current,...Object.fromEntries(Array.from({length:3},(_,i)=>["extra"+i,{...other,id:"extra"+i,nazwa:"EXTRA "+i}]))}),[]);
- const [classicState,setClassicState]=useState(()=>new URLSearchParams(window.location.search).get("konto")==="swieze"?{konto:{...accountGangs.konto,snapshoty:accountGangs.konto.snapshoty.slice(0,2)}}:new URLSearchParams(window.location.search).has("konto")?accountGangs:colors?colorFixture:{});
+ const [classicState,setClassicState]=useState(()=>new URLSearchParams(window.location.search).get("konto")==="swieze"?{konto:{...accountGangs.konto,snapshoty:accountGangs.konto.snapshoty.slice(0,2)}}:new URLSearchParams(window.location.search).has("konto")?accountGangs:new URLSearchParams(window.location.search).has("nicki")?nickGangs:colors?colorFixture:{});
  const [classicArchive,setClassicArchive]=useState({});
  const [classicSeason,setClassicSeason]=useState("classic-live");
  const single=new URLSearchParams(window.location.search).has("single");

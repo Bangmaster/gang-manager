@@ -26,8 +26,8 @@ test("Classic GANGI names an account switch instead of a negative gain on phones
    assert.doesNotMatch(await table.innerText(),/−|3102/);
    assert.match(await table.innerText(),/Martur2 🔄\s+1929\s+1960\s+\+31/);
    assert.match(await table.innerText(),/Krystian\s+1995\s+2416\s+\+421/);
-   assert.match(await page.getByText(/➖ Odeszli/).innerText(),/^➖ Odeszli: ™FAM™Sonny \(2653\)$/);
-   assert.match(await page.getByText(/➕ Nowi/).innerText(),/^➕ Nowi: ™FAM™WariaciK \(1720\)$/);
+   assert.match(await page.getByText(/➖ Odeszli/).innerText(),/^➖ Odeszli: Sonny \(2653\)$/);
+   assert.match(await page.getByText(/➕ Nowi/).innerText(),/^➕ Nowi: WariaciK \(1720\)$/);
    const box=await note.boundingBox();assert.ok(box.x>=0&&box.x+box.width<=width,"note overflows at "+width);
    await note.scrollIntoViewIfNeeded();
    await page.screenshot({path:"test-results/gangi-classic-account-"+width+".png"});

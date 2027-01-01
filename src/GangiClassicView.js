@@ -3,6 +3,7 @@ import { gangiClassicStorage } from "./firebase";
 import { withProtectedOperation, pendingConfirmationWrites } from "./versionGuard";
 import { wolajGeminiObraz, nastepnyKlucz } from "./WalkiView";
 import * as L from "./gangiClassicLogika";
+import { ktoToJest, nickiZOdczytu, polaczGraczy, reczniePolaczeni, rozlaczGracza } from "./gangiNicki.mjs";
 import { activeGangSelection, orderedGangSeries } from "./gangiColors";
 import { useGangColors, GangColorLegend } from "./GangiColorControls";
 
@@ -24,12 +25,13 @@ LISTA CZŁONKÓW — każdy wiersz zawiera:
 - miejsce (numer 1, 2, 3...)
 - poziom gracza: liczba na dole avatara (np. 2084). To NAJWAŻNIEJSZA wartość — czytaj ją bardzo uważnie, cyfra po cyfrze
 - nazwa gracza (skopiuj DOKŁADNIE, łącznie z prefiksem gangu i znakami specjalnymi, np. "THC☆Mr☆Burza"); jeśli czcionka jest ozdobna, zapisz najlepiej jak potrafisz
-Ignoruj flagi, napisy BOSS / CPT, czas ostatniej aktywności i grafiki postaci.
+- nick: ta sama nazwa zapisana zwykłymi literami, BEZ przedrostka (tagu) gangu wspólnego dla większości graczy i bez ozdób, serc, gwiazdek i emoji. Ozdobne litery zamień na zwykłe, które przypominają, np. "✨XY✨ ₳Đ₳₥ ✨" → "ADAM", "HeⓇ☠️Mαяεk☠️" → "Marek", "q77ⓉⓄⓂⒺⓀq" → "TOMEK". Polskie litery i cyfry zostaw
+Ignoruj flagi, napisy BOSS / CPT, napisy na ramkach avatarów (np. HACIENDA, CARTEL, CIRCUS), czas ostatniej aktywności i grafiki postaci.
 
 Jeśli na screenie widać tylko fragment listy, zwróć tylko widocznych graczy.
 
 Zwróć WYŁĄCZNIE JSON (bez markdown), liczby bez spacji:
-{"gang":{"nazwa":"Happy☆Trip Cartel","dywizja":1,"moc":25266,"czlonkow":20,"max":20},"gracze":[{"miejsce":1,"nazwa":"SH2 giermek","poziom":2084}]}`;
+{"gang":{"nazwa":"Happy☆Trip Cartel","dywizja":1,"moc":25266,"czlonkow":20,"max":20},"gracze":[{"miejsce":1,"nazwa":"SH2 giermek","nick":"giermek","poziom":2084}]}`;
 
 const czekaj = (ms) => new Promise((r) => setTimeout(r, ms));
 
@@ -122,6 +124,31 @@ function Wykres({ serie, wzgledne, selected }) {
   );
 }
 
+// ---------- „Kto to?” pod nickiem w podglądzie ----------
+function KtoTo({ gracz, wynik, brakujacy, onZmiana }) {
+  if (!wynik) return null;
+  const mala = { fontSize: 11, margin: "3px 0 5px", lineHeight: 1.5 };
+  const wybor = (e) => onZmiana(e.target.value === "nowy" ? { ten: undefined, nowy: true } : e.target.value ? { ten: e.target.value, nowy: undefined } : { ten: undefined, nowy: undefined });
+  const inny = wynik.nazwa && wynik.jak === "nick" ? null : wynik;
+  if (!inny) return null; // ten sam nick co ostatnio: nic nie pokazujemy
+  const rozpoznany = !!wynik.nazwa;
+  if (!rozpoznany && !gracz.nowy && !brakujacy.length) return <div style={{ ...mala, color: "#4db8ff" }}>➕ nowy gracz</div>;
+  const wartosc = gracz.nowy ? "nowy" : rozpoznany ? wynik.surowy : "";
+  return (
+    <div style={{ ...mala, color: rozpoznany ? "#0c6" : gracz.nowy ? "#4db8ff" : "#fa0" }}>
+      {!rozpoznany && !gracz.nowy && wynik.propozycja && <button type="button" onClick={() => onZmiana({ ten: wynik.propozycja.surowy, nowy: undefined })} style={{ ...przycisk("0,200,100"), padding: "7px 10px", marginBottom: 4, display: "block", width: "100%", textAlign: "left", overflowWrap: "anywhere" }}>✔ Tak, to {wynik.propozycja.nazwa} ({fmt(wynik.propozycja.l)})</button>}
+      <label>{rozpoznany ? "✓ To " : "Kto to? "}
+        <select aria-label={`Kto to, miejsce ${gracz.m}`} value={wartosc} onChange={wybor} style={{ ...pole, maxWidth: "100%", fontSize: 11 }}>
+          {!rozpoznany && !gracz.nowy && <option value="">— wybierz —</option>}
+          {rozpoznany && <option value={wynik.surowy}>{wynik.nazwa} ({fmt(wynik.poprzednio)})</option>}
+          {brakujacy.map((b) => <option key={b.surowy} value={b.surowy}>{b.nazwa} ({fmt(b.l)})</option>)}
+          <option value="nowy">➕ nowy gracz</option>
+        </select>
+      </label>
+    </div>
+  );
+}
+
 // ---------- podgląd i edycja odczytu przed zapisem ----------
 function PodgladStanu({ podglad, setPodglad, gangi, onZapisz, onAnuluj, zapisuje }) {
   const [mimoBledow, setMimoBledow] = useState(false);
@@ -132,7 +159,11 @@ function PodgladStanu({ podglad, setPodglad, gangi, onZapisz, onAnuluj, zapisuje
     const przed = s.filter((x) => x.ts < L.dataNaTs(podglad.data));
     return przed.length ? przed[przed.length - 1] : null;
   }, [wybrany, podglad.data]);
-  const kontrola = useMemo(() => L.sprawdzSnapshot({ moc: Number(podglad.moc) || null, liczba: Number(podglad.liczba) || null, gracze: podglad.gracze }, poprzedni), [podglad.moc, podglad.liczba, podglad.gracze, poprzedni]);
+  const kto = useMemo(() => ktoToJest(wybrany, podglad.data, podglad.gracze), [wybrany, podglad.data, podglad.gracze]);
+  // kontrola poziomów porównuje osoby, więc rozpoznany gracz występuje w niej pod dotychczasowym nickiem
+  const rozpoznani = useMemo(() => podglad.gracze.map((g, i) => (kto.wiersze[i]?.nazwa ? { ...g, n: kto.wiersze[i].nazwa } : g)), [podglad.gracze, kto]);
+  const doSprawdzenia = kto.wiersze.filter((w, i) => w && !w.nazwa && !podglad.gracze[i].nowy && kto.brakujacy.length > 0).length;
+  const kontrola = useMemo(() => L.sprawdzSnapshot({ moc: Number(podglad.moc) || null, liczba: Number(podglad.liczba) || null, gracze: rozpoznani }, poprzedni), [podglad.moc, podglad.liczba, rozpoznani, poprzedni]);
   const ustaw = (zmiany) => setPodglad((p) => ({ ...p, ...zmiany }));
   const ustawGracza = (idx, zmiany) => ustaw({ gracze: podglad.gracze.map((g, i) => (i === idx ? { ...g, ...zmiany } : g)) });
   const mozeZapisac = podglad.nazwa.trim() && L.dataNaTs(podglad.data) && podglad.gracze.length > 0 && (kontrola.bledy.length === 0 || mimoBledow);
@@ -174,6 +205,9 @@ function PodgladStanu({ podglad, setPodglad, gangi, onZapisz, onAnuluj, zapisuje
       </div>
       {kontrola.bledy.map((b, i) => <div key={i} style={{ fontSize: 11, color: "#f55", marginBottom: 3 }}>❌ {b}</div>)}
       {kontrola.ostrzezenia.map((b, i) => <div key={i} style={{ fontSize: 11, color: "#fa0", marginBottom: 3 }}>⚠️ {b}</div>)}
+      {poprzedni && <div role="status" style={{ fontSize: 12, marginTop: 8, color: doSprawdzenia ? "#fa0" : "#0c6" }}>
+        {`Rozpoznani gracze: ${kto.wiersze.filter((w) => w?.nazwa).length} z ${podglad.gracze.length}. `}{doSprawdzenia ? `Do sprawdzenia: ${doSprawdzenia}, patrz „Kto to?” pod nickiem.` : "Nic do sprawdzenia."}
+      </div>}
       <div style={{ overflowX: "auto", marginTop: 8 }}>
         <table style={{ width: "100%", borderCollapse: "collapse", fontSize: 12 }}>
           <thead><tr style={{ color: "var(--muted)", textAlign: "left" }}><th style={{ padding: 4 }}>#</th><th>Nick</th><th>Poziom</th><th></th></tr></thead>
@@ -181,7 +215,7 @@ function PodgladStanu({ podglad, setPodglad, gangi, onZapisz, onAnuluj, zapisuje
             {podglad.gracze.map((g, i) => (
               <tr key={i} style={{ background: kontrola.podejrzane.has(g.m) ? "rgba(255,170,0,0.12)" : "transparent" }}>
                 <td style={{ padding: 3, color: "var(--family-muted,#888)" }}>{g.m}</td>
-                <td><input value={g.n} onChange={(e) => ustawGracza(i, { n: e.target.value })} style={{ ...pole, width: "100%", minWidth: 130 }} /></td>
+                <td><input aria-label={`Nick, miejsce ${g.m}`} value={g.n} onChange={(e) => ustawGracza(i, { n: e.target.value, reczny: true })} style={{ ...pole, width: "100%", minWidth: 110 }} /><KtoTo gracz={g} wynik={kto.wiersze[i]} brakujacy={kto.brakujacy} onZmiana={(z) => ustawGracza(i, z)} /></td>
                 <td><input type="number" value={g.l} onChange={(e) => ustawGracza(i, { l: parseInt(e.target.value) || 0 })} style={{ ...pole, width: 80 }} /></td>
                 <td><button onClick={() => ustaw({ gracze: podglad.gracze.filter((_, k) => k !== i) })} style={{ background: "none", border: "none", color: "#f5544488", cursor: "pointer" }}>🗑</button></td>
               </tr>
@@ -203,8 +237,36 @@ function PodgladStanu({ podglad, setPodglad, gangi, onZapisz, onAnuluj, zapisuje
   );
 }
 
+// ---------- ręczne łączenie w historii: ten „nowy” to tak naprawdę ten, który „odszedł” ----------
+function LaczenieGraczy({ gang, nowi, odeszli, onZapiszGang }) {
+  const [nowy, setNowy] = useState(""), [stary, setStary] = useState(""), [zapis, setZapis] = useState(false);
+  const polaczeni = reczniePolaczeni(gang);
+  const mozna = nowi.length > 0 && odeszli.length > 0;
+  if (!mozna && !polaczeni.length) return null;
+  const n = nowi.find((x) => x.n === nowy), s = odeszli.find((x) => x.n === stary);
+  const zapisz = async (nastepny) => {
+    if (!nastepny) { alert("Tych graczy nie da się połączyć: byli w gangu w tym samym czasie."); return; }
+    setZapis(true); await onZapiszGang(nastepny, gang); setZapis(false); setNowy(""); setStary("");
+  };
+  const lista = { ...pole, width: "100%", minHeight: 40, marginTop: 4 };
+  return (
+    <details style={{ marginTop: 10, fontSize: 12 }}>
+      <summary style={{ cursor: "pointer", color: "#4db8ff", padding: "6px 0" }}>🔗 To ta sama osoba?</summary>
+      {mozna && <div style={{ display: "grid", gap: 8, marginTop: 6 }}>
+        <label>Nowy gracz<select value={n ? nowy : ""} onChange={(e) => setNowy(e.target.value)} style={lista}><option value="">— wybierz —</option>{nowi.map((x) => <option key={x.n} value={x.n}>{x.n} ({fmt(x.l)})</option>)}</select></label>
+        <label>To tak naprawdę<select value={s ? stary : ""} onChange={(e) => setStary(e.target.value)} style={lista}><option value="">— wybierz —</option>{odeszli.map((x) => <option key={x.n} value={x.n}>{x.n} ({fmt(x.l)})</option>)}</select></label>
+        <button type="button" disabled={!n || !s || zapis} onClick={() => zapisz(polaczGraczy(gang, nowy, stary))} style={przycisk("0,200,100", !n || !s || zapis)}>{zapis ? "⏳ Zapisuję..." : "🔗 Połącz"}</button>
+      </div>}
+      {polaczeni.map((p) => <div key={p.data + p.m} style={{ display: "flex", gap: 8, alignItems: "center", marginTop: 8 }}>
+        <span style={{ flex: 1, minWidth: 0, overflowWrap: "anywhere" }}>{p.nazwa}: połączono ręcznie ({fmtData(Date.parse(`${p.data}T12:00:00`))})</span>
+        <button type="button" disabled={zapis} onClick={() => zapisz(rozlaczGracza(gang, p.data, p.surowy, p.m))} style={{ ...przycisk("150,150,150"), padding: "6px 10px" }}>Cofnij</button>
+      </div>)}
+    </details>
+  );
+}
+
 // ---------- szczegóły jednego gangu ----------
-function SzczegolyGangu({ gang, odTs, isAdmin, onUsunSnapshot, onUsunGang, onOznaczNasz }) {
+function SzczegolyGangu({ gang, odTs, isAdmin, onUsunSnapshot, onUsunGang, onOznaczNasz, onZapiszGang }) {
   const [tryb, setTryb] = useState("okres");
   const s = L.posortowane(gang);
   const ostatni = s[s.length - 1];
@@ -268,6 +330,7 @@ function SzczegolyGangu({ gang, odTs, isAdmin, onUsunSnapshot, onUsunGang, onOzn
           </div>
         );
       })}
+      {isAdmin && onZapiszGang && <LaczenieGraczy gang={gang} nowi={nowi} odeszli={odeszli} onZapiszGang={onZapiszGang} />}
       {isAdmin && (
         <div style={{ display: "flex", gap: 8, marginTop: 10, flexWrap: "wrap" }}>
           {!gang.nasz && <button onClick={onOznaczNasz} style={przycisk("255,215,0")}>⭐ To nasz gang</button>}
@@ -523,7 +586,7 @@ function GangiSezon({ isAdmin, sezon, archiwalny, subscriptions, onEditionState 
     setPodglad({
       gangId: istn ? istn.id : "nowy", nazwa: istn ? istn.nazwa : scal.nazwa, nasz: false,
       data: L.dzisiajISO(), moc: scal.moc, liczba: scal.liczba, dywizja: scal.dywizja,
-      gracze: istn ? L.poprawNicki(istn, scal.gracze) : scal.gracze, uwagi: [...uwagi, ...scal.uwagi],
+      gracze: nickiZOdczytu(istn, scal.nazwa, scal.gracze), uwagi: [...uwagi, ...scal.uwagi],
     });
     setPliki([]);
   };
@@ -536,7 +599,7 @@ function GangiSezon({ isAdmin, sezon, archiwalny, subscriptions, onEditionState 
     const snap = {
       data: podglad.data, ts, moc: Number(podglad.moc) || null, mocZLvl: kontrola.sumaLvl, dywizja: podglad.dywizja || null,
       liczba: Number(podglad.liczba) || podglad.gracze.length,
-      gracze: podglad.gracze.map((g, i) => ({ m: i + 1, n: g.n.trim(), l: g.l })),
+      gracze: podglad.gracze.map((g, i) => ({ m: i + 1, n: g.n.trim(), l: g.l, ...(g.ten ? { ten: g.ten } : {}), ...(g.nowy ? { nowy: true } : {}), ...(g.reczny ? { reczny: true } : {}) })),
       zgodnaSuma: kontrola.zgodnaSuma === true,
     };
     const id = istn ? istn.id : `${L.normNazwa(podglad.nazwa).slice(0, 24) || "gang"}_${Date.now().toString(36)}`;
@@ -546,6 +609,12 @@ function GangiSezon({ isAdmin, sezon, archiwalny, subscriptions, onEditionState 
     const ok = await withProtectedOperation(()=>subscriptions.save(gang, sezon, istn || null));
     setZapisuje(false);
     if (ok) { setPodglad(null); setOtwarty(id); } else alert("❌ Sezon lub dane zmieniły się albo zapis nie powiódł się. Sprawdź aktualne dane przed ponowieniem.");
+  };
+
+  const zapiszGang = async (nastepny, przed) => {
+    if(!isAdmin||!gotowe)return;
+    const ok = await withProtectedOperation(()=>subscriptions.save(nastepny,sezon,przed));
+    if (!ok) alert("Nie zapisano zmiany. Sprawdź aktualny sezon i dane.");
   };
 
   const usunSnapshot = async (g, data) => {
@@ -682,7 +751,7 @@ function GangiSezon({ isAdmin, sezon, archiwalny, subscriptions, onEditionState 
               <SzczegolyGangu gang={gangi[otwarty]} odTs={odTs} isAdmin={isAdmin}
                 onUsunSnapshot={(data) => usunSnapshot(gangi[otwarty], data)}
                 onUsunGang={() => usunGang(gangi[otwarty])}
-                onOznaczNasz={() => oznaczNasz(gangi[otwarty])} />
+                onOznaczNasz={() => oznaczNasz(gangi[otwarty])} onZapiszGang={zapiszGang} />
             </div>
           )}
           {!otwarty && <div style={{ fontSize: 11, color: "var(--family-muted,#555)", textAlign: "center" }}>Kliknij gang w tabeli, żeby zobaczyć zmiany graczy i historię.</div>}

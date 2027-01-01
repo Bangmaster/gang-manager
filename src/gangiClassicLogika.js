@@ -1,6 +1,8 @@
 // Logika porównania gangów — czyste funkcje (bez Reacta i Firebase), łatwe do przetestowania.
 // Dane: gang = { id, nazwa, nasz, snapshoty:[{ data:"2026-11-05", ts, moc, mocZLvl, dywizja, liczba, gracze:[{m,n,l}] }] }
 
+import { kluczNicku, zdjeciaZNickami } from "./gangiNicki.mjs";
+
 const DZIEN = 86400000;
 
 export function dataNaTs(data) {
@@ -60,11 +62,12 @@ export function scalOdczyty(odczyty) {
   ok.forEach((o) => (o.gracze || []).forEach((g) => {
     const m = Number(g.miejsce);
     if (!Number.isInteger(m) || m < 1) return;
-    const wiersz = { m, n: String(g.nazwa || "").trim(), l: Math.round(Number(g.poziom)) || 0 };
+    const pelny = String(g.nazwa || g.nick || "").trim();
+    const wiersz = { m, n: String(g.nick || "").trim(), pelny, l: Math.round(Number(g.poziom)) || 0 };
     const stary = poMiejscu.get(m);
     if (!stary) poMiejscu.set(m, wiersz);
-    else if (stary.l !== wiersz.l || normNazwa(stary.n) !== normNazwa(wiersz.n)) {
-      uwagi.push(`Miejsce ${m} odczytano różnie na dwóch screenach (${stary.n} ${stary.l} / ${wiersz.n} ${wiersz.l}). Wybrano pierwszy odczyt.`);
+    else if (stary.l !== wiersz.l || kluczNicku(stary.n || stary.pelny) !== kluczNicku(wiersz.n || wiersz.pelny)) {
+      uwagi.push(`Miejsce ${m} odczytano różnie na dwóch screenach (${stary.n || stary.pelny} ${stary.l} / ${wiersz.n || wiersz.pelny} ${wiersz.l}). Wybrano pierwszy odczyt.`);
     }
   }));
   const gracze = [...poMiejscu.values()].sort((a, b) => a.m - b.m);
@@ -142,39 +145,6 @@ function bliskiNick(a, b) {
   return odlegloscEdycyjna(x, y) <= 2 || (rdzen.length >= 4 && rdzen === y.replace(/\d+/g, ""));
 }
 
-// Odczyt zdjęcia potrafi przekręcić wspólny tag całego gangu (SpaⓇ → SpaⓅ, SpaⓅtans), dlatego porównujemy też sam rdzeń nicku.
-// Ozdobne litery sprowadzamy do zwykłych tylko w tym porównaniu.
-const PODOBNE = { "ƶ": "z", "ŧ": "t", "ʒ": "e", "3": "e", "ɇ": "e", "η": "n", "β": "b", "σ": "s", "ς": "s", "ħ": "h", "ҥ": "h", "ⱨ": "h", "ø": "o", "ο": "o", "0": "o", "¢": "c", "₵": "c", "α": "a", "ı": "i", "1": "i" };
-function szkielet(n) {
-  const zwykle = [...String(n || "").normalize("NFKD").replace(/[\u0300-\u036f]/g, "").toLowerCase()].map((z) => PODOBNE[z] || z).join("");
-  return normNazwa(zwykle);
-}
-
-// Tag = początek nicku (min. 3 znaki) wspólny dla co najmniej 3 graczy i 25% składu; najdłuższy z tak samo częstych.
-function tagiGangu(gracze) {
-  const szkielety = gracze.map((g) => szkielet(g.n)), ile = new Map();
-  szkielety.forEach((x) => { for (let i = 3; i <= x.length - 3; i++) ile.set(x.slice(0, i), (ile.get(x.slice(0, i)) || 0) + 1); });
-  const czeste = [...ile].filter(([, n]) => n >= 3 && n >= szkielety.length * 0.25);
-  return czeste.filter(([t, n]) => !czeste.some(([u, m]) => u !== t && u.startsWith(t) && m === n)).map(([t]) => t);
-}
-
-function rdzenie(nick, tagi) {
-  const x = szkielet(nick);
-  const bez = tagi.filter((t) => x.startsWith(t) && x.length - t.length >= 3).map((t) => x.slice(t.length));
-  return { lista: bez.length ? bez : [x], tag: bez.length > 0 };
-}
-
-// Zwraca { d, pewne } dla najbliższych rdzeni albo null; gdy żaden nick nie ma tagu, to nie ten przypadek.
-function zgodnyRdzen(a, b) {
-  if (!a.tag && !b.tag) return null;
-  let naj = null;
-  a.lista.forEach((x) => b.lista.forEach((y) => {
-    const dl = Math.max(x.length, y.length), d = odlegloscEdycyjna(x, y) / dl;
-    if (d <= 0.25 && (!naj || d < naj.d)) naj = { d, pewne: dl >= (d ? 5 : 4) };
-  }));
-  return naj;
-}
-
 export function porownaj(stare, nowe) {
   const A = (stare.gracze || []).map((x, i) => ({ ...x, i, uzyty: false }));
   const B = (nowe.gracze || []).map((x, i) => ({ ...x, i, uzyty: false }));
@@ -189,6 +159,7 @@ export function porownaj(stare, nowe) {
     const kand = A.filter((a) => !a.uzyty && normNazwa(a.n) === nb).sort((x, y) => Math.abs(x.l - b.l) - Math.abs(y.l - b.l));
     if (kand.length) polacz(kand[0], b, true);
   });
+  // Osoby prowadzi już gangiNicki.mjs, więc to, czego tam nie połączono, może być tu najwyżej niepewne („?”).
   // przebieg 2: podobna nazwa (literówki OCR), tylko gdy zmiana poziomu jest możliwa
   const tsA = stare.ts || dataNaTs(stare.data), tsB = nowe.ts || dataNaTs(nowe.data);
   const dni = tsA && tsB ? Math.max(0, (tsB - tsA) / DZIEN) : null;
@@ -196,30 +167,13 @@ export function porownaj(stare, nowe) {
   const kandydaci = [];
   B.forEach((b) => { if (!b.uzyty) A.forEach((a) => { if (!a.uzyty) {
     const d = podobienstwo(a.n, b.n);
-    if (d <= 0.25) (inneKonto(a, b, dni) ? innaOsoba : kandydaci).push({ a, b, d, gain: b.l - a.l });
+    if (d <= 0.25 && !b.osobny) (inneKonto(a, b, dni) ? innaOsoba : kandydaci).push({ a, b, d, gain: b.l - a.l });
   } }); });
   const wgNicku = (x, y) => x.d - y.d || Math.abs(x.gain) - Math.abs(y.gain);
   kandydaci.sort(wgNicku);
-  kandydaci.forEach((c) => { if (!c.a.uzyty && !c.b.uzyty) polacz(c.a, c.b, true); });
-  // przebieg 2b: ten sam rdzeń nicku po obcięciu tagu gangu; przy dwóch pasujących graczach nie zgadujemy
-  const tagiA = tagiGangu(A), tagiB = tagiGangu(B);
-  if (tagiA.length || tagiB.length) {
-    const wolneA = A.filter((a) => !a.uzyty), wolneB = B.filter((b) => !b.uzyty);
-    const rA = new Map(wolneA.map((a) => [a, rdzenie(a.n, tagiA)])), rB = new Map(wolneB.map((b) => [b, rdzenie(b.n, tagiB)]));
-    const rdzen = [];
-    wolneB.forEach((b) => wolneA.forEach((a) => {
-      const z = zgodnyRdzen(rA.get(a), rB.get(b));
-      if (!z) return;
-      if (inneKonto(a, b, dni)) { if (z.pewne) innaOsoba.push({ a, b, d: z.d, gain: b.l - a.l, rdzen: true }); }
-      else rdzen.push({ a, b, ...z });
-    }));
-    [(c) => c.d === 0, () => true].forEach((etap) => {
-      const c = rdzen.filter((x) => etap(x) && !x.a.uzyty && !x.b.uzyty);
-      c.filter((x) => c.every((y) => y === x || (y.a !== x.a && y.b !== x.b))).forEach((x) => polacz(x.a, x.b, x.pewne));
-    });
-  }
+  kandydaci.forEach((c) => { if (!c.a.uzyty && !c.b.uzyty) polacz(c.a, c.b, c.b.surowy == null); });
   innaOsoba.sort(wgNicku);
-  innaOsoba.forEach((c) => { if (!c.a.uzyty && !c.b.uzyty && (c.rdzen || bliskiNick(c.a.n, c.b.n))) {
+  innaOsoba.forEach((c) => { if (!c.a.uzyty && !c.b.uzyty && bliskiNick(c.a.n, c.b.n)) {
     c.a.uzyty = c.b.uzyty = true; c.a.konto = c.b.konto = true;
     konta.push({ nick: c.b.n, nickPoprzedni: c.a.n, m: c.b.m, bylo: c.a.l, jest: c.b.l });
   } });
@@ -227,7 +181,7 @@ export function porownaj(stare, nowe) {
   const kand3 = [];
   B.forEach((b) => { if (!b.uzyty) A.forEach((a) => { if (!a.uzyty) {
     const gain = b.l - a.l;
-    if (gain >= 0 && gain <= 250 && podobienstwo(a.n, b.n) <= 0.6) kand3.push({ a, b, gain });
+    if (!b.osobny && gain >= 0 && gain <= 250 && podobienstwo(a.n, b.n) <= 0.6) kand3.push({ a, b, gain });
   } }); });
   kand3.sort((x, y) => x.gain - y.gain);
   kand3.forEach((c) => { if (!c.a.uzyty && !c.b.uzyty) polacz(c.a, c.b, false); });
@@ -244,35 +198,8 @@ export function mocSnapshotu(sn) {
   return sn.moc || sn.mocZLvl || (sn.gracze || []).reduce((t, x) => t + x.l, 0);
 }
 
-// Odczyt zdjęcia myli znaczek w kółku w tagu (SpaⓅ zamiast SpaⓇ). Wzorem jest zapisana nazwa gangu, np. „SpaⓇtans”.
-// Poprawiamy tylko ten znaczek i końcówkę nazwy doklejoną do nicku (gdy te same nicki widać gdzieś bez niej).
-// Zwraca nową listę graczy; zapisanych zdjęć nie zmienia.
-export function poprawNicki(gang, gracze) {
-  const KOLKO = "(?:[\\u24B6-\\u24E9®©℗]\\uFE0F?)";
-  const wzor = String(gang.nazwa || "").match(new RegExp(`^(.*?)(${KOLKO})(.*)$`, "u"));
-  const poczatek = wzor ? wzor[1].trimStart() : "";
-  if ([...poczatek].length < 2) return gracze;
-  const koniec = wzor[3].trim().toLowerCase();
-  const rozbij = (n) => {
-    const s = String(n || "").trimStart();
-    if (s.slice(0, poczatek.length).toLowerCase() !== poczatek.toLowerCase()) return null;
-    const z = s.slice(poczatek.length).match(new RegExp(`^${KOLKO}(.*)$`, "u"));
-    if (!z || !z[1].trim()) return null;
-    const reszta = z[1], doklejona = koniec.length > 0 && reszta.toLowerCase().startsWith(koniec) && /^\s+\S/.test(reszta.slice(koniec.length));
-    return { reszta, rdzen: doklejona ? reszta.slice(koniec.length).trim() : reszta, doklejona };
-  };
-  const wszystkie = [...(gang.snapshoty || []).flatMap((s) => s.gracze || []), ...gracze].map((g) => rozbij(g.n)).filter(Boolean);
-  const bezKonca = new Set(wszystkie.filter((x) => !x.doklejona).map((x) => szkielet(x.rdzen)));
-  const dowody = new Set(wszystkie.filter((x) => x.doklejona).map((x) => szkielet(x.rdzen)).filter((x) => bezKonca.has(x)));
-  return gracze.map((g) => {
-    const x = rozbij(g.n);
-    return x ? { ...g, n: poczatek + wzor[2] + (dowody.size >= 2 ? x.rdzen : x.reszta) } : g;
-  });
-}
-
-export function posortowane(gang) {
-  return [...(gang.snapshoty || [])].map((s) => ({ ...s, gracze: poprawNicki(gang, s.gracze || []), ts: s.ts || dataNaTs(s.data) })).filter((s) => s.ts).sort((a, b) => a.ts - b.ts);
-}
+// Zdjęcia w kolejności dat, z czystymi nickami i jedną pisownią dla każdej osoby (gangiNicki.mjs).
+export const posortowane = zdjeciaZNickami;
 
 // moc w danym momencie (interpolacja liniowa); poza zakresem zwraca null
 export function mocNaDzien(gang, ts) {
