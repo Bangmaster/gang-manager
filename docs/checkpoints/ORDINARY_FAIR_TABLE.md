@@ -110,3 +110,11 @@ Odbiór wyglądu przez właściciela. Opcjonalnie tester HTML. Scalenie i wdroż
 - Vercel Production READY dpl_6i76JiytmX8ieMTGkFxvGjHMSvVs, alias gang-manager-beta.vercel.app na tym wdrożeniu, version.json 3e90d305-b124-4609-b4c5-3937d2fbf643 (poprzednio c550f422-411f-44bf-9ad0-366b42776c4f), strona główna HTTP 200, brak błędów runtime w oknie 1 h. Punkt powrotu: dpl_8rx3wCEWfaCq1NeKCd3QEkDHpTVH (1f83c4f).
 - Bez zmian danych i reguł Firebase. Okna aktualizacji na otwartej starej aplikacji nie sprawdzano w przeglądarce.
 - Oczekuje: odbiór ramki na prawdziwych danych, powrót dwóch graczy, decyzja o EVENT, potem delty do MASTER_CONTEXT.
+
+## 01.01.2027 — odbiór ramki złote/diamentowe; ramka w EVENT V4 na gałęzi testowej, przed zgodą na produkcję
+- Odbiór właściciela po wdrożeniu 674690e: „Ok działa i chce to samo w event”. Brak zgody na wdrożenie wersji EVENT.
+- Baza main/produkcja 674690eda8231f1fc4c67fad4132e737dd244989, bez zmian. Kandydat feature/event-no-duplicates 290802059e3a9cbe7b53cd3f37d7ee2b22275e9f, 1 commit, 9 plików, Vercel guard false, 0 wdrożeń.
+- Działanie jak w zwykłym V4 (admin, nad FAIR TRADE, czerwony/pomarańczowy, przycisk przełącza istniejący filtr Odbiorca, znaczek w FAIR TRADE). Różnice EVENT: liczą się wszystkie rodzaje kart, ale tylko z talii włączonych w filtrach; użycie przycisku kasuje gotowy podgląd, trzeba wygenerować go ponownie (jak przy innych filtrach EVENT).
+- Wspólna logika src/ordinaryDonorCheck.mjs i komponent OrdinaryDonorCheck.jsx. Bez zmian: silnik i worker EVENT, publikacja, zapis danych, Firebase, API, zależności.
+- Testy: CI 53157524795 SUCCESS, próba 1: 825 unit + 176 emulator + 80 browser (1+77+1+1) = 1081 PASS, 0 fail/skip/cancel. Nowe: 1 jednostkowy, 1 przeglądarkowy (320/360/393/430 px, prawdziwy worker EVENT: 2 karty przed wyłączeniem, 0 po). Dane syntetyczne.
+- Następne: zgoda na exact SHA, wdrożenie, regresja main, Vercel, odbiór.
