@@ -536,3 +536,13 @@
 - Main CI 52957738725 SUCCESS na dokładnym SHA: 1070/1070 PASS, 0 FAIL/SKIP/CANCELLED/TODO (osobny przebieg, nie sumować z kandydatem).
 - Vercel Production READY dpl_6qAGU4hYEeHwJb8coBFWnYYtW6Un, alias gang-manager-beta.vercel.app na tym wdrożeniu, version.json ID 6084e3d5-ee32-4f2f-af4b-3cbb7bdfa975. Trzy pliki v3/martur HTTP 200. Brak błędów runtime w oknie 1 h. Punkt powrotu: dpl_7UavR3qLwwDnyqrCoEiJS8Z5R9Lx (1f3ff9b).
 - Bez zmian danych i reguł Firebase. Oczekuje: właściciel przypisuje grafikę w CZŁONKACH i potwierdza wygląd; potem delta do MASTER_CONTEXT.
+
+## 2027-01-01 — MARTUR odebrany; PATROS i CZUBAK (21. i 22. zestaw), kandydat po CI, przed zgodą na produkcję
+- Martur: właściciel potwierdził działanie na produkcji 2026-12-31 („wszystko gra i elegancko chodzi”). Etap Martur zamknięty.
+- Nowi gracze na nowy sezon: Patros = muszkieter (szafir i złoto), Czubak = punk z irokezem (neonowy magenta). Plansze dostarczył właściciel; zgoda na cięcie i gałąź testową („działaj”). Brak zgody na wdrożenie.
+- Baza main c37b281b91c5ea625657c78cb961247f2ecf6b12. Kandydat feature/family-identities-patros-czubak 92d6a864fb6b77541ed176600ae39c03fa33522e, 1 commit, guard Vercel=false.
+- v3: 9 plików, 980818 B, digest ad9e07e2e352341ee2281b3c6d473269a09d30d71aee9946d842e9a47a01aa44; pliki Martura, v1 i v2 bez zmian. ADDED_KEYS: martur, patros, czubak; katalog 22 zestawy. Zmiana kodu aplikacji: tylko lista kluczy.
+- Katalog może być większy niż skład; limit składu nadal 20. Resolver przy 21+ członkach nie pokazuje żadnych grafik, więc przy zmianie sezonu najpierw usuwać odchodzących, potem dodawać nowych.
+- Nowy test ekranu walki: scena MVP i emblemat podium każdego dodanego zestawu (także Martur) przy 320/360/393/430 px. Zamyka ograniczenie z poprzedniego wpisu.
+- CI 53134390628 SUCCESS na dokładnym SHA: 1071/1071 PASS, 0 FAIL/SKIP/CANCELLED/TODO.
+- Następne: zgoda na exact SHA, wdrożenie, CI main, przypisanie przez właściciela, delta Martur/Patros/Czubak do MASTER_CONTEXT.
