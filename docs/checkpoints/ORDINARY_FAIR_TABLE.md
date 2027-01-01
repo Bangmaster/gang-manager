@@ -89,3 +89,7 @@ Odbiór wyglądu przez właściciela. Opcjonalnie tester HTML. Scalenie i wdroż
 - Vercel Production READY dpl_8rx3wCEWfaCq1NeKCd3QEkDHpTVH, alias gang-manager-beta.vercel.app na tym wdrożeniu, version.json c550f422-411f-44bf-9ad0-366b42776c4f (poprzednio 30bdf184-0f40-42cd-a3f8-eb210048b6fc), strona główna HTTP 200. Punkt powrotu: dpl_GDAwjmJ58mmgXd1dwSsJjMdaqD8g (92d6a86).
 - Bez zmian danych i reguł Firebase. Okna aktualizacji na otwartej starej aplikacji nie sprawdzano w przeglądarce.
 - Oczekuje: odbiór właściciela (licznik Martura, złote i diamentowe osobno; potem dwaj powracający gracze), delta do MASTER_CONTEXT po odbiorze.
+
+## 01.01.2027 ok. 13:57 CET — odbiór właściciela
+- Po wdrożeniu 1f83c4f: „Ok Martur zniknął z tej tabelki”. Zgłoszony błąd usunięty na produkcji; nie podano, czy sprawdzono osobno złote i diamentowe.
+- Oczekuje: sprawdzenie dwóch powracających graczy po dodaniu (zapowiedziani na 02.01.2027), delta licznika oraz Martur/Patros/Czubak do MASTER_CONTEXT.
