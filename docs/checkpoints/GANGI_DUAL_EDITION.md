@@ -157,3 +157,12 @@ Classic must reproduce original full UI, algorithm, photo upload, OCR, edits and
 - Vercel dpl_4yApGv5ZWFtby3aS7YVcMjbogKTD READY, production, ten sam SHA, alias gang-manager-beta.vercel.app. version.json HTTP 200, no-store, ID eef9d93e-e4f2-4827-9417-588c721add5a. Brak błędów runtime w oknie 1 h (nie obejmuje błędów przeglądarki).
 - Bez ręcznych zapisów w Firebase i zmian reguł. Punkt powrotu tylko za zgodą: dpl_2d8fWz9KQfxSAodH8V3GS7KJC7zc (c792d81).
 - Zadania: pierwszy prawdziwy odczyt AI na jednym gangu i porównanie z grą, odbiór właściciela, potem MASTER_CONTEXT. Następnie nowy ekran GANGI na tym silniku (najpierw makieta).
+
+## 2027-01-02 — pierwszy prawdziwy odczyt i poprawki nicków, kandydat po CI, przed odbiorem
+- Produkcja 7c2029f na żywo (zrzuty właściciela): Opętani 20/20 i Asian Heroes bez fałszywej rotacji. Wady: AI w polu `nick` podało PLOFR i MARCINLAK, zgubiło polską literę (Swistaczek), a 3 graczy Asian Heroes ma „?”, więc nie wchodzą pewnie do wzrostu (jedna z nich wcześniej była pewna: regres 7c2029f).
+- Gałąź `fix/gangi-nick-corrections`, SHA dba753ab492e36ee6eaefac7b98701450e19667a, rodzic i main 7c2029fe3fcc2c3a658cb0c6f8f9e6d6bc8d1dcb.
+- Zmiany: polecenie AI z listą ozdobnych znaków i polskich liter; przy zgodnym odczycie wygrywa pisownia z polskimi literami lub poprawionym T/I; gracz błędnie odczytany na jednym środkowym zdjęciu jest łączony, gdy pasuje tylko jedna osoba; nieobecny na poprzednim zdjęciu rozpoznawany przy różnicy 1 znaku. Panel „Popraw graczy”: potwierdzenie „?” (ta sama / ktoś inny), łączenie, „Popraw nick” na stałe; decyzje ta sama / ktoś inny z „Cofnij”.
+- Dane: nowe opcjonalne pole wpisu `nick`; surowy odczyt zostaje. Przyczyna „?” u trzech graczy nieustalona wprost (brak dostępu do danych), poprawka oparta na scenariuszach syntetycznych.
+- CI 53217190067 SUCCESS: pass 1110; cancelled 0; tests 1110; fail 0; skipped 0; 
+- Tester `preview/gangi-nicki-offline` 043bd1daf09143cfcd22a3615dfb5bfb9c3f78af, HTML SHA256 1728af61f63367bb3628b8b1184d4d54eedbc86982eb910c3062925cccc34251.
+- Zadania: odbiór, zgoda na produkcję dla dokładnego SHA, ponowny prawdziwy odczyt jednego gangu. Do tego czasu zalecono nie zapisywać nowych zdjęć.
