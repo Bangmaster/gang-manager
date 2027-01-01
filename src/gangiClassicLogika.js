@@ -116,12 +116,29 @@ export function sprawdzSnapshot(sn, poprzedni = null) {
     p.zmiany.forEach((z) => {
       if (z.delta < 0) { podejrzane.add(z.m); ostrzezenia.push(`${z.nick}: poziom spadł z ${z.bylo} do ${z.jest} — prawdopodobnie błędny odczyt.`); }
     });
+    p.konta.forEach((z) => {
+      if (z.jest < z.bylo) { podejrzane.add(z.m); ostrzezenia.push(`${z.nick}: poziom spadł z ${z.bylo} (${z.nickPoprzedni}) do ${z.jest} — błędny odczyt albo zmiana konta.`); }
+    });
   }
   return { bledy, ostrzezenia, podejrzane, sumaLvl, zgodnaSuma };
 }
 
 // ---------- porównanie dwóch zdjęć stanu tego samego gangu ----------
-// Zwraca { zmiany:[{nick,m,bylo,jest,delta,pewne}], nowi:[{n,l,m}], odeszli:[{n,l,m}], deltaMoc }
+// Zwraca { zmiany:[{nick,m,bylo,jest,delta,pewne}], konta:[{nick,nickPoprzedni,m,bylo,jest}], nowi:[{n,l,m,konto}], odeszli:[{n,l,m,konto}], deltaMoc }
+
+// Poziom w grze nie spada, a rośnie powoli. Podobny (nie identyczny) nick ze spadkiem albo skokiem ponad limit to inne konto.
+// Limit skoku: 250 lvl albo dziennie 30 lvl / 1,5% poziomu; bez dat zdjęć sprawdzamy tylko spadek.
+function inneKonto(a, b, dni) {
+  return b.l < a.l || (dni != null && b.l - a.l > Math.max(250, dni * Math.max(30, a.l * 0.015)));
+}
+
+// „Zmianę konta” podpowiadamy tylko przy naprawdę bliskim nicku: wspólny tag gangu zawyża podobieństwo.
+function bliskiNick(a, b) {
+  const x = normNazwa(a), y = normNazwa(b);
+  const rdzen = x.replace(/\d+/g, "");
+  return odlegloscEdycyjna(x, y) <= 2 || (rdzen.length >= 4 && rdzen === y.replace(/\d+/g, ""));
+}
+
 export function porownaj(stare, nowe) {
   const A = (stare.gracze || []).map((x, i) => ({ ...x, i, uzyty: false }));
   const B = (nowe.gracze || []).map((x, i) => ({ ...x, i, uzyty: false }));
@@ -136,14 +153,23 @@ export function porownaj(stare, nowe) {
     const kand = A.filter((a) => !a.uzyty && normNazwa(a.n) === nb).sort((x, y) => Math.abs(x.l - b.l) - Math.abs(y.l - b.l));
     if (kand.length) polacz(kand[0], b, true);
   });
-  // przebieg 2: podobna nazwa (literówki OCR), pewne tylko gdy poziom nie spadł
+  // przebieg 2: podobna nazwa (literówki OCR), tylko gdy zmiana poziomu jest możliwa
+  const tsA = stare.ts || dataNaTs(stare.data), tsB = nowe.ts || dataNaTs(nowe.data);
+  const dni = tsA && tsB ? Math.max(0, (tsB - tsA) / DZIEN) : null;
+  const konta = [], innaOsoba = [];
   const kandydaci = [];
   B.forEach((b) => { if (!b.uzyty) A.forEach((a) => { if (!a.uzyty) {
     const d = podobienstwo(a.n, b.n);
-    if (d <= 0.25) kandydaci.push({ a, b, d, gain: b.l - a.l });
+    if (d <= 0.25) (inneKonto(a, b, dni) ? innaOsoba : kandydaci).push({ a, b, d, gain: b.l - a.l });
   } }); });
-  kandydaci.sort((x, y) => x.d - y.d || Math.abs(x.gain) - Math.abs(y.gain));
-  kandydaci.forEach((c) => { if (!c.a.uzyty && !c.b.uzyty) polacz(c.a, c.b, c.gain >= 0); });
+  const wgNicku = (x, y) => x.d - y.d || Math.abs(x.gain) - Math.abs(y.gain);
+  kandydaci.sort(wgNicku);
+  kandydaci.forEach((c) => { if (!c.a.uzyty && !c.b.uzyty) polacz(c.a, c.b, true); });
+  innaOsoba.sort(wgNicku);
+  innaOsoba.forEach((c) => { if (!c.a.uzyty && !c.b.uzyty && bliskiNick(c.a.n, c.b.n)) {
+    c.a.uzyty = c.b.uzyty = true; c.a.konto = c.b.konto = true;
+    konta.push({ nick: c.b.n, nickPoprzedni: c.a.n, m: c.b.m, bylo: c.a.l, jest: c.b.l });
+  } });
   // przebieg 3: nazwy niepodobne, ale poziom zgodny (wzrost 0..250) — pozostałe pary, oznaczone jako niepewne
   const kand3 = [];
   B.forEach((b) => { if (!b.uzyty) A.forEach((a) => { if (!a.uzyty) {
@@ -154,10 +180,10 @@ export function porownaj(stare, nowe) {
   kand3.forEach((c) => { if (!c.a.uzyty && !c.b.uzyty) polacz(c.a, c.b, false); });
 
   const zmiany = pary.map(({ a, b, pewne }) => ({ nick: b.n, nickPoprzedni: a.n, m: b.m, bylo: a.l, jest: b.l, delta: b.l - a.l, pewne })).sort((x, y) => x.m - y.m);
-  const nowi = B.filter((b) => !b.uzyty).map((b) => ({ n: b.n, l: b.l, m: b.m }));
-  const odeszli = A.filter((a) => !a.uzyty).map((a) => ({ n: a.n, l: a.l, m: a.m }));
+  const nowi = B.filter((b) => !b.uzyty || b.konto).map((b) => ({ n: b.n, l: b.l, m: b.m, konto: !!b.konto }));
+  const odeszli = A.filter((a) => !a.uzyty || a.konto).map((a) => ({ n: a.n, l: a.l, m: a.m, konto: !!a.konto }));
   const moc = (s) => s.moc || (s.gracze || []).reduce((t, x) => t + x.l, 0);
-  return { zmiany, nowi, odeszli, deltaMoc: moc(nowe) - moc(stare) };
+  return { zmiany, konta, nowi, odeszli, deltaMoc: moc(nowe) - moc(stare) };
 }
 
 // ---------- seria czasowa i wzrost w okresie ----------

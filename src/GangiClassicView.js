@@ -212,6 +212,7 @@ function SzczegolyGangu({ gang, odTs, isAdmin, onUsunSnapshot, onUsunGang, onOzn
   // „okres”: od pierwszego zdjęcia w wybranym okresie do ostatniego; „ostatni”: tylko dwa ostatnie zdjęcia
   const poprz = tryb === "okres" && wOkresie.length > 1 ? wOkresie[0] : s.length > 1 ? s[s.length - 2] : null;
   const roznica = ostatni && poprz ? L.porownaj(poprz, ostatni) : null;
+  const nowi = roznica ? roznica.nowi.filter((x) => !x.konto) : [], odeszli = roznica ? roznica.odeszli.filter((x) => !x.konto) : [];
   return (
     <div style={{ background: "rgba(0,0,0,0.2)", borderRadius: 8, padding: 10, marginTop: 8 }}>
       {roznica ? (
@@ -223,8 +224,9 @@ function SzczegolyGangu({ gang, odTs, isAdmin, onUsunSnapshot, onUsunGang, onOzn
           <div style={{ marginBottom: 6 }}>
             Zmiana {fmtData(poprz.ts)} → {fmtData(ostatni.ts)}: moc <b style={{ color: kolorDelta(roznica.deltaMoc) }}>{znak(roznica.deltaMoc)}{fmt(Math.abs(roznica.deltaMoc))}</b>
           </div>
-          {roznica.nowi.length > 0 && <div style={{ color: "#0c6", marginBottom: 3 }}>➕ Nowi: {roznica.nowi.map((x) => `${x.n} (${fmt(x.l)})`).join(", ")}</div>}
-          {roznica.odeszli.length > 0 && <div style={{ color: "#f55", marginBottom: 3 }}>➖ Odeszli: {roznica.odeszli.map((x) => `${x.n} (${fmt(x.l)})`).join(", ")}</div>}
+          {nowi.length > 0 && <div style={{ color: "#0c6", marginBottom: 3 }}>➕ Nowi: {nowi.map((x) => `${x.n} (${fmt(x.l)})`).join(", ")}</div>}
+          {odeszli.length > 0 && <div style={{ color: "#f55", marginBottom: 3 }}>➖ Odeszli: {odeszli.map((x) => `${x.n} (${fmt(x.l)})`).join(", ")}</div>}
+          {roznica.konta.map((x) => <div key={x.m} style={{ color: "#4db8ff", marginBottom: 3, overflowWrap: "anywhere" }}>🔄 Prawdopodobnie zmiana konta: {x.nickPoprzedni} ({fmt(x.bylo)}) → {x.nick} ({fmt(x.jest)})</div>)}
           <table style={{ width: "100%", borderCollapse: "collapse", fontSize: 11, marginTop: 6 }}>
             <thead><tr style={{ color: "var(--muted)", textAlign: "left" }}><th>Gracz</th><th>Było</th><th>Jest</th><th>Przyrost</th></tr></thead>
             <tbody>

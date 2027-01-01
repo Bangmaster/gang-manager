@@ -85,13 +85,18 @@ const oldSnaps=oldRows.map((rows,i)=>({data:"2026-11-"+(25+i),ts:1795564800000+i
 const archive={fam:family,old:{...other,id:"old",nazwa:"OLD RIVAL",snapshoty:oldSnaps}};
 const singleGang={id:"single",nazwa:"FIRST ROSTER",nasz:true,snapshoty:[{data:"2026-12-04",ts:1796342400000,moc:7392,mocZLvl:7404,liczba:2,gracze:[{m:1,n:"Rafix",l:4268},{m:2,n:"BardzoDługiNickBezSpacjiDoTestuTelefonu",l:3124},{m:3,n:"Mob",l:12}]}]};
 const singleSeason={single:singleGang};
+const accountShot=(data,rows)=>({data,ts:Date.parse(data+"T12:00:00Z"),moc:rows.reduce((s,r)=>s+r[1],0),liczba:rows.length,gracze:rows.map(([n,l],i)=>({m:i+1,n,l}))});
+const accountGangs={konto:{id:"konto",nazwa:"FAMILY KONTA",nasz:true,snapshoty:[
+ accountShot("2026-12-04",[["Martur",3102],["™FAM™Tatuś",2691],["™FAM™Sonny",2653],["Krystian",1995]]),
+ accountShot("2026-12-30",[["™FAM™Tatuś",3300],["Krystlan",2400],["Martur2",1929],["™FAM™WariaciK",1700]]),
+ accountShot("2027-01-01",[["™FAM™Tatuś",3331],["Krystian",2416],["Martur2",1960],["™FAM™WariaciK",1720]])]}};
 function GangiFixture(){
  const [reset,setReset]=useState(false);
  const [archiveState,setArchiveState]=useState(archive);
  const dual=new URLSearchParams(window.location.search).has("dual");
  const colors=new URLSearchParams(window.location.search).has("colors");
  const colorFixture=useMemo(()=>({...current,...Object.fromEntries(Array.from({length:3},(_,i)=>["extra"+i,{...other,id:"extra"+i,nazwa:"EXTRA "+i}]))}),[]);
- const [classicState,setClassicState]=useState(()=>colors?colorFixture:{});
+ const [classicState,setClassicState]=useState(()=>new URLSearchParams(window.location.search).has("konto")?accountGangs:colors?colorFixture:{});
  const [classicArchive,setClassicArchive]=useState({});
  const [classicSeason,setClassicSeason]=useState("classic-live");
  const single=new URLSearchParams(window.location.search).has("single");
