@@ -58,6 +58,10 @@ function firstSeen(history,walki,start){
  return seen;
 }
 
+// A member added in the app gets Date.now() as ID, so the ID tells when they joined
+// or came back. Short IDs from the first roster are not times: null means unknown.
+const addedAt=id=>{const n=Number(id);return Number.isSafeInteger(n)&&n>1.5e12&&n<1e13?n:null;};
+
 // Counts completed rounds of one kind, in the current season, in which a member
 // got no confirmed card. Gold and diamond are counted separately.
 export function ordinaryFairHistory({history,ready,members,season,kind,activeId,walki}={}){
@@ -86,12 +90,15 @@ export function ordinaryFairHistory({history,ready,members,season,kind,activeId,
  const sorted=[...rows.values()].filter(r=>r.sent>0&&r.at>cutoff).sort((a,b)=>a.at-b.at);
  const seenAt=firstSeen(history,walki,s.start),waitStreak=Object.create(null),estimated=Object.create(null);
  for(const p of members){
-  const id=String(p.id),key=norm(p.nazwa);
+  const id=String(p.id),key=norm(p.nazwa),added=addedAt(id);
   const unique=members.filter(q=>norm(q.nazwa)===key).length===1;
-  let seen=false,n=0,guess=false;
+  // Nothing to wait for yet: added after every round that could not be read.
+  let seen=added!==null&&added>cutoff,n=0,guess=false;
   for(const r of sorted){
+   // Rounds from before joining (or coming back) are never counted against a member.
+   if(added!==null&&r.at<added)continue;
    if(r.estimated){
-    if(!unique||!(seenAt.get(key)<=r.at))continue;
+    if(!unique||!(seenAt.get(key)<=r.at)){if(added!==null)seen=false;continue;}
    }else{
     const same=r.receivers.find(x=>x.id===id);
     if(!same)continue;

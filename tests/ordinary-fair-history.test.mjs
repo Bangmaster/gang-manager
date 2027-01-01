@@ -41,6 +41,29 @@ test('old rounds are not counted before the first trace of a member',()=>{
 test('date-only war entry is a valid trace',()=>{
  assert.deepEqual(streaks(run([round(1,['A'],{fairRound:null})],{season:{id:'s1',start:null},walki:[{data:'1970-01-01',gracze:[{nazwa:'C'}]}]})),{1:0,3:1});
 });
+const day=n=>Date.UTC(2026,11,n),back=day(30);
+const roster=[{id:1,nazwa:'A'},{id:back,nazwa:'Wraca'}],dec={id:'s1',start:day(1)};
+const old=(d,to,rest={})=>round(day(d)/10000,[to],{fairRound:null,...rest});
+const returning=(history,extra={})=>run(history,{members:roster,season:dec,...extra}).waitStreak[back];
+test('a member who left and came back starts from zero despite old battles and exchanges',()=>{
+ const walki=[war(day(2),'A','Wraca')],before=[3,5,7,9,11,13,15,17].map(d=>old(d,'A'));
+ assert.equal(returning([...before,old(4,'Wraca')],{walki}),0);
+ assert.equal(returning([...before,old(31,'A')],{walki}),1);
+ assert.equal(returning([...before,old(31,'A'),old(32,'A')],{walki}),2);
+ assert.equal(returning([...before,old(31,'A'),old(32,'Wraca')],{walki}),0);
+ assert.equal(run(before,{members:roster,season:dec,walki}).waitStreak[1],0,'others are unchanged');
+});
+test('a new member without any trace starts from zero, then counts saved rounds',()=>{
+ const fairRound={v:1,seasonId:'s1',seasonStart:day(1),receivers:roster.map(p=>({id:String(p.id),nick:p.nazwa}))};
+ assert.equal(returning([]),0);
+ assert.equal(returning([old(3,'A')]),0);
+ assert.equal(returning([old(3,'A'),old(31,'A',{fairRound})]),1);
+});
+test('new member is not given a zero when evidence after joining is unclear',()=>{
+ assert.equal(returning([old(31,'A')]),undefined,'no trace before an estimated round');
+ assert.equal(returning([old(31,'A',{potwierdzone:'x'})]),undefined,'unreadable round after joining');
+ assert.equal(returning([old(29,'A',{potwierdzone:'x'})]),0,'unreadable round before joining');
+});
 test('old entry without plan ID is still counted',()=>{
  const r=run([round(1,['A'],{fairRound:null,idRozpiski:undefined})],{walki:[war(2000,'B')]});
  assert.equal(r.rounds,1);assert.deepEqual(streaks(r),{1:0,2:1});

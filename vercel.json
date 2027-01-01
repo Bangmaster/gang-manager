@@ -121,7 +121,8 @@
       "feature/liga-zwiad": false,
       "feature/walki-wyglad": false,
       "feature/family-identities-martur": false,
-      "feature/family-identities-patros-czubak": false
+      "feature/family-identities-patros-czubak": false,
+      "fix/fair-table-returning-members": false
     }
   }
 }
