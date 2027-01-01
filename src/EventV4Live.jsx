@@ -5,6 +5,7 @@ import EventV4Preview from './EventV4Preview';
 import {prepareLiveEventData,polishCount} from './eventV4LiveData.mjs';
 import './eventV4Preview.css';
 import {eventFairHistory} from './eventFairHistory.mjs';
+import {eventNonSenders} from './ordinaryDonorCheck.mjs';
 
 export function Controls({prepared,source='live',workerFactory,baselineWorkerFactory,historySource,approvals:externalApprovals,onApprovals,membership,publication,fairHistory,fairAdmin=false}){
  const {data,ignored,active}=prepared;
@@ -18,10 +19,12 @@ export function Controls({prepared,source='live',workerFactory,baselineWorkerFac
  const [excludedDecks,setDecks]=useState([]);
  const [limits,setLimits]=useState({}),[strategy,setStrategy]=useState('balanced');
  const toggle=(setter,id)=>setter(prev=>prev.includes(id)?prev.filter(x=>x!==id):[...prev,id]);
+ const toggleReceiver=id=>{toggle(setReceivers,id);if(!excludedReceivers.includes(id))setLimits(old=>{const next={...old};delete next[id];return next;});};
  const members=data.members,decks=data.eventData.talieEvent;
  const ids=members.map(p=>String(p.id));
  const fairTrade=useMemo(()=>eventFairHistory({history:fairHistory?.history,ready:source==='live'&&fairHistory?.ready===true,source:engagementSource,members,approvals,eventEpoch:data.eventData.eventEpoch,activeId:fairHistory?.activeId}),[fairHistory,source,engagementSource,members,approvals,data.eventData.eventEpoch]);
  const input={...data,continuity:{source:engagementSource,approvals},receiverIds:ids.filter(id=>!excludedReceivers.includes(id)),donorIds:ids.filter(id=>!excludedDonors.includes(id)),activeDeckIds:decks.map(t=>String(t.id)).filter(id=>!excludedDecks.includes(id)),receiveLimits:limits,strategy,requestedCounts:limits};
+ const donorCheck=fairAdmin?{players:eventNonSenders(input),excluded:excludedReceivers,onToggle:toggleReceiver}:null;
  return <div className="ev4-live">
   <section className="ev4-preview">
    <h2>Rzeczywiste kolekcje EVENT</h2>
@@ -37,13 +40,13 @@ export function Controls({prepared,source='live',workerFactory,baselineWorkerFac
    <details className="ev4-filters"><summary>Filtry wymiany ({input.receiverIds.length} odbiorców / {input.donorIds.length} nadawców)</summary>
     <p>Maksymalnie 3 karty. Wyjątek: dokładnie 4 brakujące karty, jeśli wszystkie 4 domkną cały krąg. Ręczne dyspozycje nie mogą przekroczyć tych zasad.</p>
     <PlayerDirectives members={members} excludedReceivers={excludedReceivers} excludedDonors={excludedDonors} targets={limits} maximum={4}
-     onReceiver={id=>{toggle(setReceivers,id);if(!excludedReceivers.includes(id))setLimits(old=>{const next={...old};delete next[id];return next;});}}
+     onReceiver={toggleReceiver}
      onDonor={id=>toggle(setDonors,id)} onTarget={(id,value)=>setLimits(prev=>{const next={...prev};if(value==='auto')delete next[id];else Object.defineProperty(next,id,{value:Number(value),enumerable:true,writable:true,configurable:true});return next;})}/>
     <h3>Aktywne talie</h3>{decks.map(t=>{const id=String(t.id);return <label className="ev4-filter-deck" key={id}><input type="checkbox" checked={!excludedDecks.includes(id)} onChange={()=>toggle(setDecks,id)}/> {t.numer}. {t.nazwa}</label>})}
     <button onClick={()=>{setReceivers([]);setDonors([]);setDecks([]);setLimits({});}}>Wyczyść filtry</button>
    </details>
   </section>
-  {membershipBusy?<section className="ev4-preview"><p role="status">Generowanie wstrzymane do zakończenia zapisu członkostwa.</p></section>:<EventV4Preview data={input} live source={source} fairTrade={fairTrade} fairAdmin={fairAdmin} workerFactory={workerFactory} baselineWorkerFactory={baselineWorkerFactory} publication={source==='live'&&!active&&engagementSource?publication:undefined}/>}
+  {membershipBusy?<section className="ev4-preview"><p role="status">Generowanie wstrzymane do zakończenia zapisu członkostwa.</p></section>:<EventV4Preview data={input} live source={source} fairTrade={fairTrade} fairAdmin={fairAdmin} donorCheck={donorCheck} workerFactory={workerFactory} baselineWorkerFactory={baselineWorkerFactory} publication={source==='live'&&!active&&engagementSource?publication:undefined}/>}
  </div>;
 }
 export default function EventV4Live({gangData,eventData,gangReady,eventReady,historySource,approvals,onApprovals,membership,onPublish,fairHistory,fairAdmin=false}){
