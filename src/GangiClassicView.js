@@ -212,6 +212,12 @@ function SzczegolyGangu({ gang, odTs, isAdmin, onUsunSnapshot, onUsunGang, onOzn
   // „okres”: od pierwszego zdjęcia w wybranym okresie do ostatniego; „ostatni”: tylko dwa ostatnie zdjęcia
   const poprz = tryb === "okres" && wOkresie.length > 1 ? wOkresie[0] : s.length > 1 ? s[s.length - 2] : null;
   const roznica = ostatni && poprz ? L.porownaj(poprz, ostatni) : null;
+  // gracz po zmianie konta: przyrost od pierwszego zdjęcia, na którym widać nowe konto (nigdy względem starego)
+  const startKonta = (x) => {
+    const pierwsze = s.find((y) => y.ts > poprz.ts && (y.gracze || []).some((g) => L.normNazwa(g.n) === L.normNazwa(x.nick)));
+    const g = pierwsze && pierwsze.ts < ostatni.ts ? pierwsze.gracze.find((y) => L.normNazwa(y.n) === L.normNazwa(x.nick)) : null;
+    return g && g.l <= x.jest ? g.l : null;
+  };
   const nowi = roznica ? roznica.nowi.filter((x) => !x.konto) : [], odeszli = roznica ? roznica.odeszli.filter((x) => !x.konto) : [];
   return (
     <div style={{ background: "rgba(0,0,0,0.2)", borderRadius: 8, padding: 10, marginTop: 8 }}>
@@ -237,6 +243,13 @@ function SzczegolyGangu({ gang, odTs, isAdmin, onUsunSnapshot, onUsunGang, onOzn
                   <td style={{ color: kolorDelta(z.delta), fontWeight: "bold" }}>{znak(z.delta)}{fmt(Math.abs(z.delta))}</td>
                 </tr>
               ))}
+              {roznica.konta.map((x) => { const start = startKonta(x); return (
+                <tr key={"konto" + x.m}>
+                  <td style={{ padding: "2px 0" }}>{x.nick} <span title="nowe konto, przyrost od pierwszego zdjęcia z tym kontem">🔄</span></td>
+                  <td>{start == null ? "—" : fmt(start)}</td><td>{fmt(x.jest)}</td>
+                  <td style={{ color: start == null ? "#4db8ff" : kolorDelta(x.jest - start), fontWeight: "bold" }}>{start == null ? "nowe konto" : `${znak(x.jest - start)}${fmt(x.jest - start)}`}</td>
+                </tr>
+              ); })}
             </tbody>
           </table>
         </div>
