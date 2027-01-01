@@ -103,3 +103,10 @@ Odbiór wyglądu przez właściciela. Opcjonalnie tester HTML. Scalenie i wdroż
 - Ograniczenia: opiera się na kartach zaznaczonych w aplikacji; nieaktualne dane dają fałszywe oznaczenie. Nowy gracz bez kart będzie czerwony.
 - Testy: CI 53153015563 SUCCESS, próba 1: 824 unit + 176 emulator + 79 browser (1+76+1+1) = 1079 PASS, 0 fail/skip/cancel. Nowe: 4 jednostkowe, 1 przeglądarkowy (320/360/393/430 px, prawdziwe przeliczenie V1/V4: wyłączony gracz dostaje 0 kart). Dane syntetyczne.
 - Następne: odbiór wyglądu, zgoda na exact SHA, wdrożenie, regresja main, Vercel.
+
+## 01.01.2027 — ramka „Nic nie wyślą” wdrożona, przed odbiorem właściciela
+- Zgoda właściciela „Wdrazaj” na exact 674690eda8231f1fc4c67fad4132e737dd244989. Main fast-forward bez force z 1f83c4f75c2c40fbf11f1625ac693608730941f1.
+- Main CI 53153944554 SUCCESS, próba 1, na dokładnym SHA: 1079/1079 PASS, 0 fail/skip/cancel (osobny przebieg, nie sumować z kandydatem).
+- Vercel Production READY dpl_6i76JiytmX8ieMTGkFxvGjHMSvVs, alias gang-manager-beta.vercel.app na tym wdrożeniu, version.json 3e90d305-b124-4609-b4c5-3937d2fbf643 (poprzednio c550f422-411f-44bf-9ad0-366b42776c4f), strona główna HTTP 200, brak błędów runtime w oknie 1 h. Punkt powrotu: dpl_8rx3wCEWfaCq1NeKCd3QEkDHpTVH (1f83c4f).
+- Bez zmian danych i reguł Firebase. Okna aktualizacji na otwartej starej aplikacji nie sprawdzano w przeglądarce.
+- Oczekuje: odbiór ramki na prawdziwych danych, powrót dwóch graczy, decyzja o EVENT, potem delty do MASTER_CONTEXT.
