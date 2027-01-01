@@ -99,3 +99,9 @@ Classic must reproduce original full UI, algorithm, photo upload, OCR, edits and
 - Tester offline: `preview/gangi-classic-account-offline`, SHA 32e6d67c9fdecd6f82af689341790a85a9097380, nie scalać. HTML SHA256 ef1981460a2699a356b602720d4e1f9965671a61e93506f896fa43fcfb2da81b; Chromium 320/360/393/430 bez błędów, sieci i overflow.
 - Ograniczenia: dane syntetyczne, realnego backupu nie sprawdzano. Jednoczesny błąd odczytu nicku i lvl pokaże zmianę konta lub odszedł/nowy. Identyczny nick z niższym lvl nadal pokaże minus.
 - Zadania: odbiór testera, osobna zgoda na produkcję dla dokładnego SHA, potem regresja main. Następnie poprawki nowej wersji GANGI po uwagach zastępcy.
+
+## 2027-01-01 — zmiana konta: gracz wraca do tabeli (po uwadze właściciela)
+- Właściciel sprawdził tester i zgłosił, że info o zmianie konta jest, ale gracza brak na liście. Poprawka: wiersz z 🔄 na końcu tabeli, przyrost od pierwszego zdjęcia nowego konta w okresie (np. 1929 → 1960, +31); przy pierwszym zdjęciu „— / nowe konto”. Logika dopasowań bez zmian względem fd64160.
+- Kandydat: `fix/gangi-classic-account-switch` fb76b6bccb9021808f077d5fcc126f300514f1b9 (zastępuje fd64160), main bez zmian f779d64a57bde9c41c4cd015e8b64bdaca299fce. CI 53198778953 SUCCESS: pass 1089; cancelled 0; tests 1089; fail 0; skipped 0; 
+- Tester `preview/gangi-classic-account-offline` e617c801c29e1cd81ef8f16ddd4708e69d12a55c, HTML SHA256 40fc9102cbf6871d5f1e46811cabe208d1162dacf374b17ed7614eaf0514dc4f; 320/360/393/430 bez błędów, sieci i overflow.
+- Zadania: odbiór poprawionego testera i osobna zgoda na produkcję dla dokładnego SHA.
