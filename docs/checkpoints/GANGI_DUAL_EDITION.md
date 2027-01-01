@@ -105,3 +105,12 @@ Classic must reproduce original full UI, algorithm, photo upload, OCR, edits and
 - Kandydat: `fix/gangi-classic-account-switch` fb76b6bccb9021808f077d5fcc126f300514f1b9 (zastępuje fd64160), main bez zmian f779d64a57bde9c41c4cd015e8b64bdaca299fce. CI 53198778953 SUCCESS: pass 1089; cancelled 0; tests 1089; fail 0; skipped 0; 
 - Tester `preview/gangi-classic-account-offline` e617c801c29e1cd81ef8f16ddd4708e69d12a55c, HTML SHA256 40fc9102cbf6871d5f1e46811cabe208d1162dacf374b17ed7614eaf0514dc4f; 320/360/393/430 bez błędów, sieci i overflow.
 - Zadania: odbiór poprawionego testera i osobna zgoda na produkcję dla dokładnego SHA.
+
+## 2027-01-01 — przekręcony tag gangu w odczycie i luźniejszy limit skoku
+- Zgłoszenie zastępcy: w obserwowanym gangu ci sami gracze jako 13 nowych i 12 odeszłych. Właściciel pokazał ekran gry (miejsca 1–10): tag się nie zmienił, OCR odczytał Ⓡ jako Ⓟ. Dopisek „tans” przy części nicków to prawdopodobnie końcówka nazwy gangu doklejona przez OCR; ekranu miejsc 11–20 nie widziano.
+- Decyzja właściciela: porównywanie bez przedrostka, bez ruszania całego algorytmu. Dodano przebieg 2b tylko dla niepołączonych: automatyczny tag (min. 3 graczy i 25% składu), zgodność rdzenia, litery ozdobne sprowadzane do zwykłych tylko w tym porównaniu, niejednoznaczność nie jest łączona, bardzo krótki rdzeń dostaje „?” i nie wchodzi do wzrostu. Zapisy i OCR bez zmian.
+- Limit skoku fb76b6b był za ciasny (realny przyrost 916 → 2188 w 28 dni). Teraz max(250, dni × max(60, 3% lvl)), a przy różnicy cyfr w nicku połowa.
+- Kandydat `fix/gangi-classic-account-switch` f8755974915b6acbc70795dc4914ad4572c6e536 (zastępuje fb76b6b), main f779d64a57bde9c41c4cd015e8b64bdaca299fce. CI 53200728400 SUCCESS: pass 1092; cancelled 0; tests 1092; fail 0; skipped 0; 
+- Lokalna próba na nickach ze zrzutu, bez zapisu w repo: 3 nowych, 2 odeszłych, 10 odzyskanych, w tym 1 z „?”.
+- Tester `preview/gangi-classic-account-offline` 8d48b82ae85cdfd1cbf93f6b4159c53bdbd53c00, HTML SHA256 4506c6ee6842b68db552bbe1bda943991dbf0275d741831f5e26384d2e40a5ce.
+- Ograniczenia: nick nadal wyświetla się tak, jak go odczytano; nieznane znaki ozdobne mogą nie dać się połączyć. Zadania: odbiór testera, zgoda na produkcję dla dokładnego SHA; ewentualna poprawa samego OCR osobno.
