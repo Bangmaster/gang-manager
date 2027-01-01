@@ -132,3 +132,15 @@ Classic must reproduce original full UI, algorithm, photo upload, OCR, edits and
 ## 2027-01-01 — odbiór poprawek starej wersji na żywo
 - Właściciel po wdrożeniu c792d81 potwierdził: „Ok wygląda że dobrze jest”. Etap poprawek starej wersji GANGI zamknięty. Potwierdzenie ogólne, bez zrzutów; znaczka w zapisanej nazwie gangu nie potwierdzono osobno.
 - Następne zadanie: przegląd nowej wersji GANGI po konkretnych uwagach zastępcy (stara jest przez niego preferowana); kierunek nieustalony.
+
+## 2027-01-01 (noc) — czyste nicki i „Kto to?” w starej wersji, kandydat po CI, przed odbiorem
+- Zgłoszenie: u kolejnego gangu ci sami gracze jako nowi i odeszli. Przyczyna wspólna: OCR za każdym razem inaczej czyta ozdobne litery i tag. Decyzja właściciela: pokazywać same nicki bez tagu i ozdób, przy dodawaniu zdjęcia podpowiadać, kto jest kim. Właściciel dostarczył zrzuty 9 gangów z gry i aplikacji.
+- Gałąź `feature/gangi-classic-clean-nicks`, SHA 623807545c6ce8c234f3e7b9ddc80e0263e576eb, rodzic i main c792d8175deb2ab128fcd2616c7ac2af0851f847. Nowy moduł `src/gangiNicki.mjs`: czyszczenie nicku, wykrywanie tagu, prowadzenie osoby zdjęcie po zdjęciu (nick + możliwa zmiana lvl), jedna pisownia także w starych zdjęciach, „Mob” (<100 lvl) pominięty. Zastępuje `poprawNicki` i przebieg 2b z c792d81.
+- Podgląd zdjęcia: licznik rozpoznanych, „Kto to?” z propozycją i listą brakujących. Szczegóły gangu: „To ta sama osoba?” (połącz/cofnij) dla historii.
+- Dane: istniejące zdjęcia bez zmian. Nowe wpisy gracza mogą mieć dodatkowe pola `ten`, `nowy`, `reczny` (tylko decyzje człowieka); zapisywany jest czysty nick, bez surowego odczytu. Zmieniony prompt: AI zwraca dodatkowo pole `nick`; bez niego działa czyszczenie w kodzie. Starsza wersja aplikacji pominie nowe pola.
+- Decyzja człowieka „nowy gracz” blokuje późniejsze automatyczne łączenie; zwykłe porównanie łączy pozostałe podobieństwa już tylko jako niepewne.
+- Próba lokalna na odczytach ze zrzutów (bez zapisu w repo): z 27 błędnie rozdzielonych graczy 24 rozpoznanych automatycznie, 3 z trafną podpowiedzią (w tym jedna prawdopodobna zmiana nicku, niepotwierdzona), 0 utraconych wcześniejszych dopasowań.
+- CI 53211081567 (ręcznie, push nie wystartował przebiegu): SUCCESS, 1106/1106, 0 pominiętych.
+- Tester `preview/gangi-nicki-offline` 6c71563ea7f39ff56922fe3b4b10479cac475bac, nie scalać. HTML SHA256 4b2869645612733c41d29c7e787da8afb33a5dec89a09bdbea8f7ace2e35ba45; 320/360/393/430 bez błędów, sieci i overflow.
+- NIESPRAWDZONE: prawdziwy odczyt AI z nowym poleceniem (tester go udaje). Po wdrożeniu najpierw jedno zdjęcie jednego gangu i porównanie z grą.
+- Zadania: odbiór testera, zgoda na produkcję dla dokładnego SHA. Potem nowy ekran GANGI na tym silniku.
