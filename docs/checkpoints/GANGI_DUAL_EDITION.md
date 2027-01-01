@@ -128,3 +128,7 @@ Classic must reproduce original full UI, algorithm, photo upload, OCR, edits and
 - Vercel dpl_2d8fWz9KQfxSAodH8V3GS7KJC7zc READY, production, ten sam SHA, alias gang-manager-beta.vercel.app. version.json HTTP 200, no-store, ID 255b2e31-7787-4093-85aa-48a82f58d05f.
 - Bez ręcznych zapisów w Firebase i bez zmian reguł. Poprzednia produkcja do ewentualnego cofnięcia: f779d64.
 - Zadania: potwierdzenie właściciela na żywo (FAMILY z Marturem, Spartanie, znaczek w zapisanej nazwie gangu), potem MASTER_CONTEXT. Następnie nowa wersja GANGI po uwagach zastępcy.
+
+## 2027-01-01 — odbiór poprawek starej wersji na żywo
+- Właściciel po wdrożeniu c792d81 potwierdził: „Ok wygląda że dobrze jest”. Etap poprawek starej wersji GANGI zamknięty. Potwierdzenie ogólne, bez zrzutów; znaczka w zapisanej nazwie gangu nie potwierdzono osobno.
+- Następne zadanie: przegląd nowej wersji GANGI po konkretnych uwagach zastępcy (stara jest przez niego preferowana); kierunek nieustalony.
