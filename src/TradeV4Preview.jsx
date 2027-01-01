@@ -4,6 +4,8 @@ import './tradeV4Preview.css';
 import TradeV4Analysis from './TradeV4Analysis';
 import OrdinaryFairTable from './OrdinaryFairTable';
 import {ordinaryFairHistory} from './ordinaryFairHistory.mjs';
+import OrdinaryDonorCheck from './OrdinaryDonorCheck';
+import {ordinaryNonSenders} from './ordinaryDonorCheck.mjs';
 import ExchangeSummary from './ExchangeSummary';
 import {ordinaryReport} from './exchangeSummary.mjs';
 import {analyticsPlan,analyticsComparison,analyticsDiagnostics} from './exchangeIntelligenceCapture.mjs';
@@ -31,6 +33,7 @@ export default function TradeV4Preview({talie,czlonkowie,posiadane,duplikaty,typ
  useLayoutEffect(()=>{current.current=key;invalidate();setResult(null);setStatus('idle');setChoice('');setNotice('');setLabNotice('');return invalidate;},[key,invalidate]);
  const missingRewards=prepared.input?unknownRewards(prepared.input.allDecks,prepared.input.allMembers,prepared.input.params.posiadane):[];const allowed=!!prepared.input;const busy=status==='v1'||status==='v4';
  const fair=useMemo(()=>ordinaryFairHistory({history:fairHistory?.history,ready:fairHistory?.ready===true,season:fairHistory?.season,members:czlonkowie,kind:typWymiany,activeId:activeExchange?.idRozpiski,walki:fairHistory?.walki}),[fairHistory,czlonkowie,typWymiany,activeExchange]);
+ const nonSenders=useMemo(()=>fairAdmin&&prepared.input?ordinaryNonSenders({input:prepared.input,kind:typWymiany}):[],[fairAdmin,prepared,typWymiany]);
  const start=()=>{if(!allowed||job.current||publishLock.current)return;const token=++generation.current,k=key,capturedAt=Date.now(),seasonId=labSeasonId;setResult(null);setChoice('');setNotice('');setLabNotice('');setStatus('v1');const fresh=()=>token===generation.current&&current.current===k;try{const j=startComparison(JSON.parse(k).input,{WorkerClass,onStage:s=>{if(fresh())setStatus(s);}});job.current=j;j.promise.then(out=>{if(!fresh())return;job.current=null;setStatus(out.status);setResult({...out,key:k,labCapturedAt:capturedAt,labSeasonId:seasonId});});}catch(e){if(fresh()){setStatus('error');setResult({key:k,error:String(e.message||e)});}}};
  const cancel=()=>{generation.current++;job.current?.cancel();job.current=null;setResult(null);setStatus('cancelled');};
  const r=result?.key===key?result.result:null;const eligible=new Set(r?.eligible||[]);
@@ -58,7 +61,8 @@ export default function TradeV4Preview({talie,czlonkowie,posiadane,duplikaty,typ
  <div className="fgm-v4-actions"><button onClick={start} disabled={!allowed||busy||publishing}>Porównaj V1 i V4</button>{busy&&<button onClick={cancel}>Anuluj</button>}</div>
  <p role="status" aria-live="polite">{{idle:'Gotowy',v1:'Obliczam V1 w osobnym workerze…',v4:'Optymalizuję V4…',done:'Obliczenia zakończone',cancelled:'Anulowano',timeout:'Przekroczono limit czasu',error:'Błąd obliczeń'}[status]}</p>
  {result?.error&&<p className="fgm-v4-warning">{result.error}</p>}
- {fairAdmin&&allowed&&currentDirectives.strategy==='balanced'&&<OrdinaryFairTable input={prepared.input} kind={typWymiany} history={fair} rows={r?(choice==='v1'?r.rows1:r.rows4):null}/>}
+ {fairAdmin&&allowed&&<OrdinaryDonorCheck players={nonSenders} kind={typWymiany} excluded={currentDirectives.receivers} onToggle={editReceiver} disabled={publishing}/>}
+ {fairAdmin&&allowed&&currentDirectives.strategy==='balanced'&&<OrdinaryFairTable input={prepared.input} kind={typWymiany} history={fair} nonSenders={nonSenders} rows={r?(choice==='v1'?r.rows1:r.rows4):null}/>}
  {r&&<><p>Strategia: {strategyNames[r.strategy??currentDirectives.strategy]}</p><RequestedCards members={czlonkowie} targets={currentDirectives.targets} received={choice==='v1'?r.v1.received:r.v4.received}/><p>{result.status==='done'?'Najlepszy znaleziony wynik, bez gwarancji optimum.':'Wynik częściowy, ostatnia poprawna rozpiska.'} V1: {(result.baselineMs/1000).toFixed(2)} s • Całość: {(result.wallMs/1000).toFixed(2)} s.</p>
  {r.v4.ammo<r.v1.ammo&&<p className="fgm-v4-warning">V4 traci {fmt(r.v1.ammo-r.v4.ammo)} AMMO względem V1. Oceń zysk strategiczny.</p>}
  {r.smartAmmoTradeoff&&<p>SMART AMMO: {fmt(r.smartAmmoTradeoff.baseAmmo)} → {fmt(r.v4.ammo)} AMMO • odbiorcy {r.smartAmmoTradeoff.baseReceivers} → {r.v4.receivers} (względem bazowego BALANCED).</p>}

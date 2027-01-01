@@ -39,6 +39,7 @@ import {repairDeadline,planImportRepair} from "./smartImportRepair.mjs";
 import {planEventImport,selectEventImport,eventImportManifest,assertEventImportManifest,compareEventImportReadback} from "./smartImportEvent.mjs";
 import {EventV4Demo} from "./EventV4Preview";
 import EventV4Live from "./EventV4Live";
+import TradeV4Preview from "./TradeV4Preview";
 import {EventV4ActiveWithAudit as EventV4Active,HistoriaWymianContent} from "./App";
 import {planEventPublication} from "./eventV4Publication.mjs";
 import {planEventLifecycle} from "./eventV4Lifecycle.mjs";
@@ -783,4 +784,25 @@ function LigaFixture(){
   :<WalkiView czlonkowie={roster} walki={walki} isAdmin={admin} initialLiga={start} subscribeLiga={subscribe} zapiszLige={save} backupWalki={async()=>true} zapiszWalki={async w=>{setWalki(w);return true;}} dodajWalke={async w=>{setWalki(o=>[...o,w]);return true;}}/>}
  </main>;
 }
-ReactDOM.createRoot(document.getElementById("root")).render(view==="liga"?<LigaFixture/>:view==="boss-assistant"?<BossAssistantFixture/>:view==="family-v6"?<V6Fixture/>:view==="leadership"?<LeadershipFixture/>:view==="appearance"?<AppearanceFixture/>:view==="calendar"?<CalendarFixture/>:view==="history-season"?<HistorySeasonFixture/>:view==="report-visual"?<ReportVisualFixture/>:view==="security"?<SecurityFixture/>:view==="safehouse"?<SafehouseFixture/>:view==="replacement"?<ReplacementFixture/>:view==="smart-event-import"?<SmartEventImportFixture/>:view==="smart-main-import"?<SmartMainImportFixture/>:view==="eventv4fair"?<EventFairTradeFixture/>:view==="eventv4history"?<EventV4HistoryFixture/>:view==="eventv4e2e"?<EventV4EndToEndFixture/>:view==="eventv4memory"?<EventV4MemoryFixture/>:view==="eventv4live"?<EventV4LiveFixture/>:view==="eventv4"?<EventV4Demo/>:view==="postep-collection"?<PostepCollectionFixture/>:view==="dashboard-elite"?<DashboardEliteFixture/>:view==="command"?<CommandFixture/>:view==="intelligence"?<IntelligenceFixture/>:view==="profile"?<PlayerProfileDemo/>:view==="clean"?<CleanFixture/>:view==="identity-management"?<IdentityManagementFixture/>:view==="members"?<MembersFixture/>:view==="identity-lab"?<IdentityLabFixture/>:view==="identities-war"?<IdentitiesWarFixture/>:view==="identities-profile"?<IdentitiesProfileFixture/>:view==="identities-dane"?<IdentitiesDaneFixture/>:view==="mirror"?<MirrorFixture/>:view==="gangi"?<GangiFixture/>:view==="talie"?<TalieFixture/>:view==="event"?<EventFixture/>:<Fixture/>);
+// Synthetic gold/diamond exchange: 1 has no spare cards, 2 has spares nobody lacks, 6 has nothing marked.
+function DonorCheckFixture(){
+ const [kind,setKind]=useState("złote"),[admin,setAdmin]=useState(true);
+ const data=useMemo(()=>{
+  const talie=Array.from({length:15},(_,i)=>({id:i+1,nazwa:"Talia "+(i+1),numer:i+1,karty:Array.from({length:9},(_,j)=>({nazwa:"Karta "+(j+1),typ:j<6?"złota":"diamentowa"}))}));
+  const czlonkowie=["Zenek","BardzoDługiNickGracza","Ala","Ola","Ela","Nowy"].map((nazwa,i)=>({id:i+1,nazwa,krag:1}));
+  const posiadane={},duplikaty={};
+  const own=(p,t,c,dup)=>{posiadane[p+"_"+t+"_Karta "+c]=true;if(dup)duplikaty[p+"_"+t+"_Karta "+c]=true;};
+  for(let p=1;p<=5;p++)for(let t=1;t<=15;t++)for(let c=1;c<=9;c++)if((t*9+c+p)%7>1)own(p,t,c,p>=3&&(t+c+p)%3===0);
+  for(let t=1;t<=15;t++)for(let c=1;c<=9;c++)if(c<=2)own(6,t,c,false);
+  for(let p=1;p<=6;p++)for(const c of [1,2])own(p,1,c,p===2);
+  for(let c=7;c<=9;c++)own(1,2,c,true);
+  return {talie,czlonkowie,posiadane,duplikaty};
+ },[]);
+ const at=Date.parse("2026-12-10T10:00:00Z");
+ const fairHistory=useMemo(()=>({ready:true,season:{id:"s1",start:Date.parse("2026-12-03T00:00:00Z")},walki:[],history:[{id:at,idRozpiski:"r1",data:new Date(at).toISOString(),typWymiany:"złote",wymiany:[{od:"Ala",do:"Ola"}],potwierdzone:{Ala:true},fairRound:{v:1,seasonId:"s1",seasonStart:Date.parse("2026-12-03T00:00:00Z"),receivers:data.czlonkowie.map(p=>({id:String(p.id),nick:p.nazwa}))}}]}),[data,at]);
+ return <main style={{padding:8,background:"#101117",color:"#eee",minHeight:"100vh"}}>
+  <button onClick={()=>setKind(k=>k==="złote"?"diamentowe":"złote")}>Zmień rodzaj</button><button onClick={()=>setAdmin(a=>!a)}>Zmień rolę</button>
+  <TradeV4Preview {...data} typWymiany={kind} activeExchange={null} fairHistory={fairHistory} fairAdmin={admin}/>
+ </main>;
+}
+ReactDOM.createRoot(document.getElementById("root")).render(view==="donor-check"?<DonorCheckFixture/>:view==="liga"?<LigaFixture/>:view==="boss-assistant"?<BossAssistantFixture/>:view==="family-v6"?<V6Fixture/>:view==="leadership"?<LeadershipFixture/>:view==="appearance"?<AppearanceFixture/>:view==="calendar"?<CalendarFixture/>:view==="history-season"?<HistorySeasonFixture/>:view==="report-visual"?<ReportVisualFixture/>:view==="security"?<SecurityFixture/>:view==="safehouse"?<SafehouseFixture/>:view==="replacement"?<ReplacementFixture/>:view==="smart-event-import"?<SmartEventImportFixture/>:view==="smart-main-import"?<SmartMainImportFixture/>:view==="eventv4fair"?<EventFairTradeFixture/>:view==="eventv4history"?<EventV4HistoryFixture/>:view==="eventv4e2e"?<EventV4EndToEndFixture/>:view==="eventv4memory"?<EventV4MemoryFixture/>:view==="eventv4live"?<EventV4LiveFixture/>:view==="eventv4"?<EventV4Demo/>:view==="postep-collection"?<PostepCollectionFixture/>:view==="dashboard-elite"?<DashboardEliteFixture/>:view==="command"?<CommandFixture/>:view==="intelligence"?<IntelligenceFixture/>:view==="profile"?<PlayerProfileDemo/>:view==="clean"?<CleanFixture/>:view==="identity-management"?<IdentityManagementFixture/>:view==="members"?<MembersFixture/>:view==="identity-lab"?<IdentityLabFixture/>:view==="identities-war"?<IdentitiesWarFixture/>:view==="identities-profile"?<IdentitiesProfileFixture/>:view==="identities-dane"?<IdentitiesDaneFixture/>:view==="mirror"?<MirrorFixture/>:view==="gangi"?<GangiFixture/>:view==="talie"?<TalieFixture/>:view==="event"?<EventFixture/>:<Fixture/>);

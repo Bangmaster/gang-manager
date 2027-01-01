@@ -122,7 +122,8 @@
       "feature/walki-wyglad": false,
       "feature/family-identities-martur": false,
       "feature/family-identities-patros-czubak": false,
-      "fix/fair-table-returning-members": false
+      "fix/fair-table-returning-members": false,
+      "feature/fair-table-no-duplicates": false
     }
   }
 }
