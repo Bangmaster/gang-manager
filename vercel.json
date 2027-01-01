@@ -125,7 +125,8 @@
       "fix/fair-table-returning-members": false,
       "feature/fair-table-no-duplicates": false,
       "feature/event-no-duplicates": false,
-      "feature/talie-wyglad": false
+      "feature/talie-wyglad": false,
+      "preview/talie-wyglad-offline": false
     }
   }
 }
