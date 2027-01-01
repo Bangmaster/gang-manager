@@ -56,3 +56,24 @@ test("Import still warns about a drop, also without a date in the preview, and i
  assert.match(k.ostrzezenia.join(),/Martur2: poziom spadł z 3102 \(Martur\) do 1929 — błędny odczyt albo zmiana konta/);
  assert.equal(JSON.stringify([prev,next]),before);
 });
+// Invented roster with the reported OCR fault: the tag sign is misread for everybody and the gang name ending is glued on for some.
+const HERO=[["Tytan",5544],["Rumcajs83",2948],["Worma",2761],["Sajgon",2721],["TSIMOY",2713],["GRkanas",1257],["GRtomas",916],["💀Aηábẹla💀",3160],["Morgana",2778]];
+const READ=[["HeⓅTytan",6100],["HeⓅnes Rumcajs83",3565],["HeⓅnes Worma",3400],["HeⓅnes Sajgon",3213],["HeⓅnes TΣIMOY",3349],["HeⓅnes GRkanas",2217],["HeⓅnes GRtomas",2188],["HeⓅnes ☠️AηáBẹla☠️",3647],["HeⓅnes Nowik",3092]];
+test("A misread gang tag no longer turns the same players into departures and newcomers",()=>{
+ const a=shot("2026-12-04",HERO.map(([n,l])=>["HeⓇ"+n,l])),b=shot("2027-01-01",READ),r=L.porownaj(a,b);
+ assert.deepEqual(r.nowi.map(x=>x.n),["HeⓅnes Nowik"]);assert.deepEqual(r.odeszli.map(x=>x.n),["HeⓇMorgana"]);assert.equal(r.konta.length,0);
+ const gain=Object.fromEntries(r.zmiany.map(z=>[z.nickPoprzedni,z.delta]));
+ assert.equal(gain["HeⓇGRtomas"],1272);assert.equal(gain["HeⓇTSIMOY"],636);assert.ok(r.zmiany.every(z=>z.pewne));
+ const w=L.wzrostOrganiczny(gang(a,b),null);assert.equal(w.delta,r.zmiany.reduce((t,z)=>t+z.delta,0));assert.equal(w.delta+3092-2778,w.deltaMoc);
+});
+test("The same core twice is ambiguous and is not guessed",()=>{
+ const r=L.porownaj(shot("2026-12-04",[["HeⓇAdamo",2000],["HeⓇPiotrek",1900],["HeⓇRomek",1800],["HeⓇZenon",1700]]),
+  shot("2026-12-30",[["HeⓅnes Adamo",2600],["HeⓅnes ADAM0",2500],["HeⓅnes Piotrek",2400],["HeⓅnes Romek",2300]]));
+ assert.ok(!r.zmiany.some(z=>z.nickPoprzedni==="HeⓇAdamo"&&z.pewne));assert.equal(r.zmiany.filter(z=>z.pewne).length,2);
+});
+test("An account switch is still named when the tag differs, and fast growth under a letter typo is not a switch",()=>{
+ const t=[["™FAM™Tatuś",3000],["™FAM™Bubu",2900],["™FAM™Szumi",2800]];
+ const r=L.porownaj(shot("2027-01-01",[...t,["Martur2",1960]]),shot("2027-01-03",[...t,["™FAM™Martur",3110]]));
+ assert.deepEqual(r.konta.map(x=>[x.nickPoprzedni,x.nick]),[["Martur2","™FAM™Martur"]]);
+ assert.deepEqual(pair(run([["GRthomas",916]],[["GRthornas",2188]],"2026-12-04","2027-01-01")),[["GRthomas","GRthornas",1272,true]]);
+});
