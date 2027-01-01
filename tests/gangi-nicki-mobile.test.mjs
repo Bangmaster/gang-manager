@@ -30,6 +30,9 @@ test("Classic GANGI shows clean nicks, joins players by hand and asks who is who
    assert.match(await table.innerText(),/PIORUN\s+3852\s+4200\s+\+348/);assert.match(await table.innerText(),/Ala\s+2000\s+2300\s+\+300/);
    assert.equal(await page.getByText(/➕ Nowi/).innerText(),"➕ Nowi: Hej1tu3byłem (3900), Lutek (2700)");
    assert.equal(await page.getByText(/➖ Odeszli/).innerText(),"➖ Odeszli: Hejka (3608), VERO (3100)");
+   // the table always lists the whole current roster
+   assert.equal(await table.locator("tbody tr").count(),5);assert.match(await table.innerText(),/Lutek 🆕\s+—\s+2700\s+nowy/);
+   await page.getByText(/🆕 nowy gracz: „Było” to poziom z pierwszego zdjęcia po dołączeniu/).waitFor();
    await page.getByText("🔗 To ta sama osoba?").click();
    await page.getByLabel("Nowy gracz").selectOption("Hej1tu3byłem");await page.getByLabel("To tak naprawdę").selectOption("Hejka");await fits("join");
    await page.screenshot({path:"test-results/gangi-nicki-lacz-"+width+".png"});
