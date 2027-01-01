@@ -118,3 +118,10 @@ Odbiór wyglądu przez właściciela. Opcjonalnie tester HTML. Scalenie i wdroż
 - Wspólna logika src/ordinaryDonorCheck.mjs i komponent OrdinaryDonorCheck.jsx. Bez zmian: silnik i worker EVENT, publikacja, zapis danych, Firebase, API, zależności.
 - Testy: CI 53157524795 SUCCESS, próba 1: 825 unit + 176 emulator + 80 browser (1+77+1+1) = 1081 PASS, 0 fail/skip/cancel. Nowe: 1 jednostkowy, 1 przeglądarkowy (320/360/393/430 px, prawdziwy worker EVENT: 2 karty przed wyłączeniem, 0 po). Dane syntetyczne.
 - Następne: zgoda na exact SHA, wdrożenie, regresja main, Vercel, odbiór.
+
+## 01.01.2027 — ramka „Nic nie wyślą” w EVENT V4 wdrożona, przed odbiorem właściciela
+- Zgoda właściciela „Wdrażaj” na exact 290802059e3a9cbe7b53cd3f37d7ee2b22275e9f. Main fast-forward bez force z 674690eda8231f1fc4c67fad4132e737dd244989.
+- Main CI 53159338515 SUCCESS, próba 1, na dokładnym SHA: 1081/1081 PASS, 0 fail/skip/cancel (osobny przebieg, nie sumować z kandydatem).
+- Vercel Production READY dpl_AGBnmDTvAx2z8XpbXmmdufdgY861, alias gang-manager-beta.vercel.app na tym wdrożeniu, version.json 1039f6ce-0ead-4a4f-afac-cffed84cb4e2 (poprzednio 3e90d305-b124-4609-b4c5-3937d2fbf643), strona główna HTTP 200, brak błędów runtime w oknie 1 h. Punkt powrotu: dpl_6i76JiytmX8ieMTGkFxvGjHMSvVs (674690e).
+- Bez zmian danych i reguł Firebase. Okna aktualizacji na otwartej starej aplikacji nie sprawdzano w przeglądarce.
+- Oczekuje: odbiór EVENT, powrót dwóch graczy (licznik od zera), potem delty do MASTER_CONTEXT: licznik, obie ramki, Martur/Patros/Czubak.
