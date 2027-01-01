@@ -121,3 +121,10 @@ Classic must reproduce original full UI, algorithm, photo upload, OCR, edits and
 - Lokalna próba na nickach ze zrzutu: wszystkie z Ⓡ, 3 nowych, 2 odeszłych, 0 niepewnych (poprzednio 1).
 - Tester `preview/gangi-classic-account-offline` a538c23fb6eb492e53e2841860f9b0df4eb6fb21, HTML SHA256 8cb0fe683aa330dd73312c7e549cef343fe4cbf4ee9b145aa1ae84d9106f8b56.
 - Ograniczenia: wzorem jest zapisana nazwa gangu; jeśli ona ma zły znaczek, nicki dostaną ten sam zły (nazwę można poprawić w podglądzie nowego zdjęcia). Działa dla znaków w kółku na początku nicku; inne przekręcone litery zostają. Zadania: odbiór, zgoda na produkcję dla dokładnego SHA.
+
+## 2027-01-01 — wydanie produkcyjne poprawek starej wersji
+- Właściciel zaakceptował tester i wyraźnie zgodził się na wdrożenie c792d8175deb2ab128fcd2616c7ac2af0851f847. Main przesunięty zwykłym fast-forward z f779d64a57bde9c41c4cd015e8b64bdaca299fce, bez force.
+- CI kandydata 53202579644: 1094/1094. Osobna regresja main 53203584860: SUCCESS, 1094/1094, 0 pominiętych.
+- Vercel dpl_2d8fWz9KQfxSAodH8V3GS7KJC7zc READY, production, ten sam SHA, alias gang-manager-beta.vercel.app. version.json HTTP 200, no-store, ID 255b2e31-7787-4093-85aa-48a82f58d05f.
+- Bez ręcznych zapisów w Firebase i bez zmian reguł. Poprzednia produkcja do ewentualnego cofnięcia: f779d64.
+- Zadania: potwierdzenie właściciela na żywo (FAMILY z Marturem, Spartanie, znaczek w zapisanej nazwie gangu), potem MASTER_CONTEXT. Następnie nowa wersja GANGI po uwagach zastępcy.
