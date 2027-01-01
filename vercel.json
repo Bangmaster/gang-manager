@@ -126,7 +126,8 @@
       "feature/fair-table-no-duplicates": false,
       "feature/event-no-duplicates": false,
       "feature/talie-wyglad": false,
-      "fix/gangi-classic-account-switch": false
+      "fix/gangi-classic-account-switch": false,
+      "preview/gangi-classic-account-offline": false
     }
   }
 }
