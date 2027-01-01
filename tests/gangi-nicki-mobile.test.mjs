@@ -33,13 +33,17 @@ test("Classic GANGI shows clean nicks, joins players by hand and asks who is who
    // the table always lists the whole current roster
    assert.equal(await table.locator("tbody tr").count(),5);assert.match(await table.innerText(),/Lutek 🆕\s+—\s+2700\s+nowy/);
    await page.getByText(/🆕 nowy gracz: „Było” to poziom z pierwszego zdjęcia po dołączeniu/).waitFor();
-   await page.getByText("🔗 To ta sama osoba?").click();
+   await page.getByText("✏️ Popraw graczy").click();
    await page.getByLabel("Nowy gracz").selectOption("Hej1tu3byłem");await page.getByLabel("To tak naprawdę").selectOption("Hejka");await fits("join");
    await page.screenshot({path:"test-results/gangi-nicki-lacz-"+width+".png"});
    await page.getByRole("button",{name:"🔗 Połącz"}).click();
    await page.getByText(/połączono ręcznie/).waitFor();assert.match(await table.innerText(),/3608\s+3900\s+\+292/);
    await page.getByRole("button",{name:"Cofnij"}).click();await page.getByText(/połączono ręcznie/).waitFor({state:"detached"});
    assert.doesNotMatch(await table.innerText(),/3608/);
+   await page.getByLabel("Gracz do poprawy").selectOption("Hej1tu3byłem");await page.getByLabel("Poprawny nick").fill("Hejka II");await fits("rename");
+   await page.getByRole("button",{name:"💾 Zapisz nick"}).click();await page.locator("tbody tr").filter({hasText:"Hejka II"}).waitFor();
+   await page.getByLabel("Gracz do poprawy").selectOption("Hejka II");await page.getByLabel("Poprawny nick").fill("Hej1tu3byłem");await page.getByRole("button",{name:"💾 Zapisz nick"}).click();
+   await page.locator("tbody tr").filter({hasText:"Hej1tu3byłem"}).waitFor();
    await upload.setInputFiles({name:"fixture.png",mimeType:"image/png",buffer:await page.screenshot()});
    await page.getByRole("button",{name:/Odczytaj 1 screen/}).click();
    await page.getByText(/Sprawdź odczyt przed zapisem/).waitFor();assert.match(prompt,/nick: ta sama nazwa zapisana zwykłymi literami/);
@@ -56,6 +60,16 @@ test("Classic GANGI shows clean nicks, joins players by hand and asks who is who
    await page.getByRole("button",{name:"ostatni krok"}).click();
    assert.match(await table.innerText(),/3900\s+3930\s+\+30/);assert.match(await table.innerText(),/PIORUN\s+4200\s+4230\s+\+30/);
    assert.equal(await page.getByText(/➕ Nowi|➖ Odeszli/).count(),0);
+   // an uncertain pair is settled with one tap, either way
+   for(const [answer,check] of [["Tak, Marcelka to Marianna",/Mar\S+\s+3000\s+3040\s+\+40/],["Nie, Marcelka to ktoś inny",/Marcelka 🆕\s+—\s+3040\s+nowy/]]){
+    await page.goto(base+"/?view=gangi&dual=1&niepewni=1");
+    await page.locator("tr").filter({hasText:"NIEPEWNI"}).first().click();
+    await page.getByText("✏️ Popraw graczy (do potwierdzenia: 1)").waitFor();assert.match(await table.innerText(),/Marcelka \?/);
+    const button=page.getByRole("button",{name:answer});await button.scrollIntoViewIfNeeded();await fits("confirm");
+    if(answer.startsWith("Tak"))await page.screenshot({path:"test-results/gangi-nicki-pewnosc-"+width+".png"});
+    await button.click();await page.getByText("✏️ Popraw graczy",{exact:true}).waitFor();
+    assert.match(await table.innerText(),check);assert.doesNotMatch(await table.innerText(),/\?/);
+   }
    assert.deepEqual(errors,[]);await page.close();
   }
  }finally{await browser?.close();await new Promise(r=>server.close(r));}

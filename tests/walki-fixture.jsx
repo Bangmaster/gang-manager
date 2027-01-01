@@ -94,13 +94,14 @@ const accountGangs={konto:{id:"konto",nazwa:"FAMILY KONTA",nasz:true,snapshoty:[
 const nickGangs={nicki:{id:"nicki",nazwa:"✨✨XYLO✨✨",nasz:true,snapshoty:[
  accountShot("2026-12-01",[["✨XY✨ Filar",5000],["✨✨XY✨✨ PłOŖUN✨✨",3852],["✨ XY ✨ Hejka ✨",3608],["✨XY✨ⓋⒺⓇⓄ",3100],["✨XY✨ Ala ✨CPT",2000]]),
  accountShot("2026-12-20",[["✨XY✨ Filar",5300],["✨XY✨ PłØRUN ✨",4200],["✨XY✨ Hej1tu3byłem",3900],["✨XY✨ Lutek",2700],["✨XY✨ Ala",2300]])]}};
+const unsureGangs={unsure:{id:"unsure",nazwa:"NIEPEWNI",nasz:true,snapshoty:[accountShot("2026-12-01",[["Filar",5000],["Marianna",3000]]),accountShot("2026-12-04",[["Filar",5040],["Marcelka",3040]])]}};
 function GangiFixture(){
  const [reset,setReset]=useState(false);
  const [archiveState,setArchiveState]=useState(archive);
  const dual=new URLSearchParams(window.location.search).has("dual");
  const colors=new URLSearchParams(window.location.search).has("colors");
  const colorFixture=useMemo(()=>({...current,...Object.fromEntries(Array.from({length:3},(_,i)=>["extra"+i,{...other,id:"extra"+i,nazwa:"EXTRA "+i}]))}),[]);
- const [classicState,setClassicState]=useState(()=>new URLSearchParams(window.location.search).get("konto")==="swieze"?{konto:{...accountGangs.konto,snapshoty:accountGangs.konto.snapshoty.slice(0,2)}}:new URLSearchParams(window.location.search).has("konto")?accountGangs:new URLSearchParams(window.location.search).has("nicki")?nickGangs:colors?colorFixture:{});
+ const [classicState,setClassicState]=useState(()=>new URLSearchParams(window.location.search).get("konto")==="swieze"?{konto:{...accountGangs.konto,snapshoty:accountGangs.konto.snapshoty.slice(0,2)}}:new URLSearchParams(window.location.search).has("konto")?accountGangs:new URLSearchParams(window.location.search).has("niepewni")?unsureGangs:new URLSearchParams(window.location.search).has("nicki")?nickGangs:colors?colorFixture:{});
  const [classicArchive,setClassicArchive]=useState({});
  const [classicSeason,setClassicSeason]=useState("classic-live");
  const single=new URLSearchParams(window.location.search).has("single");

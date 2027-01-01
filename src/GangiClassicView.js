@@ -3,7 +3,7 @@ import { gangiClassicStorage } from "./firebase";
 import { withProtectedOperation, pendingConfirmationWrites } from "./versionGuard";
 import { wolajGeminiObraz, nastepnyKlucz } from "./WalkiView";
 import * as L from "./gangiClassicLogika";
-import { ktoToJest, nickiZOdczytu, polaczGraczy, reczniePolaczeni, rozlaczGracza } from "./gangiNicki.mjs";
+import { ktoToJest, nickiZOdczytu, oddzielGracza, polaczGraczy, poprawNick, reczniePolaczeni, rozlaczGracza } from "./gangiNicki.mjs";
 import { activeGangSelection, orderedGangSeries } from "./gangiColors";
 import { useGangColors, GangColorLegend } from "./GangiColorControls";
 
@@ -25,7 +25,8 @@ LISTA CZŁONKÓW — każdy wiersz zawiera:
 - miejsce (numer 1, 2, 3...)
 - poziom gracza: liczba na dole avatara (np. 2084). To NAJWAŻNIEJSZA wartość — czytaj ją bardzo uważnie, cyfra po cyfrze
 - nazwa gracza (skopiuj DOKŁADNIE, łącznie z prefiksem gangu i znakami specjalnymi, np. "THC☆Mr☆Burza"); jeśli czcionka jest ozdobna, zapisz najlepiej jak potrafisz
-- nick: ta sama nazwa zapisana zwykłymi literami, BEZ przedrostka (tagu) gangu wspólnego dla większości graczy i bez ozdób, serc, gwiazdek i emoji. Ozdobne litery zamień na zwykłe, które przypominają, np. "✨XY✨ ₳Đ₳₥ ✨" → "ADAM", "HeⓇ☠️Mαяεk☠️" → "Marek", "q77ⓉⓄⓂⒺⓀq" → "TOMEK". Polskie litery i cyfry zostaw
+- nick: ta sama nazwa zapisana zwykłymi literami, BEZ przedrostka (tagu) gangu wspólnego dla większości graczy i bez ozdób, serc, gwiazdek i emoji. Ozdobne litery zamień na zwykłe, które przypominają, np. "✨XY✨ ₳Đ₳₥ ✨" → "ADAM", "HeⓇ☠️Mαяεk☠️" → "Marek", "q77ⓉⓄⓂⒺⓀq" → "TOMEK". Polskie litery (ą, ć, ę, ł, ń, ó, ś, ź, ż) i cyfry zostaw: "Świerszcz" to nie "Swierszcz"
+  Przekreślone i ozdobne znaki: ₮ Ŧ τ = T (nigdy F), ł ɨ ι w nicku z wielkich liter = I (nigdy L), ₱ = P, Ø σ = O, Ɽ Я = R, ₳ Λ α = A, Ɇ Σ ε = E, ₴ = S, ₦ И η = N, ₵ ¢ = C, Ʉ = U, ₭ = K, ℓ = l. Nick to zwykle imię, ksywka albo słowo, więc wybierz odczyt, który ma sens, np. "₳₦ł₮₳" → "ANITA", nie "ANLFA"
 Ignoruj flagi, napisy BOSS / CPT, napisy na ramkach avatarów (np. HACIENDA, CARTEL, CIRCUS), czas ostatniej aktywności i grafiki postaci.
 
 Jeśli na screenie widać tylko fragment listy, zwróć tylko widocznych graczy.
@@ -238,27 +239,42 @@ function PodgladStanu({ podglad, setPodglad, gangi, onZapisz, onAnuluj, zapisuje
 }
 
 // ---------- ręczne łączenie w historii: ten „nowy” to tak naprawdę ten, który „odszedł” ----------
-function LaczenieGraczy({ gang, nowi, odeszli, onZapiszGang }) {
+function LaczenieGraczy({ gang, nowi, odeszli, sklad, niepewni, onZapiszGang }) {
   const [nowy, setNowy] = useState(""), [stary, setStary] = useState(""), [zapis, setZapis] = useState(false);
+  const [kogo, setKogo] = useState(""), [nick, setNick] = useState("");
   const polaczeni = reczniePolaczeni(gang);
   const mozna = nowi.length > 0 && odeszli.length > 0;
-  if (!mozna && !polaczeni.length) return null;
   const n = nowi.find((x) => x.n === nowy), s = odeszli.find((x) => x.n === stary);
   const zapisz = async (nastepny) => {
     if (!nastepny) { alert("Tych graczy nie da się połączyć: byli w gangu w tym samym czasie."); return; }
-    setZapis(true); await onZapiszGang(nastepny, gang); setZapis(false); setNowy(""); setStary("");
+    setZapis(true); await onZapiszGang(nastepny, gang); setZapis(false); setNowy(""); setStary(""); setKogo(""); setNick("");
   };
-  const lista = { ...pole, width: "100%", minHeight: 40, marginTop: 4 };
+  const lista = { ...pole, width: "100%", minHeight: 40, marginTop: 4 }, naglowek = { fontWeight: "bold", marginTop: 12 };
   return (
-    <details style={{ marginTop: 10, fontSize: 12 }}>
-      <summary style={{ cursor: "pointer", color: "#4db8ff", padding: "6px 0" }}>🔗 To ta sama osoba?</summary>
-      {mozna && <div style={{ display: "grid", gap: 8, marginTop: 6 }}>
+    <details open={niepewni.length > 0} style={{ marginTop: 10, fontSize: 12 }}>
+      <summary style={{ cursor: "pointer", color: niepewni.length ? "#fa0" : "#4db8ff", padding: "6px 0" }}>✏️ Popraw graczy{niepewni.length ? ` (do potwierdzenia: ${niepewni.length})` : ""}</summary>
+      {niepewni.length > 0 && <div style={naglowek}>❓ Czy to ta sama osoba?</div>}
+      {niepewni.map((x) => <div key={x.stary + "|" + x.nowy} style={{ marginTop: 8, overflowWrap: "anywhere" }}>
+        <div>{x.stary} ({fmt(x.bylo)}) → {x.nowy} ({fmt(x.jest)})</div>
+        <div style={{ display: "flex", gap: 8, marginTop: 4 }}>
+          <button type="button" disabled={zapis} aria-label={`Tak, ${x.nowy} to ${x.stary}`} onClick={() => zapisz(polaczGraczy(gang, x.nowy, x.stary))} style={{ ...przycisk("0,200,100", zapis), flex: 1 }}>✔ Tak, ta sama</button>
+          <button type="button" disabled={zapis} aria-label={`Nie, ${x.nowy} to ktoś inny`} onClick={() => zapisz(oddzielGracza(gang, x.nowy))} style={{ ...przycisk("150,150,150", zapis), flex: 1 }}>✖ Ktoś inny</button>
+        </div>
+      </div>)}
+      {mozna && <div style={{ display: "grid", gap: 8 }}>
+        <div style={naglowek}>🔗 Połącz dwóch w jednego</div>
         <label>Nowy gracz<select value={n ? nowy : ""} onChange={(e) => setNowy(e.target.value)} style={lista}><option value="">— wybierz —</option>{nowi.map((x) => <option key={x.n} value={x.n}>{x.n} ({fmt(x.l)})</option>)}</select></label>
         <label>To tak naprawdę<select value={s ? stary : ""} onChange={(e) => setStary(e.target.value)} style={lista}><option value="">— wybierz —</option>{odeszli.map((x) => <option key={x.n} value={x.n}>{x.n} ({fmt(x.l)})</option>)}</select></label>
         <button type="button" disabled={!n || !s || zapis} onClick={() => zapisz(polaczGraczy(gang, nowy, stary))} style={przycisk("0,200,100", !n || !s || zapis)}>{zapis ? "⏳ Zapisuję..." : "🔗 Połącz"}</button>
       </div>}
+      <div style={{ display: "grid", gap: 8 }}>
+        <div style={naglowek}>✏️ Popraw nick</div>
+        <label>Gracz<select aria-label="Gracz do poprawy" value={sklad.some((x) => x.n === kogo) ? kogo : ""} onChange={(e) => { setKogo(e.target.value); setNick(e.target.value); }} style={lista}><option value="">— wybierz —</option>{sklad.map((x) => <option key={x.n} value={x.n}>{x.n} ({fmt(x.l)})</option>)}</select></label>
+        <label>Poprawny nick<input value={nick} maxLength={40} onChange={(e) => setNick(e.target.value)} style={lista} /></label>
+        <button type="button" disabled={!kogo || !nick.trim() || nick.trim() === kogo || zapis} onClick={() => zapisz(poprawNick(gang, kogo, nick))} style={przycisk("0,200,100", !kogo || !nick.trim() || nick.trim() === kogo || zapis)}>{zapis ? "⏳ Zapisuję..." : "💾 Zapisz nick"}</button>
+      </div>
       {polaczeni.map((p) => <div key={p.data + p.m} style={{ display: "flex", gap: 8, alignItems: "center", marginTop: 8 }}>
-        <span style={{ flex: 1, minWidth: 0, overflowWrap: "anywhere" }}>{p.nazwa}: połączono ręcznie ({fmtData(Date.parse(`${p.data}T12:00:00`))})</span>
+        <span style={{ flex: 1, minWidth: 0, overflowWrap: "anywhere" }}>{p.nazwa}: {p.inny ? "oznaczono jako nowego gracza" : "połączono ręcznie"} ({fmtData(Date.parse(`${p.data}T12:00:00`))})</span>
         <button type="button" disabled={zapis} onClick={() => zapisz(rozlaczGracza(gang, p.data, p.surowy, p.m))} style={{ ...przycisk("150,150,150"), padding: "6px 10px" }}>Cofnij</button>
       </div>)}
     </details>
@@ -274,6 +290,16 @@ function SzczegolyGangu({ gang, odTs, isAdmin, onUsunSnapshot, onUsunGang, onOzn
   // „okres”: od pierwszego zdjęcia w wybranym okresie do ostatniego; „ostatni”: tylko dwa ostatnie zdjęcia
   const poprz = tryb === "okres" && wOkresie.length > 1 ? wOkresie[0] : s.length > 1 ? s[s.length - 2] : null;
   const roznica = ostatni && poprz ? L.porownaj(poprz, ostatni) : null;
+  // każde „?” z kolejnych zdjęć i z wybranego okresu, które człowiek może rozstrzygnąć jednym stuknięciem
+  const niepewni = useMemo(() => {
+    const z = L.posortowane(gang), pary = z.slice(1).map((x, i) => [z[i], x]), widziane = new Map();
+    if (z.length > 1) pary.push([poprz || z[0], z[z.length - 1]]);
+    pary.forEach(([a, b]) => L.porownaj(a, b).zmiany.filter((x) => !x.pewne).forEach((x) => {
+      const k = x.nickPoprzedni + "|" + x.nick;
+      if (!widziane.has(k) && polaczGraczy(gang, x.nick, x.nickPoprzedni)) widziane.set(k, { stary: x.nickPoprzedni, nowy: x.nick, bylo: x.bylo, jest: x.jest });
+    }));
+    return [...widziane.values()];
+  }, [gang, poprz]);
   // tabelka pokazuje cały obecny skład: nowy gracz i nowe konto mają przyrost od pierwszego zdjęcia, na którym je widać
   const startKonta = (x) => {
     const pierwsze = s.find((y) => y.ts > poprz.ts && (y.gracze || []).some((g) => L.normNazwa(g.n) === L.normNazwa(x.nick)));
@@ -331,7 +357,7 @@ function SzczegolyGangu({ gang, odTs, isAdmin, onUsunSnapshot, onUsunGang, onOzn
           </div>
         );
       })}
-      {isAdmin && onZapiszGang && <LaczenieGraczy gang={gang} nowi={nowi} odeszli={odeszli} onZapiszGang={onZapiszGang} />}
+      {isAdmin && onZapiszGang && ostatni && <LaczenieGraczy gang={gang} nowi={nowi} odeszli={odeszli} sklad={ostatni.gracze} niepewni={niepewni} onZapiszGang={onZapiszGang} />}
       {isAdmin && (
         <div style={{ display: "flex", gap: 8, marginTop: 10, flexWrap: "wrap" }}>
           {!gang.nasz && <button onClick={onOznaczNasz} style={przycisk("255,215,0")}>⭐ To nasz gang</button>}
