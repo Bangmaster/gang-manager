@@ -166,3 +166,10 @@ Classic must reproduce original full UI, algorithm, photo upload, OCR, edits and
 - CI 53217190067 SUCCESS: pass 1110; cancelled 0; tests 1110; fail 0; skipped 0; 
 - Tester `preview/gangi-nicki-offline` 043bd1daf09143cfcd22a3615dfb5bfb9c3f78af, HTML SHA256 1728af61f63367bb3628b8b1184d4d54eedbc86982eb910c3062925cccc34251.
 - Zadania: odbiór, zgoda na produkcję dla dokładnego SHA, ponowny prawdziwy odczyt jednego gangu. Do tego czasu zalecono nie zapisywać nowych zdjęć.
+
+## 2027-01-02 — poprawianie nicków i potwierdzanie „?” na produkcji, przed odbiorem na żywo
+- Zgoda właściciela „W wdrażaj” na exact dba753ab492e36ee6eaefac7b98701450e19667a. Main fast-forward bez force z 7c2029fe3fcc2c3a658cb0c6f8f9e6d6bc8d1dcb.
+- CI kandydata 53217190067: 1110/1110. Osobna regresja main 53218502719: SUCCESS, 1110/1110, 0 pominiętych.
+- Vercel dpl_Fa8xfJTzwhLqhJwSVK2B4oDJqXZC READY, production, ten sam SHA, alias gang-manager-beta.vercel.app. version.json HTTP 200, no-store, ID 983eaf6c-3a4b-4e60-9d90-af75657c78df. Brak błędów runtime w oknie 1 h (nie obejmuje błędów przeglądarki).
+- Bez ręcznych zapisów w Firebase i zmian reguł. Punkt powrotu tylko za zgodą: dpl_4yApGv5ZWFtby3aS7YVcMjbogKTD (7c2029f).
+- Zadania: drugi prawdziwy odczyt AI na jednym gangu, rozstrzygnięcie „?” w Asian Heroes, odbiór właściciela, potem MASTER_CONTEXT i makieta nowego ekranu GANGI.
