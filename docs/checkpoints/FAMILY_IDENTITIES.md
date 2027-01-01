@@ -546,3 +546,9 @@
 - Nowy test ekranu walki: scena MVP i emblemat podium każdego dodanego zestawu (także Martur) przy 320/360/393/430 px. Zamyka ograniczenie z poprzedniego wpisu.
 - CI 53134390628 SUCCESS na dokładnym SHA: 1071/1071 PASS, 0 FAIL/SKIP/CANCELLED/TODO.
 - Następne: zgoda na exact SHA, wdrożenie, CI main, przypisanie przez właściciela, delta Martur/Patros/Czubak do MASTER_CONTEXT.
+
+## 2027-01-01 — PATROS i CZUBAK wdrożone, przed odbiorem właściciela
+- Zgoda właściciela „Wdrażaj” na exact SHA. Main fast-forward bez force c37b281b91c5ea625657c78cb961247f2ecf6b12 -> 92d6a864fb6b77541ed176600ae39c03fa33522e.
+- Main CI 53135182290 SUCCESS na dokładnym SHA: 1071/1071 PASS, 0 FAIL/SKIP/CANCELLED/TODO (osobny przebieg, nie sumować z kandydatem).
+- Vercel Production READY dpl_GDAwjmJ58mmgXd1dwSsJjMdaqD8g, alias gang-manager-beta.vercel.app na tym wdrożeniu, version.json ID 30bdf184-0f40-42cd-a3f8-eb210048b6fc. Sześć nowych plików v3 HTTP 200. Brak błędów runtime w oknie 1 h. Punkt powrotu: dpl_6qAGU4hYEeHwJb8coBFWnYYtW6Un (c37b281).
+- Bez zmian danych i reguł Firebase. Oczekuje: odbiór właściciela, przypisanie grafik po dołączeniu graczy na nowy sezon, delta Martur/Patros/Czubak do MASTER_CONTEXT.
