@@ -123,3 +123,10 @@
 - Tester offline: `preview/liga-historia-offline` `72bd0ee6c29b06481bdc6c5b87818ce7552f6510` (NIE SCALAĆ), FAMILY-LIGA-HISTORIA-TESTER.html, SHA256 423d4a081bfc5e4c4f27e7e6394baf93df66ba5db7b37707d3f57d1d0f0265ac, 1146011 B; 320/360/393/430 px bez błędów JS i bez sieci. Dane zmyślone, odbiór właściciela czeka.
 - Ograniczenia: zwiad starego i nowego sezonu z tą samą datą pokazuje tylko nowy; gang bez zwiadu i wyniku nie jest proponowany do łączenia; prawdziwe screeny sezonu 58 niesprawdzone.
 - Następne: odbiór testera, zgoda na dokładny SHA, wydanie z osobną regresją main, kontrola na prawdziwym sezonie 58, potem MASTER_CONTEXT.
+
+## 2.01.2027 — wydanie LIGI PO RESECIE i HISTORII RYWALI na produkcję
+- Odbiór testera: „Ok wszystko działa dobrze”. Osobna zgoda na dokładny SHA: „Wdrażaj”, na `64f242f5c2fb67a61b8625383cd650531e91876c`. Main fast-forward z `dba753ab492e36ee6eaefac7b98701450e19667a`, bez force.
+- Osobna pełna regresja main, CI 53324170557 na dokładnym SHA: integration i browser SUCCESS, żaden krok nieudany ani anulowany; liczby testów z logów niepobrane.
+- Vercel `dpl_GqzwTkJRV1QdtHadNHJhuKWX7URo` READY, production, zgodny SHA i alias gang-manager-beta.vercel.app. version.json HTTP 200, no-store, ID `e9ad9f1d-b8f5-4b9e-8bcd-6de27d3c321e`; ten sam ID i nowe funkcje w dostarczonym JS. Brak błędów runtime w ostatniej godzinie. Poprzednie wydanie do cofnięcia: `dpl_Fa8xfJTzwhLqhJwSVK2B4oDJqXZC`.
+- Bez zmian: reguły Firebase, zapisane dane, transakcja resetu.
+- Czeka na właściciela: czy na prawdziwych danych Liga pokazuje „Czekam na sezon 58” i 57 jest w Archiwum; potem pierwszy RANKING i BITWY z numerem 58 oraz podpięcie znanych gangów. Następnie MASTER_CONTEXT.
