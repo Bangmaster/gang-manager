@@ -128,7 +128,8 @@
       "feature/talie-wyglad": false,
       "fix/gangi-classic-account-switch": false,
       "feature/gangi-classic-clean-nicks": false,
-      "fix/gangi-nick-corrections": false
+      "fix/gangi-nick-corrections": false,
+      "feature/liga-historia": false
     }
   }
 }

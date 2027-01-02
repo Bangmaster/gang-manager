@@ -23,8 +23,8 @@ function AlertRow({alert:a,navigate}){
  </button>;
 }
 // Opponent shortcut: hidden until the league knows the next battle.
-function CommandLiga({subscribe,walki,onOpen,clock}){
- const {dane}=useLiga(subscribe),obraz=useMemo(()=>obrazLigi(dane,walki,clock()),[dane,walki,clock]);
+function CommandLiga({subscribe,walki,archiwum,onOpen,clock}){
+ const {dane}=useLiga(subscribe),obraz=useMemo(()=>obrazLigi(dane,walki,clock(),archiwum),[dane,walki,archiwum,clock]);
  if(!obraz?.mecz)return null;
  return <section className="cc-block" aria-label="Następna walka"><CommandCardHead icon="walki" title="Następna walka"/><div className="liga liga-command"><KartaRywala obraz={obraz}/></div><button type="button" className="cc-disclosure" onClick={onOpen}>Otwórz Ligę<span aria-hidden="true">›</span></button></section>;
 }
@@ -50,7 +50,7 @@ function Center({warStatistics,onRefreshStats,user,data,history,statusOnline,gan
 
   {subscribeCalendar&&onSaveCalendar&&<DailyEventReminder subscribe={subscribeCalendar} onSave={onSaveCalendar} clock={clock}/>}
 
-  {subscribeLiga&&<CommandLiga subscribe={subscribeLiga} walki={data?.walki} onOpen={()=>navigate("league")} clock={clock}/>}
+  {subscribeLiga&&<CommandLiga subscribe={subscribeLiga} walki={data?.walki} archiwum={data?.archiwumWalk} onOpen={()=>navigate("league")} clock={clock}/>}
 
   <section className="cc-block" aria-label="Centrum operacyjne">
    <CommandCardHead icon="alert" title="Wymaga uwagi"><span className={"cc-attention"+(report.attention?" cc-attention-active":"")}>{report.attention}</span></CommandCardHead>

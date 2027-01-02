@@ -209,3 +209,52 @@ test("LIGA ZWIAD review, correction, card, question about a nick and removal on 
   assert.deepEqual(errors,[]);await page.close();
  }
 }));
+
+test("LIGA after the season reset: waiting view, archive and rivals known from the closed season on 320, 360, 393 and 430px",()=>harness(async(browser,url)=>{
+ const N=["Trudnee Sprawy","Spa®tans","Zupełnie Nowi","P⭕rnZoo Team","Family ❤️❤️","GoodJob"].map(n=>[n,0,0]),nowy=v=>({...rank(N,0,6),sezon:58,koniec:"29d 3g",...v});
+ for(const width of [320,360,393,430]){
+  const kon=e=>({...e,koniec:"1d 2g"}),{page,errors,fits,doc}=await open(browser,url,width,"&reset=1",[kon(rank(T,0,16)),kon(bitwy("Jutro",[["P⭕rnZoo","Family ❤️☐❤️☐","09:00"]])),kon(bitwy("Dzisiaj",[["Trudnee Sprawy","Family ❤️❤️","5 - 12"]])),dmg(0,20),
+   nowy({sezon:null}),{...bitwy("Jutro",[["Trudnee Sprawy","Family ❤️❤️","11:00"]]),sezon:null,koniec:null},dmg(0,20),
+   dmg(0,20,{lewy:{nazwa:"GoodJob",moc:"30,1k"},prawy:{nazwa:"Trudnee Sprawy",moc:"37,28k"},wynik:"9 - 8"},GRACZE.map(([n,l,d],i)=>[n,l+50,i?d:"30M"]))]);
+  await page.getByRole("button",{name:"Liga",exact:true}).click();const input=page.getByLabel("Screeny ligi"),review=page.getByRole("region",{name:"Sprawdź odczyt"}),wgraj=async n=>{await input.setInputFiles(n.map(x=>file(x+".png")));await review.waitFor();};
+  await wgraj(["a","b","c","d"]);await review.getByLabel("Data tej walki").fill(shiftDay(warsawDay(),-5));await review.getByRole("button",{name:/apisz/}).click();await page.getByText("Liga zapisana.").waitFor();
+  const przed=JSON.stringify((await doc()).sezony["57"]);assert.equal(await page.getByRole("button",{name:/^Archiwum/}).count(),0);
+  await page.getByRole("button",{name:"Symuluj reset"}).click();
+  const czekam=page.getByRole("region",{name:"Nowy sezon"});await czekam.waitFor();assert.match(await czekam.innerText(),/Czekam na sezon 58/);assert.match(await page.locator(".liga-gora").innerText(),/Sezon 57 zamknięty/);
+  for(const n of ["Następna walka","Zwiad","Tabela ligi","Terminarz","Gangus radzi","Nazwy gangów"])assert.equal(await page.getByRole("region",{name:n,exact:true}).count(),0,n);
+  assert.match(await page.getByRole("region",{name:"Podsumowanie sezonu"}).innerText(),/Koniec sezonu 57/);await fits("waiting");
+  await page.screenshot({path:"test-results/liga-reset-"+width+".png",fullPage:true});
+  // No ghost of the old season in the battle form and COMMAND.
+  await page.getByRole("button",{name:"Dodaj walkę"}).click();assert.match(await page.locator(".liga-formularz").innerText(),/Sezon 57 zamknięty/);assert.equal(await page.getByLabel("Rywal",{exact:true}).count(),0);assert.equal(await page.getByRole("region",{name:"Następna walka"}).count(),0);
+  await page.locator('input[type="file"]').first().setInputFiles(file("w.png"));assert.equal(await page.getByPlaceholder(/Nazwa\/data walki/).inputValue(),"");await fits("form after reset");
+  await page.getByRole("button",{name:/Odrzuć niezapisany szkic/}).click();
+  await page.getByRole("button",{name:"Przełącz COMMAND"}).click();await page.getByRole("region",{name:"FAMILY COMMAND CENTER"}).waitFor();assert.equal(await page.getByRole("region",{name:"Następna walka"}).count(),0);await page.getByRole("button",{name:"Przełącz COMMAND"}).click();
+  // Archive: the same season next to its battles.
+  await page.getByRole("button",{name:"Liga",exact:true}).click();await page.getByRole("button",{name:"Liga 57 w Archiwum"}).click();
+  const arch=page.getByRole("group",{name:"Liga, sezon 57"});await arch.waitFor();assert.equal(await page.getByRole("button",{name:"Sezon 57, Testowy reset (3)"}).getAttribute("aria-pressed"),"true");
+  assert.match(await arch.innerText(),/Koniec sezonu 57/);for(const s of await arch.locator("summary").all())await s.click();
+  assert.equal(await arch.locator(".liga-tabela tbody tr").count(),16);assert.match(await arch.locator(".liga-terminarz").innerText(),/Trudnee Sprawy\s+12:5/);assert.match(await arch.locator(".liga-strzelcy").innerText(),/29,36 mln/);
+  assert.equal(await arch.getByRole("button",{name:/Usuń/}).count(),0);await fits("archive");await arch.screenshot({path:"test-results/liga-archiwum-walk-"+width+".png"});
+  // The new season: unreadable number must be typed, known gangs are announced, the stored battle is refused.
+  await page.getByRole("button",{name:"Liga",exact:true}).click();await wgraj(["e","f","g"]);
+  assert.match(await review.getByLabel("Do uzupełnienia").innerText(),/Podaj numer sezonu/);await review.getByLabel("Numer sezonu").fill("58");await review.getByLabel("Numer sezonu").blur();
+  await review.getByText(/Gangi znane z poprzednich: 3/).waitFor();await fits("new season review");if(width===393)await page.screenshot({path:"test-results/liga-nowy-sezon-393.png",fullPage:true});
+  await review.getByRole("button",{name:/apisz/}).click();await page.getByText(/już zapisana z datą .* w sezonie 57/).waitFor();
+  await review.getByRole("button",{name:/Pomiń zwiad/}).click();await review.getByRole("button",{name:/apisz/}).click();await page.getByText("Liga zapisana.").waitFor();
+  const po=await doc();assert.equal(po.aktywny,"58");assert.equal(JSON.stringify(po.sezony["57"]),przed,"the closed season is untouched");
+  const next=page.getByRole("region",{name:"Następna walka"});assert.match(await next.innerText(),/wygrana 12:5, .*sezon 57/);assert.match(await next.innerText(),/2 W, 0 P/);
+  const zwiad=page.getByRole("region",{name:"Zwiad",exact:true});assert.match(await zwiad.innerText(),/Sezon 57\. Skład i moc mogły/);assert.match(await zwiad.innerText(),/jest tylko stary/);assert.equal(await zwiad.getByRole("button",{name:/Usuń/}).count(),0);
+  await fits("old scouting");if(width===393||width===320)await page.screenshot({path:"test-results/liga-stary-zwiad-"+width+".png",fullPage:true});
+  const znani=page.getByRole("region",{name:"Znani z poprzednich sezonów"});assert.match(await znani.innerText(),/3 z 5/);
+  // P⭕rnZoo has neither a scouting nor a result, so nobody is asked about it.
+  assert.equal(await znani.locator(".liga-pytanie").count(),0);
+  await znani.getByRole("button",{name:"Sprawdź lub połącz ręcznie"}).click();await fits("known gangs");if(width===320)await znani.screenshot({path:"test-results/liga-znani-320.png"});
+  await znani.getByRole("button",{name:"To nie ten gang: Trudnee Sprawy"}).click();await zwiad.getByText(/Nie ma zwiadu/).waitFor();await znani.getByRole("button",{name:"Cofnij: Trudnee Sprawy"}).click();await zwiad.getByText(/Skład i moc mogły/).waitFor();
+  // A new scouting takes over and growth starts from the old one.
+  await wgraj(["h"]);await review.getByLabel("Numer sezonu").count().then(n=>assert.equal(n,0));await review.getByRole("button",{name:/apisz/}).click();await page.getByText("Liga zapisana.").waitFor();
+  const tekst=await zwiad.innerText();assert.doesNotMatch(tekst,/Skład i moc mogły/);assert.match(tekst,/Wzrost od .*sezon 57/);assert.match(tekst,/\+1 000/);assert.match(tekst,/Poprzednie zwiady \(1\)/);await fits("new scouting");
+  if(width===393)await zwiad.screenshot({path:"test-results/liga-wzrost-393.png"});
+  assert.deepEqual(errors,[]);await page.close();
+ }
+ const m=await open(browser,url,360,"&role=member&reset=1",[]);await m.page.getByRole("button",{name:"Symuluj reset"}).click();await m.page.getByRole("button",{name:/^Archiwum \(1\)/}).click();await m.page.getByText("Sezony: 1").waitFor();assert.equal(await m.page.locator(".liga-w-archiwum").count(),0,"battles alone still open");assert.deepEqual(m.errors,[]);await m.page.close();
+}));

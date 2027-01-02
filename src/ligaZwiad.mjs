@@ -77,7 +77,7 @@ export function przygotujZwiady(ekrany,gangi,mecze,dzis){
 export const brakujaceMiejsca=gracze=>Array.from({length:Math.max(0,...gracze.map(g=>g.m??0))},(_,i)=>i+1).filter(m=>!gracze.some(g=>g.m===m));
 const zgodna=(poziomy,moc,krok)=>moc!==null&&Math.abs(poziomy-moc)<=Math.max(LUZ,krok||1);
 // The power printed by the game is the sum of player levels, so a lost player or a misread level shows up here.
-export function kontrolaZwiadu(z,s){
+export function kontrolaZwiadu(z,s,widok=s){
  const blokady=[],uwagi=[...(z.uwagi||[])],nazwa=s?.gangi?.[z.gang]?.nazwa||z.nazwa||"zwiad";
  if(!z.gang)blokady.push("Zwiad „"+z.nazwa+"”: wybierz gang albo pomiń.");
  else if(s?.gangi?.[z.gang]?.nasz)blokady.push("Zwiad dotyczy rywala, nie naszego gangu.");
@@ -85,8 +85,8 @@ export function kontrolaZwiadu(z,s){
  if(!z.gracze.length||z.gracze.length>60)blokady.push("Zwiad "+nazwa+": nie odczytano listy graczy.");
  for(const g of z.gracze)if(!g.nick||!kluczGracza(g.nick)||!calkowita(g.lvl,MAX_LVL)||g.lvl<1||!calkowita(g.dmg,MAX_DMG))blokady.push("Zwiad "+nazwa+": uzupełnij gracza #"+(g.m??"?")+(g.nick?" "+g.nick:"")+".");
  const poziomy=suma(z.gracze.map(g=>g.lvl||0)),dmg=suma(z.gracze.map(g=>g.dmg||0)),pelny=zgodna(poziomy,z.moc,z.krok);
- const ten=s?.zwiady?.[z.gang]||{};
- for(const d of Object.keys(ten))if(d!==z.dzien){const o=czytajZwiad(s,z.gang,d);if(o.dmg===dmg&&o.gracze.length===z.gracze.length&&o.rywal===z.rywal)blokady.push("Ta walka gangu "+nazwa+" jest już zapisana z datą "+dataPl(d)+".");}
+ const ten=s?.zwiady?.[z.gang]||{},dawne=widok===s?{}:widok?.zwiady?.[z.gang]||{};
+ for(const [skad,lista] of [[s,ten],[widok,dawne]])for(const d of Object.keys(lista))if(skad===s?d!==z.dzien:!!lista[d].sezon){const o=czytajZwiad(skad,z.gang,d);if(o.dmg===dmg&&o.gracze.length===z.gracze.length&&o.rywal===z.rywal)blokady.push("Ta walka gangu "+nazwa+" jest już zapisana z datą "+dataPl(d)+(o.sezon?" w sezonie "+o.sezon:"")+". Pomiń ten zwiad.");}
  if(blokady.length)return {blokady,uwagi,poziomy,dmg,pelny};
  if(z.moc===null)uwagi.push("Nie odczytano mocy "+nazwa+", więc nie sprawdzę, czy są wszyscy.");
  else if(!pelny)uwagi.push(nazwa+": poziomy dają "+tysiace(poziomy)+", a moc to "+tysiace(z.moc)+". Brakuje gracza albo poziom jest źle odczytany.");
@@ -99,7 +99,7 @@ export function kontrolaZwiadu(z,s){
 }
 
 // ---------- writing (called by the league planners on their own copy) ----------
-export function dodajZwiady(s,lista,mapa,ts){
+export function dodajZwiady(s,lista,mapa,ts,widok=s){
  const zajete=new Set();
  for(const r of lista){
   const z={...r,gang:mapa[r.gang]||r.gang,rywal:mapa[r.rywal]||r.rywal||null,uwagi:[]};
@@ -107,7 +107,7 @@ export function dodajZwiady(s,lista,mapa,ts){
   if(z.rywal&&!s.gangi[z.rywal])throw Error("Nieznany przeciwnik w zwiadzie.");
   if(z.rywal===z.gang)throw Error("Gang nie może walczyć sam ze sobą.");
   for(const [a,b] of [["moc","krok"],["mocR","krokR"]]){if(!calkowita(z[a],1e7))z[a]=z[b]=null;else if(!calkowita(z[b],1e6))z[b]=1;}
-  const {blokady}=kontrolaZwiadu(z,s);if(blokady.length)throw Error(blokady[0]);
+  const {blokady}=kontrolaZwiadu(z,s,widok);if(blokady.length)throw Error(blokady[0]);
   const klucz=z.gang+"|"+z.dzien;if(zajete.has(klucz))throw Error("Dwa zwiady jednego gangu mają tę samą datę.");
   zajete.add(klucz);
   const wynik=Array.isArray(z.wynik)&&z.wynik.length===2&&z.wynik.every(v=>calkowita(v,99))?[...z.wynik]:null;
@@ -120,15 +120,16 @@ export function usunZwiad(s,{gang,dzien}){
  delete s.zwiady[gang][dzien];
  if(!Object.keys(s.zwiady[gang]).length)delete s.zwiady[gang];
 }
-export function zmienNick(s,{gang,a,b,decyzja}){
- const znane=new Set(zwiadyGangu(s,gang).flatMap(z=>z.gracze.map(g=>g.k)));
+// "widok" is the same season with earlier scoutings attached: an answer may join a nick from the previous season.
+export function zmienNick(s,{gang,a,b,decyzja},widok=s){
+ const znane=new Set(zwiadyGangu(widok,gang).flatMap(z=>z.gracze.map(g=>g.k)));
  if(!znane.has(a)||!znane.has(b)||a===b)throw Error("Nie znam tych nicków.");
  const inne=(s.nicki?.[gang]||[]).filter(p=>!((p.a===a&&p.b===b)||(p.a===b&&p.b===a)));
  if(!["ten_sam","inny","cofnij"].includes(decyzja))throw Error("Nieznana operacja.");
  const nowe=decyzja==="cofnij"?inne:[...inne,{a,b,t:decyzja==="ten_sam"}];
  s.nicki={...s.nicki,[gang]:nowe};
  // Two nicks seen in one battle are two people, whatever they look like.
- if(decyzja==="ten_sam"){const r=korzen(s,gang);for(const z of zwiadyGangu(s,gang))for(const x of z.gracze)if(z.gracze.some(y=>y.k!==x.k&&r(y.k)===r(x.k)))throw Error("Te nicki grały w jednej walce, więc to dwie osoby.");}
+ if(decyzja==="ten_sam"){const r=korzen({nicki:{[gang]:[...nowe,...(widok===s?[]:widok.nicki?.[gang]||[]).filter(p=>!((p.a===a&&p.b===b)||(p.a===b&&p.b===a)))]}},gang);for(const z of zwiadyGangu(widok,gang))for(const x of z.gracze)if(z.gracze.some(y=>y.k!==x.k&&r(y.k)===r(x.k)))throw Error("Te nicki grały w jednej walce, więc to dwie osoby.");}
 }
 
 // ---------- questions asked by the views ----------
@@ -136,21 +137,28 @@ export function czytajZwiad(s,gang,dzien){
  const z=s?.zwiady?.[gang]?.[dzien];if(!z)return null;
  const gracze=z.g.split("\n").map(w=>{const [nick,lvl,dmg]=w.split("\t");return {nick,k:kluczGracza(nick),lvl:Number(lvl),dmg:Number(dmg)};}).sort((a,b)=>b.dmg-a.dmg);
  const dmg=suma(gracze.map(g=>g.dmg)),poziomy=suma(gracze.map(g=>g.lvl)),pelny=zgodna(poziomy,z.moc,z.krok);
- return {dzien,gang,rywal:z.rywal,przeciwnik:s.gangi[z.rywal]?.nazwa||z.nazwaRywala||"nieznany gang",wynik:z.wynik,gracze,dmg,pelny,moc:pelny?poziomy:z.moc,strzelalo:gracze.filter(g=>g.dmg>0).length,top3:dmg?suma(gracze.slice(0,3).map(g=>g.dmg))/dmg:null};
+ return {dzien,gang,sezon:z.sezon||null,rywal:z.rywal,przeciwnik:s.gangi[z.rywal]?.nazwa||z.nazwaRywala||"nieznany gang",wynik:z.wynik,gracze,dmg,pelny,moc:pelny?poziomy:z.moc,strzelalo:gracze.filter(g=>g.dmg>0).length,top3:dmg?suma(gracze.slice(0,3).map(g=>g.dmg))/dmg:null};
 }
 export const zwiadyGangu=(s,gang)=>Object.keys(s?.zwiady?.[gang]||{}).sort().map(d=>czytajZwiad(s,gang,d));
 export const ostatniZwiad=(s,gang)=>zwiadyGangu(s,gang).at(-1)||null;
 export const procent=v=>Math.round(v*100)+"%";
-export const skrotZwiadu=z=>obrazenia(z.dmg)+(z.top3===null||z.gracze.length<=3?"":", TOP 3 dało "+procent(z.top3))+" ("+dataPl(z.dzien)+")";
+export const skrotZwiadu=z=>obrazenia(z.dmg)+(z.top3===null||z.gracze.length<=3?"":", TOP 3 dało "+procent(z.top3))+" ("+dataPl(z.dzien)+(z.sezon?", sezon "+z.sezon:"")+")";
 // Every known power reading of a gang: its own scoutings and the header of battles where it was the opponent.
 export function pomiaryMocy(s,gang){
  const m=new Map();
- for(const [g,lista] of Object.entries(s?.zwiady||{}))if(g!==gang)for(const [d,z] of Object.entries(lista))if(z.rywal===gang&&z.mocR!==null&&(!m.has(d)||(z.krokR===1&&!m.get(d).dokladna)))m.set(d,{dzien:d,moc:z.mocR,dokladna:z.krokR===1});
- for(const z of zwiadyGangu(s,gang))if(z.moc!==null)m.set(z.dzien,{dzien:z.dzien,moc:z.moc,dokladna:z.pelny});
+ for(const [g,lista] of Object.entries(s?.zwiady||{}))if(g!==gang)for(const [d,z] of Object.entries(lista))if(z.rywal===gang&&z.mocR!==null&&(!m.has(d)||(z.krokR===1&&!m.get(d).dokladna)))m.set(d,{dzien:d,moc:z.mocR,dokladna:z.krokR===1,...(z.sezon?{sezon:z.sezon}:{})});
+ for(const z of zwiadyGangu(s,gang))if(z.moc!==null)m.set(z.dzien,{dzien:z.dzien,moc:z.moc,dokladna:z.pelny,...(z.sezon?{sezon:z.sezon}:{})});
  return [...m.values()].sort((a,b)=>a.dzien<b.dzien?-1:1);
 }
+// Earlier seasons serve only as the starting point: their last reading and everything known since then.
+function odOstatniegoSezonu(lista){
+ const nowe=lista.filter(x=>!x.sezon);
+ return nowe.length===lista.length?lista:nowe.length?[...lista.filter(x=>x.sezon).slice(-1),...nowe]:[];
+}
 export function porownanieMocy(s,gang){
- const my=Object.keys(s?.gangi||{}).find(id=>s.gangi[id].nasz),a=my&&pomiaryMocy(s,my).at(-1),b=pomiaryMocy(s,gang).at(-1);
+ const my=Object.keys(s?.gangi||{}).find(id=>s.gangi[id].nasz),b=pomiaryMocy(s,gang).at(-1),nasze=my?pomiaryMocy(s,my):[];
+ // An old reading of the rival is compared only with our power from the same days.
+ const a=b?.sezon?nasze.filter(p=>Math.abs(dni(p.dzien,b.dzien))<=3).at(-1):nasze.filter(p=>!p.sezon).at(-1);
  if(!a||!b||!a.moc||!b.moc)return null;
  const r=a.moc>=b.moc?a.moc/b.moc-1:b.moc/a.moc-1;
  return {my:a,rywal:b,tekst:Math.round(r*100)===0?"idziemy łeb w łeb":(a.moc>b.moc?"mamy":"mają")+" o "+procent(r)+" więcej"};
@@ -168,7 +176,7 @@ function wspolnyZnak(klucze){
 }
 // "Is this the same player?" Asked only for nicks never seen together; nothing is joined without an answer.
 export function pytaniaNicki(s,gang){
- const lista=zwiadyGangu(s,gang);if(lista.length<2)return [];
+ const lista=odOstatniegoSezonu(zwiadyGangu(s,gang));if(lista.length<2)return [];
  const f=korzen(s,gang),osoby=new Map();
  for(const z of lista)for(const g of z.gracze){const k=f(g.k),o=osoby.get(k)||{k,dni:new Set(),wpisy:[]};o.dni.add(z.dzien);o.wpisy.push({dzien:z.dzien,nick:g.nick,lvl:g.lvl,k:g.k});osoby.set(k,o);}
  const rozne=new Set((s.nicki?.[gang]||[]).filter(p=>!p.t).flatMap(p=>[f(p.a)+"|"+f(p.b),f(p.b)+"|"+f(p.a)]));
@@ -188,8 +196,8 @@ export function pytaniaNicki(s,gang){
 }
 // First against the last reading of the season. The split needs two complete lists and no open question.
 export function wzrostGangu(s,gang){
- const p=pomiaryMocy(s,gang),a=p[0],b=p.at(-1);if(p.length<2)return null;
- const out={od:a.dzien,do:b.dzien,dni:dni(a.dzien,b.dzien),bylo:a.moc,jest:b.moc,delta:b.moc-a.moc,pct:a.moc?(b.moc-a.moc)/a.moc*100:null,dokladny:a.dokladna&&b.dokladna,poziomy:null,sklad:null,doszlo:0,odeszlo:0,my:null};
+ const p=odOstatniegoSezonu(pomiaryMocy(s,gang)),a=p[0],b=p.at(-1);if(p.length<2)return null;
+ const out={od:a.dzien,sezon:a.sezon||null,do:b.dzien,dni:dni(a.dzien,b.dzien),bylo:a.moc,jest:b.moc,delta:b.moc-a.moc,pct:a.moc?(b.moc-a.moc)/a.moc*100:null,dokladny:a.dokladna&&b.dokladna,poziomy:null,sklad:null,doszlo:0,odeszlo:0,my:null};
  const x=czytajZwiad(s,gang,a.dzien),y=czytajZwiad(s,gang,b.dzien);
  if(x?.pelny&&y?.pelny&&!pytaniaNicki(s,gang).length){
   const f=korzen(s,gang),mapa=z=>new Map(z.gracze.map(g=>[f(g.k),g.lvl])),m=mapa(x),n=mapa(y);

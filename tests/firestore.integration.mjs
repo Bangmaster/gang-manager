@@ -314,6 +314,18 @@ test("GANGI first reset archives exact server data, resets common season and iso
   await assert.rejects(api.resetSezonAtomowo(id,"tester"));
   await assert.rejects(api.resetSezonAtomowo(second,"tester"));
 });
+test("LIGA season reset leaves the league document untouched and its archive entry closes the season",async()=>{
+  const {resetSezonu,walkiDlaSezonu,sezonyArchiwum}=await import("../src/liga.mjs"),{warsawDay}=await import("../src/calendarEvents.mjs");
+  const ligaRef=doc(db,"gang","liga"),dzis=warsawDay(Date.now()),rows=[["Rywal",2,30],["Family",1,20]].map(([nazwa,kor,pkt],i)=>({poz:i+1,nazwa,kor,pkt,nasz:nazwa==="Family",id:"nowy:"+i}));
+  await api.zapiszLige({rev:0,numer:57,dzien:dzis,koniec:dzis,ranking:rows,mecze:[]},"admin");const before=await read(ligaRef);
+  assert.equal(resetSezonu(before.sezony["57"],(await read(mainRef)).archiwumWalk,warsawDay),null);
+  const index=(await read(indeksSezonow))?.aktywny||"legacy";await api.resetSezonAtomowo(index,"tester");
+  assert.deepEqual(await read(ligaRef),before);const archive=(await read(mainRef)).archiwumWalk;
+  assert.equal(resetSezonu(before.sezony["57"],archive,warsawDay).data,archive.at(-1).data);assert.deepEqual(walkiDlaSezonu(before.sezony["57"],[],archive,warsawDay),main.walki);assert.deepEqual(sezonyArchiwum(before,archive,warsawDay,dzis),["57"]);
+  // The next season inherits names and can be answered; the real database accepts every new field.
+  await api.zapiszLige({rev:1,numer:58,dzien:dzis,koniec:null,ranking:rows,mecze:[]},"zastepca");await api.zapiszLige({rev:2,sezon:"58",akcja:"nowy_gang",gang:"g1"},"admin");
+  const after=await read(ligaRef);assert.deepEqual(after.sezony["57"],before.sezony["57"]);assert.deepEqual([after.aktywny,after.sezony["58"].nowi],["58",["g1"]]);
+});
 test("GANGI concurrent resets commit at most one transition",async()=>{
   await setDoc(porownanieRef,{gangi:{fam:familyGang}});
   const result=await Promise.allSettled([api.resetSezonAtomowo("legacy","a"),api.resetSezonAtomowo("legacy","b")]);

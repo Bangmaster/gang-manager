@@ -784,15 +784,16 @@ function V6Fixture(){
 // LIGA: real views and real write planner over an in-memory document; screenshots are mocked by the browser test.
 function LigaFixture(){
  const params=new URLSearchParams(window.location.search),role=params.get("role")||"admin",admin=role!=="member";
- const doc=useRef(null),listeners=useRef(new Set()),[saved,setSaved]=useState(null),[command,setCommand]=useState(params.has("command")),[start,setStart]=useState(false);
+ const doc=useRef(null),listeners=useRef(new Set()),[saved,setSaved]=useState(null),[command,setCommand]=useState(params.has("command")),[start,setStart]=useState(false),[archiwum,setArchiwum]=useState([]);
  const [walki,setWalki]=useState(()=>[["Trudnee Sprawy - Walka 14",15,true],["13 - Walka 19",9,false],["GoodJob - Walka 29",1,true]].map(([nazwa,dni,wygrana])=>({id:nazwa,nazwa,data:new Date(Date.now()-dni*86400000).toISOString(),wygrana,gracze:players.slice(0,3)})));
  const subscribe=useMemo(()=>(cb,onError)=>{const run=()=>{try{cb(czytajLige(doc.current),true);}catch(e){onError(e);}};listeners.current.add(run);run();return()=>listeners.current.delete(run);},[]);
  const save=async request=>{if(!admin)throw Error("Unexpected member write");if(params.has("fail"))throw Error("Symulowana awaria.");doc.current=request.akcja?planPowiazania(doc.current,request):planImport(doc.current,request,Date.now());setSaved(doc.current);listeners.current.forEach(f=>f());return true;};
  return <main style={{padding:14,boxSizing:"border-box",fontFamily:"Georgia,serif",color:"#ddd","--accent":"#ffd700",background:"#0a0a10"}}>
   <button type="button" onClick={()=>{setStart(false);setCommand(v=>!v);}}>Przełącz COMMAND</button>
+  {params.has("reset")&&<button type="button" onClick={()=>{setArchiwum(a=>[...a,{sezon:"Testowy reset",data:Date.now(),walki}]);setWalki([]);}}>Symuluj reset</button>}
   <output hidden data-testid="liga-doc">{JSON.stringify(saved)}</output><output hidden data-testid="liga-walki">{JSON.stringify(walki.map(w=>[w.nazwa,w.wygrana]))}</output>
-  {command?<CommandCenter user={{rola:role}} data={{walki,czlonkowie:roster}} history={[]} statusOnline={{}} gangReady historyReady subscribeLiga={subscribe} onNavigate={(tab,sub)=>{if(tab==="walki"&&sub==="liga"){setStart(true);setCommand(false);}}}/>
-  :<WalkiView czlonkowie={roster} walki={walki} isAdmin={admin} initialLiga={start} subscribeLiga={subscribe} zapiszLige={save} backupWalki={async()=>true} zapiszWalki={async w=>{setWalki(w);return true;}} dodajWalke={async w=>{setWalki(o=>[...o,w]);return true;}}/>}
+  {command?<CommandCenter user={{rola:role}} data={{walki,archiwumWalk:archiwum,czlonkowie:roster}} history={[]} statusOnline={{}} gangReady historyReady subscribeLiga={subscribe} onNavigate={(tab,sub)=>{if(tab==="walki"&&sub==="liga"){setStart(true);setCommand(false);}}}/>
+  :<WalkiView czlonkowie={roster} walki={walki} archiwumWalk={archiwum} isAdmin={admin} initialLiga={start} subscribeLiga={subscribe} zapiszLige={save} backupWalki={async()=>true} zapiszWalki={async w=>{setWalki(w);return true;}} dodajWalke={async w=>{setWalki(o=>[...o,w]);return true;}}/>}
  </main>;
 }
 // Synthetic gold/diamond exchange: 1 has no spare cards, 2 has spares nobody lacks, 6 has nothing marked.

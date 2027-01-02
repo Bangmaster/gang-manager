@@ -62,7 +62,7 @@ export function gangusRadzi({sytuacja:s,mecz,rywal,historia=[],ostatni=null,osta
   }
   // Scouting: the gang is mocked, no player is ever named.
   if(zwiad?.dmg>0&&zwiad.gracze.length>=8){
-   const skad="Zwiad z "+dataPl(zwiad.dzien)+", jedna walka",ile=zwiad.gracze.length,pierwszy=zwiad.gracze[0].dmg/zwiad.dmg,widzowie=zwiad.gracze.filter(g=>g.dmg<zwiad.dmg/1000).length;
+   const skad="Zwiad z "+dataPl(zwiad.dzien)+(zwiad.sezon?", sezon "+zwiad.sezon:"")+", jedna walka",ile=zwiad.gracze.length,pierwszy=zwiad.gracze[0].dmg/zwiad.dmg,widzowie=zwiad.gracze.filter(g=>g.dmg<zwiad.dmg/1000).length;
    if(pierwszy>=0.5)dodaj("zwiad_jeden",skad,[
     n+": jeden człowiek robi "+Math.round(pierwszy*100)+"% obrażeń. Reszta niesie trumnę, jeszcze nie wie czyją.",
     n+" stoi na jednej lufie. Zdjąć ją i zostaje stypa z cateringiem."]);

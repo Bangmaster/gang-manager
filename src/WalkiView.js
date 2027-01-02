@@ -3,8 +3,8 @@ import {buildStrategyContext} from "./strategyContext.mjs";
 import { useState, useEffect, useRef, useLayoutEffect, useMemo } from "react";
 import {attendanceKey} from "./walkiAttendance.mjs";
 import {useAttendanceView} from "./walkiAttendanceUI";
-import LigaView, { useLiga, LigaSkrot, RywalWalki, godzinaWarszawa } from "./LigaView";
-import { aktywnySezon, sugestiaWalki, nazwaWalkiZLigi, zTurnieju } from "./liga.mjs";
+import LigaView, { useLiga, LigaSkrot, RywalWalki, LigaArchiwum, ligiWArchiwum, godzinaWarszawa } from "./LigaView";
+import { aktywnySezon, sugestiaWalki, nazwaWalkiZLigi, zTurnieju, resetSezonu } from "./liga.mjs";
 import { warsawDay } from "./calendarEvents.mjs";
 import { withProtectedOperation, setBattleDraft, measurePerformance, startProtectedBackup } from "./versionGuard";
 import { dopasujNick, sugestiaNicku, normNick, poziomLiczba, liczbaNieujemna, kontrolaPoziomu, dopasujDrugiOdczyt, opisPoziomu, obszarPoziomow, scalGraczy, scalAktywnosc, statusAktywnosci, dolaczAktywnosc, kontrolaWalki, udzialProcent, formaPieciu, poprawPoziomHistoryczny, frekwencjaDane, przygotujGraczaDoZapisu, aktywnoscDane, polaczPotwierdzonyDuplikatRankingu, bylyCzlonekOk, nickBylego, rozniGracze, bezpieczneAliasy } from "./walkiQuality";
@@ -203,7 +203,10 @@ export default function WalkiView({ czlonkowie, walki, zapiszWalki, isAdmin, arc
   const [turniej,setTurniej]=useState(false),wynikZLigi=useRef(false);
   // A tournament battle must not inherit the league opponent or result filled in a moment earlier.
   const zmienTurniej=v=>{setTurniej(v);setNazwaWalki("");if(wynikZLigi.current)setWynikWalki(null);wynikZLigi.current=false;};
-  const sugestia=isAdmin?sugestiaWalki(aktywnySezon(liga.dane),walki||[],warsawDay,Date.now(),godzinaWarszawa(Date.now())):null;
+  // After the season reset the closed league must not name opponents or count new battles.
+  const ligaPoResecie=useMemo(()=>!!(aktywnySezon(liga.dane)&&resetSezonu(aktywnySezon(liga.dane),archiwumWalk,warsawDay)),[liga.dane,archiwumWalk]);
+  const sezonLigi=ligaPoResecie?null:aktywnySezon(liga.dane),ligiArchiwum=useMemo(()=>ligiWArchiwum(liga.dane,archiwumWalk,Date.now()),[liga.dane,archiwumWalk]);
+  const sugestia=isAdmin?sugestiaWalki(sezonLigi,walki||[],warsawDay,Date.now(),godzinaWarszawa(Date.now())):null;
   const strategy=useMemo(()=>podglad==="sezon"?buildStrategyContext({strategyState,walki,roster:czlonkowie,ready:levelReady,now:Math.max(warStatistics?.now??0,Date.now())}):null,[strategyState,walki,czlonkowie,levelReady,warStatistics,podglad]);
   const podsumowanieSezonu = useMemo(() => podglad==="sezon"?obliczPodsumowanieSezonu(walki || [], czlonkowie,{ready:levelReady,statistics:warStatistics}):null, [walki, czlonkowie, podglad,levelReady,warStatistics]);
   const [edytowanyGracz, setEdytowanyGracz] = useState(null);
@@ -406,8 +409,8 @@ export default function WalkiView({ czlonkowie, walki, zapiszWalki, isAdmin, arc
         </div>
       )}
       {podglad!=="ranking"&&<SeasonStrategyControl compact state={strategyState} ready={levelReady} canEdit={canEditStrategy} onSave={onSaveStrategy}/>}
-      <WalkiNav wybrana={podglad} isAdmin={isAdmin} ileWalk={(walki||[]).length} ileSezonow={archiwumWalk.length} onWybierz={id=>{setPodglad(id);if(id==="sezon")generujPodsumowanie();}}/>
-      {(podglad==="historia"||(podglad==="ranking"&&isAdmin))&&<LigaSkrot dane={liga.dane} walki={walki||[]} onOpen={()=>setPodglad("liga")}/>}
+      <WalkiNav wybrana={podglad} isAdmin={isAdmin} ileWalk={(walki||[]).length} ileSezonow={pozycjeArchiwum(archiwumWalk,liga.dane,ligiArchiwum).length} onWybierz={id=>{setPodglad(id);if(id==="sezon")generujPodsumowanie();}}/>
+      {(podglad==="historia"||(podglad==="ranking"&&isAdmin))&&<LigaSkrot dane={liga.dane} walki={walki||[]} archiwum={archiwumWalk} onOpen={()=>setPodglad("liga")}/>}
 
       {podglad === "ranking" && isAdmin && (
         <>
@@ -420,7 +423,7 @@ export default function WalkiView({ czlonkowie, walki, zapiszWalki, isAdmin, arc
           </ol>}
 
           <section className="wk-ramka" aria-label="Walka"><header><h3>1. Walka</h3></header><div className="wk-tresc">
-            <RywalWalki dane={liga.dane} walki={walki||[]} nazwa={nazwaWalki} setNazwa={setNazwaWalki} sugestia={sugestia} disabled={zapisWalki} turniej={turniej} setTurniej={zmienTurniej}/>
+            <RywalWalki dane={liga.dane} walki={walki||[]} nazwa={nazwaWalki} setNazwa={setNazwaWalki} sugestia={sugestia} disabled={zapisWalki} turniej={turniej} setTurniej={zmienTurniej} zamkniety={ligaPoResecie}/>
             <label className="wk-pole">Nazwa walki<input type="text" value={nazwaWalki} onChange={e => setNazwaWalki(e.target.value)} placeholder="Nazwa/data walki, np. Walka z 17.05"/></label>
             <WyborWyniku wartosc={wynikWalki} onChange={v=>{setWynikWalki(v);wynikZLigi.current=false;}}/>
             <button type="button" className="wk-btn" aria-pressed={waznaWalka} onClick={() => setWaznaWalka(v => !v)}>{waznaWalka?"⭐ Ważna walka":"☆ Oznacz jako ważną"}</button>
@@ -550,7 +553,7 @@ export default function WalkiView({ czlonkowie, walki, zapiszWalki, isAdmin, arc
       )}
 
       {podglad === "historia" && (
-        <HistoriaWalk sezonLigi={aktywnySezon(liga.dane)} oznaczTurniej={zapiszLige&&liga.dane?r=>zapiszLige({rev:liga.dane.rev,sezon:liga.dane.aktywny,...r}):null} initialBattleId={initialBattleId} walki={walki || []} usunWalke={usunWalke} isAdmin={isAdmin} zapiszWalki={zapiszWalki} attendanceQueue={attendanceQueue} identityVisual={identityVisual} identityLab={identityLab} />
+        <HistoriaWalk sezonLigi={sezonLigi} oznaczTurniej={zapiszLige&&liga.dane?r=>zapiszLige({rev:liga.dane.rev,sezon:liga.dane.aktywny,...r}):null} initialBattleId={initialBattleId} walki={walki || []} usunWalke={usunWalke} isAdmin={isAdmin} zapiszWalki={zapiszWalki} attendanceQueue={attendanceQueue} identityVisual={identityVisual} identityLab={identityLab} />
       )}
 
       {podglad === "sezon" && (
@@ -559,11 +562,11 @@ export default function WalkiView({ czlonkowie, walki, zapiszWalki, isAdmin, arc
       )}
 
       {podglad === "liga" && (
-        <LigaView stan={liga} isAdmin={isAdmin} onSave={zapiszLige} walki={walki || []} />
+        <LigaView stan={liga} isAdmin={isAdmin} onSave={zapiszLige} walki={walki || []} archiwum={archiwumWalk} onArchiwum={()=>setPodglad("archiwum")} />
       )}
 
       {podglad === "archiwum" && (
-        <ArchiwumSezonow archiwum={archiwumWalk} />
+        <ArchiwumSezonow archiwum={archiwumWalk} walki={walki||[]} liga={liga.dane} ligi={ligiArchiwum} />
       )}
     </div>
   );
@@ -1089,21 +1092,27 @@ function HistoriaWalk({ walki, usunWalke, isAdmin, zapiszWalki, attendanceQueue,
 }
 
 // Liczy statystyki sezonu z wszystkich walk
-function ArchiwumSezonow({ archiwum }) {
+// Archived battles with their league season; a league without archived battles gets its own position.
+export function pozycjeArchiwum(archiwum,liga,ligi){
+  const wolne=new Set(ligi),pozycje=archiveChronology(archiwum).map(sezon=>{const nr=ligi.find(k=>wolne.has(k)&&resetSezonu(liga.sezony[k],archiwum,warsawDay)===sezon)||null;wolne.delete(nr);return {sezon,nr};});
+  return [...[...wolne].map(nr=>({sezon:null,nr})),...pozycje];
+}
+function ArchiwumSezonow({ archiwum, walki, liga, ligi=[] }) {
   const [wybranyIdx, setWybranyIdx] = useState(0);
   const posortowane = archiveChronology(archiwum);
-  const sezon = posortowane[wybranyIdx] || posortowane[0];
+  const pozycje = pozycjeArchiwum(archiwum,liga,ligi), wybrana = pozycje[wybranyIdx] || pozycje[0], sezon = wybrana?.sezon;
   const podsumowanie = useMemo(() => sezon ? obliczPodsumowanieSezonu(sezon.walki || [], null) : null,[sezon]);
 
-  if (!archiwum.length) return null;
+  if (!wybrana) return null;
 
 
   return (
     <div>
-      <div className="wk-tytul"><h2>Archiwum</h2><span>Sezony: {archiwum.length}</span></div>
+      <div className="wk-tytul"><h2>Archiwum</h2><span>Sezony: {pozycje.length}</span></div>
 
       {/* Wybór sezonu */}
-      <div className="wk-sezony">{posortowane.map((s, i) => <button type="button" key={i} className="wk-btn" aria-pressed={wybranyIdx===i} onClick={() => setWybranyIdx(i)}>{s.sezon} ({(s.walki || []).length})</button>)}</div>
+      <div className="wk-sezony">{pozycje.map(({sezon:s,nr}, i) => <button type="button" key={i} className="wk-btn" aria-pressed={wybrana===pozycje[i]} onClick={() => setWybranyIdx(i)}>{s?(nr?"Sezon "+nr+", ":"")+s.sezon+" ("+(s.walki || []).length+")":"Liga "+nr}</button>)}</div>
+      {wybrana.nr&&<LigaArchiwum key={wybrana.nr} dane={liga} sezon={wybrana.nr} walki={walki} archiwum={archiwum}/>}
 
       {/* Podsumowanie wybranego sezonu */}
       {podsumowanie && (

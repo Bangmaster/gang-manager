@@ -105,3 +105,9 @@ details .liga-odczyt{grid-template-columns:32px minmax(0,1fr) 28px 40px;min-heig
 .liga-strzelcy i>i{margin:0;background:var(--l-tone)}
 .liga .liga-blok{display:block}.liga-prawo{text-align:right}
 .liga-pytanie .liga-akcje{padding:0}
+.liga .liga-czeka{margin:0 0 10px;padding:10px 13px;border:1px solid var(--l-line);border-radius:8px;font-size:13px}
+.liga .liga-dawny{padding:9px 13px 0;font-size:13px;color:var(--l-muted)}
+.liga .liga-pusto button{justify-self:start}
+.liga-w-archiwum{margin:12px 0}
+.liga-zwiady-archiwum>.liga-ramka{border:0;border-radius:0;border-top:1px solid var(--l-soft)}
+.liga details>.liga-tabela,.liga details>.liga-terminarz{border-top:1px solid var(--l-soft)}

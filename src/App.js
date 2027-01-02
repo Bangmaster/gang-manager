@@ -4120,7 +4120,7 @@ function ResetSezonu({talie,czlonkowie,kto}) {
     <div style={{textAlign:"center",padding:30}}>
       <div style={{fontSize:40,marginBottom:10}}>🎉</div>
       <div style={{fontSize:16,fontWeight:"bold",color:"#0c6",marginBottom:8}}>Reset sezonu zakończony!</div>
-      <div style={{fontSize:12,color:"var(--muted)",marginBottom:16}}>Reset zakończony. Nagrody za talie wszystkich zapisanych kręgów zachowane. Statystyki GANGI i walki zachowano w historii. Wgraj nowe karty przez OCR w zakładce ⚙️ Talie.</div>
+      <div style={{fontSize:12,color:"var(--muted)",marginBottom:16}}>Reset zakończony. Nagrody za talie wszystkich zapisanych kręgów zachowane. Statystyki GANGI i walki zachowano w historii. Liga zakończonego sezonu jest w Archiwum walk i czeka na RANKING nowego sezonu. Wgraj nowe karty przez OCR w zakładce ⚙️ Talie.</div>
       <button onClick={()=>setKrok(0)} style={{padding:"8px 16px",background:"var(--family-surface,rgba(255,215,0,0.15))",border:"1px solid #b8860b",borderRadius:6,color:"var(--accent)",cursor:"pointer",fontSize:12}}>
         ← Wróć
       </button>
@@ -4139,7 +4139,8 @@ function ResetSezonu({talie,czlonkowie,kto}) {
         Zostaną zachowane:<br/>
         • <strong style={{color:"#0c6"}}>Nagrody za talie wszystkich zapisanych kręgów</strong><br/>
         • Członkowie gangu<br/>
-        • Historia walk i statystyk GANGI<br/><br/>
+        • Historia walk i statystyk GANGI<br/>
+        • Liga: tabela, terminarz i zwiady (Archiwum walk)<br/><br/>
         <strong>Tej operacji nie można cofnąć!</strong>
         {blad&&<div role="alert" style={{color:"#f55",marginTop:8}}>{blad}</div>}
         {sezon!==oczekiwany&&<div role="alert">Sezon się zmienił. Anuluj i odśwież widok.</div>}
@@ -4170,6 +4171,7 @@ function ResetSezonu({talie,czlonkowie,kto}) {
           <strong style={{color:"var(--family-muted,#aaa)"}}>Co zostanie zachowane:</strong><br/>
           • <strong style={{color:"#0c6"}}>Nagrody za talie wszystkich zapisanych kręgów</strong><br/>
           • <strong style={{color:"#0c6"}}>Walki → Archiwum</strong><br/>
+          • <strong style={{color:"#0c6"}}>Liga → Archiwum walk, razem ze zwiadami</strong><br/>
           • Członkowie gangu ({czlonkowie.length} osób)<br/>
           • Kalendarz eventów
         </div>

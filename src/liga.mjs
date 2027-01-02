@@ -4,6 +4,7 @@ import {shiftDay} from "./calendarEvents.mjs";
 import {naglowekWalki} from "./walkiPresentation.js";
 import {dzienOk,tekst,odmiana,dataPl,kluczGangu,podobienstwo} from "./ligaNazwy.mjs";
 import {przygotujZwiady,dodajZwiady,usunZwiad,zmienNick} from "./ligaZwiad.mjs";
+import {dziedzicz,starszeSezony,zHistoria} from "./ligaHistoria.mjs";
 export {dzienOk,odmiana,dataPl,kluczGangu,podobienstwo};
 
 export const LIGA_WERSJA=1;
@@ -149,11 +150,12 @@ export function koniecZOdliczania(v,teraz,naDzien){
  if(!d&&!g)return null;
  return naDzien(teraz+(Number(d?.[1]||0)*24+Number(g?.[1]||0))*3600000);
 }
-export function przygotujImport(liga,ekrany,dzis,koniec=null){
+// "domyslny" is used when no screenshot shows the season number; after a season is closed nothing is assumed.
+export function przygotujImport(liga,ekrany,dzis,koniec=null,domyslny=liga.aktywny){
  const poprawne=ekrany.filter(obiekt),bledy=[];
  const numery=[...new Set(poprawne.map(e=>liczba(e.sezon)).filter(Boolean))];
  if(numery.length>1)bledy.push("Screeny są z różnych sezonów: "+numery.join(", ")+". Wgraj każdy sezon osobno.");
- const numer=numery.length===1?numery[0]:numery.length?null:liczba(liga.aktywny);
+ const numer=numery.length===1?numery[0]:numery.length?null:liczba(domyslny);
  const s=numer?liga.sezony[String(numer)]||null:null;
  const {wiersze,uwagi}=scalRanking(poprawne.filter(e=>e.typ==="ranking"));
  if(wiersze.length&&!naszId(s)){
@@ -182,7 +184,7 @@ export function planImport(stara,request,ts){
  const liga=czytajLige(stara);sprawdzRev(liga,request);
  const numer=liczba(request.numer);if(!numer||numer>9999)throw Error("Podaj numer sezonu.");
  if(!Number.isSafeInteger(ts))throw Error("Nieprawidłowy czas zapisu.");
- const nowa=kopia(liga),klucz=String(numer),s=nowa.sezony[klucz]=nowa.sezony[klucz]||pustySezon(numer);
+ const nowa=kopia(liga),klucz=String(numer),pierwszy=!nowa.sezony[klucz],s=nowa.sezony[klucz]=nowa.sezony[klucz]||pustySezon(numer);
  if(tekst(request.nazwa,60))s.nazwa=tekst(request.nazwa,60);
  if(liczba(request.dywizja))s.dywizja=liczba(request.dywizja);
  if(dzienOk(request.koniec))s.koniec=request.koniec;
@@ -192,13 +194,15 @@ export function planImport(stara,request,ts){
   if(!dzienOk(request.dzien))throw Error("Podaj poprawną datę rankingu.");
   if(ranking.length>60)throw Error("Za dużo gangów w tabeli.");
   const {blokady}=kontrolaTabeli(ranking,liga.sezony[klucz]||null,request.dzien);if(blokady.length)throw Error(blokady[0]);
-  const w={};
+  const w={},zajete=new Set([...ranking.flatMap(r=>[kluczGangu(r.nazwa),kluczGangu(r.ocr)]),...Object.values(s.gangi).flatMap(g=>g.klucze)]);
   for(const r of ranking){
    let id=r.id;const nazwa=tekst(r.nazwa),k=kluczGangu(nazwa);
    if(Object.keys(s.gangi).some(x=>x!==id&&s.gangi[x].klucze.includes(k)))throw Error("Nazwa „"+nazwa+"” należy już do innego gangu.");
    if(String(id).startsWith("nowy:")){
     id="g"+(++s.licznik);mapa[r.id]=id;
-    s.gangi[id]={nazwa,klucze:[k],dawne:[],...(!naszId(s)&&r.nasz?{nasz:true}:{})};
+    const my=!naszId(s)&&r.nasz,stary=dziedzicz(liga,klucz,nazwa,my,zajete);
+    s.gangi[id]={nazwa:stary?.nazwa&&tekst(r.ocr)===nazwa?stary.nazwa:nazwa,klucze:[k,...(stary?.klucze||[])],dawne:[],...(my?{nasz:true}:{})};
+    for(const v of s.gangi[id].klucze)zajete.add(v);
    }else{
     const g=s.gangi[id];if(!g)throw Error("Nieznany gang w tabeli.");
     if(!g.klucze.includes(k)){
@@ -213,6 +217,9 @@ export function planImport(stara,request,ts){
    w[id]=[r.poz,r.kor,r.pkt];
   }
   s.tabele[request.dzien]={ts,w};
+  // Gangs met only in tournaments stay known in the next season, unless they joined our league.
+  const turniej=pierwszy?nowa.sezony[starszeSezony(liga,klucz)[0]]?.turniej?.filter(t=>!Object.values(s.gangi).some(g=>g.klucze.includes(t.k))):null;
+  if(turniej?.length)s.turniej=kopia(turniej);
  }
  for(const m of mecze){
   const rywal=mapa[m.rywal]||m.rywal;
@@ -225,7 +232,7 @@ export function planImport(stara,request,ts){
   s.mecze[m.dzien]={rywal,godz:m.godz??ten?.godz??null,wynik:wynik||ten?.wynik||null};
  }
  if(!Object.keys(s.tabele).length)throw Error("Najpierw wgraj RANKING tego sezonu.");
- dodajZwiady(s,zwiady,mapa,ts);
+ dodajZwiady(s,zwiady,mapa,ts,zHistoria(nowa,klucz));
  if(!nowa.aktywny||numer>=Number(nowa.aktywny))nowa.aktywny=klucz;
  return zapisz(liga,nowa);
 }
@@ -239,7 +246,13 @@ export function planPowiazania(stara,request){
   s.turniejWalki=[...(s.turniejWalki||[]).filter(v=>v!==String(id)),...(request.akcja==="turniej_walka"?[String(id)]:[])];
   return zapisz(liga,nowa);
  }
- if(request.akcja==="nick"){zmienNick(s,request);return zapisz(liga,nowa);}
+ if(request.akcja==="nick"){zmienNick(s,request,zHistoria(liga,request.sezon));return zapisz(liga,nowa);}
+ // "Not the gang we knew": switches the earlier seasons off for this gang, reversible.
+ if(request.akcja==="nowy_gang"||request.akcja==="znany_gang"){
+  const g=s.gangi[request.gang];if(!g||g.nasz)throw Error("Nieznany gang.");
+  s.nowi=[...(s.nowi||[]).filter(id=>id!==request.gang),...(request.akcja==="nowy_gang"?[request.gang]:[])];
+  return zapisz(liga,nowa);
+ }
  if(request.akcja==="usun_zwiad"){usunZwiad(s,request);return zapisz(liga,nowa);}
  if(!k)throw Error("Podaj nazwę gangu.");
  // Tournament opponents play outside the league: remembered only so nobody is asked about them again.
@@ -263,6 +276,7 @@ export function planPowiazania(stara,request){
   if(g.nasz)throw Error("Rywalem nie może być nasz gang.");
   if(Object.values(s.gangi).some(x=>x.klucze.includes(k)))throw Error("Ta nazwa jest już połączona z gangiem.");
   g.klucze=[...g.klucze,k];
+  if(s.nowi)s.nowi=s.nowi.filter(id=>id!==request.gang);
   if(s.turniej)s.turniej=s.turniej.filter(t=>t.k!==k);
  }else throw Error("Nieznana operacja.");
  return zapisz(liga,nowa);
@@ -288,6 +302,34 @@ export function zTurnieju(s,w){
  if(w.id!=null&&s.turniejWalki?.includes(String(w.id)))return "walka";
  const nazwa=naglowekWalki(w.nazwa).przeciwnik,k=kluczGangu(nazwa);
  return s.turniej?.some(t=>t.k===k)&&!znajdzGang(s,nazwa)?"nazwa":null;
+}
+// The season reset moves the battles to the archive and leaves the league alone, so the archive entry itself
+// tells which season has just been closed. A reset in the middle of a season closes nothing.
+export function resetSezonu(s,archiwum,naDzien){
+ const dni=dniTabel(s);if(!dni.length)return null;
+ const start=Math.min(...dni.map(d=>s.tabele[d].ts)),od=poczatekSezonu(s),ostatni=dni.at(-1);
+ return [...(archiwum||[])].filter(a=>Number.isFinite(a?.data)).sort((a,b)=>a.data-b.data).find(a=>{
+  const d=naDzien(a.data);
+  return s.koniec?d>=shiftDay(s.koniec,-2)&&d<=shiftDay(s.koniec,14):a.data>start&&d>=ostatni&&d>=shiftDay(od,14)&&d<=shiftDay(ostatni,14);
+ })||null;
+}
+// "reset": the owner closed it, "koniec": its last day has passed, otherwise null.
+export function zamkniecieSezonu(s,archiwum,naDzien,dzis){
+ if(!s)return null;
+ if(resetSezonu(s,archiwum,naDzien))return "reset";
+ return s.koniec&&dzis>s.koniec&&![...dniTabel(s),...Object.keys(s.mecze)].some(d=>d>s.koniec)?"koniec":null;
+}
+export const walkiDlaSezonu=(s,walki,archiwum,naDzien)=>{const a=resetSezonu(s,archiwum,naDzien);return a?a.walki||[]:walki||[];};
+// Seasons shown in the archive: every earlier one and the current one once it is closed.
+export const sezonyArchiwum=(liga,archiwum,naDzien,dzis)=>sezonyLigi(liga).filter(k=>Number(k)<Number(liga.aktywny)||!!zamkniecieSezonu(liga.sezony[k],archiwum,naDzien,dzis));
+// Every league battle with this gang, earlier seasons included.
+export function historiaRywala(liga,klucz,gang,walki,archiwum,naDzien,przed){
+ const out=[];
+ for(const {sezon,id} of zHistoria(liga,klucz)?.linki?.[gang]||[]){
+  const s=liga.sezony[sezon],a=resetSezonu(s,archiwum,naDzien);
+  for(const h of historiaZ(s,id,a?.walki||[],naDzien,przed))out.push({...h,sezon:Number(sezon)});
+ }
+ return [...out.sort((a,b)=>a.dzien<b.dzien?-1:1),...historiaZ(liga.sezony[klucz],gang,walki,naDzien,przed)];
 }
 // Schedule result first, the saved WALKI result otherwise; never the same battle twice.
 export function historiaZ(s,gang,walki,naDzien,przed){
@@ -334,13 +376,13 @@ export function sytuacja(s){
 }
 // Season summary: totals come from the last table, single battles only from known league results.
 export const sezonyLigi=liga=>Object.keys(liga?.sezony||{}).filter(k=>ostatniDzien(liga.sezony[k])).sort((a,b)=>Number(b)-Number(a));
-export function podsumowanieSezonu(liga,klucz,walki,naDzien,dzis){
+export function podsumowanieSezonu(liga,klucz,walki,naDzien,dzis,zamkniety=false){
  const s=liga?.sezony?.[klucz],x=s?sytuacja(s):null;if(!x)return null;
  const n=x.tabela.length,suma=x.tabela.reduce((a,g)=>a+g.kor,0),pelna=n>1&&n%2===0&&x.tabela.every((g,i)=>g.poz===i+1);
  // One crown per battle: the balance is shown only for a complete table that adds up.
  const rundy=pelna&&suma%(n/2)===0&&suma/(n/2)>=x.my.kor?suma/(n/2):null;
  const poprzedni=Number(klucz)<Number(liga.aktywny);
- const zakonczony=poprzedni||(!!s.koniec&&(dzis>s.koniec||(x.dzien>=s.koniec&&!!s.mecze[s.koniec]?.wynik)));
+ const zakonczony=poprzedni||zamkniety||(!!s.koniec&&(dzis>s.koniec||(x.dzien>=s.koniec&&!!s.mecze[s.koniec]?.wynik)));
  const poz=id=>x.tabela.find(g=>g.id===id)?.poz??n+1;
  const znane=Object.entries(s.mecze).filter(([,m])=>m.wynik).map(([dzien,m])=>({dzien,wynik:m.wynik,nazwa:s.gangi[m.rywal].nazwa,poz:poz(m.rywal),roznica:m.wynik[0]-m.wynik[1]}));
  // Equal margins: beating a stronger gang and losing to a weaker one say more.
