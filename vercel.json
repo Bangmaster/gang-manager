@@ -129,7 +129,8 @@
       "fix/gangi-classic-account-switch": false,
       "feature/gangi-classic-clean-nicks": false,
       "fix/gangi-nick-corrections": false,
-      "feature/liga-historia": false
+      "feature/liga-historia": false,
+      "preview/liga-historia-offline": false
     }
   }
 }
